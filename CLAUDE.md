@@ -20,6 +20,12 @@
 - If your branch falls behind main, merge main into it and resolve any
   conflicts. Say so in the PR.
 
+## Status
+
+- Read docs/STATUS.md before starting work.
+- Every PR into main updates docs/STATUS.md in the same PR, and its
+  description says what changed there.
+
 ## Decisions log
 
 - When you make a non-obvious design choice, reject an approach, or hit a
