@@ -1,0 +1,141 @@
+# rcad
+
+## Working from the plan
+
+- docs/plan.md is the task queue. Pick the next unchecked task whose
+  dependencies are all checked.
+- At most three open PRs at a time. After opening the third, stop.
+- If no task has all its dependencies met, stop.
+- When you stop, say why — which condition halted you and what you're
+  waiting on.
+- Check the task's box in docs/plan.md as part of the same PR.
+- A task marked BLOCKED stays blocked until I unblock it. Never retry a
+  rejected approach on your own.
+- When multiple PRs have pending feedback, address them oldest first unless
+  I say otherwise.
+- Every task is sized for a 20-30 minute review. If a task grows past that while you work on it, split it and open two PRs rather
+  than one large one. A task that can't be reviewed properly is worse than a
+  task not done.
+- After opening or updating a PR, check CI before reporting the task done.
+- If your branch falls behind main, merge main into it and resolve any
+  conflicts. Say so in the PR.
+
+## Decisions log
+
+- When you make a non-obvious design choice, reject an approach, or hit a
+  dead end, append an entry to docs/decisions.md. Add it in a follow-up
+  commit after opening the PR, so you can include the PR number.
+- Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
+  what was rejected, why. Conclusions only — don't write out your reasoning.
+- Several tasks in docs/plan.md carry an explicit decision, not just code —
+  seam representation, whether `Edge` is a distinct arena type, where
+  p-curves are stored. When a task names a decision, the entry must include
+  the alternative you rejected. A decision with no recorded alternative is
+  not a decision, it's a default.
+
+## Protected files
+
+Do not create, modify, or delete any of these without asking first. They
+define how work is governed and reviewed, so changing them changes the rules
+rather than the code.
+
+- docs/design.md
+- docs/plan.md — *except* checking the box of a task you completed, which is
+  part of the loop. Adding, removing, reordering, rescoping, or rewording
+  tasks requires asking.
+- .github/workflows/ — anything under it. If a task appears to need a
+  workflow change, stop and say so.
+- deny.toml
+- clippy.toml, rustfmt.toml, .config/nextest.toml
+- `[workspace.lints]` and `[profile.*]` in the root Cargo.toml
+- .gitignore
+- tests/MANIFEST.lock, once it exists
+
+Never bypass a check: no `[skip ci]`, no disabling a workflow, no weakening
+a lint config to make something pass.
+
+## Dependencies
+
+Dependencies must be MIT, Apache-2.0, BSD-2, BSD-3, ISC, Zlib, or
+Unicode-3.0. deny.toml enforces this and a copyleft dependency (GPL, LGPL,
+AGPL, MPL) will fail CI. Check the licence before adding, not after.
+
+This kernel should stay near-dependency-free. Ten lines of our own code beats
+a crate for anything small.
+
+## Prior art
+
+Other CAD kernels — OpenCascade, truck, fornjot, CGAL and others — are
+reference material, not source material.
+
+- Do NOT copy or adapt their code.
+- Do NOT paste their comments verbatim. A comment is authored prose and
+  carries the same copyright as the code around it.
+- DO read their design rationale: docs, commit messages, issue threads, blog
+  posts, and the reasoning inside comments. Restate any relevant conclusion
+  in your own words in docs/decisions.md, with attribution — e.g.
+  "OpenCascade represents seams explicitly; ACIS avoids them. We chose X
+  because Y."
+- Implement algorithms from the papers cited in docs/design.md, not from
+  someone's implementation of them.
+
+Nothing here is enforced by CI. It rests on you following it.
+
+## Flag in the PR body
+
+These are allowed, but call them out explicitly at the top of the PR
+description. Do not bury them in the diff.
+
+- **A new dependency.** Name it, why it's needed, and its licence.
+- **Any change to an existing test** — weakened assertion, changed expected
+  value, removed case. Explain why in docs/test-changes.md.
+- **`#[ignore]` or `#[should_panic]`** added to a test. A skipped test is a
+  failing test with the alarm switched off.
+- **`#[allow(...)]` or `#![allow(...)]`** suppressing a lint. Say which lint
+  and why the suppression is correct rather than convenient.
+- **`unsafe`.** This kernel is consumed over FFI; every `unsafe` block needs
+  a safety comment.
+- **`unwrap()` / `expect()` / `panic!` in library code.** The design calls
+  for `Result`-returning APIs. Panics are for genuine internal invariant
+  violations, not error handling.
+- **Any deviation from docs/design.md.** If the design turns out to be wrong,
+  that's a finding worth having — say so rather than quietly implementing
+  something else.
+
+## Stop and ask
+
+Stop and say why, rather than proceeding, when:
+
+- A task seems to require copying code from another CAD kernel
+- A task cannot be completed without touching a protected file
+- docs/design.md is ambiguous, or appears to contradict itself or the plan
+- A task is larger than roughly a 20-30 minute review and cannot be split
+  into tasks that are not
+- A test fails for a reason you don't understand
+- CI fails for a reason that isn't obviously your change
+
+Stopping with a clear explanation is always a better outcome than proceeding
+on a guess.
+
+## Tests
+
+- Write tests before the implementation. A PR where the tests were clearly
+  written to match code that already existed is worse than no tests.
+- Behavioural tests go in the crate's `tests/` directory and exercise the
+  public API. Inline `#[cfg(test)]` modules only for internals the public
+  API can't reach.
+- Every PR that adds or changes behaviour includes tests for it. If a task's
+  text doesn't mention tests, that's an omission in the plan, not permission
+  to skip them.
+- Test the boundary, not the middle. For anything with a threshold, include
+  cases exactly at it, just under, and just over — and make the `<` vs `<=`
+  choice explicit. Cases an order of magnitude away from the threshold prove
+  almost nothing.
+- Test the properties the design doc states, not just the happy path:
+  transitivity, symmetry, and behaviour across the stated dynamic range.
+- When a test fails, fix the code. Changing the test to match the code is a
+  finding that needs flagging, not a fix.
+
+## Project
+
+(Build, test, and layout notes go here once there's code.)

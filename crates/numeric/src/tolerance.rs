@@ -1,0 +1,122 @@
+use std::f64::consts::PI;
+use std::fmt;
+
+/// A per-entity linear/angular precision, not a global constant.
+///
+/// Individual edges and vertices may eventually carry a looser `Tolerance`
+/// than the session default (Parasolid/ACIS-style tolerant modeling; phase
+/// 1 does not implement this yet) — see docs/design.md's Tolerance model,
+/// Tier 2. Keeping this a value rather than a constant means that can be
+/// added later without touching call sites.
+///
+/// # Dynamic range
+///
+/// The tolerance-to-model-size ratio is the real constraint, not the
+/// absolute number. `f64` carries ~15-16 significant decimal digits.
+/// [`Tolerance::default`] pairs `1e-5` mm linear precision with a maximum
+/// model extent of roughly 1 km (`1e6` mm) before the ratio (`1e11`)
+/// exhausts the available guard band — beyond that, two points meant to be
+/// farther apart than the tolerance can round to the same `f64` and be
+/// reported as coincident even though they shouldn't be. This is a phase 1
+/// limitation of backing `Tolerance` with plain `f64` comparisons, resolved
+/// in phase 2 by swapping the internals for exact predicates (no call-site
+/// changes required).
+///
+/// # 100x guard band
+///
+/// Geometry that is not *intended* to be coincident should be kept more
+/// than 100x the linear precision apart (100x the angular precision for
+/// parallelism). Raw precision is a floor to stay away from, not a target
+/// to design against — features spaced only a few multiples of tolerance
+/// apart are one rounding error away from misclassification.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tolerance {
+    linear: f64,
+    angular: f64,
+}
+
+/// Error returned by [`Tolerance::new`].
+///
+/// Local to `numeric` rather than a shared kernel-wide error type: this is
+/// the first fallible API in the codebase, so there isn't yet a second data
+/// point for what a shared "typed kernel error" needs to represent (see
+/// docs/decisions.md, PR #18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToleranceError {
+    /// A linear or angular value was not a positive, finite number.
+    NotPositiveFinite,
+}
+
+impl fmt::Display for ToleranceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPositiveFinite => {
+                write!(f, "tolerance values must be positive and finite")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ToleranceError {}
+
+impl Tolerance {
+    /// Constructs a `Tolerance`, rejecting non-positive or non-finite
+    /// values (negative, zero, NaN, or infinite) for either field.
+    pub fn new(linear: f64, angular: f64) -> Result<Self, ToleranceError> {
+        if is_positive_finite(linear) && is_positive_finite(angular) {
+            Ok(Self { linear, angular })
+        } else {
+            Err(ToleranceError::NotPositiveFinite)
+        }
+    }
+
+    /// The linear precision, in millimetres.
+    pub fn linear(&self) -> f64 {
+        self.linear
+    }
+
+    /// The angular precision, in radians.
+    pub fn angular(&self) -> f64 {
+        self.angular
+    }
+
+    /// True if `value` is within linear tolerance of zero.
+    pub fn is_zero(&self, value: f64) -> bool {
+        value.abs() < self.linear
+    }
+
+    /// True if `a` and `b` are within linear tolerance of each other.
+    ///
+    /// Not transitive: `eq_within(a, b)` and `eq_within(b, c)` do not imply
+    /// `eq_within(a, c)`. Callers building a coincidence chain (e.g.
+    /// `validate()`) must check transitivity explicitly rather than
+    /// relying on this pairwise.
+    pub fn eq_within(&self, a: f64, b: f64) -> bool {
+        (a - b).abs() < self.linear
+    }
+
+    /// True if `angle` (radians between two directions, assumed already in
+    /// `[-PI, PI]` — e.g. an `atan2` result — with no wraparound
+    /// normalization) is within angular tolerance of parallel (`0`) or
+    /// antiparallel (`PI`). A direction and its reverse are the same line
+    /// for most CAD purposes (see docs/decisions.md, PR #18).
+    pub fn is_parallel(&self, angle: f64) -> bool {
+        let magnitude = angle.abs();
+        magnitude < self.angular || (magnitude - PI).abs() < self.angular
+    }
+}
+
+impl Default for Tolerance {
+    /// Parasolid-matching defaults: `1e-5` mm linear, `1e-11` rad angular.
+    ///
+    /// Chosen to match Parasolid's published precision conventions: for
+    /// geometry produced to them, a tighter tolerance than the source kernel's
+    /// turns valid bodies into leaky ones.
+    fn default() -> Self {
+        Self::new(1e-5, 1e-11).expect("default tolerance values are positive and finite")
+    }
+}
+
+fn is_positive_finite(value: f64) -> bool {
+    value.is_finite() && value > 0.0
+}

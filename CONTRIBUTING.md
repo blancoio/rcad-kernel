@@ -1,0 +1,9 @@
+# Contributing
+
+Thank you for your interest in rcad.
+
+For now, pull requests are only accepted from repository collaborators. Pull
+requests from anyone else will be closed without review.
+
+Every contributor other than the project owner must agree to the
+[Contributor License Agreement](CLA.md) before a contribution can be merged.
