@@ -56,21 +56,26 @@ impl Circle {
 
     /// The `k`-th derivative at `u`, for `k >= 1`.
     pub(crate) fn derivative(&self, u: f64, k: usize) -> Vector3 {
-        let (sin, cos) = u.sin_cos();
-        // Each differentiation is a quarter turn. Swapping components is
-        // exact, where adding k * PI / 2 to the angle would round.
-        let (x, y) = match k % 4 {
-            0 => (cos, sin),
-            1 => (-sin, cos),
-            2 => (-cos, -sin),
-            _ => (sin, -cos),
-        };
+        let (x, y) = unit_circle_derivative(u, k);
         (self.frame.x_axis() * x + self.frame.y_axis() * y) * self.radius
     }
 
     /// The position at `u`, whether or not it is in the domain.
     fn point_at(&self, u: f64) -> Point3 {
         self.frame.origin() + self.radial(u) * self.radius
+    }
+}
+
+/// The `k`-th derivative of `(cos(angle), sin(angle))`; itself for `k = 0`.
+pub(crate) fn unit_circle_derivative(angle: f64, k: usize) -> (f64, f64) {
+    let (sin, cos) = angle.sin_cos();
+    // Each differentiation is a quarter turn. Swapping components is exact,
+    // where adding k * PI / 2 to the angle would round.
+    match k % 4 {
+        0 => (cos, sin),
+        1 => (-sin, cos),
+        2 => (-cos, -sin),
+        _ => (sin, -cos),
     }
 }
 

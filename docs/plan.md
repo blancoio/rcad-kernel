@@ -53,7 +53,7 @@ with attribution when it informs a choice here.
   outlives the task, so record it in `docs/decisions.md`.
   _Depends on: 4._
 
-- [ ] **6. `topology`: arena storage and halfedge types.**
+- [x] **6. `topology`: arena storage and halfedge types.**
   Generational-index arenas (one per entity type) for `Vertex`, `HalfEdge`,
   `Edge`, `Loop`, `Face`, `Shell`. Two decisions to make explicitly and
   record in `docs/decisions.md`: whether `Edge` is a distinct arena type or
@@ -61,7 +61,7 @@ with attribution when it informs a choice here.
   directly or in a side table. No operations yet — structure only.
   _Depends on: 1._
 
-- [ ] **6a. `geometry`, `topology`: 2D curves for p-curves.**
+- [x] **6a. `geometry`, `topology`: 2D curves for p-curves.**
   A curve type in a surface's (u, v) parameter space, which `Curve` cannot
   express because it is 3D only. 2D point and vector types, a trait with
   domain, evaluation and derivatives to at least order 2, and line and

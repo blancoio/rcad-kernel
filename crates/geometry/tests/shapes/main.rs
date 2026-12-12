@@ -5,6 +5,7 @@
 
 mod circle;
 mod contract;
+mod curve2;
 mod cylinder;
 mod fixtures;
 mod frame;
