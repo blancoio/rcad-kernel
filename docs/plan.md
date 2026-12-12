@@ -86,7 +86,7 @@ with attribution when it informs a choice here.
   tests assert the Euler-Poincaré invariant holds after every operation.
   _Depends on: 6, 7._
 
-- [ ] **9. `topology`: Euler operators, part 2.**
+- [x] **9. `topology`: Euler operators, part 2.**
   `MEF` (make edge-face) and `KEMH` (kill edge, make hole), plus inverses.
   Completes the set needed for closed solids with holes.
   _Depends on: 8._

@@ -196,7 +196,9 @@ impl Body {
     ///
     /// That halfedge is on the new face, along with those from `to` round to
     /// `from`. The rest of the loop, and any other loops of the face, stay
-    /// where they are.
+    /// where they are. To take a hole along, join it to the part that moves
+    /// with [`make_edge_kill_hole`](Self::make_edge_kill_hole), and cut it free
+    /// again afterwards.
     ///
     /// The two corners can be the same. The edge is then closed, and bounds
     /// the new face alone.
@@ -327,6 +329,93 @@ impl Body {
         self.faces.remove(old_face)?;
         self.loops.remove(old_loop)?;
         Ok(())
+    }
+
+    /// KEMH: removes an edge that has one loop on both sides, splitting the
+    /// loop in two. The part `halfedge` runs to becomes a hole in the same
+    /// face, and is returned; the part it runs from stays the loop it was.
+    /// Either can be left a lone vertex.
+    ///
+    /// Which part is really the hole depends on the geometry, so it is for
+    /// the caller to choose `halfedge` or its twin.
+    ///
+    /// Fails with [`TopologyError::EdgeBetweenLoops`] if the sides of the edge
+    /// are in different loops, or if the body has no room for another loop.
+    pub fn kill_edge_make_hole(
+        &mut self,
+        halfedge: Handle<HalfEdge>,
+    ) -> Result<Handle<Loop>, TopologyError> {
+        let out = self.halfedges.get(halfedge)?;
+        let (start, twin, next) = (out.origin, out.twin, out.next);
+        let (edge, old_loop) = (out.edge, out.parent_loop);
+        let back = self.halfedges.get(twin)?;
+        let end = back.origin;
+        if back.parent_loop != old_loop {
+            return Err(TopologyError::EdgeBetweenLoops);
+        }
+        let moved = self.run(next, twin)?;
+        let face = self.loops.get(old_loop)?.face;
+        let hole = self.loops.insert(Loop {
+            face,
+            boundary: boundary_of(moved.first().copied(), end),
+        })?;
+
+        let rest = self.detach(twin, halfedge)?;
+        self.detach(halfedge, twin)?;
+        self.loops.get_mut(old_loop)?.boundary = boundary_of(rest, start);
+        self.reassign(&moved, hole, None)?;
+        self.faces.get_mut(face)?.inner.push(hole);
+        self.halfedges.remove(halfedge)?;
+        self.halfedges.remove(twin)?;
+        self.edges.remove(edge)?;
+        Ok(hole)
+    }
+
+    /// MEKH, the inverse of
+    /// [`kill_edge_make_hole`](Self::kill_edge_make_hole): makes an edge from
+    /// `from` to a corner of a hole in the same face, making the hole part of
+    /// the loop of `from`. Returns the halfedge running to the hole, which is
+    /// the way the edge's curve must run.
+    ///
+    /// Fails with [`TopologyError::NotAnotherHole`] if `hole` is not in an
+    /// inner loop of the face, or is in the loop of `from`,
+    /// [`TopologyError::LoopHasEdges`] as for
+    /// [`make_edge_vertex`](Self::make_edge_vertex), or if the body has no room
+    /// for more entities.
+    pub fn make_edge_kill_hole(
+        &mut self,
+        from: Corner,
+        hole: Corner,
+        geometry: EdgeGeometry,
+    ) -> Result<Handle<HalfEdge>, TopologyError> {
+        let (from, to) = (self.place(from)?, self.place(hole)?);
+        let (kept_loop, old_loop) = (from.parent_loop, to.parent_loop);
+        let face = self.loops.get(kept_loop)?.face;
+        if old_loop == kept_loop || !self.faces.get(face)?.inner.contains(&old_loop) {
+            return Err(TopologyError::NotAnotherHole);
+        }
+        let moved = match to.neighbours {
+            Some((last, first)) => {
+                let mut moved = self.run(first, last)?;
+                moved.push(last);
+                moved
+            }
+            None => Vec::new(),
+        };
+
+        let (out, back) = self.insert_edge(from.vertex, to.vertex, kept_loop, geometry)?;
+        self.attach(&from, back, out)?;
+        self.attach(&to, out, back)?;
+        self.reassign(&moved, kept_loop, None)?;
+        if from.neighbours.is_none() {
+            self.loops.get_mut(kept_loop)?.boundary = LoopBoundary::HalfEdges(out);
+        }
+        self.faces
+            .get_mut(face)?
+            .inner
+            .retain(|&inner| inner != old_loop);
+        self.loops.remove(old_loop)?;
+        Ok(out)
     }
 
     /// Fails with [`TopologyError::LoopHasEdges`] if `corner` is the lone
@@ -620,6 +709,33 @@ mod tests {
         assert_eq!(counts(&body), before);
         body.faces.get_mut(face).unwrap().inner.clear();
         assert_eq!(body.kill_edge_face(out, None), Ok(()));
+    }
+
+    // Cutting a hole free makes a loop, and joining it makes three entities.
+    #[test]
+    fn running_out_of_ids_while_changing_holes_changes_nothing() {
+        for remaining in 0..=4 {
+            let mut body = Body::new(IdSource::with_remaining(8 + remaining));
+            let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+            let out = body
+                .make_edge_vertex(Corner::LoneVertex(outer), END, segment())
+                .unwrap();
+            let before = state(&body);
+            let cut = body.kill_edge_make_hole(out);
+            let Ok(hole) = cut else {
+                assert_eq!((cut, remaining), (Err(TopologyError::IdsExhausted), 0));
+                assert_eq!(state(&body), before);
+                continue;
+            };
+            let before = state(&body);
+            let (from, to) = (Corner::LoneVertex(outer), Corner::LoneVertex(hole));
+            let made = body.make_edge_kill_hole(from, to, segment());
+            assert_eq!(made.is_ok(), remaining == 4);
+            if remaining < 4 {
+                assert_eq!(made, Err(TopologyError::IdsExhausted));
+                assert_eq!(state(&body), before, "{remaining} left");
+            }
+        }
     }
 
     #[test]
