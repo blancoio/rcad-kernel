@@ -53,7 +53,7 @@ with attribution when it informs a choice here.
   outlives the task, so record it in `docs/decisions.md`.
   _Depends on: 4._
 
-- [ ] **6. `topology`: arena storage and halfedge types.**
+- [x] **6. `topology`: arena storage and halfedge types.**
   Generational-index arenas (one per entity type) for `Vertex`, `HalfEdge`,
   `Edge`, `Loop`, `Face`, `Shell`. Two decisions to make explicitly and
   record in `docs/decisions.md`: whether `Edge` is a distinct arena type or
