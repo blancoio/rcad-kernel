@@ -1,4 +1,4 @@
-use crate::{GeometryError, Point3, Vector3};
+use crate::{GeometryError, Point2, Point3, Vector2, Vector3};
 
 /// The highest derivative order any curve or surface can be asked for.
 ///
@@ -48,6 +48,41 @@ impl CurveDerivatives {
     /// The `k`-th derivative, or `None` if `k` is zero (see
     /// [`point`](Self::point)) or above the order that was computed.
     pub fn get(&self, k: usize) -> Option<Vector3> {
+        self.vectors.get(k.checked_sub(1)?).copied()
+    }
+}
+
+/// A parameter-space curve's position and derivatives at one parameter value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Curve2Derivatives {
+    point: Point2,
+    /// Order `k` is at index `k - 1`.
+    vectors: Vec<Vector2>,
+}
+
+impl Curve2Derivatives {
+    /// Calls `derivative(k)` for each `k` in `1..=order`, ascending.
+    ///
+    /// Fails if `order` is above [`MAX_DERIVATIVE_ORDER`].
+    pub fn from_fn(
+        point: Point2,
+        order: usize,
+        derivative: impl FnMut(usize) -> Vector2,
+    ) -> Result<Self, GeometryError> {
+        check_order(order)?;
+        Ok(Self {
+            point,
+            vectors: (1..=order).map(derivative).collect(),
+        })
+    }
+
+    pub fn point(&self) -> Point2 {
+        self.point
+    }
+
+    /// The `k`-th derivative, or `None` if `k` is zero (see
+    /// [`point`](Self::point)) or above the order that was computed.
+    pub fn get(&self, k: usize) -> Option<Vector2> {
         self.vectors.get(k.checked_sub(1)?).copied()
     }
 }

@@ -58,26 +58,38 @@ impl Body {
 mod tests {
     use super::*;
     use crate::{Handle, LoopBoundary};
-    use geometry::{Frame, Line, ParameterRange, Plane, Point3, Vector3};
+    use geometry::{
+        Curve, Curve2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3,
+        Surface, Vector2, Vector3,
+    };
     use numeric::Tolerance;
+    use std::f64::consts::TAU;
     use std::sync::Arc;
 
     const START: Point3 = Point3::new(0.0, 0.0, 0.0);
     const END: Point3 = Point3::new(1.0, 0.0, 0.0);
 
-    /// One face whose only boundary is a vertex at `START`.
-    fn seed() -> (Body, Handle<Vertex>, Handle<Loop>) {
+    fn frame() -> Frame {
         let z = Vector3::new(0.0, 0.0, 1.0);
         let x = Vector3::new(1.0, 0.0, 0.0);
-        let side = ParameterRange::new(-2.0, 2.0).unwrap();
-        let frame = Frame::new(START, z, x, Tolerance::default()).unwrap();
-        let plane = Plane::new(frame, side, side, Tolerance::default()).unwrap();
+        Frame::new(START, z, x, Tolerance::default()).unwrap()
+    }
 
+    fn plane() -> Arc<Plane> {
+        let side = ParameterRange::new(-2.0, 2.0).unwrap();
+        Arc::new(Plane::new(frame(), side, side, Tolerance::default()).unwrap())
+    }
+
+    /// One face on `surface` whose only boundary is a vertex at `position`.
+    fn seed(
+        surface: Arc<dyn Surface + Send + Sync>,
+        position: Point3,
+    ) -> (Body, Handle<Vertex>, Handle<Loop>) {
         let mut body = Body::new();
         let vertex = body
             .vertices
             .insert(Vertex {
-                position: START,
+                position,
                 outgoing: None,
             })
             .unwrap();
@@ -95,7 +107,7 @@ mod tests {
                 shell,
                 outer,
                 inner: Vec::new(),
-                surface: Arc::new(plane),
+                surface,
             })
             .unwrap();
         (body, vertex, outer)
@@ -103,7 +115,7 @@ mod tests {
 
     #[test]
     fn lone_vertex_is_reachable_from_its_shell() {
-        let (body, vertex, outer) = seed();
+        let (body, vertex, outer) = seed(plane(), START);
         let (shell_handle, shell) = body.shells().iter().next().unwrap();
         let face = body.faces().get(shell.faces()[0]).unwrap();
         assert_eq!(face.shell(), shell_handle);
@@ -121,7 +133,11 @@ mod tests {
     // tells the two sides apart.
     #[test]
     fn twins_can_share_a_face() {
-        let (mut body, start, outer) = seed();
+        let (mut body, start, outer) = seed(plane(), START);
+        let line = Line::between(START, END, Tolerance::default()).unwrap();
+        let origin = Point2::new(0.0, 0.0);
+        let pcurve = Line2::new(origin, Vector2::new(1.0, 0.0), line.domain()).unwrap();
+        let pcurve: Arc<dyn Curve2 + Send + Sync> = Arc::new(pcurve);
         let end = body
             .vertices
             .insert(Vertex {
@@ -137,13 +153,13 @@ mod tests {
             prev: other,
             edge,
             parent_loop: outer,
+            pcurve: pcurve.clone(),
         };
         // The first is its own twin until the second exists.
         let there = body.halfedges.next_handle().unwrap();
         body.halfedges.insert(halfedge(start, there)).unwrap();
         let back = body.halfedges.insert(halfedge(end, there)).unwrap();
         *body.halfedges.get_mut(there).unwrap() = halfedge(start, back);
-        let line = Line::between(START, END, Tolerance::default()).unwrap();
         body.edges
             .insert(Edge {
                 halfedge: there,
@@ -174,5 +190,60 @@ mod tests {
             curve.evaluate(curve.domain().start()),
             Ok(origin.position())
         );
+    }
+
+    // The two sides of a seam share an edge and a face. Their p-curves are a
+    // turn apart, and each reaches the edge's curve at the same parameter.
+    #[test]
+    fn each_side_of_a_seam_has_its_own_pcurve() {
+        let t = Tolerance::default();
+        let height = ParameterRange::new(0.0, 3.0).unwrap();
+        let cylinder = Cylinder::new(frame(), 1.0, ParameterRange::FULL_TURN, height, t).unwrap();
+        let (bottom, top) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 3.0));
+        let (mut body, start, outer) = seed(Arc::new(cylinder), bottom);
+        let end = body
+            .vertices
+            .insert(Vertex {
+                position: top,
+                outgoing: None,
+            })
+            .unwrap();
+        let edge = body.edges.next_handle().unwrap();
+        let side = |origin, other, u| HalfEdge {
+            origin,
+            twin: other,
+            next: other,
+            prev: other,
+            edge,
+            parent_loop: outer,
+            pcurve: Arc::new(
+                Line2::new(Point2::new(u, 0.0), Vector2::new(0.0, 1.0), height).unwrap(),
+            ),
+        };
+        let up = body.halfedges.next_handle().unwrap();
+        body.halfedges.insert(side(start, up, TAU)).unwrap();
+        let down = body.halfedges.insert(side(end, up, 0.0)).unwrap();
+        body.halfedges.get_mut(up).unwrap().twin = down;
+        let seam = Line::between(bottom, top, t).unwrap();
+        body.edges
+            .insert(Edge {
+                halfedge: up,
+                curve: Arc::new(seam),
+            })
+            .unwrap();
+
+        let curve = body.edges().get(edge).unwrap().curve();
+        for (handle, u) in [(up, TAU), (down, 0.0)] {
+            let halfedge = body.halfedges().get(handle).unwrap();
+            let face = body.loops().get(halfedge.parent_loop()).unwrap().face();
+            let surface = body.faces().get(face).unwrap().surface();
+            assert_eq!(halfedge.pcurve().domain(), curve.domain());
+            for parameter in [0.0, 1.0, 3.0] {
+                let p = halfedge.pcurve().evaluate(parameter).unwrap();
+                assert_eq!(p.u, u);
+                let gap = surface.evaluate(p.u, p.v).unwrap() - curve.evaluate(parameter).unwrap();
+                assert!(t.is_zero(gap.length() * 100.0), "{gap:?}");
+            }
+        }
     }
 }
