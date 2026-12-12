@@ -314,6 +314,10 @@ fn error_messages_put_each_value_in_its_place() {
             GeometryError::UndefinedNormal { u: 1.0, v: 0.5 },
             "surface normal is undefined at (1, 0.5)",
         ),
+        (
+            GeometryError::ExceedsFullTurn { domain },
+            "angular domain [1, 2] is longer than a full turn",
+        ),
     ] {
         assert_eq!(error.to_string(), message);
     }
