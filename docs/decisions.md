@@ -58,3 +58,19 @@ construction. Rejected: accepting them and leaving `validate()` to find them.
 `GeometryError` is local to `geometry`. Rejected: a shared kernel error
 type, revisited as the `Tolerance` entry asked; two crates' errors still have
 no variant in common.
+
+## PR #4 — 2026-12-11
+
+Seams are explicit, as in OpenCascade: a full `Cylinder` has an ordinary
+closed `u` domain, parameters never wrap, and a face going all the way round
+has a seam edge used once from each side. Rejected: avoiding seams, as ACIS
+does, which gives the lateral face two boundary loops with neither of them
+the outer one, and makes every parameter-space operation handle wrapping.
+Both halfedges of a seam lie on one face, so p-curves must be per halfedge.
+
+An arc is a `Circle` with a shorter domain. Rejected: a separate `Arc` type,
+which would duplicate every method to differ only in its domain.
+
+Angular domains may start anywhere but cover at most one turn, checked as
+`end > start + TAU`. Rejected: `length() > TAU`, where rounding rejects some
+full turns, and a tolerance on the angle.
