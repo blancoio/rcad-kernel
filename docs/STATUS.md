@@ -7,7 +7,8 @@ The task checklist is [plan.md](plan.md).
 
 - [ ] Phase 1, scaffolding, primitives and structure: 9 of 15 tasks done
 - [ ] Phase 2, exact arithmetic: 0 of 3 tasks done
-- [ ] Later phases: not yet broken into tasks
+- [ ] Later phases: not yet broken into tasks. Phase 3 has a
+  [planning brief](drafts/phase-3.md)
 
 ## Latest numbers
 
