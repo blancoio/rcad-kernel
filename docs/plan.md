@@ -61,6 +61,18 @@ with attribution when it informs a choice here.
   directly or in a side table. No operations yet — structure only.
   _Depends on: 1._
 
+- [ ] **6a. `geometry`, `topology`: 2D curves for p-curves.**
+  A curve type in a surface's (u, v) parameter space, which `Curve` cannot
+  express because it is 3D only. 2D point and vector types, a trait with
+  domain, evaluation and derivatives to at least order 2, and line and
+  circle implementors: enough for every edge of the box and the cylinder
+  (tasks 12 and 13). Decide whether a p-curve must share its 3D edge curve's
+  parameterization, and record it in `docs/decisions.md`. Attach p-curves to
+  halfedges where task 6 decided they live. Tests check that p-curves mapped
+  through `Plane` and `Cylinder` land on the matching 3D curves within
+  tolerance, including both sides of the seam.
+  _Depends on: 5, 6._
+
 - [ ] **7. `topology`: stable IDs.**
   Persistent IDs assigned at creation, never reused or renumbered, mapped
   to and from arena handles. Separate from generational indices — see
