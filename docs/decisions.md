@@ -155,3 +155,19 @@ cannot share a parameter with a circle on a plane facing against its axis.
 
 Parameter-space shapes take no tolerance. Rejected: the linear tolerance,
 which is a length in model space.
+
+## PR #12 — 2026-12-11
+
+Every body of a model shares one `IdSource`, a required argument of
+`Body::new`. Rejected: a counter per body, where combining two bodies forces
+renumbering, which the design forbids; a global counter, which the design also
+forbids; and random IDs, which need a source of randomness and make test
+output differ between runs. Expensive to reverse once IDs are persisted.
+
+One untyped `StableId` serves every kind of entity. Rejected: an ID type per
+kind, as handles have. The feature tree and STEP export hold IDs of mixed
+kinds, and since no two entities share an ID, a lookup in the wrong kind fails
+instead of reaching another entity.
+
+IDs are stored beside entities, in `Entities`. Rejected: a field in each
+entity, which replacing the entity could change.
