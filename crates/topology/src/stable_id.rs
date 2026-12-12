@@ -32,14 +32,23 @@ impl IdSource {
     pub(crate) fn next_id(&self) -> Result<StableId, TopologyError> {
         // Relaxed, because only the uniqueness of the number matters, not its
         // order relative to other memory.
-        self.last
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
-                last.checked_add(1)
-            })
-            .ok()
-            .and_then(|last| NonZeroU64::MIN.checked_add(last))
-            .map(StableId)
-            .ok_or(TopologyError::IdsExhausted)
+        let mut last = self.last.load(Ordering::Relaxed);
+        loop {
+            let next = last
+                .checked_add(1)
+                .and_then(NonZeroU64::new)
+                .ok_or(TopologyError::IdsExhausted)?;
+            match self.last.compare_exchange_weak(
+                last,
+                next.get(),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return Ok(StableId(next)),
+                // Another thread took that number first.
+                Err(current) => last = current,
+            }
+        }
     }
 }
 
