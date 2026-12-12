@@ -53,13 +53,24 @@ with attribution when it informs a choice here.
   outlives the task, so record it in `docs/decisions.md`.
   _Depends on: 4._
 
+- [ ] **5a. `geometry`: 2D curves for p-curves.**
+  A curve type in a surface's (u, v) parameter space, which `Curve` cannot
+  express because it is 3D only. 2D point and vector types, a trait with
+  domain, evaluation and derivatives to at least order 2, and line and
+  circle implementors: enough for every edge of the box and the cylinder
+  (tasks 12 and 13). Decide whether a p-curve must share its 3D edge curve's
+  parameterization, and record it in `docs/decisions.md`. Tests check that
+  p-curves mapped through `Plane` and `Cylinder` land on the matching 3D
+  curves within tolerance, including both sides of the seam.
+  _Depends on: 5._
+
 - [ ] **6. `topology`: arena storage and halfedge types.**
   Generational-index arenas (one per entity type) for `Vertex`, `HalfEdge`,
   `Edge`, `Loop`, `Face`, `Shell`. Two decisions to make explicitly and
   record in `docs/decisions.md`: whether `Edge` is a distinct arena type or
   folded into `HalfEdge.twin`, and whether p-curves live on `HalfEdge`
   directly or in a side table. No operations yet — structure only.
-  _Depends on: 1._
+  _Depends on: 1, 5a._
 
 - [ ] **7. `topology`: stable IDs.**
   Persistent IDs assigned at creation, never reused or renumbered, mapped

@@ -5,7 +5,7 @@ The task checklist is [plan.md](plan.md).
 
 ## Milestones
 
-- [ ] Phase 1, scaffolding, primitives and structure: 5 of 14 tasks done
+- [ ] Phase 1, scaffolding, primitives and structure: 5 of 15 tasks done
 - [ ] Phase 2, exact arithmetic: 0 of 3 tasks done
 - [ ] Later phases: not yet broken into tasks
 
