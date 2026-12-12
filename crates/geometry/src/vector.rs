@@ -1,0 +1,127 @@
+use crate::GeometryError;
+use std::ops::{Add, Mul, Sub};
+
+/// A position in model space, in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Point3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+/// A displacement or direction in model space. Not necessarily unit length.
+///
+/// Distinct from [`Point3`] so that adding two positions, or taking the
+/// length of one, does not compile.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Vector3 {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+}
+
+impl Point3 {
+    pub const fn new(x: f64, y: f64, z: f64) -> Self {
+        Self { x, y, z }
+    }
+
+    pub(crate) fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+}
+
+impl Vector3 {
+    pub const ZERO: Self = Self::new(0.0, 0.0, 0.0);
+
+    pub const fn new(x: f64, y: f64, z: f64) -> Self {
+        Self { x, y, z }
+    }
+
+    pub fn dot(self, other: Self) -> f64 {
+        self.x * other.x + self.y * other.y + self.z * other.z
+    }
+
+    /// Right-handed cross product.
+    pub fn cross(self, other: Self) -> Self {
+        Self::new(
+            self.y * other.z - self.z * other.y,
+            self.z * other.x - self.x * other.z,
+            self.x * other.y - self.y * other.x,
+        )
+    }
+
+    pub fn length(self) -> f64 {
+        self.dot(self).sqrt()
+    }
+
+    /// The unit vector in this direction.
+    ///
+    /// Fails if the vector is zero or not finite. No tolerance applies: a
+    /// short vector still has a direction, and whether it is *too* short is
+    /// a question about the geometry it came from.
+    pub fn normalized(self) -> Result<Self, GeometryError> {
+        let largest = self.x.abs().max(self.y.abs()).max(self.z.abs());
+        // Dividing by the largest component first keeps the squares in
+        // `length` from overflowing or underflowing.
+        let scaled = Self::new(self.x / largest, self.y / largest, self.z / largest);
+        let length = scaled.length();
+        // NaN for a zero, infinite or NaN component.
+        if length.is_nan() {
+            return Err(GeometryError::InvalidDirection);
+        }
+        Ok(Self::new(
+            scaled.x / length,
+            scaled.y / length,
+            scaled.z / length,
+        ))
+    }
+}
+
+impl Add<Vector3> for Point3 {
+    type Output = Self;
+
+    fn add(self, v: Vector3) -> Self {
+        Self::new(self.x + v.x, self.y + v.y, self.z + v.z)
+    }
+}
+
+impl Sub<Vector3> for Point3 {
+    type Output = Self;
+
+    fn sub(self, v: Vector3) -> Self {
+        Self::new(self.x - v.x, self.y - v.y, self.z - v.z)
+    }
+}
+
+impl Add for Vector3 {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        Self::new(self.x + other.x, self.y + other.y, self.z + other.z)
+    }
+}
+
+impl Sub for Point3 {
+    type Output = Vector3;
+
+    /// The displacement from `other` to `self`.
+    fn sub(self, other: Self) -> Vector3 {
+        Vector3::new(self.x - other.x, self.y - other.y, self.z - other.z)
+    }
+}
+
+impl Sub for Vector3 {
+    type Output = Self;
+
+    fn sub(self, other: Self) -> Self {
+        Self::new(self.x - other.x, self.y - other.y, self.z - other.z)
+    }
+}
+
+impl Mul<f64> for Vector3 {
+    type Output = Self;
+
+    fn mul(self, scale: f64) -> Self {
+        Self::new(self.x * scale, self.y * scale, self.z * scale)
+    }
+}

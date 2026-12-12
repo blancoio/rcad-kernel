@@ -1,0 +1,84 @@
+use crate::parameter_range::check_extent;
+use crate::{BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+
+/// A straight segment, `C(u) = origin + u * direction`.
+///
+/// `direction` is unit length, so `u` is a signed distance in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Line {
+    origin: Point3,
+    direction: Vector3,
+    domain: ParameterRange,
+}
+
+impl Line {
+    /// The part of the line through `origin` along `direction` that `domain`
+    /// covers. `direction` is normalized, so its length does not scale the
+    /// parameter.
+    ///
+    /// Fails if `origin` is not finite, `direction` has no direction, or the
+    /// segment's length is zero within `tolerance`.
+    pub fn new(
+        origin: Point3,
+        direction: Vector3,
+        domain: ParameterRange,
+        tolerance: Tolerance,
+    ) -> Result<Self, GeometryError> {
+        if !origin.is_finite() {
+            return Err(GeometryError::NonFinitePoint);
+        }
+        domain.check_extent(tolerance)?;
+        Ok(Self {
+            origin,
+            direction: direction.normalized()?,
+            domain,
+        })
+    }
+
+    /// The segment from `start` to `end`, with domain `[0, distance]`.
+    ///
+    /// Fails if either point is not finite, they coincide within
+    /// `tolerance`, or computing their distance overflows.
+    pub fn between(
+        start: Point3,
+        end: Point3,
+        tolerance: Tolerance,
+    ) -> Result<Self, GeometryError> {
+        if !start.is_finite() || !end.is_finite() {
+            return Err(GeometryError::NonFinitePoint);
+        }
+        let span = end - start;
+        let length = span.length();
+        // Before building the range, which would report coincident points as
+        // an invalid range instead.
+        check_extent(length, tolerance)?;
+        Self::new(start, span, ParameterRange::new(0.0, length)?, tolerance)
+    }
+}
+
+impl Curve for Line {
+    fn domain(&self) -> ParameterRange {
+        self.domain
+    }
+
+    fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
+        self.domain.check(u)?;
+        Ok(self.origin + self.direction * u)
+    }
+
+    fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {
+        let point = self.evaluate(u)?;
+        CurveDerivatives::from_fn(point, order, |k| match k {
+            1 => self.direction,
+            _ => Vector3::ZERO,
+        })
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        BoundingBox::from_corners(
+            self.evaluate(self.domain.start())?,
+            self.evaluate(self.domain.end())?,
+        )
+    }
+}

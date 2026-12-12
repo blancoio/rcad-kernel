@@ -33,7 +33,7 @@ with attribution when it informs a choice here.
   Document the dynamic range and the 100x guard band in rustdoc.
   _Depends on: 1._
 
-- [ ] **3. `geometry`: `Curve` and `Surface` traits.**
+- [x] **3. `geometry`: `Curve` and `Surface` traits.**
   Trait signatures only, no implementors. Must include
   `derivatives(u, order)` / `derivatives(u, v, order)` supporting at least
   order 2, plus `evaluate`, `normal` (surfaces), parameter domain, and
@@ -41,7 +41,7 @@ with attribution when it informs a choice here.
   doing traits before implementors.
   _Depends on: 1._
 
-- [ ] **4. `geometry`: `Line` and `Plane`.**
+- [x] **4. `geometry`: `Line` and `Plane`.**
   First trait implementors. Unit tests for evaluation, derivatives, normals,
   bounding boxes, and behaviour outside the parameter domain.
   _Depends on: 2, 3._

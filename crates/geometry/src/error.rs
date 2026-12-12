@@ -1,0 +1,61 @@
+use crate::ParameterRange;
+use std::fmt;
+
+/// Error returned by fallible operations in the `geometry` crate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum GeometryError {
+    /// Range bounds were not finite with `start < end`.
+    InvalidParameterRange { start: f64, end: f64 },
+    /// A curve or surface was evaluated outside its parameter domain.
+    ParameterOutOfDomain {
+        parameter: f64,
+        domain: ParameterRange,
+    },
+    /// More derivatives were requested than the implementor provides.
+    UnsupportedDerivativeOrder { requested: usize, max: usize },
+    /// The surface has no normal here, e.g. at a cone apex.
+    UndefinedNormal { u: f64, v: f64 },
+    /// A bounding box corner had a NaN or infinite coordinate.
+    NonFiniteBoundingBox,
+    /// A defining point had a NaN or infinite coordinate.
+    NonFinitePoint,
+    /// A vector used as a direction was zero or not finite.
+    InvalidDirection,
+    /// Two axes that must span a plane were parallel within tolerance.
+    ParallelAxes,
+    /// A length was zero within tolerance, collapsing the geometry.
+    ExtentBelowTolerance { extent: f64 },
+}
+
+impl fmt::Display for GeometryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidParameterRange { start, end } => write!(
+                f,
+                "parameter range [{start}, {end}] must be finite with start < end"
+            ),
+            Self::ParameterOutOfDomain { parameter, domain } => write!(
+                f,
+                "parameter {parameter} is outside the domain [{}, {}]",
+                domain.start(),
+                domain.end()
+            ),
+            Self::UnsupportedDerivativeOrder { requested, max } => write!(
+                f,
+                "derivative order {requested} requested, at most {max} supported"
+            ),
+            Self::UndefinedNormal { u, v } => {
+                write!(f, "surface normal is undefined at ({u}, {v})")
+            }
+            Self::NonFiniteBoundingBox => write!(f, "bounding box corners must be finite"),
+            Self::NonFinitePoint => write!(f, "point coordinates must be finite"),
+            Self::InvalidDirection => write!(f, "direction must be non-zero and finite"),
+            Self::ParallelAxes => write!(f, "axes must not be parallel"),
+            Self::ExtentBelowTolerance { extent } => {
+                write!(f, "extent {extent} mm is zero within tolerance")
+            }
+        }
+    }
+}
+
+impl std::error::Error for GeometryError {}
