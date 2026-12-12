@@ -11,6 +11,13 @@ pub enum TopologyError {
     UnknownId,
     /// An ID source has given out every ID.
     IdsExhausted,
+    /// The operation needs a loop that is a lone vertex, and this one has
+    /// edges.
+    LoopHasEdges,
+    /// The operation would remove a vertex that other edges still use.
+    VertexHasOtherEdges,
+    /// The operation would remove a shell that has more than one loop.
+    ShellHasOtherLoops,
 }
 
 impl fmt::Display for TopologyError {
@@ -20,6 +27,9 @@ impl fmt::Display for TopologyError {
             Self::ArenaFull => write!(f, "arena has no free slots left"),
             Self::UnknownId => write!(f, "ID does not refer to a live entity"),
             Self::IdsExhausted => write!(f, "no stable IDs left"),
+            Self::LoopHasEdges => write!(f, "loop has edges, expected a lone vertex"),
+            Self::VertexHasOtherEdges => write!(f, "vertex is used by other edges"),
+            Self::ShellHasOtherLoops => write!(f, "shell has other loops"),
         }
     }
 }

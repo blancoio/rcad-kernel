@@ -162,7 +162,10 @@ Every body of a model shares one `IdSource`, a required argument of
 `Body::new`. Rejected: a counter per body, where combining two bodies forces
 renumbering, which the design forbids; a global counter, which the design also
 forbids; and random IDs, which need a source of randomness and make test
-output differ between runs. Expensive to reverse once IDs are persisted.
+output differ between runs. Moving to a narrower scope later would be cheap;
+moving from a counter per body to a shared one would not, once IDs are
+persisted. Models created separately can still have equal IDs, so importing
+one into another needs its own answer.
 
 One untyped `StableId` serves every kind of entity. Rejected: an ID type per
 kind, as handles have. The feature tree and STEP export hold IDs of mixed
@@ -171,3 +174,20 @@ instead of reaching another entity.
 
 IDs are stored beside entities, in `Entities`. Rejected: a field in each
 entity, which replacing the entity could change.
+
+## PR #14 — 2026-12-11
+
+Euler operators attach edges at a `Corner`: a loop's lone vertex, or the start
+of a given halfedge. Rejected: naming only the vertex, which is ambiguous once
+it has two edges. Expensive to reverse, since every caller names corners.
+
+`make_edge_vertex` only adds a vertex with no other edges. Rejected:
+Mäntylä's general form, which splits a vertex and shares out its edges. That
+moves the ends of edges whose curves are already fixed.
+
+Operators do not check geometry. Rejected: checking that curves and p-curves
+meet their vertices, which needs a tolerance in every operator and repeats what
+`validate()` has to do anyway.
+
+An operator that fails partway removes what it added. Rejected: leaving the
+body for `validate()` to reject, which loses the caller's model.
