@@ -17,9 +17,10 @@ use std::fmt;
 /// model extent of roughly 1 km (`1e6` mm) before the ratio (`1e11`)
 /// exhausts the available guard band — beyond that, two points meant to be
 /// farther apart than the tolerance can round to the same `f64` and be
-/// reported as coincident even though they shouldn't be. Phase 2's exact
-/// predicates do not lift this limit: the difference is lost when the
-/// coordinates are rounded to `f64`, before any comparison sees them.
+/// reported as coincident even though they shouldn't be. This is a phase 1
+/// limitation of backing `Tolerance` with plain `f64` comparisons, resolved
+/// in phase 2 by swapping the internals for exact predicates (no call-site
+/// changes required).
 ///
 /// # 100x guard band
 ///

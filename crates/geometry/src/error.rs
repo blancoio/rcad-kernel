@@ -23,10 +23,6 @@ pub enum GeometryError {
     InvalidDirection,
     /// Two axes that must span a plane were parallel within tolerance.
     ParallelAxes,
-    /// A radius was negative, NaN or infinite.
-    InvalidRadius { radius: f64 },
-    /// An angular domain was longer than one full turn.
-    ExceedsFullTurn { domain: ParameterRange },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
 }
@@ -55,15 +51,6 @@ impl fmt::Display for GeometryError {
             Self::NonFinitePoint => write!(f, "point coordinates must be finite"),
             Self::InvalidDirection => write!(f, "direction must be non-zero and finite"),
             Self::ParallelAxes => write!(f, "axes must not be parallel"),
-            Self::InvalidRadius { radius } => {
-                write!(f, "radius {radius} must be finite and not negative")
-            }
-            Self::ExceedsFullTurn { domain } => write!(
-                f,
-                "angular domain [{}, {}] is longer than a full turn",
-                domain.start(),
-                domain.end()
-            ),
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }

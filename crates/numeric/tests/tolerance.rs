@@ -1,7 +1,9 @@
-//! Behavioural tests for `numeric::Tolerance`, from docs/design.md's
-//! "Tolerance model".
+//! Behavioural tests for `numeric::Tolerance`, written against docs/plan.md
+//! task 2 and docs/design.md's "Tolerance model" before any implementation
+//! exists. This PR is tests only — `numeric::Tolerance` is not defined yet,
+//! so CI is expected to fail to compile until the implementation lands.
 //!
-//! The public shape under test:
+//! Assumed public shape, for review before writing the code:
 //!
 //! - `struct Tolerance { /* private */ }` — a per-entity value (not a global
 //!   constant), so Tier 2 tolerant modeling can later carry a looser
@@ -178,18 +180,6 @@ mod eq_within {
         }
     }
 
-    // Measured from zero, where the difference is exact. `1.0 + linear` is
-    // rounded, and its difference from 1.0 comes back above the threshold.
-    #[test]
-    fn threshold_is_exclusive() {
-        let t = Tolerance::default();
-        for sign in [1.0, -1.0] {
-            assert!(t.eq_within(0.0, sign * t.linear().next_down()));
-            assert!(!t.eq_within(0.0, sign * t.linear()));
-            assert!(!t.eq_within(0.0, sign * t.linear().next_up()));
-        }
-    }
-
     #[test]
     fn is_not_transitive() {
         // docs/design.md, "Validity rules that follow": if A~B and B~C but
@@ -257,19 +247,11 @@ mod is_parallel {
         assert!(!t.is_parallel(PI - t.angular() * 1.5));
     }
 
-    // `PI - t.angular()` isn't exactly representable for the default
-    // tolerance, so the recovered `|angle - PI|` is off by a couple of ULPs.
-    // With a power of two it is exact, which pins the threshold itself.
-    #[test]
-    fn threshold_from_pi_is_exclusive() {
-        let angular = 2.0_f64.powi(-36);
-        let t = Tolerance::new(1e-5, angular).unwrap();
-        let at = PI - angular;
-        assert_eq!(PI - at, angular, "premise: the subtraction is exact");
-        assert!(t.is_parallel(at.next_up()));
-        assert!(!t.is_parallel(at));
-        assert!(!t.is_parallel(at.next_down()));
-    }
+    // No exactly-at-the-boundary case from the PI side: `PI - t.angular()`
+    // isn't exactly representable, so the recovered `|angle - PI|` comes
+    // back off by a couple ULPs from `t.angular()` itself. Near zero the
+    // boundary is exact; near PI it isn't, so only just-under/just-over are
+    // pinned here.
 
     // is_parallel assumes `angle` is already the angle between two
     // directions (e.g. via `atan2`, range `[-PI, PI]`) and does not

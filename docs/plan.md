@@ -46,7 +46,7 @@ with attribution when it informs a choice here.
   bounding boxes, and behaviour outside the parameter domain.
   _Depends on: 2, 3._
 
-- [x] **5. `geometry`: `Circle`/`Arc` and `Cylinder`.**
+- [ ] **5. `geometry`: `Circle`/`Arc` and `Cylinder`.**
   The curved primitives. Cylinder introduces a **seam** (parameter space
   wraps in u) — decide and document in the PR whether seams are represented
   explicitly (OpenCascade-style) or avoided (ACIS-style). This decision

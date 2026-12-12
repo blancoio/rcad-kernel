@@ -3,17 +3,14 @@
 //! `contract` holds the checks every implementor must pass; the other
 //! modules run them and add what is specific to each shape.
 
-mod circle;
 mod contract;
-mod cylinder;
 mod fixtures;
 mod frame;
 mod line;
 mod plane;
 
-use geometry::{Frame, GeometryError, ParameterRange, Point3, Vector3};
+use geometry::{Frame, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
-use std::f64::consts::{PI, TAU};
 
 fn range(start: f64, end: f64) -> ParameterRange {
     ParameterRange::new(start, end).unwrap()
@@ -64,33 +61,4 @@ fn custom_tolerance_cases() -> [(f64, Tolerance, bool); 2] {
         (1e-3, Tolerance::new(1e-2, angular).unwrap(), false),
         (1e-7, Tolerance::new(1e-9, angular).unwrap(), true),
     ]
-}
-
-fn invalid_radii() -> [f64; 5] {
-    [
-        -1.0,
-        -f64::MIN_POSITIVE,
-        f64::NAN,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    ]
-}
-
-/// A full turn from any start must be accepted however `start + TAU` rounds,
-/// and the next float above it rejected.
-fn assert_turn_limit(build: impl Fn(ParameterRange) -> Result<(), GeometryError>) {
-    assert_eq!(build(ParameterRange::FULL_TURN), Ok(()));
-    assert_eq!(build(range(-PI, PI)), Ok(()));
-    for i in -50..50 {
-        let start = f64::from(i) * 0.37;
-        let end = start + TAU;
-        assert_eq!(build(range(start, end.next_down())), Ok(()), "{start}");
-        assert_eq!(build(range(start, end)), Ok(()), "{start}");
-        let domain = range(start, end.next_up());
-        assert_eq!(
-            build(domain),
-            Err(GeometryError::ExceedsFullTurn { domain }),
-            "{start}"
-        );
-    }
 }
