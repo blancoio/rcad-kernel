@@ -1,6 +1,6 @@
-use crate::{Arena, Edge, Face, HalfEdge, Loop, Shell, Vertex};
+use crate::{Edge, Entities, Face, HalfEdge, IdSource, Loop, Shell, Vertex};
 
-/// The topology of one model: an arena for each entity type.
+/// The topology of one model: a store for each entity type.
 ///
 /// Other crates can only read it. Changes go through Euler operators, which
 /// keep the links between entities consistent:
@@ -11,43 +11,51 @@ use crate::{Arena, Edge, Face, HalfEdge, Loop, Shell, Vertex};
 ///     let _ = body.vertices().remove(handle);
 /// }
 /// ```
-#[derive(Default)]
 pub struct Body {
-    pub(crate) vertices: Arena<Vertex>,
-    pub(crate) halfedges: Arena<HalfEdge>,
-    pub(crate) edges: Arena<Edge>,
-    pub(crate) loops: Arena<Loop>,
-    pub(crate) faces: Arena<Face>,
-    pub(crate) shells: Arena<Shell>,
+    pub(crate) vertices: Entities<Vertex>,
+    pub(crate) halfedges: Entities<HalfEdge>,
+    pub(crate) edges: Entities<Edge>,
+    pub(crate) loops: Entities<Loop>,
+    pub(crate) faces: Entities<Face>,
+    pub(crate) shells: Entities<Shell>,
 }
 
 impl Body {
-    /// A body with no entities.
-    pub fn new() -> Self {
-        Self::default()
+    /// A body with no entities, which takes their IDs from `ids`.
+    ///
+    /// Pass a clone of the same [`IdSource`] to every body of a model.
+    pub fn new(ids: IdSource) -> Self {
+        Self {
+            vertices: Entities::new(ids.clone()),
+            halfedges: Entities::new(ids.clone()),
+            edges: Entities::new(ids.clone()),
+            loops: Entities::new(ids.clone()),
+            faces: Entities::new(ids.clone()),
+            shells: Entities::new(ids),
+        }
     }
 
-    pub fn vertices(&self) -> &Arena<Vertex> {
+    pub fn vertices(&self) -> &Entities<Vertex> {
         &self.vertices
     }
 
-    pub fn halfedges(&self) -> &Arena<HalfEdge> {
+    pub fn halfedges(&self) -> &Entities<HalfEdge> {
         &self.halfedges
     }
 
-    pub fn edges(&self) -> &Arena<Edge> {
+    pub fn edges(&self) -> &Entities<Edge> {
         &self.edges
     }
 
-    pub fn loops(&self) -> &Arena<Loop> {
+    pub fn loops(&self) -> &Entities<Loop> {
         &self.loops
     }
 
-    pub fn faces(&self) -> &Arena<Face> {
+    pub fn faces(&self) -> &Entities<Face> {
         &self.faces
     }
 
-    pub fn shells(&self) -> &Arena<Shell> {
+    pub fn shells(&self) -> &Entities<Shell> {
         &self.shells
     }
 }
@@ -57,12 +65,13 @@ impl Body {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Handle, LoopBoundary};
+    use crate::{Handle, LoopBoundary, StableId};
     use geometry::{
         Curve, Curve2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3,
         Surface, Vector2, Vector3,
     };
     use numeric::Tolerance;
+    use std::collections::HashSet;
     use std::f64::consts::TAU;
     use std::sync::Arc;
 
@@ -82,10 +91,11 @@ mod tests {
 
     /// One face on `surface` whose only boundary is a vertex at `position`.
     fn seed(
+        ids: IdSource,
         surface: Arc<dyn Surface + Send + Sync>,
         position: Point3,
     ) -> (Body, Handle<Vertex>, Handle<Loop>) {
-        let mut body = Body::new();
+        let mut body = Body::new(ids);
         let vertex = body
             .vertices
             .insert(Vertex {
@@ -113,9 +123,24 @@ mod tests {
         (body, vertex, outer)
     }
 
+    fn all_ids(body: &Body) -> Vec<StableId> {
+        fn of<T>(entities: &Entities<T>) -> impl Iterator<Item = StableId> {
+            entities
+                .iter()
+                .map(|(handle, _)| entities.id(handle).unwrap())
+        }
+        of(body.vertices())
+            .chain(of(body.halfedges()))
+            .chain(of(body.edges()))
+            .chain(of(body.loops()))
+            .chain(of(body.faces()))
+            .chain(of(body.shells()))
+            .collect()
+    }
+
     #[test]
     fn lone_vertex_is_reachable_from_its_shell() {
-        let (body, vertex, outer) = seed(plane(), START);
+        let (body, vertex, outer) = seed(IdSource::new(), plane(), START);
         let (shell_handle, shell) = body.shells().iter().next().unwrap();
         let face = body.faces().get(shell.faces()[0]).unwrap();
         assert_eq!(face.shell(), shell_handle);
@@ -133,7 +158,8 @@ mod tests {
     // tells the two sides apart.
     #[test]
     fn twins_can_share_a_face() {
-        let (mut body, start, outer) = seed(plane(), START);
+        let ids = IdSource::new();
+        let (mut body, start, outer) = seed(ids.clone(), plane(), START);
         let line = Line::between(START, END, Tolerance::default()).unwrap();
         let origin = Point2::new(0.0, 0.0);
         let pcurve = Line2::new(origin, Vector2::new(1.0, 0.0), line.domain()).unwrap();
@@ -181,6 +207,13 @@ mod tests {
             assert_eq!(body.vertices().get(origin).unwrap().outgoing(), Some(this));
         }
 
+        // This body has entities of all six types, and shares its source with
+        // another. No two of them may have the same ID.
+        let (other, ..) = seed(ids, plane(), START);
+        let all: Vec<_> = all_ids(&body).into_iter().chain(all_ids(&other)).collect();
+        assert_eq!(all.len(), 8 + 4);
+        assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
+
         // The edge's own halfedge runs the way its curve does.
         let edge = body.edges().get(edge).unwrap();
         let along = body.halfedges().get(edge.halfedge()).unwrap();
@@ -200,7 +233,7 @@ mod tests {
         let height = ParameterRange::new(0.0, 3.0).unwrap();
         let cylinder = Cylinder::new(frame(), 1.0, ParameterRange::FULL_TURN, height, t).unwrap();
         let (bottom, top) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 3.0));
-        let (mut body, start, outer) = seed(Arc::new(cylinder), bottom);
+        let (mut body, start, outer) = seed(IdSource::new(), Arc::new(cylinder), bottom);
         let end = body
             .vertices
             .insert(Vertex {

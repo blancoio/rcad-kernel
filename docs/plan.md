@@ -73,7 +73,7 @@ with attribution when it informs a choice here.
   tolerance, including both sides of the seam.
   _Depends on: 5, 6._
 
-- [ ] **7. `topology`: stable IDs.**
+- [x] **7. `topology`: stable IDs.**
   Persistent IDs assigned at creation, never reused or renumbered, mapped
   to and from arena handles. Separate from generational indices — see
   design doc, Storage and identity. Small task, but it must land before
