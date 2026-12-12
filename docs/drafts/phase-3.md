@@ -1,8 +1,9 @@
 # Planning brief: phase 3 (NURBS and fitting)
 
-Written for an agent that will research and decompose phase 3 without having
-seen the discussions behind this file. It holds the goal, the constraints, what
-is already known, what to find out, and a candidate task list to challenge.
+Written for a capable model (Opus-equivalent or better) that will research and
+decompose phase 3 without having seen the discussions behind this file. It holds
+the goal, the constraints, what is already known, what to find out, and a
+candidate task list to challenge.
 
 Nothing here is approved. `docs/plan.md` and `docs/design.md` are protected and
 change only when the owner says so.
