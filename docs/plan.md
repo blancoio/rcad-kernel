@@ -61,7 +61,7 @@ with attribution when it informs a choice here.
   directly or in a side table. No operations yet — structure only.
   _Depends on: 1._
 
-- [ ] **6a. `geometry`, `topology`: 2D curves for p-curves.**
+- [x] **6a. `geometry`, `topology`: 2D curves for p-curves.**
   A curve type in a surface's (u, v) parameter space, which `Curve` cannot
   express because it is 3D only. 2D point and vector types, a trait with
   domain, evaluation and derivatives to at least order 2, and line and

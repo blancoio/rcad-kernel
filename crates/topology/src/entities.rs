@@ -2,7 +2,7 @@
 //! Euler operators are the only code that can link them together.
 
 use crate::Handle;
-use geometry::{Curve, Point3, Surface};
+use geometry::{Curve, Curve2, Point3, Surface};
 use std::sync::Arc;
 
 /// A corner of the boundary.
@@ -24,10 +24,6 @@ impl Vertex {
 }
 
 /// One side of an edge, running along the boundary of one loop.
-///
-/// The halfedge's p-curve, its path in the (u, v) space of its face's
-/// surface, belongs in this struct. Task 6a adds it, with the 2D curve type
-/// it needs.
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
@@ -35,6 +31,7 @@ pub struct HalfEdge {
     pub(crate) prev: Handle<HalfEdge>,
     pub(crate) edge: Handle<Edge>,
     pub(crate) parent_loop: Handle<Loop>,
+    pub(crate) pcurve: Arc<dyn Curve2 + Send + Sync>,
 }
 
 impl HalfEdge {
@@ -65,6 +62,15 @@ impl HalfEdge {
 
     pub fn parent_loop(&self) -> Handle<Loop> {
         self.parent_loop
+    }
+
+    /// The edge's path in the (u, v) space of this halfedge's face.
+    ///
+    /// Shares the parameter of the edge's curve, so it runs the way that
+    /// curve does and not necessarily the way this halfedge does. See
+    /// [`Curve2`].
+    pub fn pcurve(&self) -> &(dyn Curve2 + Send + Sync) {
+        &*self.pcurve
     }
 }
 
