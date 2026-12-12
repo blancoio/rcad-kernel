@@ -75,7 +75,7 @@ Angular domains may start anywhere but cover at most one turn, checked as
 `end > start + TAU`. Rejected: `length() > TAU`, where rounding rejects some
 full turns, and a tolerance on the angle.
 
-## PR pending (task 6) — 2026-12-11
+## PR #8 — 2026-12-11
 
 `Edge` is a distinct arena type and holds the 3D curve. Rejected: folding it
 into `HalfEdge.twin`, where the curve is either stored twice or on an
