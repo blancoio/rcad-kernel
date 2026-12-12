@@ -6,7 +6,8 @@ use std::num::NonZeroU32;
 /// A reference to a `T` in an [`Arena`](crate::Arena).
 ///
 /// For traversal only: a handle may stop working after any operation that
-/// rebuilds topology, so nothing should persist one.
+/// rebuilds topology. To remember an entity for longer, keep its
+/// [`StableId`](crate::StableId).
 ///
 /// A handle does not record which arena it came from. Used on a different
 /// arena of the same type, it may reach an unrelated entity.
