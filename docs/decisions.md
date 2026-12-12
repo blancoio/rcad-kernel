@@ -209,3 +209,16 @@ can be built.
 
 Holes stay with the old face when it is split. Rejected: sorting them between
 the two, which needs geometry that operators do not look at.
+
+## PR #22 — 2026-12-12
+
+`kill_edge_make_hole` makes a hole of the part its halfedge runs to. Rejected:
+working out which part is inside, which needs geometry.
+
+A hole moves to another face by joining it to a loop, splitting the face and
+cutting it free. Rejected: a separate operator to move one, which would repeat
+what these three already do.
+
+No operator changes the genus, so a hole through a solid cannot be built yet.
+Rejected: adding Mäntylä's KFMRH here, which is outside the task and not needed
+by the box or the cylinder.
