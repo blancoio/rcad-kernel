@@ -194,3 +194,18 @@ meet their vertices, which needs a tolerance in every operator and repeats what
 
 An operator that fails partway removes what it added. Rejected: leaving the
 body for `validate()` to reject, which loses the caller's model.
+
+## PR #21 — 2026-12-12
+
+`make_edge_face` returns the halfedge on the new face, so the order of its
+corners decides which side is new. Rejected: always the old face's side, where
+undoing the split would need the twin. Expensive to reverse, since every caller
+depends on it.
+
+A split can put the new face on another surface, given a p-curve for each
+halfedge that moves. Rejected: always sharing the surface, which needs a
+separate operator to change it before solids with faces on different surfaces
+can be built.
+
+Holes stay with the old face when it is split. Rejected: sorting them between
+the two, which needs geometry that operators do not look at.
