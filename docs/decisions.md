@@ -68,8 +68,21 @@ does, which gives the lateral face two boundary loops with neither of them
 the outer one, and makes every parameter-space operation handle wrapping.
 Both halfedges of a seam lie on one face, so p-curves must be per halfedge.
 
-An arc is a `Circle` with a shorter domain. Rejected: a separate `Arc` type,
-which would duplicate every method to differ only in its domain.
+There is no `Arc` type. An arc is a `Circle` whose domain is shorter than a
+full turn, as a `Line` is a bounded segment, so code that needs to know
+whether a circle is closed must look at its domain, not its type. Rejected: a
+separate `Arc`, which would duplicate every method to differ only in its
+domain. Cheap to reverse: an `Arc` wrapping a `Circle` can be added without
+changing existing callers.
+
+`Circle`'s parameter, and `Cylinder`'s `u`, is an angle in radians. Rejected:
+arc length in mm, as `Line` uses, which makes a full turn depend on the
+radius. Expensive to reverse once p-curves are written in these parameters.
+
+A radius, arc length or height below linear tolerance is rejected at
+construction, and exactly at it is accepted, as for `Line` and `Plane`.
+Rejected: a minimum angle for arcs, since whether an arc's ends are distinct
+points depends on its length.
 
 Angular domains may start anywhere but cover at most one turn, checked as
 `end > start + TAU`. Rejected: `length() > TAU`, where rounding rejects some
