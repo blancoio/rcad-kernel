@@ -86,6 +86,7 @@ fn cycle(body: &Body, first: Handle<HalfEdge>) -> Vec<Handle<HalfEdge>> {
 /// V - E + F - (L - F) - 2(S - G) = 0, with no handles (G = 0) possible yet,
 /// and every link agreeing with the one that should point back.
 fn check(body: &Body) {
+    assert_eq!(body.validate(Tolerance::default()), Ok(()));
     let count = |n: usize| i64::try_from(n).unwrap();
     let (v, e) = (count(body.vertices().len()), count(body.edges().len()));
     let (l, f) = (count(body.loops().len()), count(body.faces().len()));
