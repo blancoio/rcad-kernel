@@ -80,7 +80,7 @@ with attribution when it informs a choice here.
   anything starts handing out references to geometry.
   _Depends on: 6._
 
-- [ ] **8. `topology`: Euler operators, part 1.**
+- [x] **8. `topology`: Euler operators, part 1.**
   `MVFS` (make vertex-face-shell) and `MEV` (make edge-vertex), plus their
   inverses. These are the minimum needed to begin building anything. Unit
   tests assert the Euler-Poincaré invariant holds after every operation.

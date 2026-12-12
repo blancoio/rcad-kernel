@@ -28,6 +28,14 @@ impl IdSource {
         Self::default()
     }
 
+    /// A source about to run out.
+    #[cfg(test)]
+    pub(crate) fn with_remaining(remaining: u64) -> Self {
+        Self {
+            last: Arc::new(AtomicU64::new(u64::MAX - remaining)),
+        }
+    }
+
     /// Fails with [`TopologyError::IdsExhausted`] rather than start again.
     pub(crate) fn next_id(&self) -> Result<StableId, TopologyError> {
         // Relaxed, because only the uniqueness of the number matters, not its
@@ -60,8 +68,7 @@ mod tests {
 
     #[test]
     fn ids_run_out_rather_than_repeat() {
-        let source = IdSource::new();
-        source.last.store(u64::MAX - 1, Ordering::Relaxed);
+        let source = IdSource::with_remaining(1);
         let mut entities = Entities::new(source.clone());
         let last = entities.insert("last").unwrap();
         assert_eq!(entities.id(last), Ok(StableId(NonZeroU64::MAX)));

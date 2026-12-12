@@ -171,3 +171,26 @@ instead of reaching another entity.
 
 IDs are stored beside entities, in `Entities`. Rejected: a field in each
 entity, which replacing the entity could change.
+
+Edit (2026-12-11): "expensive to reverse" applies to the rejected counter per
+body. Moving from it to a shared source would be expensive once IDs are
+persisted; narrowing the shared source later would be cheap. Models created
+separately can still have equal IDs, so importing one into another needs its
+own answer.
+
+## PR #14 — 2026-12-11
+
+Euler operators attach edges at a `Corner`: a loop's lone vertex, or the start
+of a given halfedge. Rejected: naming only the vertex, which is ambiguous once
+it has two edges. Expensive to reverse, since every caller names corners.
+
+`make_edge_vertex` only adds a vertex with no other edges. Rejected:
+Mäntylä's general form, which splits a vertex and shares out its edges. That
+moves the ends of edges whose curves are already fixed.
+
+Operators do not check geometry. Rejected: checking that curves and p-curves
+meet their vertices, which needs a tolerance in every operator and repeats what
+`validate()` has to do anyway.
+
+An operator that fails partway removes what it added. Rejected: leaving the
+body for `validate()` to reject, which loses the caller's model.
