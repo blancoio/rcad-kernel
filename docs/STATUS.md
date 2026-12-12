@@ -12,7 +12,7 @@ The task checklist is [plan.md](plan.md).
 
 ## Latest numbers
 
-- 162 tests pass.
+- 172 tests pass.
 
 ## In progress
 

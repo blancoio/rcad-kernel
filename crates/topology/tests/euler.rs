@@ -2,16 +2,16 @@
 //! `check`, which counts the Euler-Poincaré formula and walks every link.
 
 use geometry::{
-    Curve, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2,
-    Vector3,
+    Circle, Circle2, Curve, Curve2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2,
+    Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use topology::{
-    Body, Corner, EdgeGeometry, HalfEdge, Handle, IdSource, Loop, LoopBoundary, TopologyError,
-    Vertex,
+    Body, Corner, EdgeGeometry, Face, FaceGeometry, HalfEdge, Handle, IdSource, Loop, LoopBoundary,
+    TopologyError, Vertex,
 };
 
 const A: Point3 = Point3::new(0.0, 0.0, 0.0);
@@ -464,4 +464,326 @@ fn random_sequences_keep_every_invariant() {
         body.kill_vertex_face_shell(outer).unwrap();
         assert!(snapshot(&body).is_empty());
     }
+}
+
+// Operators that split and join loops and faces.
+
+/// `check`, and that the edges round each vertex form a single fan.
+fn check_fans(body: &Body) {
+    check(body);
+    for (handle, vertex) in body.vertices().iter() {
+        let Some(first) = vertex.outgoing() else {
+            continue;
+        };
+        let mut fan = HashSet::new();
+        let mut at = first;
+        while fan.insert(at) {
+            at = body.halfedges().get(twin(body, at)).unwrap().next();
+        }
+        assert_eq!(at, first);
+        let outgoing = body
+            .halfedges()
+            .iter()
+            .filter(|(_, h)| h.origin() == handle);
+        assert_eq!(fan.len(), outgoing.count(), "edges in separate fans");
+    }
+}
+
+/// A snapshot that ignores which of its halfedges a loop or vertex names, and
+/// includes where each p-curve starts.
+fn shape(body: &Body) -> Vec<String> {
+    let mut all = Vec::new();
+    for (h, v) in body.vertices().iter() {
+        let (id, lone) = (body.vertices().id(h), v.outgoing().is_none());
+        all.push(format!("{h:?} {id:?} {:?} {lone}", v.position()));
+    }
+    for (h, e) in body.halfedges().iter() {
+        let links = (e.origin(), e.twin(), e.next(), e.prev(), e.edge());
+        let start = pcurve_start(body, h);
+        let id = body.halfedges().id(h);
+        all.push(format!(
+            "{h:?} {id:?} {links:?} {:?} {start:?}",
+            e.parent_loop()
+        ));
+    }
+    for (h, e) in body.edges().iter() {
+        all.push(format!("{h:?} {:?} {:?}", body.edges().id(h), e.halfedge()));
+    }
+    for (h, l) in body.loops().iter() {
+        let lone = match l.boundary() {
+            LoopBoundary::Vertex(vertex) => Some(vertex),
+            LoopBoundary::HalfEdges(_) => None,
+        };
+        all.push(format!(
+            "{h:?} {:?} {:?} {lone:?}",
+            body.loops().id(h),
+            l.face()
+        ));
+    }
+    for (h, f) in body.faces().iter() {
+        let links = (f.shell(), f.outer_loop(), f.inner_loops());
+        all.push(format!("{h:?} {:?} {links:?}", body.faces().id(h)));
+    }
+    for (h, s) in body.shells().iter() {
+        all.push(format!("{h:?} {:?} {:?}", body.shells().id(h), s.faces()));
+    }
+    all
+}
+
+fn pcurve_start(body: &Body, halfedge: Handle<HalfEdge>) -> Point2 {
+    let pcurve = body.halfedges().get(halfedge).unwrap().pcurve();
+    pcurve.evaluate(pcurve.domain().start()).unwrap()
+}
+
+/// A circle of radius 1 in the plane `z = 0`, starting and ending at `point`.
+fn circle(point: Point3) -> EdgeGeometry {
+    let t = Tolerance::default();
+    let (z, x) = (Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0));
+    let frame = Frame::new(point - x, z, x, t).unwrap();
+    let turn = ParameterRange::FULL_TURN;
+    let centre = Point2::new(point.x - 1.0, point.y);
+    let start = Vector2::new(1.0, 0.0);
+    let pcurve = Arc::new(Circle2::new(centre, start, Winding::CounterClockwise, turn).unwrap());
+    EdgeGeometry {
+        curve: Arc::new(Circle::new(frame, 1.0, turn, t).unwrap()),
+        along: pcurve.clone(),
+        against: pcurve,
+    }
+}
+
+fn corner_vertex(body: &Body, corner: Corner) -> Handle<Vertex> {
+    match corner {
+        Corner::Before(halfedge) => origin(body, halfedge),
+        Corner::LoneVertex(bound) => match body.loops().get(bound).unwrap().boundary() {
+            LoopBoundary::Vertex(vertex) => vertex,
+            LoopBoundary::HalfEdges(_) => panic!("loop has edges"),
+        },
+    }
+}
+
+/// Geometry for an edge between two corners: a circle if they are at one
+/// vertex, otherwise straight.
+fn between(body: &Body, from: Corner, to: Corner) -> EdgeGeometry {
+    let [from, to] = [from, to].map(|corner| corner_vertex(body, corner));
+    let position = |v| body.vertices().get(v).unwrap().position();
+    if from == to {
+        circle(position(from))
+    } else {
+        segment(position(from), position(to))
+    }
+}
+
+/// Splits a face in two on the same surface.
+fn split(body: &mut Body, from: Corner, to: Corner) -> Handle<HalfEdge> {
+    let geometry = between(body, from, to);
+    let made = body.make_edge_face(from, to, geometry, None).unwrap();
+    check_fans(body);
+    made
+}
+
+fn loop_of(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<Loop> {
+    body.halfedges().get(halfedge).unwrap().parent_loop()
+}
+
+fn face_of(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<Face> {
+    body.loops().get(loop_of(body, halfedge)).unwrap().face()
+}
+
+/// The path A, B, C in one face: its loop, and the halfedges AB and BC.
+fn path() -> (Body, Handle<Loop>, Handle<HalfEdge>, Handle<HalfEdge>) {
+    let (mut body, outer) = seed();
+    let ab = add(&mut body, Corner::LoneVertex(outer), A, B);
+    let before = Corner::Before(twin(&body, ab));
+    let bc = add(&mut body, before, B, C);
+    (body, outer, ab, bc)
+}
+
+// The returned halfedge is always on the new face, so the order of the corners
+// decides which side of the edge that is.
+#[test]
+fn splitting_a_face_puts_the_returned_halfedge_on_the_new_one() {
+    for from_a in [true, false] {
+        let (mut body, outer, ab, bc) = path();
+        let (ba, cb) = (twin(&body, ab), twin(&body, bc));
+        let old = face_of(&body, ab);
+        let (at_a, at_c) = (Corner::Before(ab), Corner::Before(cb));
+        let (from, to) = if from_a { (at_a, at_c) } else { (at_c, at_a) };
+        let made = split(&mut body, from, to);
+        let back = twin(&body, made);
+
+        let (new_side, old_side) = if from_a {
+            ([made, cb, ba], [back, ab, bc])
+        } else {
+            ([made, ab, bc], [back, cb, ba])
+        };
+        assert_eq!(cycle(&body, made), new_side);
+        assert_eq!(cycle(&body, back), old_side);
+        assert_eq!(loop_of(&body, back), outer);
+        assert_eq!(face_of(&body, back), old);
+        let new = body.faces().get(face_of(&body, made)).unwrap();
+        assert_eq!(new.outer_loop(), loop_of(&body, made));
+        assert!(new.inner_loops().is_empty());
+        assert_eq!(new.surface().evaluate(0.0, 0.0), Ok(A));
+        assert_eq!(body.shells().len(), 1);
+        let edge = body.halfedges().get(made).unwrap().edge();
+        assert_eq!(body.edges().get(edge).unwrap().halfedge(), made);
+    }
+}
+
+// As for the rim of a cylinder.
+#[test]
+fn closed_edge_on_a_lone_vertex_splits_its_face() {
+    let (mut body, outer) = seed();
+    let lone = snapshot(&body);
+    let corner = Corner::LoneVertex(outer);
+    let rim = split(&mut body, corner, corner);
+    let back = twin(&body, rim);
+    assert_eq!(cycle(&body, rim), [rim]);
+    assert_eq!(cycle(&body, back), [back]);
+    assert_eq!(loop_of(&body, back), outer);
+    assert_ne!(face_of(&body, rim), face_of(&body, back));
+    body.kill_edge_face(rim, None).unwrap();
+    check_fans(&body);
+    assert_eq!(snapshot(&body), lone);
+}
+
+#[test]
+fn closed_edge_at_a_corner_bounds_the_new_face_alone() {
+    let (mut body, outer, ab, bc) = path();
+    let (ba, cb) = (twin(&body, ab), twin(&body, bc));
+    let made = split(&mut body, Corner::Before(bc), Corner::Before(bc));
+    let back = twin(&body, made);
+    assert_eq!(cycle(&body, made), [made]);
+    assert_eq!(cycle(&body, back), [back, bc, cb, ba, ab]);
+    assert_eq!(loop_of(&body, back), outer);
+}
+
+#[test]
+fn killing_a_face_undoes_making_it() {
+    let (mut body, _, ab, bc) = path();
+    let before = shape(&body);
+    let corners = [ab, bc, twin(&body, ab), twin(&body, bc)].map(Corner::Before);
+    for from in corners {
+        for to in corners {
+            // Two corners of B are at one vertex, and get a circle.
+            let made = split(&mut body, from, to);
+            body.kill_edge_face(made, None).unwrap();
+            check_fans(&body);
+            assert_eq!(shape(&body), before, "{from:?} {to:?}");
+        }
+    }
+}
+
+// Killing from the other side keeps the new face and removes the old one.
+#[test]
+fn the_face_killed_is_the_one_the_halfedge_is_on() {
+    let (mut body, outer) = seed();
+    let corner = Corner::LoneVertex(outer);
+    let rim = split(&mut body, corner, corner);
+    let spoke = add(&mut body, Corner::Before(rim), A, B);
+    let (back, kept) = (twin(&body, rim), loop_of(&body, rim));
+    body.kill_edge_face(back, None).unwrap();
+    check_fans(&body);
+    assert_eq!(
+        body.loops().get(outer).map(|_| ()),
+        Err(TopologyError::StaleHandle)
+    );
+    assert_eq!(loop_of(&body, spoke), kept);
+    assert_eq!(cycle(&body, spoke), [spoke, twin(&body, spoke)]);
+}
+
+// Halfedges that change face need p-curves on its surface, in loop order from
+// the halfedge that was made or killed.
+#[test]
+fn halfedges_moved_to_another_surface_get_new_pcurves() {
+    let marker = |u: f64| -> Arc<dyn Curve2 + Send + Sync> {
+        let side = ParameterRange::new(0.0, 1.0).unwrap();
+        Arc::new(Line2::new(Point2::new(u, 0.0), Vector2::new(1.0, 0.0), side).unwrap())
+    };
+    let z = Vector3::new(0.0, 0.0, 1.0);
+    let tilted = Frame::new(A, Vector3::new(0.0, 1.0, 0.0), z, Tolerance::default()).unwrap();
+    let side = ParameterRange::new(0.0, 9.0).unwrap();
+    let surface = Arc::new(Plane::new(tilted, side, side, Tolerance::default()).unwrap());
+    let geometry = |count: u8| {
+        Some(FaceGeometry {
+            surface: surface.clone(),
+            pcurves: (0..count).map(|i| marker(10.0 + f64::from(i))).collect(),
+        })
+    };
+
+    let (mut body, _, ab, bc) = path();
+    let (ba, cb) = (twin(&body, ab), twin(&body, bc));
+    let before = shape(&body);
+    let (from, to) = (Corner::Before(ab), Corner::Before(cb));
+    for count in [1, 3] {
+        let made = body.make_edge_face(from, to, segment(A, C), geometry(count));
+        assert_eq!(made, Err(TopologyError::WrongPcurveCount));
+        assert_eq!(shape(&body), before);
+    }
+    let made = body
+        .make_edge_face(from, to, segment(A, C), geometry(2))
+        .unwrap();
+    check_fans(&body);
+    assert_eq!(pcurve_start(&body, cb), Point2::new(10.0, 0.0));
+    assert_eq!(pcurve_start(&body, ba), Point2::new(11.0, 0.0));
+    assert_eq!(pcurve_start(&body, ab), Point2::new(0.0, 0.0));
+    let on = |body: &Body, h| {
+        let face = body.faces().get(face_of(body, h)).unwrap();
+        face.surface().evaluate(1.0, 0.0).unwrap()
+    };
+    assert_eq!(on(&body, made), A + z);
+    assert_eq!(on(&body, ab), B);
+
+    let split = shape(&body);
+    for count in [1_u8, 3] {
+        let pcurves = (0..count).map(|_| marker(0.0)).collect();
+        let killed = body.kill_edge_face(made, Some(pcurves));
+        assert_eq!(killed, Err(TopologyError::WrongPcurveCount));
+        assert_eq!(shape(&body), split);
+    }
+    // What CB and BA had to begin with.
+    let originals = vec![segment(B, C).against, segment(A, B).against];
+    body.kill_edge_face(made, Some(originals)).unwrap();
+    check_fans(&body);
+    assert_eq!(shape(&body), before);
+}
+
+#[test]
+fn face_operators_refuse_what_they_cannot_do_and_change_nothing() {
+    let (mut body, outer, ab, bc) = path();
+    let (ba, cb) = (twin(&body, ab), twin(&body, bc));
+    let before = snapshot(&body);
+    for halfedge in [ab, ba, bc, cb] {
+        let killed = body.kill_edge_face(halfedge, None);
+        assert_refused(&body, &before, killed, TopologyError::EdgeInsideLoop);
+    }
+
+    split(&mut body, Corner::Before(ab), Corner::Before(cb));
+    let before = snapshot(&body);
+    // Both start at B, on either side of the new edge.
+    let (one_side, other_side) = (Corner::Before(bc), Corner::Before(ba));
+    for (from, to) in [(one_side, other_side), (other_side, one_side)] {
+        let made = body.make_edge_face(from, to, circle(B), None);
+        assert_refused(&body, &before, made, TopologyError::CornersInDifferentLoops);
+    }
+    let lone = Corner::LoneVertex(outer);
+    for (from, to) in [(lone, one_side), (one_side, lone), (lone, lone)] {
+        let made = body.make_edge_face(from, to, circle(B), None);
+        assert_refused(&body, &before, made, TopologyError::LoopHasEdges);
+    }
+}
+
+#[test]
+fn face_operators_refuse_stale_handles() {
+    let (mut body, _, ab, bc) = path();
+    body.kill_edge_vertex(bc).unwrap();
+    let before = snapshot(&body);
+    let (gone, live) = (Corner::Before(bc), Corner::Before(ab));
+    let stale = TopologyError::StaleHandle;
+    for (from, to) in [(gone, live), (live, gone)] {
+        let made = body.make_edge_face(from, to, segment(A, B), None);
+        assert_refused(&body, &before, made, stale);
+    }
+    let killed = body.kill_edge_face(bc, None);
+    assert_refused(&body, &before, killed, stale);
 }
