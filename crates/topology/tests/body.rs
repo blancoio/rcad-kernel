@@ -1,11 +1,11 @@
 //! Behavioural tests for `Body`. Until the Euler operators exist, an empty
 //! body is the only one that can be built from here.
 
-use topology::Body;
+use topology::{Body, IdSource};
 
 #[test]
 fn new_body_has_no_entities() {
-    let body = Body::new();
+    let body = Body::new(IdSource::new());
     assert!(body.vertices().is_empty());
     assert!(body.halfedges().is_empty());
     assert!(body.edges().is_empty());

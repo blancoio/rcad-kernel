@@ -7,6 +7,10 @@ pub enum TopologyError {
     StaleHandle,
     /// An arena has no slot left to give out.
     ArenaFull,
+    /// An ID's entity has been removed, or was never in this store.
+    UnknownId,
+    /// An ID source has given out every ID.
+    IdsExhausted,
 }
 
 impl fmt::Display for TopologyError {
@@ -14,6 +18,8 @@ impl fmt::Display for TopologyError {
         match self {
             Self::StaleHandle => write!(f, "handle does not refer to a live entity"),
             Self::ArenaFull => write!(f, "arena has no free slots left"),
+            Self::UnknownId => write!(f, "ID does not refer to a live entity"),
+            Self::IdsExhausted => write!(f, "no stable IDs left"),
         }
     }
 }

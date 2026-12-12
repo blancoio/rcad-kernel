@@ -1,0 +1,70 @@
+use crate::TopologyError;
+use std::num::NonZeroU64;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// The permanent identity of one entity, for anything that must remember it
+/// across a rebuild. For traversal, use a [`Handle`](crate::Handle).
+///
+/// Assigned when the entity is created, and never changed or given to another
+/// entity, even after this one is removed. One type serves every kind of
+/// entity, because no two entities share an ID whatever their kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StableId(NonZeroU64);
+
+/// Where new [`StableId`]s come from.
+///
+/// Clones share one sequence. Every body of a model must be given a clone of
+/// the same source, so that entities can later move between those bodies and
+/// keep their IDs. IDs from unrelated sources may be equal.
+#[derive(Debug, Clone, Default)]
+pub struct IdSource {
+    last: Arc<AtomicU64>,
+}
+
+impl IdSource {
+    /// A source unrelated to any other.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Fails with [`TopologyError::IdsExhausted`] rather than start again.
+    pub(crate) fn next_id(&self) -> Result<StableId, TopologyError> {
+        // Relaxed, because only the uniqueness of the number matters, not its
+        // order relative to other memory.
+        self.last
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |last| {
+                last.checked_add(1)
+            })
+            .ok()
+            .and_then(|last| NonZeroU64::MIN.checked_add(last))
+            .map(StableId)
+            .ok_or(TopologyError::IdsExhausted)
+    }
+}
+
+// Inline because no caller could use up the IDs through the public API.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Entities;
+
+    #[test]
+    fn ids_run_out_rather_than_repeat() {
+        let source = IdSource::new();
+        source.last.store(u64::MAX - 1, Ordering::Relaxed);
+        let mut entities = Entities::new(source.clone());
+        let last = entities.insert("last").unwrap();
+        assert_eq!(entities.id(last), Ok(StableId(NonZeroU64::MAX)));
+
+        // A failed insertion changes nothing, however often it is tried.
+        let next = entities.next_handle();
+        for _ in 0..2 {
+            assert_eq!(entities.insert("no"), Err(TopologyError::IdsExhausted));
+            assert_eq!(source.next_id(), Err(TopologyError::IdsExhausted));
+        }
+        assert_eq!(entities.len(), 1);
+        assert_eq!(entities.next_handle(), next);
+        assert_eq!(entities.handle(StableId(NonZeroU64::MAX)), Ok(last));
+    }
+}
