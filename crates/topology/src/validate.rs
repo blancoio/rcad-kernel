@@ -1,0 +1,599 @@
+//! Checks that a [`Body`] is well formed. The Euler operators already keep its
+//! structure so; this is a second line of defence.
+
+use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
+use numeric::Tolerance;
+use std::collections::HashSet;
+use std::fmt;
+
+/// What [`Body::validate`] found wrong, and where.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValidationError {
+    pub fault: Fault,
+    /// The entity where the fault was noticed. If two disagree, either may be
+    /// the wrong one.
+    pub entity: Entity,
+}
+
+/// An entity of any kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Entity {
+    Vertex(Handle<Vertex>),
+    HalfEdge(Handle<HalfEdge>),
+    Edge(Handle<Edge>),
+    Loop(Handle<Loop>),
+    Face(Handle<Face>),
+    Shell(Handle<Shell>),
+}
+
+/// A way in which a body can be malformed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    /// It refers to an entity that does not exist.
+    DanglingHandle,
+    /// A face and its shell, or a loop and its face, do not refer to each
+    /// other exactly once.
+    OwnerMismatch,
+    /// Following `next` from a loop's halfedge does not visit exactly the
+    /// loop's halfedges, or `prev` does not lead back.
+    LoopNotClosed,
+    /// A halfedge is not its twin's twin, or is its own.
+    TwinNotReciprocal,
+    /// An edge and a pair of twins do not refer to each other.
+    EdgeMismatch,
+    /// Both sides of an edge run the same way, or a halfedge does not end
+    /// where the next one starts.
+    InconsistentWinding,
+    /// A vertex's outgoing halfedge starts elsewhere, or is missing although
+    /// the vertex is not the lone vertex of exactly one loop.
+    VertexMismatch,
+    /// The vertex is coincident with two others that are not coincident with
+    /// each other.
+    CoincidenceNotTransitive,
+}
+
+impl fmt::Display for ValidationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let fault = match self.fault {
+            Fault::DanglingHandle => "refers to an entity that does not exist",
+            Fault::OwnerMismatch => "disagrees with its owner",
+            Fault::LoopNotClosed => "is not in a closed loop",
+            Fault::TwinNotReciprocal => "is not its twin's twin",
+            Fault::EdgeMismatch => "edge and halfedges disagree",
+            Fault::InconsistentWinding => "does not run opposite to its twin",
+            Fault::VertexMismatch => "vertex and what it bounds disagree",
+            Fault::CoincidenceNotTransitive => {
+                "is coincident with two vertices that are not coincident"
+            }
+        };
+        write!(f, "{:?}: {fault}", self.entity)
+    }
+}
+
+impl std::error::Error for ValidationError {}
+
+impl Body {
+    /// Checks every link between entities, and that coincidence of vertices
+    /// within `tolerance` is transitive. Reports the first fault found.
+    ///
+    /// Does not check curves, p-curves or surfaces, or which way a loop winds
+    /// about its face's normal.
+    pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        // In this order because each check relies on those before it.
+        self.check_handles()?;
+        self.check_owners()?;
+        self.check_loops()?;
+        self.check_edges()?;
+        self.check_coincidence(tolerance)
+    }
+
+    fn check_handles(&self) -> Result<(), ValidationError> {
+        for (handle, vertex) in self.vertices.iter() {
+            if let Some(outgoing) = vertex.outgoing {
+                follow(&self.halfedges, outgoing, Entity::Vertex(handle))?;
+            }
+        }
+        for (handle, halfedge) in self.halfedges.iter() {
+            let holder = Entity::HalfEdge(handle);
+            follow(&self.vertices, halfedge.origin, holder)?;
+            for other in [halfedge.twin, halfedge.next, halfedge.prev] {
+                follow(&self.halfedges, other, holder)?;
+            }
+            follow(&self.edges, halfedge.edge, holder)?;
+            follow(&self.loops, halfedge.parent_loop, holder)?;
+        }
+        for (handle, edge) in self.edges.iter() {
+            follow(&self.halfedges, edge.halfedge, Entity::Edge(handle))?;
+        }
+        for (handle, bound) in self.loops.iter() {
+            let holder = Entity::Loop(handle);
+            follow(&self.faces, bound.face, holder)?;
+            match bound.boundary {
+                LoopBoundary::Vertex(vertex) => {
+                    follow(&self.vertices, vertex, holder)?;
+                }
+                LoopBoundary::HalfEdges(first) => {
+                    follow(&self.halfedges, first, holder)?;
+                }
+            }
+        }
+        for (handle, face) in self.faces.iter() {
+            let holder = Entity::Face(handle);
+            follow(&self.shells, face.shell, holder)?;
+            for bound in loops_of(face) {
+                follow(&self.loops, bound, holder)?;
+            }
+        }
+        for (handle, shell) in self.shells.iter() {
+            for &face in &shell.faces {
+                follow(&self.faces, face, Entity::Shell(handle))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_owners(&self) -> Result<(), ValidationError> {
+        let mut faces = HashSet::new();
+        for (handle, shell) in self.shells.iter() {
+            for &listed in &shell.faces {
+                let entity = Entity::Face(listed);
+                let owner = follow(&self.faces, listed, entity)?.shell;
+                let once = faces.insert(listed);
+                require(owner == handle && once, Fault::OwnerMismatch, entity)?;
+            }
+        }
+        let mut loops = HashSet::new();
+        for (handle, face) in self.faces.iter() {
+            let listed = faces.contains(&handle);
+            require(listed, Fault::OwnerMismatch, Entity::Face(handle))?;
+            for listed in loops_of(face) {
+                let entity = Entity::Loop(listed);
+                let owner = follow(&self.loops, listed, entity)?.face;
+                let once = loops.insert(listed);
+                require(owner == handle && once, Fault::OwnerMismatch, entity)?;
+            }
+        }
+        for (handle, _) in self.loops.iter() {
+            let listed = loops.contains(&handle);
+            require(listed, Fault::OwnerMismatch, Entity::Loop(handle))?;
+        }
+        Ok(())
+    }
+
+    /// That every halfedge is in the cycle of its loop, and every vertex
+    /// without edges is the boundary of one loop.
+    fn check_loops(&self) -> Result<(), ValidationError> {
+        let mut visited = HashSet::new();
+        let mut lone = HashSet::new();
+        for (handle, bound) in self.loops.iter() {
+            match bound.boundary {
+                LoopBoundary::Vertex(vertex) => {
+                    let once = lone.insert(vertex);
+                    require(once, Fault::VertexMismatch, Entity::Vertex(vertex))?;
+                }
+                LoopBoundary::HalfEdges(first) => {
+                    let mut at = first;
+                    loop {
+                        let entity = Entity::HalfEdge(at);
+                        let halfedge = follow(&self.halfedges, at, entity)?;
+                        // Also ends a walk that never returns to `first`.
+                        let once = visited.insert(at);
+                        let here = halfedge.parent_loop == handle;
+                        require(here && once, Fault::LoopNotClosed, entity)?;
+                        at = halfedge.next;
+                        if at == first {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        for (handle, halfedge) in self.halfedges.iter() {
+            let entity = Entity::HalfEdge(handle);
+            let next = follow(&self.halfedges, halfedge.next, entity)?;
+            let closed = visited.contains(&handle) && next.prev == handle;
+            require(closed, Fault::LoopNotClosed, entity)?;
+        }
+        for (handle, vertex) in self.vertices.iter() {
+            let matches = vertex.outgoing.is_none() == lone.contains(&handle);
+            require(matches, Fault::VertexMismatch, Entity::Vertex(handle))?;
+        }
+        Ok(())
+    }
+
+    fn check_edges(&self) -> Result<(), ValidationError> {
+        for (handle, halfedge) in self.halfedges.iter() {
+            let entity = Entity::HalfEdge(handle);
+            let twin = follow(&self.halfedges, halfedge.twin, entity)?;
+            let reciprocal = twin.twin == handle && halfedge.twin != handle;
+            require(reciprocal, Fault::TwinNotReciprocal, entity)?;
+
+            let edge = follow(&self.edges, halfedge.edge, entity)?;
+            let paired = twin.edge == halfedge.edge
+                && (edge.halfedge == handle || edge.halfedge == halfedge.twin);
+            require(paired, Fault::EdgeMismatch, entity)?;
+
+            let next = follow(&self.halfedges, halfedge.next, entity)?;
+            let opposite = next.origin == twin.origin;
+            require(opposite, Fault::InconsistentWinding, entity)?;
+
+            let origin = follow(&self.vertices, halfedge.origin, entity)?;
+            let has_edges = origin.outgoing.is_some();
+            let origin = Entity::Vertex(halfedge.origin);
+            require(has_edges, Fault::VertexMismatch, origin)?;
+        }
+        for (handle, edge) in self.edges.iter() {
+            let entity = Entity::Edge(handle);
+            let halfedge = follow(&self.halfedges, edge.halfedge, entity)?;
+            require(halfedge.edge == handle, Fault::EdgeMismatch, entity)?;
+        }
+        for (handle, vertex) in self.vertices.iter() {
+            if let Some(outgoing) = vertex.outgoing {
+                let entity = Entity::Vertex(handle);
+                let origin = follow(&self.halfedges, outgoing, entity)?.origin;
+                require(origin == handle, Fault::VertexMismatch, entity)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        let mut sorted: Vec<_> = self.vertices.iter().map(|(h, v)| (h, v.position)).collect();
+        sorted.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
+        let coincident = |a: usize, b: usize| {
+            let gap = sorted[a].1 - sorted[b].1;
+            tolerance.is_zero(gap.length())
+        };
+        // Coincident vertices are close in x, so only a short run needs
+        // comparing with each.
+        let mut neighbours = vec![Vec::new(); sorted.len()];
+        for a in 0..sorted.len() {
+            for b in a + 1..sorted.len() {
+                if !tolerance.eq_within(sorted[a].1.x, sorted[b].1.x) {
+                    break;
+                }
+                if coincident(a, b) {
+                    neighbours[a].push(b);
+                    neighbours[b].push(a);
+                }
+            }
+        }
+        for (middle, near) in neighbours.iter().enumerate() {
+            for (i, &a) in near.iter().enumerate() {
+                let transitive = near[i + 1..].iter().all(|&b| coincident(a, b));
+                let entity = Entity::Vertex(sorted[middle].0);
+                require(transitive, Fault::CoincidenceNotTransitive, entity)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn loops_of(face: &Face) -> impl Iterator<Item = Handle<Loop>> {
+    [face.outer].into_iter().chain(face.inner.iter().copied())
+}
+
+/// The entity `handle` refers to, or a fault at `holder`.
+fn follow<T>(
+    entities: &Entities<T>,
+    handle: Handle<T>,
+    holder: Entity,
+) -> Result<&T, ValidationError> {
+    entities.get(handle).map_err(|_| ValidationError {
+        fault: Fault::DanglingHandle,
+        entity: holder,
+    })
+}
+
+fn require(holds: bool, fault: Fault, entity: Entity) -> Result<(), ValidationError> {
+    if holds {
+        Ok(())
+    } else {
+        Err(ValidationError { fault, entity })
+    }
+}
+
+// Inline because only this crate can build a malformed body.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::euler::tests::{plane, segment};
+    use crate::{Corner, IdSource};
+    use geometry::Point3;
+
+    /// Two faces between A and B, joined along both edges, and a lone vertex C
+    /// as a hole in the first. All in one shell.
+    struct Parts {
+        /// The cycle round the first face is `ab`, `ba`.
+        ab: Handle<HalfEdge>,
+        ba: Handle<HalfEdge>,
+        a: Handle<Vertex>,
+        c: Handle<Vertex>,
+        outer: Handle<Loop>,
+        hole: Handle<Loop>,
+        other_loop: Handle<Loop>,
+        face: Handle<Face>,
+        other_face: Handle<Face>,
+        shell: Handle<Shell>,
+    }
+
+    fn point(x: f64) -> Point3 {
+        Point3::new(x, 0.0, 0.0)
+    }
+
+    fn twin(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<HalfEdge> {
+        body.halfedges.get(halfedge).unwrap().twin
+    }
+
+    fn two_faces(body: &mut Body) -> Parts {
+        let outer = body.make_vertex_face_shell(point(0.0), plane()).unwrap();
+        let ab = body
+            .make_edge_vertex(Corner::LoneVertex(outer), point(1.0), segment())
+            .unwrap();
+        let (from, to) = (Corner::Before(ab), Corner::Before(twin(body, ab)));
+        let made = body.make_edge_face(from, to, segment(), None).unwrap();
+        let spur = body.make_edge_vertex(Corner::Before(ab), point(2.0), segment());
+        let spur = spur.unwrap();
+        let c = body.halfedges.get(twin(body, spur)).unwrap().origin;
+        let hole = body.kill_edge_make_hole(spur).unwrap();
+        let other_loop = body.halfedges.get(made).unwrap().parent_loop;
+        let face = body.loops.get(outer).unwrap().face;
+        Parts {
+            ab,
+            ba: twin(body, made),
+            a: body.halfedges.get(ab).unwrap().origin,
+            c,
+            outer,
+            hole,
+            other_loop,
+            face,
+            other_face: body.loops.get(other_loop).unwrap().face,
+            shell: body.faces.get(face).unwrap().shell,
+        }
+    }
+
+    /// The fault in a body after `damage`, having checked that it had none.
+    fn fault_after(damage: impl FnOnce(&mut Body, &Parts)) -> Option<ValidationError> {
+        let mut body = Body::new(IdSource::new());
+        let parts = two_faces(&mut body);
+        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        damage(&mut body, &parts);
+        body.validate(Tolerance::default()).err()
+    }
+
+    #[test]
+    fn every_dangling_handle_is_found_at_its_holder() {
+        type Damage = fn(&mut Body, &Parts, &Parts) -> Entity;
+        fn halfedge<'a>(body: &'a mut Body, parts: &Parts) -> (&'a mut HalfEdge, Entity) {
+            let halfedge = body.halfedges.get_mut(parts.ab).unwrap();
+            (halfedge, Entity::HalfEdge(parts.ab))
+        }
+        let damages: [Damage; 14] = [
+            |body, p, gone| {
+                body.vertices.get_mut(p.a).unwrap().outgoing = Some(gone.ab);
+                Entity::Vertex(p.a)
+            },
+            |body, p, gone| {
+                let (h, entity) = halfedge(body, p);
+                h.origin = gone.a;
+                entity
+            },
+            |body, p, gone| {
+                let (h, entity) = halfedge(body, p);
+                h.twin = gone.ab;
+                entity
+            },
+            |body, p, gone| {
+                let (h, entity) = halfedge(body, p);
+                h.next = gone.ab;
+                entity
+            },
+            |body, p, gone| {
+                let (h, entity) = halfedge(body, p);
+                h.prev = gone.ab;
+                entity
+            },
+            |body, p, gone| {
+                let (h, entity) = halfedge(body, p);
+                h.parent_loop = gone.outer;
+                entity
+            },
+            |body, p, _| {
+                let edge = body.halfedges.get(p.ab).unwrap().edge;
+                body.edges.remove(edge).unwrap();
+                // Both sides refer to it. The first one stored is reported.
+                Entity::HalfEdge(p.ab)
+            },
+            |body, p, gone| {
+                let edge = body.halfedges.get(p.ab).unwrap().edge;
+                body.edges.get_mut(edge).unwrap().halfedge = gone.ab;
+                Entity::Edge(edge)
+            },
+            |body, p, gone| {
+                body.loops.get_mut(p.outer).unwrap().face = gone.face;
+                Entity::Loop(p.outer)
+            },
+            |body, p, gone| {
+                body.loops.get_mut(p.outer).unwrap().boundary = LoopBoundary::HalfEdges(gone.ab);
+                Entity::Loop(p.outer)
+            },
+            |body, p, gone| {
+                body.loops.get_mut(p.hole).unwrap().boundary = LoopBoundary::Vertex(gone.c);
+                Entity::Loop(p.hole)
+            },
+            |body, p, gone| {
+                body.faces.get_mut(p.face).unwrap().shell = gone.shell;
+                Entity::Face(p.face)
+            },
+            |body, p, gone| {
+                body.faces.get_mut(p.face).unwrap().inner.push(gone.hole);
+                Entity::Face(p.face)
+            },
+            |body, p, gone| {
+                body.shells.get_mut(p.shell).unwrap().faces.push(gone.face);
+                Entity::Shell(p.shell)
+            },
+        ];
+        for (i, damage) in damages.into_iter().enumerate() {
+            let mut entity = None;
+            let error = fault_after(|body, parts| {
+                // A second copy, all of whose handles are then stale.
+                let gone = two_faces(body);
+                let halfedges: Vec<_> = body.halfedges.iter().map(|(h, _)| h).collect();
+                for h in &halfedges[4..] {
+                    let edge = body.halfedges.remove(*h).unwrap().edge;
+                    // Removed along with the first of its halfedges.
+                    let _ = body.edges.remove(edge);
+                }
+                let vertices: Vec<_> = body.vertices.iter().map(|(h, _)| h).collect();
+                for v in &vertices[3..] {
+                    body.vertices.remove(*v).unwrap();
+                }
+                for l in [gone.outer, gone.hole, gone.other_loop] {
+                    body.loops.remove(l).unwrap();
+                }
+                for f in [gone.face, gone.other_face] {
+                    body.faces.remove(f).unwrap();
+                }
+                body.shells.remove(gone.shell).unwrap();
+                assert_eq!(body.validate(Tolerance::default()), Ok(()));
+                entity = Some(damage(body, parts, &gone));
+            });
+            let error = error.unwrap();
+            assert_eq!(error.fault, Fault::DanglingHandle, "{i}");
+            assert_eq!(Some(error.entity), entity, "{i}");
+        }
+    }
+
+    #[test]
+    fn links_that_disagree_are_found() {
+        type Damage = fn(&mut Body, &Parts);
+        let damages: [(Fault, Damage); 21] = [
+            (Fault::OwnerMismatch, |body, p| {
+                body.shells.get_mut(p.shell).unwrap().faces.push(p.face);
+            }),
+            (Fault::OwnerMismatch, |body, p| {
+                body.shells.get_mut(p.shell).unwrap().faces.pop();
+            }),
+            (Fault::OwnerMismatch, |body, p| {
+                let faces = Vec::new();
+                let empty = body.shells.insert(Shell { faces }).unwrap();
+                body.faces.get_mut(p.face).unwrap().shell = empty;
+            }),
+            (Fault::OwnerMismatch, |body, p| {
+                body.faces.get_mut(p.face).unwrap().inner.push(p.hole);
+            }),
+            (Fault::OwnerMismatch, |body, p| {
+                body.faces.get_mut(p.face).unwrap().inner.clear();
+            }),
+            (Fault::OwnerMismatch, |body, p| {
+                body.loops.get_mut(p.hole).unwrap().face = p.other_face;
+            }),
+            // Never gets back to where it started.
+            (Fault::LoopNotClosed, |body, p| {
+                body.halfedges.get_mut(p.ba).unwrap().next = p.ba;
+            }),
+            // Skips a halfedge.
+            (Fault::LoopNotClosed, |body, p| {
+                body.halfedges.get_mut(p.ab).unwrap().next = p.ab;
+            }),
+            (Fault::LoopNotClosed, |body, p| {
+                body.halfedges.get_mut(p.ab).unwrap().prev = p.ab;
+            }),
+            (Fault::LoopNotClosed, |body, p| {
+                body.halfedges.get_mut(p.ab).unwrap().parent_loop = p.other_loop;
+            }),
+            (Fault::TwinNotReciprocal, |body, p| {
+                body.halfedges.get_mut(p.ab).unwrap().twin = p.ba;
+            }),
+            (Fault::TwinNotReciprocal, |body, p| {
+                body.halfedges.get_mut(p.ab).unwrap().twin = p.ab;
+            }),
+            (Fault::EdgeMismatch, |body, p| {
+                let other = body.halfedges.get(p.ba).unwrap().edge;
+                body.halfedges.get_mut(p.ab).unwrap().edge = other;
+            }),
+            // Both pairs of twins on one edge, and nothing on the other.
+            (Fault::EdgeMismatch, |body, p| {
+                let other = body.halfedges.get(p.ba).unwrap().edge;
+                for side in [p.ab, twin(body, p.ab)] {
+                    body.halfedges.get_mut(side).unwrap().edge = other;
+                }
+            }),
+            // The same, with the other edge gone.
+            (Fault::EdgeMismatch, |body, p| {
+                let other = body.halfedges.get(p.ba).unwrap().edge;
+                let edge = body.halfedges.get(p.ab).unwrap().edge;
+                for side in [p.ab, twin(body, p.ab)] {
+                    body.halfedges.get_mut(side).unwrap().edge = other;
+                }
+                body.edges.remove(edge).unwrap();
+            }),
+            // Only the side that its edge does not name.
+            (Fault::EdgeMismatch, |body, p| {
+                let other = body.halfedges.get(p.ba).unwrap().edge;
+                let side = twin(body, p.ab);
+                body.halfedges.get_mut(side).unwrap().edge = other;
+            }),
+            // An edge that no halfedge refers to.
+            (Fault::EdgeMismatch, |body, p| {
+                let (halfedge, curve) = (p.ab, segment().curve);
+                body.edges.insert(Edge { halfedge, curve }).unwrap();
+            }),
+            (Fault::VertexMismatch, |body, p| {
+                body.vertices.get_mut(p.a).unwrap().outgoing = Some(p.ba);
+            }),
+            (Fault::VertexMismatch, |body, p| {
+                body.vertices.get_mut(p.a).unwrap().outgoing = None;
+            }),
+            (Fault::VertexMismatch, |body, p| {
+                body.vertices.get_mut(p.c).unwrap().outgoing = Some(p.ab);
+            }),
+            // A vertex that nothing refers to.
+            (Fault::VertexMismatch, |body, _| {
+                let (position, outgoing) = (point(9.0), None);
+                let vertex = Vertex { position, outgoing };
+                body.vertices.insert(vertex).unwrap();
+            }),
+        ];
+        for (i, (fault, damage)) in damages.into_iter().enumerate() {
+            let found = fault_after(damage).map(|error| error.fault);
+            assert_eq!(found, Some(fault), "{i}");
+        }
+    }
+
+    // One vertex bounding two loops, and one that both has edges and bounds a
+    // loop alone.
+    #[test]
+    fn lone_vertex_bounds_one_loop_and_has_no_edges() {
+        for shared_with_edges in [true, false] {
+            let error = fault_after(|body, p| {
+                let face = p.other_face;
+                let vertex = if shared_with_edges { p.a } else { p.c };
+                let boundary = LoopBoundary::Vertex(vertex);
+                let extra = body.loops.insert(Loop { face, boundary }).unwrap();
+                body.faces.get_mut(face).unwrap().inner.push(extra);
+                if shared_with_edges {
+                    body.vertices.get_mut(vertex).unwrap().outgoing = None;
+                }
+            });
+            assert_eq!(error.unwrap().fault, Fault::VertexMismatch);
+        }
+    }
+
+    // Turns one face over: its loop runs the other way round, so each of its
+    // edges is used twice in the same direction.
+    #[test]
+    fn face_wound_against_its_neighbours_is_found() {
+        let error = fault_after(|body, p| {
+            let a = body.halfedges.get(p.ab).unwrap().origin;
+            let b = body.halfedges.get(p.ba).unwrap().origin;
+            body.halfedges.get_mut(p.ab).unwrap().origin = b;
+            body.halfedges.get_mut(p.ba).unwrap().origin = a;
+            for (vertex, outgoing) in [(a, p.ba), (b, p.ab)] {
+                body.vertices.get_mut(vertex).unwrap().outgoing = Some(outgoing);
+            }
+        });
+        assert_eq!(error.unwrap().fault, Fault::InconsistentWinding);
+    }
+}
