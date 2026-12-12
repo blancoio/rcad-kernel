@@ -91,7 +91,7 @@ with attribution when it informs a choice here.
   Completes the set needed for closed solids with holes.
   _Depends on: 8._
 
-- [ ] **10. `topology`: `validate()`.**
+- [x] **10. `topology`: `validate()`.**
   Euler-Poincaré check, twin reciprocity, loop closure, consistent winding,
   no dangling handles, and **transitivity of coincidence** (see design doc
   — if A≈B and B≈C but A≉C, the body is invalid). Tests use hand-built

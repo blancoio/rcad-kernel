@@ -3,7 +3,7 @@
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
 use numeric::Tolerance;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 /// What [`Body::validate`] found wrong, and where.
@@ -47,6 +47,13 @@ pub enum Fault {
     /// A vertex's outgoing halfedge starts elsewhere, or is missing although
     /// the vertex is not the lone vertex of exactly one loop.
     VertexMismatch,
+    /// The shell's counts do not satisfy the Euler-Poincaré formula for any
+    /// number of handles.
+    EulerPoincare,
+    /// The faces around a vertex do not form a single fan.
+    NonManifoldVertex,
+    /// A shell is empty, is in several parts, or shares an edge with another.
+    ShellNotConnected,
     /// The vertex is coincident with two others that are not coincident with
     /// each other.
     CoincidenceNotTransitive,
@@ -62,6 +69,9 @@ impl fmt::Display for ValidationError {
             Fault::EdgeMismatch => "edge and halfedges disagree",
             Fault::InconsistentWinding => "does not run opposite to its twin",
             Fault::VertexMismatch => "vertex and what it bounds disagree",
+            Fault::EulerPoincare => "does not satisfy the Euler-Poincaré formula",
+            Fault::NonManifoldVertex => "has faces in more than one fan",
+            Fault::ShellNotConnected => "is not one connected shell",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -73,8 +83,9 @@ impl fmt::Display for ValidationError {
 impl std::error::Error for ValidationError {}
 
 impl Body {
-    /// Checks every link between entities, and that coincidence of vertices
-    /// within `tolerance` is transitive. Reports the first fault found.
+    /// Checks every link between entities, the Euler-Poincaré formula for each
+    /// shell, and that coincidence of vertices within `tolerance` is
+    /// transitive. Reports the first fault found.
     ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds
     /// about its face's normal.
@@ -84,6 +95,9 @@ impl Body {
         self.check_owners()?;
         self.check_loops()?;
         self.check_edges()?;
+        self.check_euler_poincare()?;
+        self.check_fans()?;
+        self.check_shells_connected()?;
         self.check_coincidence(tolerance)
     }
 
@@ -237,6 +251,87 @@ impl Body {
         Ok(())
     }
 
+    /// `V - E + F - (L - F) - 2(S - G) = 0` for each shell, where the number
+    /// of handles `G` is not stored and may be any whole number from 0.
+    fn check_euler_poincare(&self) -> Result<(), ValidationError> {
+        for (handle, shell) in self.shells.iter() {
+            let entity = Entity::Shell(handle);
+            let (mut loops, mut halfedges) = (0, 0);
+            let mut vertices = HashSet::new();
+            for &face in &shell.faces {
+                for bound in loops_of(follow(&self.faces, face, entity)?) {
+                    loops += 1;
+                    if let LoopBoundary::Vertex(vertex) =
+                        follow(&self.loops, bound, entity)?.boundary
+                    {
+                        vertices.insert(vertex);
+                    }
+                    for halfedge in self.cycle(bound)? {
+                        halfedges += 1;
+                        vertices.insert(follow(&self.halfedges, halfedge, entity)?.origin);
+                    }
+                }
+            }
+            // Twice V + 2F and twice E + L + 2, which keeps everything whole
+            // and positive. The first is smaller by 4G.
+            let gained = 2 * vertices.len() + 4 * shell.faces.len();
+            let lost = halfedges + 2 * loops + 4;
+            let holds = gained <= lost && (lost - gained) % 4 == 0;
+            require(holds, Fault::EulerPoincare, entity)?;
+        }
+        Ok(())
+    }
+
+    fn check_fans(&self) -> Result<(), ValidationError> {
+        let mut starting_at = HashMap::new();
+        for (_, halfedge) in self.halfedges.iter() {
+            *starting_at.entry(halfedge.origin).or_insert(0) += 1;
+        }
+        for (handle, vertex) in self.vertices.iter() {
+            let Some(first) = vertex.outgoing else {
+                continue;
+            };
+            let entity = Entity::Vertex(handle);
+            let (mut at, mut fan) = (first, 0);
+            loop {
+                fan += 1;
+                let twin = follow(&self.halfedges, at, entity)?.twin;
+                at = follow(&self.halfedges, twin, entity)?.next;
+                if at == first {
+                    break;
+                }
+            }
+            let single = starting_at.get(&handle) == Some(&fan);
+            require(single, Fault::NonManifoldVertex, entity)?;
+        }
+        Ok(())
+    }
+
+    fn check_shells_connected(&self) -> Result<(), ValidationError> {
+        for (handle, shell) in self.shells.iter() {
+            let entity = Entity::Shell(handle);
+            let mut pending: Vec<_> = shell.faces.first().copied().into_iter().collect();
+            let mut reached: HashSet<_> = pending.iter().copied().collect();
+            while let Some(face) = pending.pop() {
+                let face = follow(&self.faces, face, entity)?;
+                require(face.shell == handle, Fault::ShellNotConnected, entity)?;
+                for bound in loops_of(face) {
+                    for halfedge in self.cycle(bound)? {
+                        let twin = follow(&self.halfedges, halfedge, entity)?.twin;
+                        let across = follow(&self.halfedges, twin, entity)?.parent_loop;
+                        let across = follow(&self.loops, across, entity)?.face;
+                        if reached.insert(across) {
+                            pending.push(across);
+                        }
+                    }
+                }
+            }
+            let connected = !reached.is_empty() && reached.len() == shell.faces.len();
+            require(connected, Fault::ShellNotConnected, entity)?;
+        }
+        Ok(())
+    }
+
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         let mut sorted: Vec<_> = self.vertices.iter().map(|(h, v)| (h, v.position)).collect();
         sorted.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
@@ -266,6 +361,23 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// The halfedges of a loop that is known to close; none for a lone vertex.
+    fn cycle(&self, bound: Handle<Loop>) -> Result<Vec<Handle<HalfEdge>>, ValidationError> {
+        let entity = Entity::Loop(bound);
+        let mut cycle = Vec::new();
+        if let LoopBoundary::HalfEdges(first) = follow(&self.loops, bound, entity)?.boundary {
+            let mut at = first;
+            loop {
+                cycle.push(at);
+                at = follow(&self.halfedges, at, entity)?.next;
+                if at == first {
+                    break;
+                }
+            }
+        }
+        Ok(cycle)
     }
 }
 
@@ -595,5 +707,130 @@ mod tests {
             }
         });
         assert_eq!(error.unwrap().fault, Fault::InconsistentWinding);
+    }
+
+    /// Moves every face of `from` into `into`.
+    fn merge_shells(body: &mut Body, into: Handle<Shell>, from: Handle<Shell>) {
+        for face in body.shells.remove(from).unwrap().faces {
+            body.faces.get_mut(face).unwrap().shell = into;
+            body.shells.get_mut(into).unwrap().faces.push(face);
+        }
+    }
+
+    /// Makes the halfedges of `from` start at `into`, so that the two are one.
+    fn merge_vertices(body: &mut Body, into: Handle<Vertex>, from: Handle<Vertex>) {
+        let all: Vec<_> = body.halfedges.iter().map(|(h, _)| h).collect();
+        for halfedge in all {
+            let halfedge = body.halfedges.get_mut(halfedge).unwrap();
+            if halfedge.origin == from {
+                halfedge.origin = into;
+            }
+        }
+        body.vertices.remove(from).unwrap();
+    }
+
+    // Each body passes every check of single links.
+    #[test]
+    fn two_closed_surfaces_in_one_shell_break_the_formula() {
+        let error = fault_after(|body, p| {
+            let other = two_faces(body);
+            merge_shells(body, p.shell, other.shell);
+        });
+        assert_eq!(error.unwrap().fault, Fault::EulerPoincare);
+    }
+
+    // Pinching a surface at one vertex leaves the count odd. At two, it equals
+    // that of a torus, so only the fans give it away.
+    #[test]
+    fn pinched_vertices_are_found() {
+        for (pinches, fault) in [(1, Fault::EulerPoincare), (2, Fault::NonManifoldVertex)] {
+            let error = fault_after(|body, p| {
+                for i in 0..pinches {
+                    let spur = body
+                        .make_edge_vertex(Corner::Before(p.ab), point(f64::from(3 + i)), segment())
+                        .unwrap();
+                    let end = body.halfedges.get(twin(body, spur)).unwrap().origin;
+                    let b = body.halfedges.get(p.ba).unwrap().origin;
+                    merge_vertices(body, b, end);
+                }
+            });
+            assert_eq!(error.unwrap().fault, fault, "{pinches}");
+        }
+    }
+
+    /// One vertex, two closed edges and one face, whose loop uses each edge
+    /// once in each direction.
+    fn torus(body: &mut Body, at: Point3) -> Handle<Shell> {
+        let outer = body.make_vertex_face_shell(at, plane()).unwrap();
+        let corner = Corner::LoneVertex(outer);
+        let first = body.make_edge_face(corner, corner, segment(), None);
+        let first = first.unwrap();
+        let first_back = twin(body, first);
+        let corner = Corner::Before(first_back);
+        let second = body.make_edge_face(corner, corner, segment(), None);
+        let second = second.unwrap();
+        for side in [first, second] {
+            let bound = body.halfedges.get(side).unwrap().parent_loop;
+            let face = body.loops.remove(bound).unwrap().face;
+            let shell = body.faces.remove(face).unwrap().shell;
+            body.shells
+                .get_mut(shell)
+                .unwrap()
+                .faces
+                .retain(|&f| f != face);
+        }
+        let cycle = [first, second, first_back, twin(body, second)];
+        for (i, &halfedge) in cycle.iter().enumerate() {
+            let halfedge = body.halfedges.get_mut(halfedge).unwrap();
+            halfedge.parent_loop = outer;
+            halfedge.next = cycle[(i + 1) % 4];
+            halfedge.prev = cycle[(i + 3) % 4];
+        }
+        let face = body.loops.get(outer).unwrap().face;
+        body.faces.get(face).unwrap().shell
+    }
+
+    #[test]
+    fn shell_with_a_handle_is_valid() {
+        let mut body = Body::new(IdSource::new());
+        torus(&mut body, point(0.0));
+        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+    }
+
+    // All of them satisfy the formula.
+    #[test]
+    fn shell_must_be_one_connected_surface() {
+        let disconnected = Fault::ShellNotConnected;
+        // A torus adds nothing to the count, so with it the sphere still
+        // counts as one sphere.
+        let error = fault_after(|body, p| {
+            let other = torus(body, point(5.0));
+            merge_shells(body, p.shell, other);
+        });
+        assert_eq!(error.unwrap().fault, disconnected);
+        // Two faces that share edges, in different shells.
+        let error = fault_after(|body, p| {
+            let faces = vec![p.other_face];
+            let other = body.shells.insert(Shell { faces }).unwrap();
+            body.faces.get_mut(p.other_face).unwrap().shell = other;
+            body.shells.get_mut(p.shell).unwrap().faces.pop();
+        });
+        assert_eq!(error.unwrap().fault, disconnected);
+        // The same, with a torus in each making up the number of faces.
+        let error = fault_after(|body, p| {
+            let faces = vec![p.other_face];
+            let other = body.shells.insert(Shell { faces }).unwrap();
+            body.faces.get_mut(p.other_face).unwrap().shell = other;
+            body.shells.get_mut(p.shell).unwrap().faces.pop();
+            for (shell, x) in [(p.shell, 5.0), (other, 6.0)] {
+                let torus = torus(body, point(x));
+                merge_shells(body, shell, torus);
+            }
+        });
+        assert_eq!(error.unwrap().fault, disconnected);
+        let error = fault_after(|body, _| {
+            body.shells.insert(Shell { faces: Vec::new() }).unwrap();
+        });
+        assert_eq!(error.unwrap().fault, disconnected);
     }
 }
