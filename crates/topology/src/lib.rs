@@ -18,7 +18,7 @@ pub use arena::Arena;
 pub use body::Body;
 pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
-pub use euler::{Corner, EdgeGeometry};
+pub use euler::{Corner, EdgeGeometry, FaceGeometry};
 pub use handle::Handle;
 pub use stable_id::{IdSource, StableId};
 pub use store::Entities;

@@ -18,6 +18,16 @@ pub enum TopologyError {
     VertexHasOtherEdges,
     /// The operation would remove a shell that has more than one loop.
     ShellHasOtherLoops,
+    /// The operation would remove a face that has holes.
+    FaceHasOtherLoops,
+    /// The operation needs two corners of one loop.
+    CornersInDifferentLoops,
+    /// The operation needs an edge between two loops, and both sides of this
+    /// one are in the same loop.
+    EdgeInsideLoop,
+    /// The number of p-curves is not the number of halfedges that would move
+    /// to another face.
+    WrongPcurveCount,
 }
 
 impl fmt::Display for TopologyError {
@@ -30,6 +40,10 @@ impl fmt::Display for TopologyError {
             Self::LoopHasEdges => write!(f, "loop has edges, expected a lone vertex"),
             Self::VertexHasOtherEdges => write!(f, "vertex is used by other edges"),
             Self::ShellHasOtherLoops => write!(f, "shell has other loops"),
+            Self::FaceHasOtherLoops => write!(f, "face has holes"),
+            Self::CornersInDifferentLoops => write!(f, "corners are in different loops"),
+            Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
+            Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
         }
     }
 }

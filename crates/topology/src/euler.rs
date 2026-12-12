@@ -23,6 +23,14 @@ pub struct EdgeGeometry {
     pub against: Arc<dyn Curve2 + Send + Sync>,
 }
 
+/// The surface of a new face, when it is not the one being split.
+pub struct FaceGeometry {
+    pub surface: Arc<dyn Surface + Send + Sync>,
+    /// P-curves on `surface` for the existing halfedges that move to the new
+    /// face, in loop order.
+    pub pcurves: Vec<Arc<dyn Curve2 + Send + Sync>>,
+}
+
 /// A place in a loop where an edge can be attached.
 ///
 /// A vertex is not enough to say where: one with several edges has a corner
@@ -33,6 +41,14 @@ pub enum Corner {
     LoneVertex(Handle<Loop>),
     /// The start of this halfedge, between it and the one before it.
     Before(Handle<HalfEdge>),
+}
+
+/// What is at a [`Corner`].
+struct Place {
+    vertex: Handle<Vertex>,
+    parent_loop: Handle<Loop>,
+    /// The halfedges ending and starting here, unless the vertex is alone.
+    neighbours: Option<(Handle<HalfEdge>, Handle<HalfEdge>)>,
 }
 
 impl Body {
@@ -121,23 +137,12 @@ impl Body {
         position: Point3,
         geometry: EdgeGeometry,
     ) -> Result<Handle<HalfEdge>, TopologyError> {
-        let (start, parent_loop, neighbours) = match corner {
-            Corner::LoneVertex(parent_loop) => match self.loops.get(parent_loop)?.boundary {
-                LoopBoundary::Vertex(vertex) => (vertex, parent_loop, None),
-                LoopBoundary::HalfEdges(_) => return Err(TopologyError::LoopHasEdges),
-            },
-            Corner::Before(next) => {
-                let halfedge = self.halfedges.get(next)?;
-                let neighbours = Some((halfedge.prev, next));
-                (halfedge.origin, halfedge.parent_loop, neighbours)
-            }
-        };
-
+        let start = self.place(corner)?;
         let end = self.vertices.insert(Vertex {
             position,
             outgoing: None,
         })?;
-        let (out, back) = match self.insert_edge(start, end, parent_loop, geometry) {
+        let (out, back) = match self.insert_edge(start.vertex, end, start.parent_loop, geometry) {
             Ok(pair) => pair,
             Err(error) => {
                 self.vertices.remove(end)?;
@@ -145,16 +150,9 @@ impl Body {
             }
         };
         self.vertices.get_mut(end)?.outgoing = Some(back);
-        match neighbours {
-            Some((prev, next)) => {
-                self.link(prev, out)?;
-                self.link(back, next)?;
-            }
-            None => {
-                self.link(back, out)?;
-                self.vertices.get_mut(start)?.outgoing = Some(out);
-                self.loops.get_mut(parent_loop)?.boundary = LoopBoundary::HalfEdges(out);
-            }
+        self.attach(&start, back, out)?;
+        if start.neighbours.is_none() {
+            self.loops.get_mut(start.parent_loop)?.boundary = LoopBoundary::HalfEdges(out);
         }
         Ok(out)
     }
@@ -166,36 +164,269 @@ impl Body {
     /// the end of any other edge.
     pub fn kill_edge_vertex(&mut self, halfedge: Handle<HalfEdge>) -> Result<(), TopologyError> {
         let out = self.halfedges.get(halfedge)?;
-        let (start, twin, prev) = (out.origin, out.twin, out.prev);
+        let (start, twin) = (out.origin, out.twin);
         let (edge, parent_loop) = (out.edge, out.parent_loop);
         // A loop turns straight back only at a vertex with a single edge.
         if out.next != twin {
             return Err(TopologyError::VertexHasOtherEdges);
         }
-        let back = self.halfedges.get(twin)?;
-        let (end, next) = (back.origin, back.next);
+        let end = self.halfedges.get(twin)?.origin;
 
-        let start = self.vertices.get_mut(start)?;
+        let next = self.detach(twin, halfedge)?;
         let bound = self.loops.get_mut(parent_loop)?;
-        if next == halfedge {
-            // It was the loop's only edge.
-            start.outgoing = None;
-            bound.boundary = LoopBoundary::Vertex(self.halfedges.get(halfedge)?.origin);
-        } else {
-            if start.outgoing == Some(halfedge) {
-                start.outgoing = Some(next);
+        match next {
+            None => bound.boundary = LoopBoundary::Vertex(start),
+            Some(next) => {
+                let removed = [halfedge, twin].map(LoopBoundary::HalfEdges);
+                if removed.contains(&bound.boundary) {
+                    bound.boundary = LoopBoundary::HalfEdges(next);
+                }
             }
-            let removed = [halfedge, twin].map(LoopBoundary::HalfEdges);
-            if removed.contains(&bound.boundary) {
-                bound.boundary = LoopBoundary::HalfEdges(next);
-            }
-            self.link(prev, next)?;
         }
         self.halfedges.remove(halfedge)?;
         self.halfedges.remove(twin)?;
         self.edges.remove(edge)?;
         self.vertices.remove(end)?;
         Ok(())
+    }
+
+    /// MEF: makes an edge between two corners of one loop, splitting its face
+    /// in two. Returns the halfedge running from `from` to `to`, which is the
+    /// way the edge's curve must run.
+    ///
+    /// That halfedge is on the new face, along with those from `to` round to
+    /// `from`. The rest of the loop, and any other loops of the face, stay
+    /// where they are.
+    ///
+    /// The two corners can be the same. The edge is then closed, and bounds
+    /// the new face alone.
+    ///
+    /// With no `face`, the new face is on the surface of the old one and the
+    /// halfedges that move keep their p-curves.
+    ///
+    /// Fails with [`TopologyError::CornersInDifferentLoops`],
+    /// [`TopologyError::LoopHasEdges`] as for
+    /// [`make_edge_vertex`](Self::make_edge_vertex),
+    /// [`TopologyError::WrongPcurveCount`] if `face` does not have one p-curve
+    /// for each halfedge that moves, or if the body has no room for more
+    /// entities.
+    pub fn make_edge_face(
+        &mut self,
+        from: Corner,
+        to: Corner,
+        geometry: EdgeGeometry,
+        face: Option<FaceGeometry>,
+    ) -> Result<Handle<HalfEdge>, TopologyError> {
+        let closed = from == to;
+        let (from, to) = (self.place(from)?, self.place(to)?);
+        let old_loop = from.parent_loop;
+        if to.parent_loop != old_loop {
+            return Err(TopologyError::CornersInDifferentLoops);
+        }
+        let moved = match (from.neighbours, to.neighbours) {
+            (Some((_, end)), Some((_, first))) => self.run(first, end)?,
+            _ => Vec::new(),
+        };
+        let old_face = self.faces.get(self.loops.get(old_loop)?.face)?;
+        let shell = old_face.shell;
+        let (surface, pcurves) = match face {
+            Some(face) => (face.surface, Some(face.pcurves)),
+            None => (old_face.surface.clone(), None),
+        };
+        check_count(&moved, pcurves.as_deref())?;
+
+        let new_face = self.faces.next_handle()?;
+        let new_loop = self.loops.insert(Loop {
+            face: new_face,
+            boundary: LoopBoundary::HalfEdges(self.halfedges.next_handle()?),
+        })?;
+        if let Err(error) = self.faces.insert(Face {
+            shell,
+            outer: new_loop,
+            inner: Vec::new(),
+            surface,
+        }) {
+            self.loops.remove(new_loop)?;
+            return Err(error);
+        }
+        let (out, back) = match self.insert_edge(from.vertex, to.vertex, new_loop, geometry) {
+            Ok(pair) => pair,
+            Err(error) => {
+                self.loops.remove(new_loop)?;
+                self.faces.remove(new_face)?;
+                return Err(error);
+            }
+        };
+        if closed {
+            self.link(out, out)?;
+            self.attach(&from, back, back)?;
+        } else {
+            self.attach(&from, back, out)?;
+            self.attach(&to, out, back)?;
+        }
+        self.halfedges.get_mut(back)?.parent_loop = old_loop;
+        self.reassign(&moved, new_loop, pcurves)?;
+        // What it named before may have moved.
+        self.loops.get_mut(old_loop)?.boundary = LoopBoundary::HalfEdges(back);
+        self.shells.get_mut(shell)?.faces.push(new_face);
+        Ok(out)
+    }
+
+    /// KEF, the inverse of [`make_edge_face`](Self::make_edge_face): removes
+    /// the edge of `halfedge` and the face `halfedge` is on, which becomes
+    /// part of the face on the other side.
+    ///
+    /// `pcurves` are for the killed face's other halfedges, on the surface of
+    /// the face they move to, in loop order from the one after `halfedge`.
+    /// With `None` they keep the ones they have, which is right only if both
+    /// faces are on one surface.
+    ///
+    /// Fails with [`TopologyError::EdgeInsideLoop`] if both sides of the edge
+    /// are in one loop, [`TopologyError::FaceHasOtherLoops`] if the face to be
+    /// removed has holes, or [`TopologyError::WrongPcurveCount`].
+    pub fn kill_edge_face(
+        &mut self,
+        halfedge: Handle<HalfEdge>,
+        pcurves: Option<Vec<Arc<dyn Curve2 + Send + Sync>>>,
+    ) -> Result<(), TopologyError> {
+        let out = self.halfedges.get(halfedge)?;
+        let (vertex, twin, next) = (out.origin, out.twin, out.next);
+        let (edge, old_loop) = (out.edge, out.parent_loop);
+        let back = self.halfedges.get(twin)?;
+        let (kept_loop, twin_next) = (back.parent_loop, back.next);
+        if kept_loop == old_loop {
+            return Err(TopologyError::EdgeInsideLoop);
+        }
+        let old_face = self.loops.get(old_loop)?.face;
+        let face = self.faces.get(old_face)?;
+        let shell = face.shell;
+        if !face.inner.is_empty() {
+            return Err(TopologyError::FaceHasOtherLoops);
+        }
+        let moved = self.run(next, halfedge)?;
+        check_count(&moved, pcurves.as_deref())?;
+
+        // A halfedge alone in its loop leaves nothing to link to.
+        let rest = if next == halfedge {
+            self.detach(twin, twin)?
+        } else if twin_next == twin {
+            self.detach(halfedge, halfedge)?
+        } else {
+            self.detach(halfedge, twin)?;
+            self.detach(twin, halfedge)?
+        };
+        self.loops.get_mut(kept_loop)?.boundary = boundary_of(rest, vertex);
+        self.reassign(&moved, kept_loop, pcurves)?;
+        self.shells
+            .get_mut(shell)?
+            .faces
+            .retain(|&face| face != old_face);
+        self.halfedges.remove(halfedge)?;
+        self.halfedges.remove(twin)?;
+        self.edges.remove(edge)?;
+        self.faces.remove(old_face)?;
+        self.loops.remove(old_loop)?;
+        Ok(())
+    }
+
+    /// Fails with [`TopologyError::LoopHasEdges`] if `corner` is the lone
+    /// vertex of a loop that has edges.
+    fn place(&self, corner: Corner) -> Result<Place, TopologyError> {
+        match corner {
+            Corner::LoneVertex(parent_loop) => match self.loops.get(parent_loop)?.boundary {
+                LoopBoundary::Vertex(vertex) => Ok(Place {
+                    vertex,
+                    parent_loop,
+                    neighbours: None,
+                }),
+                LoopBoundary::HalfEdges(_) => Err(TopologyError::LoopHasEdges),
+            },
+            Corner::Before(next) => {
+                let halfedge = self.halfedges.get(next)?;
+                Ok(Place {
+                    vertex: halfedge.origin,
+                    parent_loop: halfedge.parent_loop,
+                    neighbours: Some((halfedge.prev, next)),
+                })
+            }
+        }
+    }
+
+    /// The halfedges from `first` up to but not including `end`, which must be
+    /// in the same loop.
+    fn run(
+        &self,
+        first: Handle<HalfEdge>,
+        end: Handle<HalfEdge>,
+    ) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
+        let mut run = Vec::new();
+        let mut at = first;
+        while at != end {
+            run.push(at);
+            at = self.halfedges.get(at)?.next;
+        }
+        Ok(run)
+    }
+
+    /// Moves halfedges to another loop, with new p-curves if there are any.
+    fn reassign(
+        &mut self,
+        moved: &[Handle<HalfEdge>],
+        parent_loop: Handle<Loop>,
+        pcurves: Option<Vec<Arc<dyn Curve2 + Send + Sync>>>,
+    ) -> Result<(), TopologyError> {
+        for &halfedge in moved {
+            self.halfedges.get_mut(halfedge)?.parent_loop = parent_loop;
+        }
+        for (&halfedge, pcurve) in moved.iter().zip(pcurves.into_iter().flatten()) {
+            self.halfedges.get_mut(halfedge)?.pcurve = pcurve;
+        }
+        Ok(())
+    }
+
+    /// Links one end of a new edge into `place`: `arriving` ends there and
+    /// `leaving` starts there.
+    fn attach(
+        &mut self,
+        place: &Place,
+        arriving: Handle<HalfEdge>,
+        leaving: Handle<HalfEdge>,
+    ) -> Result<(), TopologyError> {
+        match place.neighbours {
+            Some((prev, next)) => {
+                self.link(prev, leaving)?;
+                self.link(arriving, next)
+            }
+            None => {
+                self.vertices.get_mut(place.vertex)?.outgoing = Some(leaving);
+                self.link(arriving, leaving)
+            }
+        }
+    }
+
+    /// Undoes [`attach`](Self::attach), leaving the edge itself in place.
+    /// Returns the halfedge that now starts at that corner, or `None` if the
+    /// vertex has no other edges.
+    fn detach(
+        &mut self,
+        arriving: Handle<HalfEdge>,
+        leaving: Handle<HalfEdge>,
+    ) -> Result<Option<Handle<HalfEdge>>, TopologyError> {
+        let next = self.halfedges.get(arriving)?.next;
+        let removed = self.halfedges.get(leaving)?;
+        let (vertex, prev, edge) = (removed.origin, removed.prev, removed.edge);
+        if next == leaving {
+            self.vertices.get_mut(vertex)?.outgoing = None;
+            return Ok(None);
+        }
+        // Compares edges because both halfedges of a closed one start here.
+        if let Some(outgoing) = self.vertices.get(vertex)?.outgoing
+            && self.halfedges.get(outgoing)?.edge == edge
+        {
+            self.vertices.get_mut(vertex)?.outgoing = Some(next);
+        }
+        self.link(prev, next)?;
+        Ok(Some(next))
     }
 
     /// Adds an edge and its two halfedges, the first from `start` to `end`
@@ -250,6 +481,21 @@ impl Body {
         self.halfedges.get_mut(first)?.next = second;
         self.halfedges.get_mut(second)?.prev = first;
         Ok(())
+    }
+}
+
+/// The boundary containing `halfedge`, or the lone `vertex` if there is none.
+fn boundary_of(halfedge: Option<Handle<HalfEdge>>, vertex: Handle<Vertex>) -> LoopBoundary {
+    halfedge.map_or(LoopBoundary::Vertex(vertex), LoopBoundary::HalfEdges)
+}
+
+fn check_count(
+    moved: &[Handle<HalfEdge>],
+    pcurves: Option<&[Arc<dyn Curve2 + Send + Sync>]>,
+) -> Result<(), TopologyError> {
+    match pcurves {
+        Some(pcurves) if pcurves.len() != moved.len() => Err(TopologyError::WrongPcurveCount),
+        _ => Ok(()),
     }
 }
 
@@ -318,6 +564,62 @@ mod tests {
         let outer = body.make_vertex_face_shell(START, plane()).unwrap();
         let made = body.make_edge_vertex(Corner::LoneVertex(outer), END, segment());
         assert!(made.is_ok());
+    }
+
+    /// Everything the operators below link together.
+    fn state(body: &Body) -> String {
+        let halfedges = body.halfedges.iter();
+        let links: Vec<_> = halfedges
+            .map(|(h, e)| (h, e.next, e.prev, e.parent_loop))
+            .collect();
+        let loops = body.loops.iter();
+        let loops: Vec<_> = loops.map(|(h, l)| (h, l.face, l.boundary)).collect();
+        let faces = body.faces.iter();
+        let faces: Vec<_> = faces.map(|(h, f)| (h, f.inner.clone())).collect();
+        let shells = body.shells.iter();
+        let shells: Vec<_> = shells.map(|(h, s)| (h, s.faces.clone())).collect();
+        format!("{:?}", (counts(body), links, loops, faces, shells))
+    }
+
+    // Splitting a face makes five entities.
+    #[test]
+    fn running_out_of_ids_while_splitting_a_face_changes_nothing() {
+        for remaining in 0..=5 {
+            let mut body = Body::new(IdSource::with_remaining(8 + remaining));
+            let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+            let out = body
+                .make_edge_vertex(Corner::LoneVertex(outer), END, segment())
+                .unwrap();
+            let back = body.halfedges.get(out).unwrap().twin;
+            let before = state(&body);
+            let (from, to) = (Corner::Before(out), Corner::Before(back));
+            let made = body.make_edge_face(from, to, segment(), None);
+            assert_eq!(made.is_ok(), remaining == 5);
+            if remaining < 5 {
+                assert_eq!(made, Err(TopologyError::IdsExhausted));
+                assert_eq!(state(&body), before, "{remaining} left");
+            }
+        }
+    }
+
+    #[test]
+    fn face_with_a_hole_is_not_killed() {
+        let mut body = Body::new(IdSource::new());
+        let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+        let corner = Corner::LoneVertex(outer);
+        let out = body
+            .make_edge_face(corner, corner, segment(), None)
+            .unwrap();
+        let hole = body.make_vertex_face_shell(END, plane()).unwrap();
+        let bound = body.halfedges.get(out).unwrap().parent_loop;
+        let face = body.loops.get(bound).unwrap().face;
+        body.faces.get_mut(face).unwrap().inner.push(hole);
+        let before = counts(&body);
+        let refused = Err(TopologyError::FaceHasOtherLoops);
+        assert_eq!(body.kill_edge_face(out, None), refused);
+        assert_eq!(counts(&body), before);
+        body.faces.get_mut(face).unwrap().inner.clear();
+        assert_eq!(body.kill_edge_face(out, None), Ok(()));
     }
 
     #[test]
