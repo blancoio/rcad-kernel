@@ -13,6 +13,7 @@ mod euler;
 mod handle;
 mod stable_id;
 mod store;
+mod validate;
 
 pub use arena::Arena;
 pub use body::Body;
@@ -22,3 +23,4 @@ pub use euler::{Corner, EdgeGeometry, FaceGeometry};
 pub use handle::Handle;
 pub use stable_id::{IdSource, StableId};
 pub use store::Entities;
+pub use validate::{Entity, Fault, ValidationError};

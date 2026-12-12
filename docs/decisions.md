@@ -222,3 +222,24 @@ what these three already do.
 No operator changes the genus, so a hole through a solid cannot be built yet.
 Rejected: adding Mäntylä's KFMRH here, which is outside the task and not needed
 by the box or the cylinder.
+
+## PR #25 — 2026-12-12
+
+`validate()` returns the first fault. Rejected: a list of all of them, where one
+broken link shows up as many faults.
+
+A fault names its entity by kind and handle. Rejected: a stable ID, which does
+not say what kind of entity it belongs to.
+
+Winding is checked between the two sides of each edge. Rejected for now:
+checking it against the outside of the solid, which a face does not record.
+
+## PR #26 — 2026-12-12
+
+The Euler-Poincaré formula is checked for each shell, with any whole number of
+handles. Rejected: storing the number, which nothing needs yet and every
+operator would have to maintain; and one count for the body, where errors in
+two shells can cancel.
+
+Fans and connectedness are checked too. Rejected: relying on the formula, which
+two pinched vertices or a stray torus satisfy.

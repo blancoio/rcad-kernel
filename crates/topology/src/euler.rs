@@ -591,7 +591,7 @@ fn check_count(
 // Inline for states the public API cannot reach: running out of IDs partway,
 // and shells that only later operators can build.
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::IdSource;
     use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Vector2, Vector3};
@@ -600,7 +600,7 @@ mod tests {
     const START: Point3 = Point3::new(0.0, 0.0, 0.0);
     const END: Point3 = Point3::new(1.0, 0.0, 0.0);
 
-    fn plane() -> Arc<Plane> {
+    pub(crate) fn plane() -> Arc<Plane> {
         let t = Tolerance::default();
         let (z, x) = (Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0));
         let side = ParameterRange::new(-2.0, 2.0).unwrap();
@@ -608,7 +608,7 @@ mod tests {
         Arc::new(Plane::new(frame, side, side, t).unwrap())
     }
 
-    fn segment() -> EdgeGeometry {
+    pub(crate) fn segment() -> EdgeGeometry {
         let line = Line::between(START, END, Tolerance::default()).unwrap();
         let origin = Point2::new(0.0, 0.0);
         let pcurve = Line2::new(origin, Vector2::new(1.0, 0.0), line.domain()).unwrap();
