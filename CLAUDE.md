@@ -17,6 +17,7 @@
   than one large one. A task that can't be reviewed properly is worse than a
   task not done.
 - After opening or updating a PR, check CI before reporting the task done.
+- Assign the PRs you open for me to `gpullela`.
 - If your branch falls behind main, merge main into it and resolve any
   conflicts. Say so in the PR.
 
@@ -33,6 +34,8 @@
   commit after opening the PR, so you can include the PR number.
 - Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
   what was rejected, why. Conclusions only — don't write out your reasoning.
+- To add to or correct the entry of an earlier PR, leave its text as it is and
+  append a paragraph to that entry: `Edit (YYYY-MM-DD): ...`.
 - Several tasks in docs/plan.md carry an explicit decision, not just code —
   seam representation, whether `Edge` is a distinct arena type, where
   p-curves are stored. When a task names a decision, the entry must include
