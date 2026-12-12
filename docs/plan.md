@@ -157,6 +157,9 @@ needs the code that precedes them to exist.
 
 - **Phase 3 — NURBS.** B-spline/NURBS curves and surfaces, knot machinery,
   de Boor evaluation, `fit` crate for point-set approximation.
+  Planning brief: [drafts/phase-3.md](drafts/phase-3.md), a draft to be
+  expanded into tasks by a capable model (Opus-equivalent or better). Its
+  tasks are not approved until they are listed here.
 - **Phase 4 — construction operations.** Loft/skin, sweep, ruled surfaces.
   Lofted free-form surfaces as the validation case.
 - **Phase 5 — boolean operations.** Face-face intersection and

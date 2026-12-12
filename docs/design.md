@@ -238,6 +238,10 @@ the whole stack.
 Later phase, but the requirements are recorded now because they constrain
 the trait design above.
 
+Planning brief: [drafts/phase-3.md](drafts/phase-3.md), a draft to be expanded
+by a capable model (Opus-equivalent or better). Where it differs from this
+document, this document holds until the owner changes it.
+
 Target validation case: **lofted free-form surfaces through spline
 sections.** They stress several things at once — dense point-set input, G2
 continuity requirements, high-curvature regions, and a sharp or near-cusp
