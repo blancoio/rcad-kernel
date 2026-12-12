@@ -2,10 +2,13 @@
 //! topology connects them.
 //!
 //! [`Curve`] and [`Surface`] are the boundary other crates program against.
-//! [`Line`] and [`Plane`] implement them; the rest are value types.
+//! [`Line`], [`Circle`], [`Plane`] and [`Cylinder`] implement them; the rest
+//! are value types.
 
 mod bounding_box;
+mod circle;
 mod curve;
+mod cylinder;
 mod derivatives;
 mod error;
 mod frame;
@@ -16,7 +19,9 @@ mod surface;
 mod vector;
 
 pub use bounding_box::BoundingBox;
+pub use circle::Circle;
 pub use curve::Curve;
+pub use cylinder::Cylinder;
 pub use derivatives::{CurveDerivatives, MAX_DERIVATIVE_ORDER, SurfaceDerivatives};
 pub use error::GeometryError;
 pub use frame::Frame;

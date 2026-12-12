@@ -1,5 +1,6 @@
 use crate::GeometryError;
 use numeric::Tolerance;
+use std::f64::consts::TAU;
 
 /// A closed, finite, non-empty interval of parameter values.
 ///
@@ -12,6 +13,12 @@ pub struct ParameterRange {
 }
 
 impl ParameterRange {
+    /// `[0, 2π]`, for parameters that are angles in radians.
+    pub const FULL_TURN: Self = Self {
+        start: 0.0,
+        end: TAU,
+    };
+
     /// Fails unless both bounds are finite and `start < end`.
     pub fn new(start: f64, end: f64) -> Result<Self, GeometryError> {
         if start.is_finite() && end.is_finite() && start < end {
@@ -37,6 +44,18 @@ impl ParameterRange {
     /// short for its two ends to be distinct points.
     pub(crate) fn check_extent(&self, tolerance: Tolerance) -> Result<(), GeometryError> {
         check_extent(self.length(), tolerance)
+    }
+
+    /// For parameters that are angles: fails if the range is longer than a
+    /// full turn, so that the shape would overlap itself.
+    pub(crate) fn check_at_most_full_turn(&self) -> Result<(), GeometryError> {
+        // Not `length() > TAU`: for a range built as `start + TAU`, rounding
+        // can make the length come back longer than TAU.
+        if self.end > self.start + TAU {
+            Err(GeometryError::ExceedsFullTurn { domain: *self })
+        } else {
+            Ok(())
+        }
     }
 
     /// Fails if `parameter` is NaN or outside `[start, end]`.
