@@ -787,3 +787,329 @@ fn face_operators_refuse_stale_handles() {
     let killed = body.kill_edge_face(bc, None);
     assert_refused(&body, &before, killed, stale);
 }
+
+// Holes.
+
+fn join(body: &mut Body, from: Corner, hole: Corner) -> Handle<HalfEdge> {
+    let geometry = between(body, from, hole);
+    let made = body.make_edge_kill_hole(from, hole, geometry).unwrap();
+    check_fans(body);
+    made
+}
+
+fn boundary(body: &Body, bound: Handle<Loop>) -> LoopBoundary {
+    body.loops().get(bound).unwrap().boundary()
+}
+
+/// A corner of `bound`.
+fn some_corner(body: &Body, bound: Handle<Loop>) -> Corner {
+    match boundary(body, bound) {
+        LoopBoundary::Vertex(_) => Corner::LoneVertex(bound),
+        LoopBoundary::HalfEdges(halfedge) => Corner::Before(halfedge),
+    }
+}
+
+/// A one-edge hole in the face of a triangle: the triangle's halfedge AB in
+/// the face with the hole, and the hole.
+fn triangle_with_hole() -> (Body, Handle<HalfEdge>, Handle<Loop>) {
+    let (mut body, _, ab, bc) = path();
+    let cb = twin(&body, bc);
+    split(&mut body, Corner::Before(ab), Corner::Before(cb));
+    let bridge = add(&mut body, Corner::Before(ab), A, Point3::new(0.5, 0.2, 0.0));
+    let end = Corner::Before(twin(&body, bridge));
+    add(
+        &mut body,
+        end,
+        Point3::new(0.5, 0.2, 0.0),
+        Point3::new(0.6, 0.3, 0.0),
+    );
+    let hole = body.kill_edge_make_hole(bridge).unwrap();
+    check_fans(&body);
+    (body, ab, hole)
+}
+
+// The part the halfedge runs to becomes the hole.
+#[test]
+fn killing_an_edge_leaves_a_hole_at_its_far_end() {
+    for reversed in [false, true] {
+        let (mut body, outer, ab, bc) = path();
+        let (ba, cb) = (twin(&body, ab), twin(&body, bc));
+        let cd = add(&mut body, Corner::Before(cb), C, D);
+        let dc = twin(&body, cd);
+        let hole = body.kill_edge_make_hole(if reversed { cb } else { bc });
+        let hole = hole.unwrap();
+        check_fans(&body);
+        let (near, far) = if reversed { (cd, ab) } else { (ab, cd) };
+        assert_eq!(loop_of(&body, near), outer);
+        assert_eq!(loop_of(&body, far), hole);
+        assert_eq!(cycle(&body, ab), [ab, ba]);
+        assert_eq!(cycle(&body, cd), [cd, dc]);
+        let face = body.faces().get(face_of(&body, far)).unwrap();
+        assert_eq!(
+            (face.outer_loop(), face.inner_loops()),
+            (outer, &[hole][..])
+        );
+    }
+}
+
+#[test]
+fn either_end_of_a_killed_edge_can_be_left_a_lone_vertex() {
+    let (mut body, outer) = seed();
+    let ab = add(&mut body, Corner::LoneVertex(outer), A, B);
+    let (a, b) = (origin(&body, ab), origin(&body, twin(&body, ab)));
+    let hole = body.kill_edge_make_hole(ab).unwrap();
+    check_fans(&body);
+    assert_eq!(boundary(&body, outer), LoopBoundary::Vertex(a));
+    assert_eq!(boundary(&body, hole), LoopBoundary::Vertex(b));
+
+    // Joined again, the two are one loop, as before.
+    let ab = join(
+        &mut body,
+        Corner::LoneVertex(outer),
+        Corner::LoneVertex(hole),
+    );
+    assert_eq!(cycle(&body, ab), [ab, twin(&body, ab)]);
+    assert_eq!((origin(&body, ab), loop_of(&body, ab)), (a, outer));
+    assert_eq!(body.loops().len(), 1);
+
+    for far_is_lone in [true, false] {
+        let (mut body, outer, ab, bc) = path();
+        let cb = twin(&body, bc);
+        let c = origin(&body, cb);
+        let hole = body.kill_edge_make_hole(if far_is_lone { bc } else { cb });
+        let hole = hole.unwrap();
+        check_fans(&body);
+        let (lone, rest) = if far_is_lone {
+            (hole, outer)
+        } else {
+            (outer, hole)
+        };
+        assert_eq!(boundary(&body, lone), LoopBoundary::Vertex(c));
+        assert_eq!(loop_of(&body, ab), rest);
+    }
+}
+
+#[test]
+fn joining_a_hole_undoes_making_it_and_the_reverse() {
+    let (mut body, ab, hole) = triangle_with_hole();
+    let outer = loop_of(&body, ab);
+    let LoopBoundary::HalfEdges(inside) = boundary(&body, hole) else {
+        panic!("hole has no edges");
+    };
+    let (outer_cycle, hole_cycle) = (cycle(&body, ab), cycle(&body, inside));
+    let bridge = join(&mut body, Corner::Before(ab), Corner::Before(inside));
+    let mut joined = vec![bridge];
+    joined.extend(&hole_cycle);
+    joined.push(twin(&body, bridge));
+    joined.extend(&outer_cycle);
+    assert_eq!(cycle(&body, bridge), joined);
+    assert_eq!(loop_of(&body, inside), outer);
+    let gone = body.loops().get(hole).map(|_| ());
+    assert_eq!(gone, Err(TopologyError::StaleHandle));
+    assert!(
+        body.faces()
+            .get(face_of(&body, ab))
+            .unwrap()
+            .inner_loops()
+            .is_empty()
+    );
+
+    let hole = body.kill_edge_make_hole(bridge).unwrap();
+    check_fans(&body);
+    assert_eq!(cycle(&body, ab), outer_cycle);
+    assert_eq!(cycle(&body, inside), hole_cycle);
+    assert_eq!((loop_of(&body, ab), loop_of(&body, inside)), (outer, hole));
+}
+
+// Splitting a face leaves its holes where they are, whichever side of the new
+// edge they are on. One that belongs to the new face is joined to the part of
+// the loop that moves, and cut free afterwards.
+#[test]
+fn a_hole_moves_to_the_new_face_by_way_of_its_loop() {
+    let (mut body, ab, hole) = triangle_with_hole();
+    let old = face_of(&body, ab);
+    let bc = body.halfedges().get(ab).unwrap().next();
+    let stays = split(&mut body, Corner::Before(bc), Corner::Before(ab));
+    assert_eq!(body.loops().get(hole).unwrap().face(), old);
+    body.kill_edge_face(stays, None).unwrap();
+    check_fans(&body);
+
+    let from = Corner::Before(bc);
+    let corner = some_corner(&body, hole);
+    let bridge = join(&mut body, from, corner);
+    // The bridge starts at B's corner, so it is in the range from B to A.
+    let made = split(&mut body, Corner::Before(ab), Corner::Before(bridge));
+    let hole = body.kill_edge_make_hole(bridge).unwrap();
+    check_fans(&body);
+    let new = body.faces().get(face_of(&body, made)).unwrap();
+    assert_ne!(face_of(&body, made), old);
+    assert_eq!(new.inner_loops(), [hole]);
+    assert!(body.faces().get(old).unwrap().inner_loops().is_empty());
+}
+
+#[test]
+fn hole_operators_refuse_what_they_cannot_do_and_change_nothing() {
+    let (mut body, ab, hole) = triangle_with_hole();
+    let other_side = twin(&body, ab);
+    let inside = some_corner(&body, hole);
+    let Corner::Before(inner_halfedge) = inside else {
+        panic!("hole has no edges");
+    };
+    let (at_a, at_b) = (Corner::Before(ab), Corner::Before(other_side));
+    let before = snapshot(&body);
+
+    // A split needs both corners in one loop, not just in one face.
+    for (from, to) in [(at_a, inside), (inside, at_a), (at_a, at_b)] {
+        let geometry = between(&body, from, to);
+        let made = body.make_edge_face(from, to, geometry, None);
+        assert_refused(&body, &before, made, TopologyError::CornersInDifferentLoops);
+    }
+    let made = body.make_edge_kill_hole(at_a, Corner::LoneVertex(hole), circle(A));
+    assert_refused(&body, &before, made, TopologyError::LoopHasEdges);
+
+    // The outer loop, a loop joined to itself, and a hole of another face.
+    for (from, to) in [
+        (inside, at_a),
+        (at_a, at_a),
+        (inside, inside),
+        (at_b, inside),
+    ] {
+        let geometry = between(&body, from, to);
+        let made = body.make_edge_kill_hole(from, to, geometry);
+        assert_refused(&body, &before, made, TopologyError::NotAnotherHole);
+    }
+
+    let killed = body.kill_edge_face(ab, None);
+    assert_refused(&body, &before, killed, TopologyError::FaceHasOtherLoops);
+    let killed = body.kill_edge_face(inner_halfedge, None);
+    assert_refused(&body, &before, killed, TopologyError::EdgeInsideLoop);
+    for halfedge in [ab, other_side] {
+        let killed = body.kill_edge_make_hole(halfedge);
+        assert_refused(&body, &before, killed, TopologyError::EdgeBetweenLoops);
+    }
+    // The face that survives may have holes.
+    body.kill_edge_face(other_side, None).unwrap();
+    check_fans(&body);
+    assert_eq!(body.faces().len(), 1);
+}
+
+#[test]
+fn hole_operators_refuse_stale_handles() {
+    let (mut body, _, ab, bc) = path();
+    body.kill_edge_vertex(bc).unwrap();
+    let before = snapshot(&body);
+    let (gone, live) = (Corner::Before(bc), Corner::Before(ab));
+    let stale = TopologyError::StaleHandle;
+    for (from, to) in [(gone, live), (live, gone)] {
+        let made = body.make_edge_kill_hole(from, to, segment(A, B));
+        assert_refused(&body, &before, made, stale);
+    }
+    let killed = body.kill_edge_make_hole(bc);
+    assert_refused(&body, &before, killed, stale);
+}
+
+// Every operator in random order, each succeeding exactly when its conditions
+// hold, then taken back to nothing. Fixed seeds, so that a failure repeats.
+#[test]
+fn random_sequences_of_all_operators_keep_every_invariant() {
+    let mut successes = [0; 6];
+    for seed_value in 1..=40_u64 {
+        let mut state = seed_value;
+        let mut random = |below: usize| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            usize::try_from(state >> 33).unwrap() % below
+        };
+        let (mut body, _) = seed();
+        let mut made = 0.0;
+        for _ in 0..80 {
+            let halfedges: Vec<_> = body.halfedges().iter().map(|(h, _)| h).collect();
+            let mut corners: Vec<_> = halfedges.iter().map(|&h| Corner::Before(h)).collect();
+            for (handle, bound) in body.loops().iter() {
+                if matches!(bound.boundary(), LoopBoundary::Vertex(_)) {
+                    corners.push(Corner::LoneVertex(handle));
+                }
+            }
+            let (from, to) = (
+                corners[random(corners.len())],
+                corners[random(corners.len())],
+            );
+            let loop_at = |corner| match corner {
+                Corner::LoneVertex(bound) => bound,
+                Corner::Before(halfedge) => loop_of(&body, halfedge),
+            };
+            let (from_loop, to_loop) = (loop_at(from), loop_at(to));
+            let from_face = body.loops().get(from_loop).unwrap().face();
+            let operator = random(6);
+            let (expected, succeeded) = if operator == 0 {
+                made += 1.0;
+                let start = corner_vertex(&body, from);
+                let start = body.vertices().get(start).unwrap().position();
+                add(&mut body, from, start, Point3::new(made, 50.0, 0.0));
+                (true, true)
+            } else if operator == 1 {
+                let geometry = between(&body, from, to);
+                let result = body.make_edge_face(from, to, geometry, None);
+                (from_loop == to_loop, result.is_ok())
+            } else if operator == 2 {
+                let holes = body.faces().get(from_face).unwrap().inner_loops();
+                let joinable = from_loop != to_loop && holes.contains(&to_loop);
+                let geometry = between(&body, from, to);
+                let result = body.make_edge_kill_hole(from, to, geometry);
+                (joinable, result.is_ok())
+            } else if halfedges.is_empty() {
+                continue;
+            } else {
+                let halfedge = halfedges[random(halfedges.len())];
+                let back = twin(&body, halfedge);
+                let one_loop = loop_of(&body, halfedge) == loop_of(&body, back);
+                let face = body.faces().get(face_of(&body, halfedge)).unwrap();
+                let no_holes = face.inner_loops().is_empty();
+                let dangling = body.halfedges().get(halfedge).unwrap().next() == back;
+                match operator {
+                    3 => (dangling, body.kill_edge_vertex(halfedge).is_ok()),
+                    4 => {
+                        let result = body.kill_edge_face(halfedge, None);
+                        (!one_loop && no_holes, result.is_ok())
+                    }
+                    _ => (one_loop, body.kill_edge_make_hole(halfedge).is_ok()),
+                }
+            };
+            assert_eq!(succeeded, expected, "operator {operator}");
+            successes[operator] += usize::from(succeeded);
+            check_fans(&body);
+        }
+
+        // Join every hole, merge every face, then prune the tree that is left.
+        let hole = |body: &Body| {
+            let mut faces = body.faces().iter();
+            faces.find_map(|(_, f)| Some((f.outer_loop(), *f.inner_loops().first()?)))
+        };
+        while let Some((outer, hole)) = hole(&body) {
+            let (from, to) = (some_corner(&body, outer), some_corner(&body, hole));
+            join(&mut body, from, to);
+        }
+        let separating = |body: &Body| {
+            let mut all = body.halfedges().iter();
+            all.find(|(_, h)| loop_of(body, h.twin()) != h.parent_loop())
+                .map(|(h, _)| h)
+        };
+        while let Some(halfedge) = separating(&body) {
+            body.kill_edge_face(halfedge, None).unwrap();
+            check_fans(&body);
+        }
+        let leaf = |body: &Body| {
+            let mut all = body.halfedges().iter();
+            all.find(|(_, h)| h.next() == h.twin()).map(|(h, _)| h)
+        };
+        while let Some(halfedge) = leaf(&body) {
+            body.kill_edge_vertex(halfedge).unwrap();
+            check_fans(&body);
+        }
+        let (last, _) = body.loops().iter().next().unwrap();
+        body.kill_vertex_face_shell(last).unwrap();
+        assert!(snapshot(&body).is_empty());
+    }
+    assert!(successes.iter().all(|&n| n > 50), "{successes:?}");
+}

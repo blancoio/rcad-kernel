@@ -22,9 +22,15 @@ pub enum TopologyError {
     FaceHasOtherLoops,
     /// The operation needs two corners of one loop.
     CornersInDifferentLoops,
+    /// The operation needs a hole in the same face as the other corner, and
+    /// not that corner's own loop.
+    NotAnotherHole,
     /// The operation needs an edge between two loops, and both sides of this
     /// one are in the same loop.
     EdgeInsideLoop,
+    /// The operation needs an edge with one loop on both sides, and the sides
+    /// of this one are in different loops.
+    EdgeBetweenLoops,
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
@@ -42,7 +48,9 @@ impl fmt::Display for TopologyError {
             Self::ShellHasOtherLoops => write!(f, "shell has other loops"),
             Self::FaceHasOtherLoops => write!(f, "face has holes"),
             Self::CornersInDifferentLoops => write!(f, "corners are in different loops"),
+            Self::NotAnotherHole => write!(f, "corner is not in another hole of the face"),
             Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
+            Self::EdgeBetweenLoops => write!(f, "sides of the edge are in different loops"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
         }
     }
