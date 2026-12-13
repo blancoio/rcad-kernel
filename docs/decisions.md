@@ -278,3 +278,18 @@ second, looser path past the constructors' checks.
 
 `serde` is an optional feature of `geometry`. Rejected: a required dependency,
 which every user of the kernel would build.
+
+## PR #34 — 2026-12-12
+
+A body is saved with each entity's links as stable IDs, and loaded in two
+passes: entities first, with unlinked handles, then links, then `validate()`.
+Rejected: saving arena handles, which are not stable across a rebuild, and
+loading by replaying Euler operators, which would need an operator history
+that the body does not keep.
+
+The record saves the source's last ID, and loading advances the given source
+past it. Rejected: advancing only past the largest saved ID, which would give
+out again an ID removed before saving.
+
+Task 11 is split into 11a and 11b in plan.md, at the owner's request, to keep
+each review small.
