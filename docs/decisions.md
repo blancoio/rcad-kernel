@@ -1378,3 +1378,11 @@ Task G5, part 1, `Cone::new`. The cone records constructor inputs, so a record r
 - One side of the apex, widening with `v`, and no negative half-angle; reverse the frame to narrow upwards. Rejected: a signed half-angle, two spellings of one surface.
 - Each shape names its own domain error (`PastApex` here; G6 and G7 add theirs). Rejected: one shared variant whose number would be a radius, a latitude or a distance depending on the shape.
   Revisit: if G6 and G7 find a shared domain error reads better; replace `PastApex` in crates/geometry/src/error.rs, a breaking change to `GeometryError`.
+
+## PR #167 — 2026-12-13
+
+Task G5, part 2, `Surface for Cone`.
+- The cone stores the linear tolerance, and `normal` returns `UndefinedNormal` when `r(v) <= linear`. Rejected: the exact apex (`cos(pi/2)` is not 0 in `f64`, nor is `R + v tan` at `-R / tan`); inventing a direction at the apex; a tolerance argument on `Surface::normal`, a trait change for every implementor; `normal_is_undefined` with a `NormalScale`, which needs a face size `normal` lacks. G6's sphere follows with `R cos v <= linear`.
+  Revisit: if a face size becomes available to `normal`; replace the stored tolerance in `Cone` (crates/geometry/src/cone.rs) and change the trait for every shape, which is expensive.
+- The bounding box finds its extremes itself, one rim at a time. Rejected: G3's `arc_bounding_box` (crates/geometry/src/circle.rs), which takes one positive radius and cannot hold a rim of radius zero at the apex or slightly negative past it; a `Circle` per rim, for the same reason.
+  Revisit: when G6 and G7 need the same for the sphere and torus; let `arc_bounding_box` take a signed radius and call it once per rim from `Cone::bounding_box`. Cheap to reverse; one method. Listed in docs/enhancements.md.
