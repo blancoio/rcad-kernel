@@ -426,3 +426,9 @@ In `crates/topology/tests/euler.rs`, the helper `check` and the test
   teardown runs as before.
 
 No assertion was removed or weakened.
+
+## Body kind (B4) — 2026-12-13
+
+- **`crates/topology/tests/free_halfedges.rs`**: `Table::record` gains
+  `kind: BodyKind::Solid` in its `BodyRecord`, because the record has a new
+  field. No assertion changed.
