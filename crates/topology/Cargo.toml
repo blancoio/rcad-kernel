@@ -19,6 +19,7 @@ serde = ["dep:serde", "geometry/serde", "records/serde"]
 fit = { path = "../fit", version = "0.1.0" }
 nurbs.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }
+test-bodies = { path = "../test-bodies", version = "0.1.0" }
 
 [[example]]
 name = "make_bodies"

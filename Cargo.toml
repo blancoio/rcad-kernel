@@ -8,6 +8,7 @@ members = [
     "crates/nurbs",
     "crates/topology",
     "crates/step",
+    "crates/test-bodies",
     "crates/fit",
     "crates/kernel",
 ]

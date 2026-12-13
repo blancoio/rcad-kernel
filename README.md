@@ -156,6 +156,7 @@ flowchart LR
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
     checks["<b>shape-checks</b><br/>test support, never published"]
+    bodies["<b>test-bodies</b><br/>test support, never published"]
     numeric --> geometry --> records --> topology
     geometry --> nurbs --> fit
     geometry --> fit
@@ -165,6 +166,9 @@ flowchart LR
     geometry --> checks
     checks -.->|tests only| nurbs
     checks -.->|tests only| geometry
+    topology --> bodies
+    bodies -.->|tests only| topology
+    bodies -.->|tests only| step
 ```
 
 | Crate | Holds |
@@ -175,6 +179,7 @@ flowchart LR
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives, knot insertion and splitting |
 | [`fit`](crates/fit) 🚧 | Groundwork for fitting splines to points: parameters, the least-squares solver and its checks. No fitting function yet |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
+| [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 | [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
