@@ -1401,3 +1401,14 @@ Task G5, part 3, records and STEP.
 - A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
 - STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
   Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #174 — 2026-12-13
+
+B2, records. Decision named by the plan: how the record holds a halfedge's side.
+- A halfedge record has two `Option` fields, `parent_loop` and `pcurve`, and loading checks that they agree. Rejected: a record enum `side: Side { OnFace {..}, Free }`, which changes the JSON of every halfedge on a face; the plan asks for the fields to be left out when absent.
+  Revisit: when the JSON format gets a version; change `HalfEdgeRecord` to the enum in `topology/src/record.rs` and read the old shape too. Breaking again for code that reads the record fields.
+- A missing key loads as `None` (`serde(default)`), so a halfedge with both keys missing is free. Rejected: requiring an explicit `null`, which changes no saved file and only moves the error. A halfedge wrongly left free fails `validate_structure()` (its loop no longer closes). Cheap to reverse: it is the serde attribute.
+- Two load errors, `LoopWithoutPcurve` and `PcurveWithoutLoop`. Rejected: one mismatch variant, which does not say which field is missing; a `TopologyError`, since the record is wrong, not the body.
+- `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
+- `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
+  Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
