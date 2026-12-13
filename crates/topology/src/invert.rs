@@ -38,6 +38,41 @@ impl Body {
     /// list, so no face link is followed and none can fail; a loop whose face
     /// is missing is one of the "broken in some other way" bodies above.
     pub fn invert(&mut self) -> Result<(), TopologyError> {
-        todo!("S1")
+        // Read phase: every link followed is read before anything is written,
+        // so a stale handle leaves the body as it was.
+        let mut origins = Vec::new();
+        for (handle, halfedge) in self.halfedges.iter() {
+            let twin = self.halfedges.get(halfedge.twin)?;
+            origins.push((handle, twin.origin));
+        }
+        let mut outgoing = Vec::new();
+        for (handle, vertex) in self.vertices.iter() {
+            if let Some(halfedge) = vertex.outgoing {
+                outgoing.push((handle, self.halfedges.get(halfedge)?.twin));
+            }
+        }
+        let mut own = Vec::new();
+        for (handle, edge) in self.edges.iter() {
+            own.push((handle, self.halfedges.get(edge.halfedge)?.twin));
+        }
+        let faces: Vec<_> = self.faces.iter().map(|(handle, _)| handle).collect();
+
+        // Write phase: the handles were just read from live stores.
+        for (handle, origin) in origins {
+            let halfedge = self.halfedges.get_mut(handle)?;
+            halfedge.origin = origin;
+            std::mem::swap(&mut halfedge.next, &mut halfedge.prev);
+        }
+        for (handle, halfedge) in outgoing {
+            self.vertices.get_mut(handle)?.outgoing = Some(halfedge);
+        }
+        for (handle, halfedge) in own {
+            self.edges.get_mut(handle)?.halfedge = halfedge;
+        }
+        for handle in faces {
+            let face = self.faces.get_mut(handle)?;
+            face.same_sense = !face.same_sense;
+        }
+        Ok(())
     }
 }
