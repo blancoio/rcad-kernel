@@ -64,8 +64,10 @@ stands is in [usage.md](usage.md).
   to start can be joined into one, and a closed curve can be made to start at
   another point. P4-3 is done: a knot can be removed from a curve within a
   bound on the change. P4-4 is done: a curve or p-curve can be raised by
-  one degree, with a bound on the change that is large at degree 12 and
-  above. P4-5 is done: the creases of a curve or a surface are found,
+  one degree, with a bound on the change. The bound grows with the degree and
+  the number of interior knots (about 1e-4 at degree 8 with 10 knots), and a
+  high degree with several knots and uneven weights can be refused with
+  `ElevationFailed`. P4-5 is done: the creases of a curve or a surface are found,
   and the curve or surface is cut along them.
   No operation on bodies is written yet. P4-7 is done:
   the `construct` crate pushes a line, a circle or a spline along a direction.
@@ -102,6 +104,9 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `Curve2Record::build` takes a `Tolerance`, and a `match` that lists every
   variant of `CurveRecord` or `Curve2Record` needs an arm for `Ellipse` or
   `Ellipse2`.
+- `nurbs`: `elevate_degree` on `NurbsCurve` and `NurbsCurve2` is new, with
+  `DegreeElevation`. Breaking for a `match` that lists every variant:
+  `NurbsError` gains `ElevationFailed`. Nothing else changed.
 - `nurbs`: `remove_knot` on `NurbsCurve` and `NurbsCurve2` is new, with
   `KnotRemoval`. Breaking for a `match` that lists every variant: `NurbsError`
   gains `InvalidTolerance`. Nothing else changed.

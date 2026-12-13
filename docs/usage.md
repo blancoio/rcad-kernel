@@ -428,10 +428,14 @@ assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
 `DegreeElevation` with a bound on the change. Each distinct interior knot is
 there once more, so the continuity is kept, and the domain, the end points and
 the end weights are kept exactly. It fails with `InvalidDegree` if the new
-degree would be above `MAX_DEGREE`. The route splits the curve into Bezier
-pieces, raises each and takes the added knots out again, so at degree 12 and
-above with several knots the bound can be large: read it, and raise by one
-degree at a time, adding the bounds.
+degree would be above `MAX_DEGREE`, with `WeightsTooFarApart` if the weights
+span too wide a range, and with `ElevationFailed` if rounding stops an added
+copy of a knot from coming out again. The route splits the curve into Bezier
+pieces, raises each and takes the added knots out again, so the bound grows
+with the degree and the number of interior knots: about 1e-4 of the curve's
+size at degree 8 with 10 knots, and large, or `ElevationFailed` with uneven
+weights, at degree 12 and above with several knots. Read the bound, and raise
+by one degree at a time, adding the bounds.
 
 ```rust
 use geometry::{Curve2, Point2};

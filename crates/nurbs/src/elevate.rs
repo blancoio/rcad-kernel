@@ -1,5 +1,5 @@
 //! Degree elevation by Bezier pieces: split, raise each piece, take the added
-//! copies of the knots out again (The NURBS Book, ch. 5.5 and 1.6).
+//! copies of the knots out again (The NURBS Book, ch. 5.5 and 5.4).
 use crate::insert::{Parts, between};
 use crate::remove::remove;
 use crate::shared::{Coords, Core};
@@ -15,8 +15,9 @@ pub struct DegreeElevation {
     /// the same parameter. For a p-curve it is a distance in the surface's
     /// parameter space. It is above 0 and finite. It is the sum of the bounds
     /// of the knot removals the route needs and an allowance for the rounding
-    /// of the rest, and at degree 12 and above it can be many ulps of the
-    /// curve's size.
+    /// of the rest. It grows with the degree and the number of interior
+    /// knots: a few ulps of the curve's size up to degree 5, about 1e-4 of it
+    /// at degree 8 with 10 knots, and large at degree 12 with several knots.
     pub bound: f64,
 }
 

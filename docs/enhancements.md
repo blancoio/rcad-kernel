@@ -575,8 +575,7 @@ degree above about 8, or with many interior knots.
 
 **Options**
 
-1. **Do nothing; the caller reads the bound.** Today's behaviour.
-2. **Elevate as a mean of polar forms by knot insertion.** Recommended if
+1. **Elevate as a mean of polar forms by knot insertion.** Recommended if
    P4-10 needs higher degrees. A control point of the degree `p + 1` curve is
    the mean, over the knots in its window, of the control points of the same
    curve on knots with every other interior knot added once more: the polar
@@ -591,6 +590,8 @@ degree above about 8, or with many interior knots.
    exact fractions from two unrelated routes. It changes the route the plan
    names, so the plan's P4-4 entry needs the owner's edit. The rejection of
    it for now is in decisions.md under the P4-4 pull request.
+2. **Do nothing; the caller reads the bound.** Today's behaviour, and enough
+   while no caller raises curves above about degree 8.
 
 **Source.** P4-4.
 
