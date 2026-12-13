@@ -978,3 +978,13 @@ Task 31, first half.
 - A derivative is a vector with respect to the parameter. Rejected: a tangent direction and a curvature, which leave the speed to a guess.
 - A fixed end carries its own position. Rejected: taking the first data point, since an edge ends at its vertex and not at a noisy sample.
 - Data is taken relative to the fixed start, or to the first row if the start is free, so constant columns stay exact. Rejected: the data as given, which keeps them only to rounding; and always the first row, which can touch only fixed control points and then spoils the fit if it is very large.
+
+## PR # — 2026-12-13
+
+Task 31, second half.
+- Interpolation knots are averages of the parameters, with the end parameters repeated once for each derivative. Rejected: knots at the data with natural or not-a-knot ends, which need a special case for each degree.
+- At most `degree - 1` derivatives at an end when the knots are made here, and `degree` when they are given. Rejected: moving a knot that falls on the end, an invented rule with no user.
+- A miss above 1e-12 of a column's size is an error. Rejected: trusting the rank check, which passed a cubic that misses by 1e-5; and a limit chosen by the caller, since a miss here is a numerical failure and not a fit error.
+  Revisit: if real data of degree 3 to 5 trips it.
+- The miss counts the rounding error of its own sum. Rejected: the plain residual, which can cancel to 0 for a curve that misses by 4e-6.
+- The degree is never lowered to suit few points. Rejected: lowering it silently.
