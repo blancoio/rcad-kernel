@@ -12,10 +12,11 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 3 of 14 tasks done. Shapes can report
-  breaks and one-sided derivatives, an undefined normal is decided by
-  one rule, and the `nurbs` crate has knot vectors and NURBS curve points
-  (de Boor) with basis values; next: scaled shape checks, the records crate
+- [ ] Phase 3, NURBS and fitting: 4 of 14 tasks done. Shapes can report
+  breaks and one-sided derivatives, an undefined normal is decided by one
+  rule, the shape checks scale to the shape and test each smooth piece in a
+  shared test-support crate, and the `nurbs` crate has knot vectors and NURBS
+  curve points (de Boor) with basis values; next: the records crate
 - [ ] STEP track, AP242 export and import: 3 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, and reads any Part 21 file back into untyped
@@ -25,7 +26,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 688 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 705 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 

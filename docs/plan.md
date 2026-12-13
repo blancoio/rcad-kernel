@@ -314,7 +314,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
   - Record the rejected alternative: an angle-based test.
   _Depends on: phase 1._
 
-- [ ] **22. Shared shape checks that work for splines.**
+- [x] **22. Shared shape checks that work for splines.**
   The contract checks use a fixed finite-difference step (`1e-5`) and limit
   (`1e-6`), which fail a correct spline at a knot where `C'''` jumps.
   - Scale the step and the limit to the shape.

@@ -86,6 +86,24 @@ or add an option for a strict load.
 
 ## Numerics
 
+### Scaled limits in the remaining shape checks
+
+**Limit.** The shared shape checks (`shape-checks` crate) scale their
+derivative limits to each shape, but the normal check still uses the fixed
+`ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
+accepted" branch. For a small shape far from the origin, rounding of the
+position dominates the derivative limit, so the check is only about 1e-6
+relative there.
+
+**When it matters.** For very small features, or small features far from the
+origin, in shape tests.
+
+**Option.** Scale the normal check's limit to the shape, as the derivative
+check does. For offset shapes, also test them centred at the origin, as the
+wrong-derivative tests already do.
+
+**Source.** PR #85.
+
 ### An exact extent predicate
 
 **Limit.** Bounding-box and extent comparisons stay in plain `f64`. The audit

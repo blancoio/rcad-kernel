@@ -683,3 +683,17 @@ Task 24, `nurbs`: knot vectors, curve points, basis values.
 - The test uses a looser bound (1e-13, not 1e-14) for the rational arc at 3.13 rad, where the middle weight is cos(1.565), about 1/1000. De Boor in affine form measured about 1e-14 near 3.14; an arc closer to pi is worse conditioned by construction.
   Revisit: if task 25 finds the arc's derivatives need a tighter evaluation near pi.
 - `KnotVector` stores its domain when it is built, where an empty domain is refused as `NotClamped`. Rejected: building it on each `domain()` call with a fallback range, which would return a wrong domain silently if the clamping check ever changed.
+
+## PR #85 — 2026-12-12
+
+Task 22.
+- The step is `1e-5` of the length of each smooth piece's parameter range, and the limit is 16 times (rounding bound + truncation), both from the error model written at the top of `crates/shape-checks/src/lib.rs`: truncation `h^2 |f'''| / 6`, rounding `eps (|f| + |x| |f'|) / h`. Rejected: a fixed absolute step and limit (`1e-5`, `1e-6`), which at 1e-3 mm accept an error of a thousandth of the derivative and at 1e4 mm reject a correct shape.
+  Revisit: if a shape with many turns on one piece fails for truncation; split it at its turns by listing breaks, or lower `STEP_REL`.
+- Truncation is measured, as a third of the difference between the same difference at steps `h` and `2h`, and capped at `1e-8` of the largest difference on the piece. Rejected: using the measure uncapped, which let a missing break widen the limit enough to hide the jump it was meant to catch (tests show an unlisted `C'''` jump is rejected at every size). Also rejected: estimating `|f'''|` from the shape's next derivative, which a shape stopping at the minimum order 2 does not have.
+  Revisit: if the cap makes a legitimate sharply curved piece fail; raise it only with a test that an unlisted jump of that size is still caught.
+- Each piece is checked with one-sided stencils inside it, taking every value from the side that stays in the piece (`derivatives_from`). Rejected: skipping samples near a knot, which would leave exactly the points where splines go wrong unchecked.
+  Revisit: if a shape's `derivatives_from` is wrong only near a knot in a way a sample at the knot and its neighbouring floats cannot see; add samples at fractions of `h` from the knot.
+- The checks live in the unpublished crate `shape-checks`, which depends on `geometry`, while `geometry`'s tests depend on it back as a dev-dependency. Cargo allows this cycle, and the tests link the one `geometry` library. Rejected: a module copied into each crate's tests, which `nurbs` would have to copy again.
+  Revisit: if the cycle breaks a build tool (cargo-deny, a publish step); put the shapes' `Curve` and `Surface` traits in their own crate and have both depend on it.
+- Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
+  Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
