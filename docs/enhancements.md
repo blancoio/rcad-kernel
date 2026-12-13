@@ -1015,3 +1015,26 @@ exports, since p-curves are not written.
 **Plan.** Tasks S4 to S6 in plan.md, not done yet.
 
 **Source.** PR #126 and PR #129.
+
+### Reversing a reversed curve can fail
+
+**Limit.** `reversed()` mirrors each interior knot `k` to `fl(fl(a + b) - k)`.
+The sum is rounded in the binade of the larger end, so a knot within an ulp of
+the other end can come back on that end, and the second reversal of a curve
+that reversed once is refused with `KnotsCollide`. The stress run found it in
+about 3 of 10,000 random curves, all with a knot within an ulp or two of an end
+and ends in different binades.
+
+**When it matters.** When an operation reverses a curve and later reverses it
+back, as a loft or a sweep that flips a section may, on curves with knots
+packed against an end.
+
+**Options.** (1, recommended) Mirror from the nearer end: `b - (k - a)` for a
+knot in the lower half, `a + (b - k)` in the upper, where the difference with
+the near end is exact for close knots, so the round trip is exact there; it
+changes the formula recorded for P4-2 and can move other knots by an ulp. (2)
+Keep the rule and let a caller that reverses twice keep the original curve
+instead of reversing back.
+
+**Source.** PR PRNUM, from the pre-freeze stress run.
+
