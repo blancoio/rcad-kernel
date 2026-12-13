@@ -163,11 +163,14 @@ fn lengths_count_characters_not_bytes_or_escapes() {
     ));
 }
 
+/// Sets one header string field.
+type SetField = Box<dyn Fn(&mut Header, String)>;
+
 #[test]
 fn every_header_string_is_limited_to_256_characters() {
     let ok = "x".repeat(256);
     let long = "x".repeat(257);
-    let cases: Vec<Box<dyn Fn(&mut Header, String)>> = vec![
+    let cases: Vec<SetField> = vec![
         Box::new(|h, s| h.description = vec![s]),
         Box::new(|h, s| h.implementation_level = s),
         Box::new(|h, s| h.author = vec![s]),
