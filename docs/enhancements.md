@@ -197,6 +197,36 @@ have not shown it.
 rank-deficient systems: about 13 in 160k random cases, with ratios from
 1.3e-12 to 8.9e-10, all just above the 1e-12 threshold.
 
+### Interpolating very uneven parameters
+
+**Limit.** Interpolation is an error (`NotInterpolated`) when the control points
+grow so far past the data that rounding alone misses a point by more than 1e-12 of
+the data's size. Two parameters much closer together than their values do this,
+and so does a high degree.
+
+**When it matters.** When real data has nearly repeated points. In 18,000 random
+walks with centripetal parameters and degree 2, 3 or 5, none was refused.
+
+**Options**
+
+1. **Fit by least squares** with fewer control points. Task 32 will choose them.
+2. **Refine the solution** once, with the residual in higher precision.
+
+**Source.** Task 31.
+
+### An end with a derivative but no position
+
+**Limit.** A fit can fix an end's position, or its position and derivatives. It
+can't fix a derivative and leave the position free.
+
+**When it matters.** When noisy data has a known direction at an end but no known
+end point.
+
+**Option.** Write the second control point in terms of the first, and solve for the
+first. It stays banded.
+
+**Source.** Task 31.
+
 ### Input the solver and parameters refuse
 
 - **Rows in order.** `BandedLeastSquares` takes rows in order of their first

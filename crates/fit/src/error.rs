@@ -81,8 +81,9 @@ pub enum FitError {
     ConditionCountMismatch { expected: usize, found: usize },
     /// The first or last parameter was not exactly the first or last knot.
     EndParameterMismatch { parameter: f64, knot: f64 },
-    /// An interpolating curve missed row `index` by `residual` in some
-    /// column, more than the `limit` for that column: see
+    /// An interpolating curve missed row `index` by up to `residual` in some
+    /// column, its rounding error included, more than the `limit` for that
+    /// column: see
     /// [`interpolate_control_points`](crate::interpolate_control_points).
     NotInterpolated {
         index: usize,

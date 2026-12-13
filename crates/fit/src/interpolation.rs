@@ -11,6 +11,10 @@ use nurbs::{KnotVector, MAX_DEGREE, NurbsCurve, NurbsCurve2, NurbsError};
 /// [`FitError::NotInterpolated`]; one exactly at the limit is accepted.
 pub const INTERPOLATION_RESIDUAL_MAX: f64 = 1e-12;
 
+/// The rounding error allowed for in a residual, relative to the sum of the
+/// magnitudes of its terms: a few roundings in each basis value and term.
+const SUM_ROUNDING: f64 = 4.0 * f64::EPSILON;
+
 /// Knots for a spline that takes a value at each of `parameters` and has
 /// `start_derivatives` and `end_derivatives` derivatives prescribed at its
 /// ends: one control point for each value and each derivative.
@@ -133,7 +137,7 @@ pub fn interpolation_knots(
 /// 7. [`FitError::NotInterpolated`] for the first row missed in some column
 ///    by more than [`INTERPOLATION_RESIDUAL_MAX`] times the largest
 ///    magnitude in that column, among the rows and the control points that
-///    the end conditions determine.
+///    the end conditions determine. The miss includes what rounding may hide.
 ///
 /// The last one is the sign of data this degree cannot carry: the control
 /// points have grown far past the data, because the degree is high or the
@@ -251,6 +255,10 @@ pub fn interpolate_curve_2d(
 /// The rank check does not make this needless. The solution leaves residuals
 /// of about an ulp of the control points, and those can be many orders of
 /// magnitude larger than the data while the system still has full rank.
+///
+/// The residual counts the rounding of its own sum. Without that, large control
+/// points could cancel to a residual of 0 by the same rounding that the solution
+/// was made with, and hide a miss.
 fn check_residuals<const K: usize>(
     knots: &KnotVector,
     parameters: &[f64],
@@ -262,13 +270,13 @@ fn check_residuals<const K: usize>(
     for (index, (&t, row)) in parameters.iter().zip(rows).enumerate() {
         let basis = knots.basis_functions(t)?;
         for k in 0..K {
-            let residual = basis
-                .values
-                .iter()
-                .zip(&control[basis.first()..])
-                .map(|(b, c)| b * (c[k] - row[k]))
-                .sum::<f64>()
-                .abs();
+            let (mut sum, mut size) = (0.0, 0.0);
+            for (b, c) in basis.values.iter().zip(&control[basis.first()..]) {
+                let term = b * (c[k] - row[k]);
+                sum += term;
+                size += term.abs();
+            }
+            let residual = sum.abs() + SUM_ROUNDING * size;
             if !residual.is_finite() {
                 return Err(FitError::Overflow);
             }

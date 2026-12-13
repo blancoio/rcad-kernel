@@ -773,6 +773,105 @@ fn a_row_that_is_missed_is_an_error() {
 }
 
 #[test]
+fn a_miss_that_rounding_hides_is_an_error() {
+    // With few free control points, the rounding of the solution and of the
+    // residual can cancel: here the plain residual is exactly 0, while the
+    // curve misses the third point by 4e-6.
+    let t = [0.0, 0.538, 0.538 + 1e-11, 1.0];
+    let u = [0.0, 0.0, 0.8_f64.next_down(), 1.0];
+    let points = u.map(|u| Point2::new(u, 0.0));
+    let found = interpolate_curve_2d(2, &t, &points, &[], &[]);
+    assert!(
+        matches!(found, Err(FitError::NotInterpolated { .. })),
+        "{found:?}"
+    );
+
+    // Whatever is accepted goes through its points.
+    let mut random = Random::new(27);
+    let (mut accepted, mut refused) = (0, 0);
+    for i in 0..4000 {
+        let gap = 10f64.powf(random.between(-11.0, -1.0));
+        let a = random.between(0.2, 0.7);
+        let t = [0.0, a, a + gap, 1.0];
+        let k = interpolation_knots(2 + i % 2, &t, 0, 0).unwrap();
+        let y = column(&[
+            0.0,
+            random.between(-1.0, 1.0),
+            random.between(-1.0, 1.0),
+            1.0,
+        ]);
+        match interpolate_control_points(&k, &t, &y, &[], &[]) {
+            Ok(c) => {
+                accepted += 1;
+                for (&t, y) in t.iter().zip(&y) {
+                    let [at] = naive_spline(k.as_slice(), k.degree(), &c, t);
+                    // Twice the limit: this sum is rounded too.
+                    let miss = (at - y[0]).abs();
+                    assert!(
+                        miss <= 2.0 * INTERPOLATION_RESIDUAL_MAX,
+                        "{gap:e}: {miss:e}"
+                    );
+                }
+            }
+            Err(FitError::NotInterpolated { .. } | FitError::RankDeficient { .. }) => refused += 1,
+            Err(other) => panic!("{other}"),
+        }
+    }
+    assert!(accepted > 500 && refused > 500, "{accepted} and {refused}");
+}
+
+#[test]
+fn the_first_row_missed_is_named() {
+    let t = [0.0, 0.2, 0.3, 0.3 + 1e-9, 0.5, 0.7, 0.7 + 1e-9, 1.0];
+    let y = column(&[0.0, 1.0, 0.0, 0.3, 1.0, 0.0, 0.4, 0.0]);
+    let k = interpolation_knots(3, &t, 0, 0).unwrap();
+    let end = EndCondition::Fixed {
+        position: [0.0],
+        derivatives: &[],
+    };
+    let c = least_squares_control_points(&k, &t, &y, end, end).unwrap();
+    // Rows missed by far more than rounding can hide. The last is well after
+    // the first.
+    let missed: Vec<_> = (0..t.len())
+        .filter(|&i| (naive_spline(k.as_slice(), 3, &c, t[i])[0] - y[i][0]).abs() > 1e-11)
+        .collect();
+    assert!(missed.len() > 2, "{missed:?}");
+    let found = interpolate_control_points(&k, &t, &y, &[], &[]);
+    assert!(
+        matches!(found, Err(FitError::NotInterpolated { index, .. }) if index <= missed[0]),
+        "{found:?}, {missed:?}"
+    );
+}
+
+#[test]
+fn a_large_column_does_not_hide_a_miss_in_another() {
+    let t = [0.0, 0.2, 0.5, 0.5 + 1e-7, 0.8, 1.0];
+    let y = [0.0, 1.0, 0.0, 0.3, 1.0, 0.0];
+    let rows: Vec<_> = t.iter().zip(y).map(|(&t, y)| [y, 1e6 * t]).collect();
+    let k = interpolation_knots(3, &t, 0, 0).unwrap();
+    let found = interpolate_control_points(&k, &t, &rows, &[], &[]);
+    assert!(
+        matches!(found, Err(FitError::NotInterpolated { limit, .. })
+            if limit == INTERPOLATION_RESIDUAL_MAX),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn an_end_derivative_sets_the_limit_like_one_at_the_start() {
+    // Every value is 0, so only the control point that the derivative fixes
+    // gives the limit a size.
+    let t = [0.0, 1.0, 2.5, 3.0, 4.0];
+    let y = column(&[0.0; 5]);
+    for (start, end) in [(1, 0), (0, 1)] {
+        let k = interpolation_knots(3, &t, start, end).unwrap();
+        let (start, end) = (&[[1.0]][..start], &[[1.0]][..end]);
+        let found = interpolate_control_points(&k, &t, &y, start, end);
+        assert!(found.is_ok(), "{found:?}");
+    }
+}
+
+#[test]
 fn a_residual_too_large_to_measure_is_an_overflow() {
     // The Bezier points through 0, y, -y, 0 at thirds are 0, 4.5 y, -4.5 y,
     // 0, so a control point and a row can be 5.5 y apart.
