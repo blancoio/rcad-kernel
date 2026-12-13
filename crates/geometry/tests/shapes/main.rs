@@ -17,6 +17,7 @@ mod line;
 mod overflow;
 mod plane;
 mod torus;
+mod torus_box;
 mod torus_new;
 
 use geometry::{Frame, GeometryError, ParameterRange, Point3, Vector3};
