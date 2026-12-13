@@ -752,15 +752,118 @@ the exact partials are parallel and the rounded ones are not quite.
 
 **Source.** PR #124.
 
-### Surfaces cannot be split or restricted
+### Surfaces cannot be restricted
 
-**Limit.** A surface takes knots and gives its curves at a constant parameter, but cannot be split, restricted to a range, or made from unclamped knots. A curve can do all three.
+**Limit.** A surface takes knots, gives its curves at a constant parameter and
+can be split in two at a `u` or `v` (PR #159), but cannot be restricted to a
+range or made from unclamped knots. A curve can do both.
 
 **When it matters.** When an operation wants a smaller surface for a trimmed face, or a file has a surface with unclamped knots.
 
-**Option.** The curve operations of task 26, in each direction. The weights must be scaled over the whole net, as for insertion.
+**Option.** The curve operations of task 26, in each direction. Restriction can be two splits; the weights must be scaled over the whole net, as for insertion.
 
-**Source.** PR #128.
+**Source.** PR #128; splitting added by PR #159.
+
+### A surface crease between samples
+
+**Limit.** `find_surface_creases` samples each break line
+`CREASE_SAMPLES_PER_SPAN` (8) times per span of the other parameter and
+keeps the largest angle. A crease that is sharp only between two samples, a
+fold that dies out along its line, is not seen.
+
+**When it matters.** For surfaces whose folds are narrow along the line, such
+as a fillet that blends into a crease over a small part of a long span.
+
+**Options**
+
+1. **Leave it,** and raise `CREASE_SAMPLES_PER_SPAN` if a real case is
+   missed. Recommended: one constant, and the results stay the same function
+   of the surface.
+2. **Refine adaptively** between samples whose angles differ, down to a
+   stated tolerance. Finds narrow folds, but the answer then depends on the
+   stopping rule.
+3. **A caller-set sample count.** Changes the signature.
+
+**Cost.** Option 1 is one line; option 2 a day, with its tests.
+
+**Source.** PR #158.
+
+### A crease on part of a line cuts the whole line
+
+**Limit.** `NurbsSurface::split_at_creases` cuts along the whole of each
+crease line, even where the crease covers only part of it, so every piece
+stays a rectangle in `(u, v)`. Smooth parts of the line are cut too.
+
+**When it matters.** When faces want the fewest pieces, or a fold that dies
+out leaves a cut through smooth surface that later operations must sew.
+
+**Options**
+
+1. **Leave it** until faces can be trimmed. Recommended: a rectangle is all a
+   `NurbsSurface` can be.
+2. **Report the covered range** of each crease, so that a face can cut only
+   there with a trimming curve. Changes `SurfaceCrease` and the return of
+   `split_at_creases`.
+
+**Cost.** Option 2 is a day, once faces can be trimmed.
+
+**Source.** PR #159.
+
+### A cusp inside one polynomial piece
+
+**Limit.** `find_creases` tests only the breaks a curve lists. A cusp inside
+one polynomial piece, where the tangent turns round with no knot there, is
+not found.
+
+**When it matters.** For fitted or imported data that has a sharp corner and
+no knot at it.
+
+**Options**
+
+1. **Leave it:** put a knot at the cusp, which makes it a break, as usage.md
+   says. Recommended.
+2. **Sample inside spans** for a vanishing first derivative. Has no natural
+   stopping rule.
+
+**Cost.** Option 2 is half a day.
+
+**Source.** PR #154.
+
+### The join of a closed curve
+
+**Limit.** `find_creases` does not examine where a closed curve's end meets
+its start, since that is not one of its `breaks()`.
+
+**When it matters.** For a closed profile with a corner at its start.
+
+**Options**
+
+1. **Leave it,** and compare the end tangents with `angle_between`, as
+   `with_start` does when it moves the start. Recommended.
+2. **A closed-curve option** on `find_creases`. Changes the signature.
+
+**Cost.** Option 2 is an hour.
+
+**Source.** PR #154.
+
+### Rounding read as a crease
+
+**Limit.** The crease rule has no allowance for rounding in stored control
+points. At the default angle a smooth join can read as creased: a 0.1 mm
+circle 100 m from the origin has join angles near 1e-10.
+
+**When it matters.** For small features far from the origin.
+
+**Options**
+
+1. **Leave it:** the caller passes a larger crease angle. Recommended, as the
+   rule stays exact.
+2. **An allowance** scaled by the size of the coordinates. The rule then
+   depends on where the part is.
+
+**Cost.** Option 2 is a few hours.
+
+**Source.** PR #154.
 
 ## STEP
 
