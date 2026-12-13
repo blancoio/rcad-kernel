@@ -172,15 +172,15 @@ parallel:
 
 | Wave | Bundles | Needs |
 |---|---|---|
-| 1 | Phase 2: 15. Phase 3: 21 + 22, and 23 (owner input) | Phase 1 |
+| 1 | Phase 2: 15. Phase 3: 21 + 22, 23 (owner input), then 23a | Phase 1 |
 | 2 | Phase 2: 16, then 17 + 18. Phase 3: 24 | 15; 21 |
 | 3 | Phase 2: 19, 20. Phase 3: 25 + 26, and 30 | 16, 18; 22, 24 |
 | 4 | Phase 3: 27 + 29, and 31 | 25; 25, 30 |
-| 5 | Phase 3: 28, and 32 | 23, 26, 27; 31 |
+| 5 | Phase 3: 28, and 32 | 23a, 26, 27; 31 |
 | 6 | Phase 3: 33 | 27, 32 |
 
 Phase 3's waves can run alongside phase 2's only if the owner allows phase 3
-to start early.
+to start early. The owner allowed it, and the STEP track, on 2026-12-12.
 
 The STEP track (34–37) needs only phase 1, so it can run alongside both once
 the owner allows it: 34, then 35 and 36 in parallel, then 37. A breaker pass
@@ -216,7 +216,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   seam. design.md is protected, so the wording needs approval before the PR.
   _Depends on: 14b._
 
-- [ ] **16. `numeric`: exact orientation predicates.** _Decision._
+- [x] **16. `numeric`: exact orientation predicates.** _Decision._
   Make `orient2d` and `orient3d` exact. Choose between:
   - the `robust` crate (MIT OR Apache-2.0, a port of Shewchuk's adaptive
     predicates), which design.md names; and
@@ -230,7 +230,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   tessellation, not here.)
   _Depends on: 15._
 
-- [ ] **17. `numeric`: exact coincidence.**
+- [x] **17. `numeric`: exact coincidence.**
   A predicate that decides from coordinates, exactly, whether two points are
   closer than the linear tolerance: the sum of squared differences against
   the tolerance squared, without rounding. It is strict `<`, as now. `numeric`
@@ -240,14 +240,14 @@ decided exactly from the coordinates, but it stays non-transitive, so
   own expansion arithmetic, reuse it.
   _Depends on: 15._
 
-- [ ] **18. Use exact coincidence in `validate()` and `Line::between`.**
+- [x] **18. Use exact coincidence in `validate()` and `Line::between`.**
   Both decide whether two points coincide, and they must agree. In the same
   PR, update `crates/topology/tests/degenerate.rs` to the exact answers. The
   3-4-5 body, recorded as wrongly rejected, should now validate. The
   transitivity check stays.
   _Depends on: 17._
 
-- [ ] **19. Audit the remaining `f64` comparisons.**
+- [x] **19. Audit the remaining `f64` comparisons.**
   List every comparison in `geometry` and `topology` that decides something,
   and record in decisions.md which side of task 15's line each falls on:
   exact predicate, or tolerant modeling and why. Fix any that should have
@@ -255,7 +255,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   task.
   _Depends on: 16, 18._
 
-- [ ] **20. Check loop winding in `validate()`.** _Decision._
+- [x] **20. Check loop winding in `validate()`.** _Decision._
   design.md says `validate()` checks consistent winding. It only checks that
   an edge's two sides run opposite ways (a deviation flagged in PR #48). This
   task is the kernel's first caller of an exact orientation predicate. Outer
@@ -293,12 +293,12 @@ Every task names an oracle that shares no code with the implementation. Papers
 and books cited by the research were recalled from memory, not opened, so check
 each against the text before it is cited in decisions.md.
 
-Neither `nurbs` nor `fit` depends on `topology` or on phase 2. Whether phase 3
-may start before phase 2 finishes is the owner's call; by default it waits.
+Neither `nurbs` nor `fit` depends on `topology` or on phase 2. The owner
+allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### Groundwork in `geometry`
 
-- [ ] **21. Breaks and undefined normals.** _Decision._
+- [x] **21. Breaks and undefined normals.** _Decision._
   - **Breaks.** Shapes are continuous, but splines may have breaks in a
     derivative at knots. Add default trait methods for:
     - derivatives from a chosen side;
@@ -324,14 +324,33 @@ may start before phase 2 finishes is the owner's call; by default it waits.
   This changes existing tests: log it in test-changes.md and flag it.
   _Depends on: 21._
 
-- [ ] **23. Where NURBS records live.** _Decision; owner input._
+- [x] **23. Where NURBS records live.** _Decision; owner input._
   Records are a closed enum per trait in `geometry` (PR #33). A downstream
   `nurbs` crate can't add a variant. The options:
   - put the NURBS types in `geometry`, as a module rather than a crate;
   - move the record enums to a crate above both;
   - reopen PR #33's rejected open registry.
   Expensive to reverse: saved data depends on it.
+  **Decided by the owner:** move the record enums to a crate above both, and
+  make `nurbs` a crate. design.md's crate layout gives the reasons and the
+  rejected options. Task 23a does the move.
   _Depends on: phase 1._
+
+- [ ] **23a. Move records to a `records` crate.** _Decision._
+  - New crate `records`, over `geometry`, holding `CurveRecord`,
+    `SurfaceRecord`, `Curve2Record`, `RangeRecord` and `FrameRecord`, their
+    `build`, and the `serde` feature.
+  - Replace each shape trait's `record()` with `as_any()`. `records` turns a
+    `&dyn Curve` and the like into a record by downcasting to the types it
+    knows. Shapes it doesn't know have no record, as now.
+  - `topology` saves and loads through `records`.
+  - **Oracle:** the JSON fixtures in `crates/topology/examples/data/` and the
+    record round-trip tests must pass with the bytes unchanged. Moved tests
+    are logged in test-changes.md.
+  - **Decision:** downcasting rather than a visitor trait. Record the
+    rejected one.
+  - Before task 28, so NURBS records are added to `records` from the start.
+  _Depends on: 23._
 
 ### `nurbs`: curves
 
@@ -400,7 +419,7 @@ may start before phase 2 finishes is the owner's call; by default it waits.
     - an isoparametric curve equals the surface along its line;
     - shape is unchanged by insertion;
     - knots, points and weights come back bit for bit.
-  _Depends on: 23, 26, 27._
+  _Depends on: 23a, 26, 27._
 
 - [ ] **29. Measuring G2 across a boundary.**
   The sampled maximum mismatch in normal curvature between two surfaces along
@@ -483,7 +502,7 @@ may start before phase 2 finishes is the owner's call; by default it waits.
 Runs alongside phases 2 and 3; see design.md's STEP section. Covers bodies
 made of lines, circles, planes and cylinders. Splines come after phase 3.
 
-- [ ] **34. `step` crate and Part 21 writer.** _Decisions._
+- [x] **34. `step` crate and Part 21 writer.** _Decisions._
   A Part 21 writer: header, data section, instance numbers, and the encoding
   of strings, reals, enumerations, lists and unset values. Writes the AP242
   header and the product, unit and uncertainty context, with no body yet.

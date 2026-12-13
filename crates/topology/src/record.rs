@@ -90,6 +90,23 @@ pub struct FaceRecord {
     pub outer: StableId,
     pub inner: Vec<StableId>,
     pub surface: SurfaceRecord,
+    /// Left out of JSON when `true`, and `true` when left out, so that files
+    /// written before faces had a sense still load, and say the same.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default = "same_sense_default", skip_serializing_if = "is_true")
+    )]
+    pub same_sense: bool,
+}
+
+#[cfg(feature = "serde")]
+fn same_sense_default() -> bool {
+    true
+}
+
+#[cfg(feature = "serde")]
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// A saved [`Shell`].
@@ -112,7 +129,8 @@ pub enum LoadError {
     Geometry(GeometryError),
     /// The body has no room for the record's entities.
     Topology(TopologyError),
-    /// The entities link up into a body that does not validate.
+    /// The entities link up into a body that does not pass
+    /// [`validate_structure`](Body::validate_structure).
     Invalid(ValidationError),
 }
 
@@ -228,6 +246,7 @@ impl Body {
                         .map(|&h| self.loops.id(h))
                         .collect::<Result<_, _>>()?,
                     surface: face.surface.record().ok_or(no_record)?,
+                    same_sense: face.same_sense,
                 })
             })?,
             shells: records(&self.shells, |id, shell| {
@@ -245,7 +264,10 @@ impl Body {
 
     /// Rebuilds a body saved by [`record`](Self::record), with the same IDs.
     /// Geometry is rebuilt through its constructors with `tolerance`, and the
-    /// result must pass [`validate`](Self::validate) with it.
+    /// result must pass [`validate_structure`](Self::validate_structure) with it.
+    /// Winding is not checked: a record from before faces had a sense has
+    /// every sense `true`, and should still load; call
+    /// [`validate`](Self::validate) on a body that is finished.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot
@@ -315,6 +337,7 @@ impl Body {
                 outer: unlinked(),
                 inner: Vec::new(),
                 surface: r.surface.build(tolerance)?,
+                same_sense: r.same_sense,
             };
             body.faces.insert_with_id(face, r.id)?;
         }
@@ -390,7 +413,8 @@ impl Body {
             body.shells.get_mut(handle)?.faces = faces;
         }
 
-        body.validate(tolerance).map_err(LoadError::Invalid)?;
+        body.validate_structure(tolerance)
+            .map_err(LoadError::Invalid)?;
         for id in seen.into_iter().chain(record.last_id) {
             ids.skip_past(id);
         }

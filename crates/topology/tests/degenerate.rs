@@ -1,15 +1,14 @@
 //! Task 14b: the near-coincident corpus.
 //!
 //! As in numeric's `tests/degenerate.rs`, each case keeps the `exact` answer,
-//! worked out here in integer arithmetic, and the `phase1` answer the kernel
-//! gives now, which is what the tests assert.
+//! worked out here in integer arithmetic, and the `kernel` answer, which is
+//! what the tests assert.
 //!
 //! Two points are coincident when the distance between them is below the
-//! linear tolerance. The kernel computes that distance in `f64`, rounding the
-//! sum of squares and its square root, so right at the tolerance it can
-//! answer either way. Unlike the orientation cases, this is a distance
-//! against a tolerance, not a sign, so exact orientation predicates do not
-//! change it. Whether phase 2 should is an open question.
+//! linear tolerance. In phase 1 the kernel computed that distance in `f64`,
+//! rounding the sum of squares and its square root, so right at the tolerance
+//! it could answer either way. Since task 18 it decides coincidence exactly
+//! (`numeric::coincident`), so here the two answers are always the same.
 //!
 //! Far from the origin the picture changes: the distance is computed right,
 //! but an offset near the tolerance cannot be stored exactly, so what was
@@ -18,7 +17,7 @@
 
 use geometry::{GeometryError, Line, Point3, Surface};
 use numeric::Tolerance;
-use topology::{Body, Fault, IdSource};
+use topology::{Body, IdSource};
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -87,19 +86,18 @@ fn exactly_within(p: Point3, q: Point3, tol: f64) -> bool {
 
 /// The exact test is strict, as the kernel is: a 3-4-5 triangle with a
 /// tolerance of 5, where every value is exact. Exactly at the tolerance is
-/// apart. One unit in the last place inside, it is within; the kernel rounds
-/// the square root of 25 - 2^-48 up to 5, and calls it apart.
+/// apart. One unit in the last place inside, it is within, although `f64`
+/// rounds the square root of 25 - 2^-48 up to 5.
 #[test]
 fn the_exact_test_is_strict_at_the_tolerance() {
     let five = Tolerance::new(5.0, tolerance().angular()).unwrap();
     let below_four = f64::from_bits(4.0f64.to_bits() - 1);
-    for (q, exact, phase1) in [
+    for (q, exact, kernel) in [
         (Point3::new(3.0, 4.0, 0.0), false, false),
-        (Point3::new(3.0, below_four, 0.0), true, false),
+        (Point3::new(3.0, below_four, 0.0), true, true),
     ] {
         assert_eq!(exactly_within(ORIGIN, q, 5.0), exact, "{q:?}");
-        let kernel = Line::between(ORIGIN, q, five).is_err();
-        assert_eq!(kernel, phase1, "{q:?}");
+        assert_eq!(Line::between(ORIGIN, q, five).is_err(), kernel, "{q:?}");
     }
 }
 
@@ -117,16 +115,16 @@ const ORIGIN: Point3 = Point3::new(0.0, 0.0, 0.0);
 
 /// The 3-4-5 triangle scaled to the tolerance: 6e-6 and 8e-6 as `f64` are
 /// a little under their decimal values, so exactly they are less than 1e-5
-/// apart. The kernel computes the distance as 1e-5, and so not coincident.
+/// apart. `f64` computes the distance as 1e-5; the kernel no longer does.
 const CORNER: Point3 = Point3::new(6e-6, 8e-6, 0.0);
 
 #[test]
-fn just_under_the_tolerance_reads_as_apart() {
-    let (exact, phase1) = (true, false);
+fn just_under_the_tolerance_is_coincident() {
+    let (exact, kernel) = (true, true);
     assert_eq!(exactly_coincident(ORIGIN, CORNER), exact);
-    assert_eq!(kernel_coincident(ORIGIN, CORNER), phase1);
-    // So a line between them is made, when exactly it is too short.
-    assert!(Line::between(ORIGIN, CORNER, tolerance()).is_ok());
+    assert_eq!(kernel_coincident(ORIGIN, CORNER), kernel);
+    // So no line is made between them: exactly, it is too short.
+    assert!(Line::between(ORIGIN, CORNER, tolerance()).is_err());
 }
 
 /// The exact answers agree with the kernel where it cannot round: far
@@ -156,10 +154,10 @@ fn the_exact_test_agrees_where_the_kernel_cannot_be_wrong() {
 }
 
 /// A vertex halfway between the two of the 3-4-5 case is coincident with
-/// both. Exactly, the two are coincident too, so the body is valid; the
-/// kernel finds them apart and reports coincidence that is not transitive.
+/// both. Exactly, the two are coincident too, so the body is valid. Phase 1
+/// found them apart and rejected it as not transitive.
 #[test]
-fn a_valid_body_is_rejected_as_not_transitive() {
+fn the_three_four_five_body_validates() {
     let middle = Point3::new(3e-6, 4e-6, 0.0);
     let points = [ORIGIN, middle, CORNER];
     for (i, &p) in points.iter().enumerate() {
@@ -183,29 +181,31 @@ fn a_valid_body_is_rejected_as_not_transitive() {
     for p in points {
         body.make_vertex_face_shell(p, plane.clone()).unwrap();
     }
-    let phase1 = body.validate(tolerance()).map_err(|error| error.fault);
-    assert_eq!(phase1, Err(Fault::CoincidenceNotTransitive));
+    assert_eq!(
+        body.validate(tolerance()).map_err(|error| error.fault),
+        Ok(())
+    );
 }
 
 /// `dy` stepped up to 40 units in the last place either side of 8e-6, with
-/// `dx` at 6e-6: `table[exact][phase1]`, false then true. Only 8e-6 itself
-/// is misread; one step either side, the answer is clear of rounding.
+/// `dx` at 6e-6: `table[exact][kernel]`, false then true. Phase 1 misread
+/// 8e-6 itself; now nothing is.
 #[test]
 fn near_coincident_sweep() {
     let mut table = [[0; 2]; 2];
     for k in -40i64..=40 {
         let bits = 8e-6f64.to_bits().checked_add_signed(k).unwrap();
         let q = Point3::new(6e-6, f64::from_bits(bits), 0.0);
-        let (exact, phase1) = (exactly_coincident(ORIGIN, q), kernel_coincident(ORIGIN, q));
-        table[usize::from(exact)][usize::from(phase1)] += 1;
+        let (exact, kernel) = (exactly_coincident(ORIGIN, q), kernel_coincident(ORIGIN, q));
+        table[usize::from(exact)][usize::from(kernel)] += 1;
     }
-    assert_eq!(table, [[40, 0], [1, 40]]);
+    assert_eq!(table, [[40, 0], [0, 41]]);
 }
 
 // Far from the origin.
 
 /// The 3-4-5 sweep again, a millimetre, a metre and a kilometre from the
-/// origin along both axes: `table[exact][phase1]`. Out there no stored
+/// origin along both axes: `table[exact][kernel]`. Out there no stored
 /// offset lands within rounding of the tolerance, so the kernel is always
 /// right. The coordinates are coarser than the rounding in the distance.
 #[test]
@@ -217,8 +217,8 @@ fn far_from_the_origin_the_kernel_agrees() {
             let y = origin + 8e-6;
             let y = f64::from_bits(y.to_bits().checked_add_signed(k).unwrap());
             let q = Point3::new(origin + 6e-6, y, 0.0);
-            let (exact, phase1) = (exactly_coincident(p, q), kernel_coincident(p, q));
-            table[usize::from(exact)][usize::from(phase1)] += 1;
+            let (exact, kernel) = (exactly_coincident(p, q), kernel_coincident(p, q));
+            table[usize::from(exact)][usize::from(kernel)] += 1;
         }
         assert_eq!(table, [[40, 0], [0, 41]], "{origin}");
     }
@@ -237,9 +237,9 @@ fn an_offset_of_the_tolerance_is_lost_far_from_the_origin() {
         let q = Point3::new(origin + tol, origin, 0.0);
         // Meant: not coincident, since coincidence is strictly below the
         // tolerance.
-        let (exact, phase1) = (stored_coincident, stored_coincident);
+        let (exact, kernel) = (stored_coincident, stored_coincident);
         assert_eq!(exactly_coincident(p, q), exact, "{origin}");
-        assert_eq!(kernel_coincident(p, q), phase1, "{origin}");
+        assert_eq!(kernel_coincident(p, q), kernel, "{origin}");
     }
     // A kilometre out, offsets meant to be on either side of the tolerance
     // are stored as the same number.

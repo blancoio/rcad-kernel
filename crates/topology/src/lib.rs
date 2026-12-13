@@ -35,3 +35,8 @@ pub use validate::{Entity, Fault, ValidationError};
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/usage.md")]
 struct UsageGuide;
+
+// Runs the example in the README as a doctest, for the same reason.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;

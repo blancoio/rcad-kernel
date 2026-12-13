@@ -84,12 +84,20 @@ pub fn square_sheet() -> Result<Body> {
     }
     // The fourth by MEF, which closes the square and makes the second face.
     let twin = body.halfedges().get(last)?.twin();
-    body.make_edge_face(
+    let front = body.make_edge_face(
         Corner::Before(twin),
         Corner::Before(first),
         edge(c[3], c[0])?,
         None,
     )?;
+    // The new face winds anticlockwise about +z, as its plane's normal says.
+    // The old one is the back, and winds the other way, so it faces down.
+    let back = body.halfedges().get(front)?.twin();
+    let back = body
+        .loops()
+        .get(body.halfedges().get(back)?.parent_loop())?
+        .face();
+    body.set_face_sense(back, false)?;
     Ok(body)
 }
 

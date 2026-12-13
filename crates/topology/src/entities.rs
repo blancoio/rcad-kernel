@@ -125,6 +125,8 @@ pub struct Face {
     pub(crate) inner: Vec<Handle<Loop>>,
     /// Shared, because splitting a face leaves two on the same surface.
     pub(crate) surface: Arc<dyn Surface + Send + Sync>,
+    /// Whether the surface's normal, `S_u × S_v`, points out of the solid.
+    pub(crate) same_sense: bool,
 }
 
 impl Face {
@@ -143,6 +145,14 @@ impl Face {
 
     pub fn surface(&self) -> &(dyn Surface + Send + Sync) {
         &*self.surface
+    }
+
+    /// Whether the surface's normal, `S_u × S_v`, points out of the solid
+    /// (`true`) or into it (`false`). The same as STEP's `same_sense` on
+    /// `ADVANCED_FACE`. It decides which way the face's loops must wind in
+    /// (u, v): see [`Body::validate`](crate::Body::validate).
+    pub fn same_sense(&self) -> bool {
+        self.same_sense
     }
 }
 

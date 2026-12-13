@@ -124,12 +124,19 @@ for i in 1..3 {
 // MEF: close the square from the last corner back to the first. With no
 // `FaceGeometry`, the new face is on the same plane.
 let twin = body.halfedges().get(last)?.twin();
-body.make_edge_face(
+let front = body.make_edge_face(
     Corner::Before(twin),
     Corner::Before(first),
     edge(corners[3], corners[0])?,
     None,
 )?;
+
+// The new face winds anticlockwise about the plane's normal, so it faces up.
+// The other is the back: it winds the other way, so its normal points into
+// the solid, which is what a sense of `false` says.
+let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+let back = body.loops().get(back)?.face();
+body.set_face_sense(back, false)?;
 
 assert_eq!(body.vertices().len(), 4);
 assert_eq!(body.edges().len(), 4);
@@ -160,8 +167,17 @@ body never gives one out twice.
 
 `validate(tolerance)` checks that the links agree, that the counts satisfy the
 Euler-Poincaré formula, that each shell is connected, that every position is
-finite, and that no two vertices coincide within the tolerance. It does not
-check that edges lie on their faces' surfaces, or which way faces point.
+finite, and that no two vertices coincide within the tolerance. It also checks
+that each loop winds the right way in its face's (u, v) space: an outer loop
+anticlockwise about the outward normal, and a hole clockwise. Which way is
+outward is the face's sense, `Face::same_sense()`: `true` if the surface
+normal points out of the solid, `false` if it points in, set with
+`Body::set_face_sense`. It does not check that edges lie on their faces'
+surfaces.
+
+A body that is part-built has no winding to check yet: a face with a spur has
+no area. Check it with `validate_structure(tolerance)`, which is `validate`
+without winding. Loading uses it too, so that a record without senses loads.
 
 The coincidence check is done in `f64`, so right at the tolerance it can
 answer either way.
@@ -172,7 +188,7 @@ records the cases where it does.
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each
 curve and surface as a geometry record. `Body::from_record(&record, ids,
-tolerance)` rebuilds the body with the same IDs and validates it.
+tolerance)` rebuilds the body with the same IDs and checks its structure.
 
 ```rust
 use topology::{Body, IdSource};

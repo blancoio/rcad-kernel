@@ -132,7 +132,7 @@ impl Spec {
 }
 
 fn check(body: &Body) {
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
 }
 
 fn twin(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<HalfEdge> {
@@ -376,4 +376,13 @@ fn a_cylinder_survives_json() {
     assert_eq!(again.halfedges, saved.halfedges);
     assert_eq!(again.loops, saved.loops);
     assert_eq!(again.shells, saved.shells);
+}
+
+// Task 20: the caps' circles are judged by the way they turn, and the side's
+// loop by its rectangle in (u, v).
+#[test]
+fn a_cylinder_winds_outward() {
+    let body = build(&UPRIGHT);
+    assert!(body.faces().iter().all(|(_, face)| face.same_sense()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
 }

@@ -7,18 +7,34 @@ stands is in [usage.md](usage.md).
 ## Milestones
 
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
-- [ ] Phase 2, exact arithmetic: 1 of 6 tasks done. Scope settled; next:
-  exact orientation and coincidence, then a loop-winding check
-- [ ] Phase 3, NURBS and fitting: 0 of 13 tasks done. Planned, not started:
-  spline curves and surfaces, and fitting splines to points
-- [ ] STEP track, AP242 export and import: 0 of 4 tasks done. Planned,
-  not started: analytic bodies first, splines after phase 3
-- [ ] Later phases: not yet broken into tasks
+- [x] Phase 2, exact arithmetic: 6 of 6 tasks done. Orientation and vertex
+  coincidence are exact, `validate()` and `Line::between` agree on
+  coincidence, the audit of `f64` comparisons found none to move, and
+  `validate()` checks each loop's winding exactly, given a per-face sense
+- [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
+  breaks and one-sided derivatives, and an undefined normal is decided by
+  one rule; next: scaled shape checks, the records crate
+- [ ] STEP track, AP242 export and import: 1 of 4 tasks done. The `step`
+  crate writes Part 21 files with an AP242 header and units context; next:
+  exporting analytic bodies
+- [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
+  briefs in docs/drafts/, not approved
 
 ## Latest numbers
 
-- 318 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 560 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
 See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
+
+## Changes to the API
+
+- `Face::same_sense()` and `Body::set_face_sense()` are new, and `FaceRecord`
+  has a new `same_sense` field, left out of JSON when `true` and read as `true`
+  when absent (`#[serde(default, skip_serializing_if)]`), so existing JSON is
+  unchanged. A new public field breaks code that builds a `FaceRecord` by hand.
+- `validate()` now checks loop winding, with new faults `WrongLoopWinding` and
+  `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
+  bodies part-built with the Euler operators; `Body::from_record` uses it, so
+  a record without senses still loads.

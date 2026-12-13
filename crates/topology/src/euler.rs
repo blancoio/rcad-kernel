@@ -91,6 +91,7 @@ impl Body {
             outer,
             inner: Vec::new(),
             surface,
+            same_sense: true,
         }) {
             self.vertices.remove(vertex)?;
             self.loops.remove(outer)?;
@@ -250,6 +251,7 @@ impl Body {
         };
         let old_face = self.faces.get(self.loops.get(old_loop)?.face)?;
         let shell = old_face.shell;
+        let same_sense = old_face.same_sense;
         let (surface, pcurves) = match face {
             Some(face) => (face.surface, Some(face.pcurves)),
             None => (old_face.surface.clone(), None),
@@ -266,6 +268,7 @@ impl Body {
             outer: new_loop,
             inner: Vec::new(),
             surface,
+            same_sense,
         }) {
             self.loops.remove(new_loop)?;
             return Err(error);

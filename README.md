@@ -1,41 +1,150 @@
-rcad is a cross-platform B-rep CAD kernel written in Rust.
+<div align="center">
 
-> **Experimental research project, work in progress.** APIs may change at any
-> time and rcad is not ready for production use.
+# rcad
 
-## What works
+**An exact B-rep CAD kernel, written from scratch in Rust.**
 
-Phase 1 is done. It covers:
-- Lines, circles, planes and cylinders, with p-curves in each surface's
-  parameter space.
-- A halfedge boundary representation, changed only through Euler operators.
-- A validator for the structure the operators build.
-- Saving and loading bodies as records, with JSON through the optional
-  `serde` feature.
-- Runnable examples that build, modify and save bodies as JSON; see
-  [docs/usage.md](docs/usage.md#examples).
+[![CI](https://github.com/blancoio/rcad-kernel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blancoio/rcad-kernel/actions/workflows/ci.yml)
+[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
+![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange.svg)
+![Status: experimental](https://img.shields.io/badge/status-experimental-red.svg)
 
-There are no Boolean operations, no exact predicates and no file formats yet.
-[docs/STATUS.md](docs/STATUS.md) has the details.
+[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
 
-## What's next
+</div>
 
-Phase 2 makes the decisions that build topology exact:
-- which side of a line or plane a point lies on;
-- whether two vertices coincide.
+> [!WARNING]
+> rcad is an experimental research project and a work in progress. Its API
+> changes without notice, and it is not ready for production use.
 
-Other tolerance checks stay ordinary floating-point comparisons, by design.
-Phase 2 also adds the first check of which way a face's boundary runs.
-Phase 3 adds NURBS curves and surfaces, and a `fit` crate that fits splines to
-point data within a tolerance. [docs/plan.md](docs/plan.md) lists both phases'
-tasks, and how they run in parallel. Alongside them, a STEP track exports
-and imports bodies as AP242 files. Later phases add construction operations
-such as lofts, then Booleans, a feature tree and tessellation.
+rcad models solids as a boundary representation (B-rep): faces bounded by
+edges and vertices, each attached to exact geometry such as a plane or a
+cylinder. Its priorities, in order, are correctness, room to grow toward a
+parametric feature history, then speed.
 
-[docs/usage.md](docs/usage.md) shows how to build and check a body. Its
-examples run as tests.
+- **Correct by construction.** Topology changes only through Euler
+  operators. Each one checks its input, and either succeeds or leaves the
+  body as it was.
+- **Checked.** `validate()` checks the links, the Euler-Poincaré formula,
+  connectivity, coincident vertices and loop winding.
+- **Tolerances are explicit.** Every comparison takes a `Tolerance`, in
+  millimetres and radians. Defaults follow Parasolid's published precision.
+- **No panics.** APIs return `Result`, so the kernel is safe to call
+  over FFI.
+- **Few dependencies.** The core crates depend on nothing outside the
+  workspace, except optional `serde`.
 
-## Layout
+## At a glance
+
+| | Feature | Where |
+|:-:|---|---|
+| ✅ | Lines, circles, planes and cylinders, with p-curves | Phase 1 |
+| ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
+| ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
+| 🚧 | Exact orientation (done) and vertex coincidence | Phase 2 |
+| 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
+| 🚧 | STEP AP242 export and import | STEP track |
+| 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
+
+[docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
+progress lands on `gpullela/dev` first; its
+[STATUS.md](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md)
+is the live view.
+
+## A first body
+
+Start a face, then add an edge. On a plane, a straight edge's p-curve is a
+straight line in the plane's `(u, v)` space, with the same parameter.
+
+```rust
+use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use std::sync::Arc;
+use topology::{Body, Corner, EdgeGeometry, IdSource};
+
+let t = Tolerance::default(); // 1e-5 mm, 1e-11 rad
+
+// The plane z = 0, 20 mm square, with u along x and v along y.
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+
+// MVFS: a shell of one face, bounded by a single vertex.
+let mut body = Body::new(IdSource::new());
+let lone = body.make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), plane)?;
+
+// MEV: an edge 5 mm along x to a new vertex.
+let end = Point3::new(5.0, 0.0, 0.0);
+let pcurve = Arc::new(Line2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(1.0, 0.0),
+    ParameterRange::new(0.0, 5.0)?,
+)?);
+body.make_edge_vertex(
+    Corner::LoneVertex(lone),
+    end,
+    EdgeGeometry {
+        curve: Arc::new(Line::between(Point3::new(0.0, 0.0, 0.0), end, t)?),
+        along: pcurve.clone(),
+        against: pcurve,
+    },
+)?;
+
+assert_eq!((body.vertices().len(), body.edges().len(), body.faces().len()), (2, 1, 1));
+assert!(body.validate_structure(t).is_ok()); // one edge: no area to wind yet
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+This block runs as a doctest, so it can't drift from the API. The
+[usage guide](docs/usage.md) carries on from here and closes a square with
+MEF.
+
+## Try the examples
+
+Build a square sheet, a box and a cylinder, and write each as JSON:
+
+```bash
+cargo run -p topology --features serde --example make_bodies -- out
+```
+
+Load the box and split a face along its diagonal:
+
+```bash
+cargo run -p topology --features serde --example modify -- crates/topology/examples/data/box.json out/split.json
+```
+
+```text
+before: 8 vertices, 12 edges, 6 faces
+after:  8 vertices, 13 edges, 7 faces
+validation passed
+wrote out/split.json
+```
+
+The JSON is a debug format, readable and diffable. Shortened, the sheet's
+starts:
+
+```text
+{
+  "last_id": 21,
+  "vertices": [
+    { "id": 1, "position": { "x": 0.0, "y": 0.0, "z": 0.0 }, "outgoing": 6 },
+    ...
+```
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
+    geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
+    topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
+    numeric --> geometry --> topology
+```
 
 | Crate | Holds |
 |---|---|
@@ -43,9 +152,30 @@ examples run as tests.
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
 
+Planned crates: `nurbs`, `fit` and `records` (phase 3), `step` (STEP track),
+then
+`kernel` and `tessellate`.
+
+## Roadmap
+
+```mermaid
+flowchart LR
+    p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates 🚧"]
+    p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
+    p1 --> step["STEP track<br/>AP242 export, import 🚧"]
+    p2 --> p5["Phase 5<br/>Booleans"]
+    p3 --> p4["Phase 4<br/>lofts, sweeps"]
+    p4 --> p5
+    p5 --> p6["Phase 6<br/>feature tree"]
+    p6 --> p7["Phase 7<br/>tessellation"]
+```
+
+Phases 2 and 3 and the STEP track are all in progress, in parallel (🚧).
+[docs/plan.md](docs/plan.md) lists every task and what it depends on.
+
 ## Building and testing
 
-Use the stable Rust toolchain. CI runs these commands:
+Use the stable Rust toolchain. CI runs:
 
 ```bash
 cargo fmt --all --check
@@ -61,14 +191,11 @@ cargo test --all-features --workspace
 
 Plain `cargo test` skips the tests that need the `serde` feature.
 
-## Status
+## Contributing and licence
 
-[docs/STATUS.md](docs/STATUS.md) is the source of truth for current progress.
-Agents working here read it before starting and update it in every pull
-request into `main`.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLA.md](CLA.md). rcad is licensed
+under [Apache-2.0](LICENSE).
 
-- [Progress](docs/STATUS.md)
-- [Usage](docs/usage.md)
-- [Plan](docs/plan.md)
-- [Design](docs/design.md)
-- [Decisions](docs/decisions.md)
+[docs/STATUS.md](docs/STATUS.md) is the source of truth for progress. Agents
+working here read it before starting, and update it in every pull request
+into `main`.

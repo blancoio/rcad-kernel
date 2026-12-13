@@ -473,3 +473,143 @@ parallel-axes and full-turn checks stay tolerant on purpose.
 STEP is AP242 Edition 4, read and written by our own Part 21 code in a `step` crate. Rejected: a STEP crate, which would bring a whole generated schema and break near-dependency-freedom; and AP203/AP214, which AP242 supersedes.
 P-curves stay mandatory, as PR #8 made them. The importer computes them: in closed form on planes and cylinders, and fitted on splines, which waits for phase 5. Rejected: making p-curves optional so that files without them load, which would undo the reason PR #8 made them structural. Export leaves p-curves out, since AP242 allows that and most readers compute their own.
 Imported entities keep the import tolerance as their own per-entity tolerance. Rejected: tightening them to kernel precision, which rejects gaps their source kernel accepted. Unsupported entities fail by name. Rejected: skipping them silently.
+
+Edit (2026-12-12): Revisit: if a reader rejects our files or our importer meets a schema we can't parse by hand; switching to a generated schema crate would replace only the `step` crate's lower layer, not its API. If imported tolerances prove too loose to boolean, tighten per entity on import, which needs per-entity tolerance (phase 5 draft, task 78).
+
+## PR #58 — 2026-12-12
+
+The README's Rust example runs as a doctest, and docs/readme-guide.md makes that a rule. Rejected: an untested snippet, which drifts silently from the API. Test counts and task tallies stay in STATUS.md, not the README, so the front page has nothing to go stale.
+
+## PR #59 — 2026-12-12
+
+Task 16: exact orientation is our own code. First an `f64` filter with Shewchuk's error bounds, then an exact integer determinant. Rejected: the `robust` crate, a new dependency that is exact only without overflow or underflow; and Shewchuk's expansion arithmetic as the exact stage, which has the same limit. The integer stage is exact for every finite input. An expansion middle stage is to be measured before it is adopted or rejected. The filter applies only when nonzero differences lie within 2^±300, since underflowing products can otherwise fool its bound.
+
+Edit (2026-12-12): Revisit: if the integer stage shows up in profiles or a predicate bug is found; everything sits behind `numeric::orient2d`/`orient3d`, so swapping in another implementation (the `robust` crate included) is a change to one module, checked by the existing corpus and `examples/orient_bench.rs`.
+
+## PR #62 — 2026-12-12
+
+After measuring, Shewchuk's expansion arithmetic sits between the filter and the integers, used when every coordinate is within 2^±300. On exactly degenerate input (points on box faces) it was 4–6× faster than going straight to integers; elsewhere no slower. Rejected: integers alone after the filter, too slow on the degeneracies CAD input is full of. Integers stay as the fallback outside the range and as the check on the expansion stage.
+
+Edit (2026-12-12): Revisit: if benchmarks on real models show the expansion stage rarely runs; removing it falls back to integers with no API change.
+
+## PR #63 — 2026-12-12
+
+Task 23, the owner's decision: the record enums move to a new `records` crate above `geometry` and `nurbs`, and `nurbs` is a crate of its own, so the compiler enforces both boundaries. `records` recognises shapes by downcasting through `as_any()`. Rejected:
+- NURBS as a module of `geometry`: cheaper now, but its boundary holds only by convention, and a later split moves more;
+- a `record()` method on each trait: it would need `geometry` to depend on the crate above it;
+- a visitor trait: more code for the same effect;
+- PR #33's open registry: shapes found by name at run time.
+The JSON format is unchanged: record tags are shape names, not paths.
+
+Edit (2026-12-12): Revisit: if third-party shapes must serialize without a `records` change, add an open variant or a registry inside `records`; the JSON tags stay shape names, so saved files keep loading.
+
+## PR #64 — 2026-12-12
+
+Task 21:
+- One-sided derivatives use `Side::{Before, After}` and default trait methods. Rejected: a signed step or direction, which cannot say "exactly at the break".
+- A break is wherever any derivative up to the order cap may jump, wider than plan.md's "not twice differentiable". Otherwise a cubic spline's C''' jump would go unlisted.
+- The undefined-normal rule is a magnitude test, |S_u × S_v|·L ≤ tol·max|S_u|·max|S_v| with `<=`. It is a free function over a caller-supplied `NormalScale`, because a surface does not know its face's size. Rejected: an angle test between S_u and S_v, which stays at 90° all the way into a sphere's pole.
+- A tangent where C' vanishes comes from the first non-vanishing higher derivative, as a one-sided limit. Rejected: reporting it as missing.
+
+Edit (2026-12-12): Revisit: if the undefined-normal threshold misfires on real faces, the rule is one free function, `normal_is_undefined`, and `NormalScale` is where a different measure of face size would go.
+
+## PR #66 — 2026-12-12
+Chose the AP242 Edition 4 schema name with its long-form identifier `{ 1 0 10303 442 7 1 4 }` in `FILE_SCHEMA`. Rejected the bare name without an identifier: the owner picked name plus Edition 4, and readers that ignore the identifier still accept it.
+Chose the largest of the body's tolerances as the file's length uncertainty. Rejected the smallest and a fixed default: a reader that merges within the stated uncertainty must not see two of our vertices as apart when we treated them as one.
+Chose a writer that refuses a reference to an id it hasn't written. Rejected allowing forward references: Part 21 permits them, but our writers always know their targets first, so a forward reference is a bug.
+
+Edit (2026-12-12): Revisit: if a reader rejects the Edition 4 identifier, drop it from `AP242_FILE_SCHEMA` (one constant). If readers merge vertices we keep apart, change `context_uncertainty` to a different choice; it is one function.
+
+## PR #67 — 2026-12-12
+- Coincidence is |a − b| < tol decided exactly: an `f64` filter with a 16ε margin, used only within 2^±300, then bigint. Rejected: keeping the `f64` distance and documenting the error band, which lets `validate()` reject valid bodies.
+- `Point3::coincides_with` is the single decision point; `Line::between` builds the line directly instead of through `Line::new`. Rejected: going through `new`, which re-checks the rounded length and can refuse points that are exactly apart.
+
+Edit (2026-12-12): Revisit: if coincidence is ever wanted tolerant again, or faster, `Point3::coincides_with` is the single place it is decided; the filter margin is one constant in `numeric`.
+
+## PR #68 — 2026-12-12
+- Phases 4 and 5 are planned early, as drafts in docs/drafts/ and not as plan.md tasks, at the owner's request. Rejected: adding the tasks to plan.md now, which plan.md's own rule (decompose a phase only once the one before is done) and its protected status both rule out without approval.
+
+## PR #69 — 2026-12-12
+
+Task 19, the audit of `f64` comparisons in `geometry` and `topology`. Task 15's line: orientation and vertex coincidence are exact; extent, parallel-axes, vanishing-derivative and undefined-normal checks are tolerant. Nothing needed to move. `orient2d` and `orient3d` have no caller in either crate yet (task 20 is the first), and the only coincidence decision, `Point3::coincides_with`, is already exact.
+
+**Exact predicate (3 sites that decide).**
+
+| Where | Decides | Why |
+|---|---|---|
+| geometry/src/vector.rs:45 | two points coincide | Delegates to `numeric::coincident`. The one decision point. |
+| geometry/src/line.rs:62 | `Line::between` rejects coincident ends | Calls `coincides_with`; agrees with `validate()` (PR #67). |
+| topology/src/validate.rs:357, 360, 367 | vertex coincidence and its transitivity | Calls `coincides_with`. The grid in `candidate_pairs` (:433, :456) only narrows which pairs get asked and decides nothing. |
+
+**Tolerant modeling (4 rules, 8 sites).** Each compares a value that is already rounded, or a length with no coordinates behind it, so no exact predicate applies. Rejected for all: exactness behind `Tolerance`, as in PR #54.
+
+| Where | Decides | Why tolerant |
+|---|---|---|
+| geometry/src/parameter_range.rs:93 (`check_extent`), called from plane.rs:26-27, cylinder.rs:42, circle.rs:39-40 | a range or radius is zero within linear tolerance | A parameter range or arc length is not a pair of model points; the arc length `radius * length` is rounded before it is seen. PR #51 keeps extent tolerant. |
+| geometry/src/frame.rs:34 | axes parallel within angular tolerance | An angle from `atan2`, which is not exact; PR #54 keeps it tolerant. |
+| geometry/src/side.rs:73 | a derivative vanishes, so the tangent comes from a higher one | Magnitude against linear tolerance of a transcendental result (PR #64). |
+| geometry/src/normal_rule.rs:95 | normal undefined | Magnitude test against a relative tolerance (PR #64), with `<=`. |
+
+**Exact `f64` by construction (9 sites).** They compare two stored values or a constructed one against its source, with no rounding step and no tolerance in the question.
+- parameter_range.rs:33 (`start < end`), :62 and :67 (full-turn; PR #44 bounds the angles so `start + TAU` is accurate), :80 (`contains` for parameter in domain, exact on purpose per its doc).
+- side.rs:19 (`u == domain.end()`, picks the side at the end).
+- circle.rs:124 (`u <= end`, selects bounding-box extrema; a misplaced one at an end is already covered by the end points).
+- circle2.rs:71 (reads the winding back from the `quarter` that `new` built).
+- parameter_space.rs:73 (`!= ZERO`) and vector.rs:91 (`largest == 0.0`): zero vector has no direction.
+
+**Guards, not decisions (grouped by reason).**
+- Not NaN or infinite, so later arithmetic means something: `is_finite` at bounding_box.rs:14, circle.rs:34, circle2.rs:42, frame.rs:26, line.rs:51 and :56, line2.rs:23, parameter_range.rs:33, parameter_space.rs:29-34 and :73, vector.rs:32 and :50, normal_rule.rs:24 and :92; the `.finite()` overflow checks in cylinder.rs:103-104 and circle.rs; topology euler.rs:65 and :152, validate.rs:346.
+- No direction from a zero or non-finite vector (NaN length after scaling): vector.rs:110, parameter_space.rs:65 and :73, circle2.rs:45, line2.rs:26. No tolerance, by `normalized`'s contract.
+- Sign and range of an input: circle.rs:34 (`radius < 0.0`), normal_rule.rs:24 and :92 (`> 0.0`), derivatives.rs:11 and :136 (order caps, integers).
+- Bookkeeping, no geometric meaning: min and max for box corners (bounding_box.rs:49, :53), running maxima and grid indices (normal_rule.rs:49, :58, :61, :71), scale by the largest component (vector.rs:90 and :104, parameter_space.rs:60).
+
+**Not `f64`.** Handle, index and count comparisons in topology (euler.rs, handle.rs, arena.rs, validate.rs, including the Euler-Poincare integer check at validate.rs:286) decide structure, not geometry.
+
+Totals: 3 exact predicate, 4 tolerant rules (8 sites), 9 exact by construction, about 30 guards and bookkeeping sites. Fixes made: none, so no new tests.
+
+Edit (2026-12-12): Revisit: if extent checks should be exact too, add a 1-D "difference below tolerance" predicate in `numeric` and call it from `check_extent`; #51 and #54 kept them tolerant on purpose.
+
+## PR #70 — 2026-12-12
+- Before a phase PR into `main`, the development branch freezes and the frozen commit is stress-tested; other work waits on side branches. Rejected: branch protection on the development branch, which the owner judged unnecessary for a rule agents follow, and leaving dev open, where the `main` PR's contents would shift under review.
+- AGENTS.md only points to CLAUDE.md. Rejected: duplicating the rules, which would drift.
+Revisit: if a freeze is broken by accident, add branch protection on the development branch (a repo setting the owner controls).
+
+## PR #71 — 2026-12-12
+- design.md now records the per-face `same_sense` flag, the owner's choice for task 20, and maps STEP's `same_sense` to it one to one. Rejected: requiring every surface normal to point out of the solid, which would need inward-facing variants of every shape for holes, and reversed surface copies on STEP import.
+Revisit: if no face ever needs `same_sense = false` in practice; dropping the flag means restoring the always-outward rule here and in validate().
+
+## PR #72 — 2026-12-12
+
+Task 20, part 1.
+- A face carries `same_sense: bool`: true if the surface normal S_u × S_v points out of the solid. The owner's choice. Rejected: surface normals always pointing out, which would need an inward-normal variant of every surface a hole's face sits on (a cylinder's hole wall), and would make STEP import build reversed copies of surfaces. The flag is STEP's `same_sense` one for one, and reversing a face is a flag flip. A face made by MEF takes the sense of the face it split.
+  Revisit: if every face ends up `true` in practice and the flag is only overhead; drop the field from `Face` and `FaceRecord` (old JSON still loads, since the field has a serde default) and require outward surfaces.
+- The winding of a line-only loop is decided at its lowest corner (lowest v, then lowest u) by `orient2d(previous, corner, next)`, using the first different corner on each side. That corner is on the convex hull of a simple polygon, so the turn there is the winding, and it is one exact determinant. Rejected: the signed area summed in `f64`, which rounds and loses the sign of a sliver one ulp off a line (a test shows plain `f64` wrong on such cases). A loop of one `Circle2` is judged by the circle's own winding. Mixed line and arc loops, p-curves with no record, and lone vertices are skipped and documented; a zero-area loop is `DegenerateLoop`.
+  Revisit: when mixed line and arc loops matter (a rounded rectangle on a face); `winding` in src/validate.rs would take the lowest point of the loop on the arcs too, and the arcs' tangent there decides when the corner is a smooth join.
+- The task is split. Part 1 adds the flag and `Body::validate_winding`, with no change to `validate()`. Part 2 fixes test bodies and folds the check into `validate()`. Rejected: one PR that also changes about 45 existing tests and fixtures, which is unreviewable; and a permanent separate call, which contradicts design.md, where `validate()` checks winding. Making the check part of `validate()` showed that many existing bodies were wound wrongly (two-sided sheets with both faces sense true) and that half-built bodies mix p-curves of different faces.
+  Revisit: when part 2 lands, `validate_winding` goes away or stays as a thin wrapper.
+- `Body::set_face_sense(face, bool)` is how tests make a reversed face. Rejected: a sense parameter on `make_vertex_face_shell`, which changes every caller for something almost all faces leave at true.
+  Revisit: if STEP import needs to make faces with a given sense up front; add the parameter then, or a builder.
+
+## PR #73 — 2026-12-12
+
+Task 20, part 2.
+- `validate()` checks winding, as design.md says. `validate_winding` is removed, since it would be a second name for `validate()`. Rejected: keeping it as a thin wrapper, which gives every caller two ways to say one thing.
+  Revisit: if finished-body checks need to differ from the default; add a named method then.
+- A body part-built with the Euler operators is checked with a new `validate_structure()`, which is the old `validate()`; `from_record` uses it as well. Rejected: making `validate()` skip what it cannot judge (zero-area loops, p-curves on a different surface from the face's), which would let a finished body with a spur or bad p-curves pass without a word, and would need a tolerant surface-versus-vertex gate in an exact check. Rejected too: giving the box test's spurs correct p-curves, because a vertical edge has no p-curve on the horizontal face it sits in.
+  Revisit: when a task checks p-curves against their curves; `validate()` could then judge a loop only when its p-curves are known to be on the face's surface, and `validate_structure` could be dropped from tests that no longer need it.
+- A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
+  Revisit: mixed line and arc loops, as in part 1.
+
+## PR #75 — 2026-12-12
+- Phase 2 stress-test fixes. The winding check chose a loop's lowest corner with `total_cmp`, which sorts -0.0 below 0.0, so a collinear corner with v = -0.0 could be taken and a valid loop reported as `DegenerateLoop`. The comparison now adds 0.0 first, which turns -0.0 into 0.0. Rejected: `partial_cmp`, which needs a fallback for NaN that `total_cmp` already gives.
+- The filter-margin tests use cases found by searching against exact rationals with the filter's own expression. Rejected: the earlier search's rearranged determinant, whose rounding differs from the code's and caught nothing.
+Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once where p-curves are evaluated instead of at each comparison.
+
+## PR #74 — 2026-12-12
+- CI tests on Linux, macOS, Windows and 32-bit Linux, and builds the libraries for wasm32, aarch64 Linux and iOS/iPadOS (aarch64-apple-ios). Rejected: waiting until an FFI crate exists, since platform bugs (64-bit `usize` assumptions, software `mul_add` without FMA, CRLF checkouts) are cheaper to catch while the code is small.
+- `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.
+Revisit: if a platform's runner time becomes a burden, drop it to a nightly schedule; if an FFI crate needs a target that hosted runners can't build, add `cross` there.
+
+## PR #76 — 2026-12-12
+- The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
+Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.

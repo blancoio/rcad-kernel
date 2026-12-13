@@ -2,7 +2,8 @@
 //! structure so; this is a second line of defence.
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use numeric::Tolerance;
+use geometry::{Curve2Record, Winding};
+use numeric::{Sign, Tolerance, orient2d};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -62,6 +63,12 @@ pub enum Fault {
     CoincidenceNotTransitive,
     /// The vertex has a NaN or infinite coordinate.
     NonFinitePosition,
+    /// A loop winds the wrong way in its face's (u, v) space for the face's
+    /// sense: an outer loop must run anticlockwise about the outward normal,
+    /// and a hole clockwise.
+    WrongLoopWinding,
+    /// A loop of straight p-curves encloses no area, so it has no winding.
+    DegenerateLoop,
 }
 
 impl fmt::Display for ValidationError {
@@ -78,6 +85,8 @@ impl fmt::Display for ValidationError {
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
+            Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
+            Fault::DegenerateLoop => "encloses no area, so has no winding",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -89,13 +98,46 @@ impl fmt::Display for ValidationError {
 impl std::error::Error for ValidationError {}
 
 impl Body {
+    /// Checks everything [`validate_structure`](Self::validate_structure) does,
+    /// and that each loop of each face winds the right way in the face's
+    /// (u, v) space for the face's [sense](Face::same_sense): an outer loop
+    /// anticlockwise about the outward normal, and a hole clockwise. The
+    /// outward normal is `S_u × S_v` when the sense is `true`, which is
+    /// anticlockwise in (u, v); when the sense is `false` every loop must wind
+    /// the other way. Reports the first fault found.
+    ///
+    /// For finished bodies: one part-built with the Euler operators has faces
+    /// with spurs, or edges whose p-curves are for another face, and no
+    /// winding to judge; use `validate_structure` for those.
+    ///
+    /// The winding is decided exactly, from the p-curves' (u, v) positions
+    /// alone. A loop of straight p-curves that encloses no area at its lowest
+    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
+    /// kinds of loop are skipped, without a fault, because there is nothing
+    /// this can decide, so nothing else checks their winding:
+    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2) or a
+    ///   [`Circle2`](geometry::Circle2), including one that cannot be saved
+    ///   because it has no record;
+    /// - a loop of several p-curves where any is a `Circle2`, such as one with
+    ///   arcs and lines together;
+    /// - the lone vertex of a loop with no edges, which has no extent.
+    ///
+    /// A loop of one `Circle2` is judged by the way the circle turns. Does not
+    /// check curves, p-curves or surfaces against one another.
+    pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        self.validate_structure(tolerance)?;
+        self.check_winding()
+    }
+
     /// Checks every link between entities, the Euler-Poincaré formula for each
     /// shell, and that coincidence of vertices within `tolerance` is
     /// transitive. Reports the first fault found.
     ///
-    /// Does not check curves, p-curves or surfaces, or which way a loop winds
-    /// about its face's normal.
-    pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+    /// Does not check curves, p-curves or surfaces, or which way a loop winds:
+    /// the Euler operators keep a body sound in this sense at every step, but
+    /// a body part-built with them has no winding to check yet. For a finished
+    /// body, use [`validate`](Self::validate).
+    pub fn validate_structure(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         // In this order because each check relies on those before it.
         self.check_handles()?;
         self.check_owners()?;
@@ -354,7 +396,7 @@ impl Body {
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         let (handles, points): (Vec<_>, Vec<_>) =
             self.vertices.iter().map(|(h, v)| (h, v.position)).unzip();
-        let coincident = |a: usize, b: usize| tolerance.is_zero((points[a] - points[b]).length());
+        let coincident = |a: usize, b: usize| points[a].coincides_with(points[b], tolerance);
         let mut neighbours = vec![Vec::new(); points.len()];
         for (a, b) in candidate_pairs(&points, tolerance.linear()) {
             if coincident(a, b) {
@@ -370,6 +412,125 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// That each loop winds the way its face's sense says.
+    fn check_winding(&self) -> Result<(), ValidationError> {
+        for (_, face) in self.faces.iter() {
+            for (index, bound) in loops_of(face).enumerate() {
+                let Some(found) = self.winding(bound)? else {
+                    continue;
+                };
+                // The first loop yielded is the outer one. An outer loop
+                // winds anticlockwise when the sense is true, a hole the
+                // other way, and a false sense swaps both.
+                let anticlockwise = (index == 0) == face.same_sense;
+                let entity = Entity::Loop(bound);
+                let wanted = if anticlockwise {
+                    Winding::CounterClockwise
+                } else {
+                    Winding::Clockwise
+                };
+                require(found == wanted, Fault::WrongLoopWinding, entity)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Which way a loop winds in (u, v), or `None` for a loop this cannot
+    /// decide, which is for the caller to skip. See
+    /// [`validate_winding`](Self::validate_winding).
+    fn winding(&self, bound: Handle<Loop>) -> Result<Option<Winding>, ValidationError> {
+        let entity = Entity::Loop(bound);
+        let cycle = self.cycle(bound)?;
+        let mut corners = Vec::with_capacity(cycle.len());
+        let mut all_lines = true;
+        for &handle in &cycle {
+            let entity = Entity::HalfEdge(handle);
+            let halfedge = follow(&self.halfedges, handle, entity)?;
+            let edge = follow(&self.edges, halfedge.edge, entity)?;
+            // The p-curve has the edge's parameter, so a halfedge running
+            // against the edge starts at the end of its domain.
+            let domain = halfedge.pcurve.domain();
+            let at = if edge.halfedge == handle {
+                domain.start()
+            } else {
+                domain.end()
+            };
+            let start = halfedge.pcurve.evaluate(at).map_err(|_| ValidationError {
+                fault: Fault::NonFinitePosition,
+                entity,
+            })?;
+            match halfedge.pcurve.record() {
+                Some(Curve2Record::Line2 { .. }) => {}
+                Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
+                    // A closed edge on a circle: it winds as the circle
+                    // turns, which a halfedge against the edge reverses.
+                    let forward = edge.halfedge == handle;
+                    return Ok(Some(match (winding, forward) {
+                        (Winding::CounterClockwise, true) | (Winding::Clockwise, false) => {
+                            Winding::CounterClockwise
+                        }
+                        _ => Winding::Clockwise,
+                    }));
+                }
+                _ => all_lines = false,
+            }
+            corners.push([start.u, start.v]);
+        }
+        if cycle.is_empty() || !all_lines {
+            return Ok(None);
+        }
+        // For a simple polygon, the corner with the lowest v, and of those
+        // the lowest u, is on the convex hull, so the polygon turns there the
+        // way it winds as a whole. Both neighbours are strictly later in this
+        // order, so they lie in one open half-plane from the corner: the turn
+        // is straight only if they lie on one ray, and then the polygon
+        // doubles back on itself, and has no winding. Repeated corners from
+        // zero-length edges are skipped. The rule needs a simple polygon;
+        // nothing yet checks that p-curves do not cross. The sign of the
+        // single determinant `orient2d` is
+        // exact, where the sign of the polygon's area summed in `f64` is
+        // not: the sum rounds, and a thin sliver is lost in it.
+        let n = corners.len();
+        // `+ 0.0` turns -0.0 into 0.0: `total_cmp` sorts -0.0 below 0.0, which
+        // could pick a collinear corner at the same height.
+        let key = |x: f64| x + 0.0;
+        let lowest = (0..n)
+            .min_by(|&i, &j| {
+                let (a, b) = (corners[i], corners[j]);
+                key(a[1])
+                    .total_cmp(&key(b[1]))
+                    .then(key(a[0]).total_cmp(&key(b[0])))
+            })
+            .unwrap_or(0);
+        let corner = corners[lowest];
+        let different = |step: &dyn Fn(usize) -> usize| {
+            (1..n)
+                .map(|k| corners[step(k)])
+                .find(|&other| other != corner)
+        };
+        let next = different(&|k| (lowest + k) % n);
+        let previous = different(&|k| (lowest + n - k) % n);
+        let degenerate = ValidationError {
+            fault: Fault::DegenerateLoop,
+            entity,
+        };
+        // No other corner: all the same point, so there is nothing to wind.
+        let (Some(previous), Some(next)) = (previous, next) else {
+            return Err(degenerate);
+        };
+        match orient2d(previous, corner, next) {
+            Some(Sign::Positive) => Ok(Some(Winding::CounterClockwise)),
+            Some(Sign::Negative) => Ok(Some(Winding::Clockwise)),
+            Some(Sign::Zero) => Err(degenerate),
+            // A NaN or infinite coordinate; `evaluate` refuses those, but
+            // not every p-curve might.
+            None => Err(ValidationError {
+                fault: Fault::NonFinitePosition,
+                entity,
+            }),
+        }
     }
 
     /// The halfedges of a loop that is known to close; none for a lone vertex.
@@ -580,9 +741,9 @@ mod tests {
     fn fault_after(damage: impl FnOnce(&mut Body, &Parts)) -> Option<ValidationError> {
         let mut body = Body::new(IdSource::new());
         let parts = two_faces(&mut body);
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
         damage(&mut body, &parts);
-        body.validate(Tolerance::default()).err()
+        body.validate_structure(Tolerance::default()).err()
     }
 
     #[test]
@@ -712,7 +873,7 @@ mod tests {
                     body.faces.remove(f).unwrap();
                 }
                 body.shells.remove(gone.shell).unwrap();
-                assert_eq!(body.validate(Tolerance::default()), Ok(()));
+                assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
                 entity = Some(damage(body, parts, &gone));
             });
             let error = error.unwrap();
@@ -938,7 +1099,7 @@ mod tests {
     fn shell_with_a_handle_is_valid() {
         let mut body = Body::new(IdSource::new());
         torus(&mut body, point(0.0));
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
     }
 
     // All of them satisfy the formula.
@@ -992,10 +1153,10 @@ mod tests {
         let mut body = Body::new(IdSource::new());
         let first = body.make_vertex_face_shell(point(0.0), plane()).unwrap();
         let second = body.make_vertex_face_shell(point(1.0), plane()).unwrap();
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
         let (into, from) = (shell_of(&body, first), shell_of(&body, second));
         merge_shells(&mut body, into, from);
-        let error = body.validate(Tolerance::default()).unwrap_err();
+        let error = body.validate_structure(Tolerance::default()).unwrap_err();
         assert_eq!(error.fault, Fault::EulerPoincare);
         assert_eq!(error.entity, Entity::Shell(into));
     }
@@ -1067,6 +1228,6 @@ mod tests {
     fn shell_of_genus_two_is_valid() {
         let mut body = Body::new(IdSource::new());
         genus_two(&mut body, point(0.0));
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
     }
 }

@@ -26,12 +26,37 @@
   phase is done. For a large phase I may decide that 30-50% of it is enough:
   that call is mine, so ask, and wait until I say so. Until then, work lands on
   the development branch through its own PRs.
+- Before opening that PR into `main`, freeze the development branch: merge
+  nothing more into it until I have merged the `main` PR. Then stress-test
+  the frozen commit (breaker agents on the phase's new code, the full suite
+  in release, mutation checks) and open the PR from it. The freeze is a rule
+  you keep, not a branch protection.
+  - Split the stress test into parallel shards: one agent per area or input
+    range (for example range boundaries, values at the threshold, random
+    sweeps, agreement between callers), each running its cases on every core
+    in a release build. One agent working through a million cases in turn is
+    the slowest part of the freeze.
+  - Other work continues on side branches cut from the frozen commit. Their
+    PRs into the development branch may open but stay unmerged; the `main`
+    PR counts toward the three-PR limit.
+  - The one exception is a fix for something the stress test or my review
+    finds. It lands through its own PR, and the stress test reruns on the
+    new commit.
+  - Once I merge into `main`, the freeze ends: update each waiting PR from
+    the development branch, recheck CI, and merge oldest first.
 
 ## Status
 
 - Read docs/STATUS.md before starting work.
 - Every PR into main updates docs/STATUS.md in the same PR, and its
   description says what changed there.
+- Numbers in STATUS.md, such as the test count, come from running the
+  command on the PR's final commit. Never estimate or carry them forward.
+
+## README
+
+- Follow docs/readme-guide.md when changing README.md. It sets the layout,
+  and requires that Rust examples run as doctests.
 
 ## Decisions log
 
@@ -40,6 +65,10 @@
   commit after opening the PR, so you can include the PR number.
 - Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
   what was rejected, why. Conclusions only — don't write out your reasoning.
+- Where a choice could reasonably go the other way later, add a line
+  `Revisit: <what would make us change it>; <where and how the change would
+  be made>`. A decision that is cheap to reverse says so; one that is not
+  names what it would cost.
 - To add to or correct the entry of an earlier PR, leave its text as it is and
   append a paragraph to that entry: `Edit (YYYY-MM-DD): ...`.
 - Several tasks in docs/plan.md carry an explicit decision, not just code —
