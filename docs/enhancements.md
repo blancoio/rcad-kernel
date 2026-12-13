@@ -52,9 +52,9 @@ format.
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
-a free halfedge, and `validate_structure()` checks the rules for one. No
-operator makes one yet (B3), and "a solid with a free edge is a fault" waits
-for B4. The rest is not done.
+a free halfedge, and `validate_structure()` checks the rules for one. B3's
+`remove_face` makes one, and "a solid with a free edge is a fault" waits for
+B4. The rest is not done.
 
 **Status of STEP export (B2).** Until B6, `export_body` writes an open body
 loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
@@ -80,27 +80,13 @@ refused.
 
 **Options**
 
-1. **Leave it.** Recommended while no operator makes free halfedges.
+1. **Leave it.** Recommended: `remove_face` frees the halfedges of one face,
+   so every cycle it makes lies beside faces of one shell, and only a
+   hand-built or imported body can meet this.
 2. **A fault for a cycle that crosses shells**, checked before the count. It
    costs one more pass over the free halfedges.
 
 **Source.** B2 review.
-
-### `kill_edge_vertex` on the face side of an open edge has no name of its own
-
-**Limit.** With a free twin, `kill_edge_vertex` on the face-side halfedge fails
-with `VertexHasOtherEdges` or `ClosedEdge`, which do not say that the edge is on
-an open boundary. `make_edge_vertex` at a face-side corner of such an edge works.
-Neither was designed for open boundaries.
-
-**When it matters.** When B3 adds operators on boundaries.
-
-**Options**
-
-1. **Decide in B3** whether those cases need names of their own. Recommended.
-2. **Keep the current errors.**
-
-**Source.** PR #120.
 
 ### Winding of mixed line and arc loops
 
