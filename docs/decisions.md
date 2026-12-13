@@ -293,3 +293,13 @@ out again an ID removed before saving.
 
 Task 11 is split into 11a and 11b in plan.md, at the owner's request, to keep
 each review small.
+
+## PR #35 — 2026-12-12
+
+The box builder lives in the test, not the library: the task asks for proof
+that the operators compose, not for a box primitive. Rejected: a public
+`make_box`, which would be API with no caller yet.
+
+P-curves are worked out from the geometry (the face with the box on a
+halfedge's left), not read back from the operators. Rejected: taking each
+halfedge's face from the body, which would let a misplaced halfedge pass.
