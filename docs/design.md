@@ -133,15 +133,17 @@ touching every operation.
 Standard DCEL (doubly-connected edge list), extended to 3D with faces
 carrying surface references:
 
-- **Vertex** — position (a `geometry` point), one outgoing halfedge handle
+- **Vertex** — position (a `geometry` point), one outgoing halfedge handle,
+  or none for a vertex with no edges yet
 - **HalfEdge** — origin vertex, twin, next/prev within its loop, parent
   loop, and a **p-curve**: the halfedge's path in the (u,v) parameter space
   of its face's surface
 - **Edge** — the twin pair; 3D curve geometry attaches here. Whether this is
   a distinct arena type or folded into `HalfEdge.twin` is an explicit task-6
   decision, not a default — it determines where curve geometry lives
-- **Loop** — ordered cycle of halfedges bounding a face (one outer loop,
-  zero or more inner loops)
+- **Loop** — boundary of a face (one outer loop, zero or more inner loops):
+  an ordered cycle of halfedges, or a lone vertex with no edges. The lone
+  vertex is what MVFS creates, and a hole can shrink to one point
 - **Face** — its loops plus a reference to its underlying `Surface`
 - **Shell** — closed set of faces forming one connected solid boundary
 
@@ -374,9 +376,11 @@ without one, the licence is effectively frozen by the contributor set.
   tested from phase 1, where they're expected to fail or be imprecise, so
   phase 2's exact predicates have a concrete regression target rather than
   being asserted to work in the abstract.
-- **Property-based testing** (`proptest`) for Euler operator sequences once
-  more than a handful exist — random valid sequences should never produce
-  an invalid solid.
+- **Property-based testing** for Euler operator sequences — random valid
+  sequences should never produce an invalid solid. Done with a small seeded
+  generator in the tests rather than `proptest`, so the kernel stays
+  near-dependency-free; fixed seeds make every failure repeat. What this
+  gives up is `proptest`'s shrinking to a minimal failing case.
 
 ## Open questions (deferred)
 
