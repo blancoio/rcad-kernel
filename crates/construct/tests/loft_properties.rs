@@ -19,8 +19,8 @@ use common::*;
 use construct::{CompatibleCurve, Loft, LoftOptions, loft};
 use fit::Parameterization;
 use geometry::Point3;
-use nurbs::{NurbsCurve, NurbsSurface};
 use numeric::Tolerance;
+use nurbs::{NurbsCurve, NurbsSurface};
 use std::f64::consts::FRAC_1_SQRT_2;
 
 fn scaled_curve(c: &NurbsCurve, f: f64) -> NurbsCurve {
@@ -146,14 +146,22 @@ fn scaling_sections_and_tolerance_by_a_power_of_two_scales_the_surfaces_exactly(
             let t = Tolerance::new(base_tolerance.linear() * f, base_tolerance.angular()).unwrap();
             let got = run(&scaled, t);
             let what = format!("{name}, 2^{k}");
-            assert_bits_eq(&got.parameters, &base.parameters, &format!("{what}: parameters"));
+            assert_bits_eq(
+                &got.parameters,
+                &base.parameters,
+                &format!("{what}: parameters"),
+            );
             assert_eq!(got.surfaces.len(), base.surfaces.len());
             for (g, b) in got.surfaces.iter().zip(&base.surfaces) {
                 assert_bits_eq(g.weights(), b.weights(), &format!("{what}: weights"));
                 assert_bits_eq(g.u_knots().as_slice(), b.u_knots().as_slice(), &what);
                 assert_bits_eq(g.v_knots().as_slice(), b.v_knots().as_slice(), &what);
                 let expected: Vec<f64> = coords(b.control_points()).iter().map(|x| x * f).collect();
-                assert_bits_eq(&coords(g.control_points()), &expected, &format!("{what}: points"));
+                assert_bits_eq(
+                    &coords(g.control_points()),
+                    &expected,
+                    &format!("{what}: points"),
+                );
             }
         }
     }
@@ -197,7 +205,10 @@ fn reversed_sections_give_the_surface_with_v_turned_around() {
             let a = b.point_at(u, v).unwrap();
             let c = f.point_at(u, 1.0 - v).unwrap();
             let gap = (a - c).length();
-            assert!(gap <= 1e-12 * size, "S'({u}, {v}) is {gap:e} from S({u}, 1 - {v})");
+            assert!(
+                gap <= 1e-12 * size,
+                "S'({u}, {v}) is {gap:e} from S({u}, 1 - {v})"
+            );
         }
     }
     // The parameters are mirrored too, to rounding.
@@ -273,7 +284,11 @@ fn the_same_input_gives_the_same_loft_bit_for_bit() {
         assert_bits_eq(&a.parameters, &b.parameters, "parameters");
         for (s, t) in a.surfaces.iter().zip(&b.surfaces) {
             assert_bits_eq(s.weights(), t.weights(), "weights");
-            assert_bits_eq(&coords(s.control_points()), &coords(t.control_points()), "net");
+            assert_bits_eq(
+                &coords(s.control_points()),
+                &coords(t.control_points()),
+                "net",
+            );
             assert_bits_eq(s.v_knots().as_slice(), t.v_knots().as_slice(), "v knots");
         }
         assert_eq!(a, b);
@@ -361,10 +376,14 @@ fn segments_of_very_different_size_share_one_set_of_parameters_and_knots() {
     let huge = distances(&l, 1..2);
     let tiny = distances(&l, 0..1);
     assert_eq!(all, huge, "the huge segment sets the distance");
-    let want = Parameterization::CENTRIPETAL.parameters_from_distances(&all).unwrap();
+    let want = Parameterization::CENTRIPETAL
+        .parameters_from_distances(&all)
+        .unwrap();
     assert_bits_eq(&l.parameters, &want, "parameters");
     // The tiny segment alone would have given others: it moves evenly.
-    let alone = Parameterization::CENTRIPETAL.parameters_from_distances(&tiny).unwrap();
+    let alone = Parameterization::CENTRIPETAL
+        .parameters_from_distances(&tiny)
+        .unwrap();
     assert_ne!(l.parameters, alone);
 
     // One knot vector for both.

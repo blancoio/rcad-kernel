@@ -99,7 +99,11 @@ fn assert_same_surface(a: &NurbsSurface, b: &NurbsSurface, what: &str) {
     assert_bits_eq(a.u_knots().as_slice(), b.u_knots().as_slice(), what);
     assert_bits_eq(a.v_knots().as_slice(), b.v_knots().as_slice(), what);
     assert_bits_eq(a.weights(), b.weights(), what);
-    assert_bits_eq(&coords(a.control_points()), &coords(b.control_points()), what);
+    assert_bits_eq(
+        &coords(a.control_points()),
+        &coords(b.control_points()),
+        what,
+    );
 }
 
 fn coords(points: &[Point3]) -> Vec<f64> {
@@ -293,7 +297,11 @@ fn the_vase_agrees_with_its_closed_form_between_the_sections() {
 
 #[test]
 fn every_section_is_met_for_curves_of_different_degree_domain_and_knots() {
-    let a = rebuilt(&bezier_curve(2, 0.0, 1.0, 2.0), p(0.0, 0.0, 0.0), vec![1.0, 0.8, 1.0]);
+    let a = rebuilt(
+        &bezier_curve(2, 0.0, 1.0, 2.0),
+        p(0.0, 0.0, 0.0),
+        vec![1.0, 0.8, 1.0],
+    );
     let b = rebuilt(
         &bezier_curve(3, 2.0, 5.0, 3.0),
         p(0.0, 0.0, 4.0),
@@ -305,7 +313,11 @@ fn every_section_is_met_for_curves_of_different_degree_domain_and_knots() {
         vec![1.0, 1.1, 0.7, 1.3, 1.0],
     );
     // End weights 2, not 1: make_compatible scales them to 1.
-    let d = rebuilt(&bezier_curve(2, -1.0, 1.0, 1.5), p(0.0, 1.0, 12.0), vec![2.0, 1.0, 2.0]);
+    let d = rebuilt(
+        &bezier_curve(2, -1.0, 1.0, 1.5),
+        p(0.0, 1.0, 12.0),
+        vec![2.0, 1.0, 2.0],
+    );
     let sections = one_segment(vec![a, b, c, d]);
     let size = size_of_sections(&sections);
     let l = loft(&sections, LoftOptions::default(), tolerance()).unwrap();
@@ -417,8 +429,18 @@ fn arcs_of_one_angle_keep_every_columns_weights_and_lie_at_the_sections_radius()
         for u in spaced(dom.start(), dom.end(), 32) {
             let q = s.point_at(u, *t).unwrap();
             let r = (q.x - centres[k].0).hypot(q.y - centres[k].1);
-            assert_near(r, radii[k], 1e-12 * size, &format!("radius, section {k}, u {u}"));
-            assert_near(q.z, heights[k], 1e-12 * size, &format!("height, section {k}"));
+            assert_near(
+                r,
+                radii[k],
+                1e-12 * size,
+                &format!("radius, section {k}, u {u}"),
+            );
+            assert_near(
+                q.z,
+                heights[k],
+                1e-12 * size,
+                &format!("height, section {k}"),
+            );
         }
     }
     assert_sections_met(&l, &sections, size);
@@ -446,8 +468,18 @@ fn arcs_of_90_60_and_30_degrees_are_each_met_as_circles_in_every_order() {
             for u in spaced(dom.start(), dom.end(), 32) {
                 let q = s.point_at(u, l.parameters[k]).unwrap();
                 let r = (q.x - centres[a].0).hypot(q.y - centres[a].1);
-                assert_near(r, radii[a], 1e-12 * size, &format!("{order:?}: radius, section {k}"));
-                assert_near(q.z, heights[a], 1e-12 * size, &format!("{order:?}: height, section {k}"));
+                assert_near(
+                    r,
+                    radii[a],
+                    1e-12 * size,
+                    &format!("{order:?}: radius, section {k}"),
+                );
+                assert_near(
+                    q.z,
+                    heights[a],
+                    1e-12 * size,
+                    &format!("{order:?}: height, section {k}"),
+                );
             }
         }
         assert_sections_met(&l, &sections, size);
@@ -520,7 +552,11 @@ fn end_rows_copy_the_scaled_weights_when_the_input_end_weights_are_not_one() {
                 spline_curve(
                     2,
                     vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
-                    vec![p(kf, 0.0, 0.0), p(1.0, 1.0 + 0.1 * kf, kf), p(2.0, 0.0, 1.0 + kf)],
+                    vec![
+                        p(kf, 0.0, 0.0),
+                        p(1.0, 1.0 + 0.1 * kf, kf),
+                        p(2.0, 0.0, 1.0 + kf),
+                    ],
                     vec![3.0, 1.7 + kf, 3.0],
                 )
             })
@@ -537,7 +573,10 @@ fn end_rows_copy_the_scaled_weights_when_the_input_end_weights_are_not_one() {
                 bits(s.control_points()[i * nv + end]),
                 bits(cc.control_points()[i])
             );
-            assert_eq!(s.weights()[i * nv + end].to_bits(), cc.weights()[i].to_bits());
+            assert_eq!(
+                s.weights()[i * nv + end].to_bits(),
+                cc.weights()[i].to_bits()
+            );
         }
     }
 }
@@ -547,7 +586,9 @@ fn end_rows_copy_the_scaled_weights_when_the_input_end_weights_are_not_one() {
 /// The `u`-column `i` of a net: `n_v` points and weights.
 fn column(s: &NurbsSurface, i: usize) -> (Vec<[u64; 3]>, Vec<u64>) {
     let nv = s.v_knots().control_point_count();
-    let points = (0..nv).map(|j| bits(s.control_points()[i * nv + j])).collect();
+    let points = (0..nv)
+        .map(|j| bits(s.control_points()[i * nv + j]))
+        .collect();
     let weights = (0..nv).map(|j| s.weights()[i * nv + j].to_bits()).collect();
     (points, weights)
 }
@@ -589,11 +630,23 @@ fn a_closed_loft_shares_the_seam_between_the_last_surface_and_the_first() {
     let l = loft(&sections, LoftOptions::default(), tolerance()).unwrap();
     assert_eq!(l.surfaces.len(), 3);
     for s in 0..2 {
-        assert_eq!(last_column(&l.surfaces[s]), column(&l.surfaces[s + 1], 0), "joint {s}");
+        assert_eq!(
+            last_column(&l.surfaces[s]),
+            column(&l.surfaces[s + 1], 0),
+            "joint {s}"
+        );
     }
-    assert_eq!(last_column(&l.surfaces[2]), column(&l.surfaces[0], 0), "seam");
+    assert_eq!(
+        last_column(&l.surfaces[2]),
+        column(&l.surfaces[0], 0),
+        "seam"
+    );
     for s in &l.surfaces {
-        assert_bits_eq(s.v_knots().as_slice(), l.surfaces[0].v_knots().as_slice(), "v knots");
+        assert_bits_eq(
+            s.v_knots().as_slice(),
+            l.surfaces[0].v_knots().as_slice(),
+            "v knots",
+        );
     }
     assert_sections_met(&l, &sections, size_of_sections(&sections));
 }
@@ -625,9 +678,16 @@ fn the_result_has_one_surface_per_segment_and_the_sections_as_given() {
         let first = &l.sections[0][s].curve;
         let surface = &l.surfaces[s];
         assert_eq!(surface.u_degree(), first.degree());
-        assert_bits_eq(surface.u_knots().as_slice(), first.knots().as_slice(), "u knots");
+        assert_bits_eq(
+            surface.u_knots().as_slice(),
+            first.knots().as_slice(),
+            "u knots",
+        );
         assert_eq!(surface.u_domain(), sections[0][s].domain());
-        assert_eq!(surface.control_points().len(), first.control_points().len() * 4);
+        assert_eq!(
+            surface.control_points().len(),
+            first.control_points().len() * 4
+        );
     }
     // The sections are what make_compatible returns for each segment's column.
     for s in 0..2 {
@@ -645,7 +705,14 @@ fn line_sections(heights: &[f64]) -> Vec<Vec<NurbsCurve>> {
     heights
         .iter()
         .enumerate()
-        .map(|(k, &h)| vec![line_curve(p(0.1 * k as f64, 0.0, h), p(3.0, 1.0 + 0.2 * k as f64, h), 0.0, 1.0)])
+        .map(|(k, &h)| {
+            vec![line_curve(
+                p(0.1 * k as f64, 0.0, h),
+                p(3.0, 1.0 + 0.2 * k as f64, h),
+                0.0,
+                1.0,
+            )]
+        })
         .collect()
 }
 
@@ -659,11 +726,20 @@ fn bezier_knots(q: usize) -> Vec<f64> {
 fn two_three_and_four_sections_at_the_default_degree_have_bezier_knots() {
     for (n, q) in [(2, 1), (3, 2), (4, 3)] {
         let heights: Vec<f64> = (0..n).map(|k| [0.0, 1.0, 3.5, 4.0][k]).collect();
-        let l = loft(&line_sections(&heights), LoftOptions::default(), tolerance()).unwrap();
+        let l = loft(
+            &line_sections(&heights),
+            LoftOptions::default(),
+            tolerance(),
+        )
+        .unwrap();
         let s = &l.surfaces[0];
         assert_eq!(s.v_degree(), q, "{n} sections");
         // Exactly 0.0 and 1.0: the clamped ends are copies, with no interior.
-        assert_bits_eq(s.v_knots().as_slice(), &bezier_knots(q), &format!("{n} sections"));
+        assert_bits_eq(
+            s.v_knots().as_slice(),
+            &bezier_knots(q),
+            &format!("{n} sections"),
+        );
     }
 }
 
@@ -687,7 +763,12 @@ fn five_sections_at_the_default_degree_have_one_interior_knot_the_mean_of_three_
     assert_bits_eq(knots, want.as_slice(), "knots");
     // ...and in value (t1 + t2 + t3) / 3, which differs from fit's order of
     // summation by at most a few roundings.
-    assert_near(knots[4], (t[1] + t[2] + t[3]) / 3.0, 4.0 * EPS, "interior knot");
+    assert_near(
+        knots[4],
+        (t[1] + t[2] + t[3]) / 3.0,
+        4.0 * EPS,
+        "interior knot",
+    );
 }
 
 #[test]
@@ -702,7 +783,11 @@ fn a_given_degree_changes_the_knots_to_match() {
         .unwrap();
         let want = fit::interpolation_knots(q, &l.parameters, 0, 0).unwrap();
         assert_eq!(l.surfaces[0].v_degree(), q);
-        assert_bits_eq(l.surfaces[0].v_knots().as_slice(), want.as_slice(), &format!("q = {q}"));
+        assert_bits_eq(
+            l.surfaces[0].v_knots().as_slice(),
+            want.as_slice(),
+            &format!("q = {q}"),
+        );
     }
     // n - 1 sections degree: Bezier.
     let l = loft(
@@ -711,7 +796,11 @@ fn a_given_degree_changes_the_knots_to_match() {
         tolerance(),
     )
     .unwrap();
-    assert_bits_eq(l.surfaces[0].v_knots().as_slice(), &bezier_knots(4), "q = n - 1");
+    assert_bits_eq(
+        l.surfaces[0].v_knots().as_slice(),
+        &bezier_knots(4),
+        "q = n - 1",
+    );
 }
 
 // ---- oracle 8: agreement with ruled ----
@@ -721,7 +810,11 @@ fn two_sections_at_degree_one_are_the_ruled_surface_bit_for_bit() {
     // Different degree, domain and weights, so make_compatible does real work
     // on both sides. Both interpolate or copy the same rows: two rows at
     // degree 1 are the control points themselves, and both copy the ends.
-    let a = rebuilt(&bezier_curve(2, 0.0, 1.0, 2.0), p(0.0, 0.0, 0.0), vec![1.0, 0.6, 1.0]);
+    let a = rebuilt(
+        &bezier_curve(2, 0.0, 1.0, 2.0),
+        p(0.0, 0.0, 0.0),
+        vec![1.0, 0.6, 1.0],
+    );
     let b = line_curve(p(0.0, 1.0, 3.0), p(5.0, 2.0, 3.5), 10.0, 18.0);
     let want = ruled(&a, &b, tolerance()).unwrap();
     let l = loft(
@@ -753,9 +846,14 @@ fn the_default_parameters_are_centripetal_over_the_largest_control_point_distanc
     let sections: Vec<Vec<NurbsCurve>> = (0..5).map(joined_pair).collect();
     let l = loft(&sections, LoftOptions::default(), tolerance()).unwrap();
     let d = section_distances(&l);
-    let want = Parameterization::CENTRIPETAL.parameters_from_distances(&d).unwrap();
+    let want = Parameterization::CENTRIPETAL
+        .parameters_from_distances(&d)
+        .unwrap();
     assert_bits_eq(&l.parameters, &want, "centripetal");
-    assert_eq!(LoftOptions::default().parameterization, Parameterization::CENTRIPETAL);
+    assert_eq!(
+        LoftOptions::default().parameterization,
+        Parameterization::CENTRIPETAL
+    );
     assert_eq!(LoftOptions::default().degree, None);
 }
 
@@ -773,14 +871,23 @@ fn the_distance_is_the_largest_over_all_segments_and_columns() {
             ]
         })
         .collect();
-    let l = loft(&sections, options(None, Parameterization::CHORD_LENGTH), tolerance()).unwrap();
+    let l = loft(
+        &sections,
+        options(None, Parameterization::CHORD_LENGTH),
+        tolerance(),
+    )
+    .unwrap();
     // Pairs: segment 1's far end moves 2, 4, 6 (k + k^2: 0, 2, 6, 12).
     let want = Parameterization::CHORD_LENGTH
         .parameters_from_distances(&section_distances(&l))
         .unwrap();
     assert_bits_eq(&l.parameters, &want, "chord length");
     assert_eq!(section_distances(&l), vec![2.0, 4.0, 6.0]);
-    assert_bits_eq(&l.parameters, &[0.0, 2.0 / 12.0, 6.0 / 12.0, 1.0], "hand-worked");
+    assert_bits_eq(
+        &l.parameters,
+        &[0.0, 2.0 / 12.0, 6.0 / 12.0, 1.0],
+        "hand-worked",
+    );
 }
 
 #[test]
