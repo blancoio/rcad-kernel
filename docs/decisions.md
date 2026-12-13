@@ -515,7 +515,7 @@ Chose a writer that refuses a reference to an id it hasn't written. Rejected all
 ## PR #68 — 2026-12-12
 - Phases 4 and 5 are planned early, as drafts in docs/drafts/ and not as plan.md tasks, at the owner's request. Rejected: adding the tasks to plan.md now, which plan.md's own rule (decompose a phase only once the one before is done) and its protected status both rule out without approval.
 
-## PR #TBD — 2026-12-12
+## PR #69 — 2026-12-12
 
 Task 19, the audit of `f64` comparisons in `geometry` and `topology`. Task 15's line: orientation and vertex coincidence are exact; extent, parallel-axes, vanishing-derivative and undefined-normal checks are tolerant. Nothing needed to move. `orient2d` and `orient3d` have no caller in either crate yet (task 20 is the first), and the only coincidence decision, `Point3::coincides_with`, is already exact.
 
