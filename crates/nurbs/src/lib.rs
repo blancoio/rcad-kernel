@@ -45,6 +45,11 @@
 //! and `split_at_v` cut a surface in two, and its `split_at_creases` cuts it
 //! along every crease.
 //!
+//! `derivative_bounds` on either curve type and `partial_bounds` on a surface
+//! give numbers at least as large as every derivative or partial up to order
+//! 3, over the whole domain and on both sides of every break, from the control
+//! points alone.
+//!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
@@ -74,6 +79,7 @@
 
 mod analytic;
 mod angle_map;
+mod bounds;
 mod crease;
 mod curve;
 mod curve2;
