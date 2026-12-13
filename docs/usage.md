@@ -5,8 +5,9 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API. The STEP example is marked `text`
-here and runs as a doctest of `step` instead.
+fails if this guide stops matching the API. The examples for reading STEP and
+for change reports are marked `text` here, and run as doctests of `step` and
+`kernel` instead.
 
 ## The crates
 
@@ -1334,9 +1335,8 @@ second.check(&[inventory(&[2, 3, 4])], &inventory(&[2, 3, 5]), 0)?;
 let both = Report::join(&first, &second)?;
 both.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 5]), 0)?;
 assert_eq!(both.entry(face(3)), Some(&Entry::Piece(face(1))));
-assert!(both.fates()[&face(1)].contains(&Fate::InPieces));
+assert_eq!(both.fates()[&face(1)], [Fate::InPieces].into());
 ```
-
 
 ## Examples
 

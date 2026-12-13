@@ -47,7 +47,7 @@
 //! let both = Report::join(&first, &second)?;
 //! both.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 5]), 0)?;
 //! assert_eq!(both.entry(face(3)), Some(&Entry::Piece(face(1))));
-//! assert!(both.fates()[&face(1)].contains(&Fate::InPieces));
+//! assert_eq!(both.fates()[&face(1)], [Fate::InPieces].into());
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!

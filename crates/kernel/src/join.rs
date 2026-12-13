@@ -10,6 +10,8 @@ pub enum JoinError {
     /// The first report contradicts itself.
     First(ReportError),
     /// The second report is not a full account of what the first step left.
+    /// An ID that the first report gives to two kinds is found here too, as
+    /// `SharedOperandId`.
     Second(ReportError),
     /// `entity` is merged from `source`, which the first step made. The answer
     /// would need a role that only the operation knows.
@@ -56,9 +58,10 @@ impl<R: Clone> Report<R> {
     /// - an operand entity with nothing left in the result is removed.
     ///
     /// Both reports are checked as [`check`](Self::check) does, as far as they
-    /// can be without the bodies: an operand entity that the first report
-    /// forgot is not noticed, nor is a request index out of range. So check
-    /// the answer against the operands and the result.
+    /// can be without the bodies. Not noticed are an operand entity that the
+    /// first report forgot, a request index out of range, and a new entity of
+    /// the second step with the ID of an operand entity that the first step
+    /// dropped. So check the answer against the operands and the result.
     ///
     /// Faults of the first report come before those of the second, and
     /// [`JoinError::MergedFromMade`] is last, for the first such entity and
@@ -80,7 +83,6 @@ impl<R: Clone> Report<R> {
             .map_err(JoinError::Second)?;
 
         let mut joined = Report::new();
-        let mut merged_from_made = None;
         for (entity, entry) in second.entries() {
             let entry = match entry {
                 Entry::Kept => first_entry(first, entity, entity)?.clone(),
@@ -93,13 +95,11 @@ impl<R: Clone> Report<R> {
                     _ => of_roots(roots(first, entity, [*source])?),
                 },
                 Entry::Merged(sources) => {
-                    if merged_from_made.is_none() {
-                        let made = sources
-                            .iter()
-                            .find(|s| matches!(first.entry(**s), Some(Entry::Made { .. })));
-                        if let Some(&source) = made {
-                            merged_from_made = Some(JoinError::MergedFromMade { entity, source });
-                        }
+                    let made = sources
+                        .iter()
+                        .find(|s| matches!(first.entry(**s), Some(Entry::Made { .. })));
+                    if let Some(&source) = made {
+                        return Err(JoinError::MergedFromMade { entity, source });
                     }
                     of_roots(roots(first, entity, sources.iter().copied())?)
                 }
@@ -122,9 +122,6 @@ impl<R: Clone> Report<R> {
                 }
             };
             joined.set(entity, entry);
-        }
-        if let Some(error) = merged_from_made {
-            return Err(error);
         }
 
         let kept = joined.fates();

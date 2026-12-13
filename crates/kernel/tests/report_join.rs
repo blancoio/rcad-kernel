@@ -298,6 +298,14 @@ fn merging_what_the_first_step_made() {
             source: f(6)
         })
     );
+    // Any fault of the second report comes before it.
+    second.mark_removed(f(99));
+    assert_eq!(
+        Report::join(&first, &second),
+        Err(JoinError::Second(ReportError::RemovedNotOperand {
+            entity: f(99)
+        }))
+    );
     // What to say instead.
     let mut second = keep_but(&B, &[2, 13]);
     second.set(f(40), fill(&[13, 2], &[]));
@@ -358,6 +366,44 @@ fn a_first_report_that_contradicts_itself() {
     assert_eq!(Report::join(&first, &keep_all(&B)), Err(mixed.clone()));
     // The second is wrong as well, for the first comes first.
     assert_eq!(Report::join(&first, &Report::new()), Err(mixed));
+}
+
+/// What a join can't see without the bodies, the check of the answer finds.
+#[test]
+fn the_final_check_finds_a_reused_id_and_a_forgotten_entity() {
+    let mut first = keep_all(&[1]);
+    first.mark_removed(f(9));
+    let mut second = keep_all(&[1]);
+    second.set(f(9), fill(&[], &[]));
+    assert_eq!(second.check(&[faces(&[1])], &faces(&[1, 9]), 0), Ok(()));
+    let joined = Report::join(&first, &second).unwrap();
+    assert_eq!(
+        joined.check(&[faces(&[1, 9])], &faces(&[1, 9]), 0),
+        Err(ReportError::NewEntityReusesId { entity: f(9) })
+    );
+
+    let joined = Report::join(&keep_all(&[1]), &keep_all(&[1])).unwrap();
+    assert_eq!(
+        joined.check(&[faces(&[1, 2])], &faces(&[1]), 0),
+        Err(ReportError::NoFate { entity: f(2) })
+    );
+}
+
+/// IDs are unique in a body, so only a report made by hand can do this.
+#[test]
+fn an_id_the_first_step_used_twice_is_found_with_the_second_report() {
+    let mut first = Report::new();
+    first.set(e(100), fill(&[], &[]));
+    first.set(f(100), fill(&[], &[]));
+    let mut second: Report<Role> = Report::new();
+    second.set(e(100), Entry::Kept);
+    second.set(f(100), Entry::Kept);
+    assert_eq!(
+        Report::join(&first, &second),
+        Err(JoinError::Second(ReportError::SharedOperandId {
+            entity: f(100)
+        }))
+    );
 }
 
 /// The request's length is not known here, so no index is out of range.
