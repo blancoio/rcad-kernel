@@ -7,8 +7,8 @@
 //! import and the booleans share one answer.
 
 use crate::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
-    Plane, Point2, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line,
+    Line2, Plane, Point2, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::fmt;
@@ -113,7 +113,22 @@ impl std::error::Error for PcurveError {
 /// - An [`Ellipse`] on a cylinder is a sinusoid in `(u, v)`, which has no
 ///   closed form here: `NoClosedForm`.
 ///
-/// `tolerance` is used only by [`Ellipse2::new`].
+/// - A [`Line`] on a [`Cone`] is a ruling, a [`Line2`] along `v` at a fixed
+///   `u`: the cone's `v` is the distance along its axis, and its `u` the
+///   angle about the axis. The line's own point may be the apex, which has no
+///   angle, so `u` is taken from whichever end of the domain is farther from
+///   the axis (the start if they are equally far), turned half a turn if that
+///   end is on the cone's lower nappe, where the radius is negative. The
+///   cone's radius and half angle are read for that, and for nothing else.
+///   A line cannot lie if it is exactly square to the axis, or if both ends
+///   are on the axis, which is strictly less than the linear tolerance from
+///   it. Its ends are evaluated, so an error there is
+///   [`PcurveError::Geometry`].
+/// - A [`Circle`] on a cone is as on a cylinder: its `v` is its height.
+/// - An [`Ellipse`] on a cone has no closed form here: `NoClosedForm`.
+///
+/// `tolerance` is used by [`Ellipse2::new`] and to decide that a ruling is on
+/// a cone's axis.
 ///
 /// Order of errors: an unknown curve kind, then an unknown surface kind, then
 /// a pair outside the table, are all `NoClosedForm`, before any position is
@@ -130,6 +145,9 @@ pub fn closed_form_pcurve(
     }
     if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
         return on_cylinder(curve, cylinder);
+    }
+    if let Some(cone) = any.downcast_ref::<Cone>() {
+        return on_cone(curve, cone, tolerance);
     }
     Err(PcurveError::NoClosedForm)
 }
@@ -269,22 +287,82 @@ fn on_cylinder(curve: Shape<'_>, cylinder: &Cylinder) -> Result<ClosedFormPcurve
                 line.domain(),
             )?))
         }
-        Shape::Circle(circle) => {
-            let f = circle.frame();
-            let facing = f.z_axis().dot(c.z_axis());
-            if facing == 0.0 {
+        Shape::Circle(circle) => circle_about_axis(circle, c),
+        Shape::Ellipse(_) => Err(PcurveError::NoClosedForm),
+    }
+}
+
+/// Rows 5 and 8: a circle about the axis of a cylinder or cone, whose frame
+/// is `c`, is a line along `u` at its centre's height.
+fn circle_about_axis(circle: &Circle, c: &Frame) -> Result<ClosedFormPcurve, PcurveError> {
+    let f = circle.frame();
+    let facing = f.z_axis().dot(c.z_axis());
+    if facing == 0.0 {
+        return Err(PcurveError::CannotLie);
+    }
+    let turn = if facing > 0.0 { 1.0 } else { -1.0 };
+    Ok(ClosedFormPcurve::Line(Line2::new(
+        Point2::new(
+            on_angle_grid(angle(c, f.x_axis())),
+            (f.origin() - c.origin()).dot(c.z_axis()),
+        ),
+        Vector2::new(turn, 0.0),
+        circle.domain(),
+    )?))
+}
+
+/// `v` without its part along the unit vector `z`.
+fn off_axis(v: Vector3, z: Vector3) -> Vector3 {
+    v - z * v.dot(z)
+}
+
+/// Rows 7 to 9. On a cone `v` is the distance along the axis and `u` the
+/// angle about it, as on a cylinder; the radius at `v` is `r(v)`, which is
+/// negative on the far side of the apex.
+fn on_cone(
+    curve: Shape<'_>,
+    cone: &Cone,
+    tolerance: Tolerance,
+) -> Result<ClosedFormPcurve, PcurveError> {
+    let c = cone.frame();
+    match curve {
+        Shape::Line(line) => {
+            let z = c.z_axis();
+            let rise = line.direction().dot(z);
+            if rise == 0.0 {
                 return Err(PcurveError::CannotLie);
             }
-            let turn = if facing > 0.0 { 1.0 } else { -1.0 };
+            let domain = line.domain();
+            let start = line.evaluate(domain.start())? - c.origin();
+            let end = line.evaluate(domain.end())? - c.origin();
+            let (start_off, end_off) = (off_axis(start, z), off_axis(end, z));
+            let (start_length, end_length) = (start_off.length(), end_off.length());
+            if tolerance.is_zero(start_length) && tolerance.is_zero(end_length) {
+                return Err(PcurveError::CannotLie);
+            }
+            let (end_of_ruling, off) = if end_length > start_length {
+                (end, end_off)
+            } else {
+                (start, start_off)
+            };
+            // The ruling's off-axis part is `r(v) * (cos u, sin u)`. Where the
+            // radius is negative, on the far side of the apex, the angle is
+            // that of the part turned round. The zero is positive, so that
+            // the angle is `π`, not `-π`.
+            let radius = cone.radius() + end_of_ruling.dot(z) * cone.half_angle().tan();
+            let at = if radius < 0.0 {
+                Vector3::new(0.0 - off.x, 0.0 - off.y, 0.0 - off.z)
+            } else {
+                off
+            };
+            let offset = line.origin() - c.origin();
             Ok(ClosedFormPcurve::Line(Line2::new(
-                Point2::new(
-                    on_angle_grid(angle(c, f.x_axis())),
-                    (f.origin() - c.origin()).dot(c.z_axis()),
-                ),
-                Vector2::new(turn, 0.0),
-                circle.domain(),
+                Point2::new(angle(c, at), offset.dot(z)),
+                Vector2::new(0.0, rise),
+                domain,
             )?))
         }
+        Shape::Circle(circle) => circle_about_axis(circle, c),
         Shape::Ellipse(_) => Err(PcurveError::NoClosedForm),
     }
 }
