@@ -33,7 +33,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 864 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 878 tests pass with `cargo test --all-features --workspace`, which CI runs.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -75,3 +75,4 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   AP242 file, and fails with `ExportError` on a shape with no record, or a body
   that is not exactly one shell. `step` now depends on `topology` and
   `geometry`. `StableId::get()` is new, so that IDs can be written into names.
+- `nurbs`: `point_at` is now correct for any positive finite weights, including subnormal, near-`MAX` and very uneven ones (ordinary weights give the same bits as before). `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.

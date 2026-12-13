@@ -764,6 +764,18 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 
 Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
 
+## PR #90 — 2026-12-12
+
+Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solver shapes, two mutation-test gaps.
+- De Boor keeps its step as written while the smallest local weight is at least 2^-500; below that, local weights are divided by their largest and each step is formed from its two weights divided by the larger (a step with both at 0 takes `beta = alpha`). Rejected: always scaling, which changed bits for ordinary weights (the hybrid matched the old code bit for bit on 814k points, weights 1e-100 to 1e100); and rejecting small weights at construction, since the curve is well defined.
+  Revisit: if weights below 2^-500 matter for speed, or a test finds a curve where the two paths differ visibly at the threshold.
+- `BandedLeastSquares::new` returns a new `FitError::ShapeTooLarge` when `columns * bandwidth` overflows or `try_reserve_exact` refuses either buffer. Rejected: reusing `InvalidShape`, which says zero and would hide a different fault; and a fixed size cap, which would be arbitrary.
+  Revisit: if memory is over-committed so that a huge request is granted and then fails on first touch.
+- The `Side::Before` first-knot guard in `span_from` cannot be reached through the public API, since `checked_derivatives` refuses that side with `SideOutOfDomain` first; it is tested inline in `knots.rs`, and the public refusal is tested in `first_knot.rs`. Rejected: removing the guard, which would leave `span_from` wrong for any later caller.
+  Revisit: if `span_from` gains a caller that does not check the side.
+- `RankDeficient` names the first column among tied smallest diagonals (`<`, not `<=`); documented and pinned.
+  Revisit: none expected.
+
 ## PR #91 — 2026-12-12
 - Coincidence transitivity is checked once per distinct position (equal positions have equal neighbours, so the first vertex there is the one named), and a neighbour of a position already found transitive passes exactly when it has as many neighbours, which needs no pairwise check. Positions checked pair by pair are pairwise at least the tolerance apart, so at most 27 cover any point and the cost is O(n + candidate pairs), plus one quadratic check at the fault. Every decision is still `coincides_with`; no candidate list is kept, so memory is O(n).
 - Rejected: union-find components with an edge count per component, which still stores every coincident pair and needs this search anyway to name the same vertex; comparing against one representative per component, which is unsound because coincidence is not transitive; an `f64` diameter test that accepts a cluster without pairwise checks, which could change an answer near the tolerance.

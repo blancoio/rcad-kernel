@@ -623,7 +623,7 @@ fn parameters_outside_the_domain_are_geometry_errors() {
 }
 
 #[test]
-fn a_weight_sum_that_underflows_is_a_geometry_overflow() {
+fn a_weight_sum_that_would_underflow_still_gives_the_point_and_derivatives() {
     let tiny = f64::from_bits(1);
     let c = NurbsCurve::new(
         knots(1, &[0.0, 0.0, 1.0, 1.0]),
@@ -631,8 +631,10 @@ fn a_weight_sum_that_underflows_is_a_geometry_overflow() {
         vec![tiny, tiny],
     )
     .unwrap();
-    assert_eq!(c.evaluate(0.5), Err(GeometryError::Overflow));
-    assert_eq!(c.derivatives(0.5, 2), Err(GeometryError::Overflow));
+    assert_eq!(c.evaluate(0.5), Ok(Point3::new(1.0, 2.0, 3.0)));
+    let d = c.derivatives(0.5, 2).unwrap();
+    assert_eq!(d.get(1), Some(Vector3::new(2.0, 4.0, 6.0)));
+    assert_eq!(d.get(2), Some(Vector3::new(0.0, 0.0, 0.0)));
 }
 
 #[test]
