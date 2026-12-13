@@ -5,7 +5,7 @@
 use super::file::{self, Inst, instance, simple, stable_number};
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use crate::{ImportError, InstanceId, Part21File, Value};
-use geometry::Point3;
+use geometry::{Point3, Vector3};
 use std::collections::HashMap;
 
 /// The keywords of a body the importer reads.
@@ -274,16 +274,47 @@ fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, Import
     shell.arity(2)
 }
 
-/// A placement's origin and axes, as the file gives them.
+/// A placement's origin and axes, as the file gives them, with ISO
+/// 10303-42's defaults for an axis or reference direction left out (`$`):
+/// the axis is +z; the reference direction is +x, or +y when the axis is
+/// exactly +x or -x, with its part along the (normalized) axis taken off and
+/// the rest normalized. A reference direction the file gives is used as it
+/// is, as before.
 pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, ImportError> {
     let p = instance(file, id)?
         .one_of(&["AXIS2_PLACEMENT_3D"])?
         .arity(4)?;
+    let origin = file::point(file, p.reference(1)?)?;
+    let axis = match p.optional_reference(2)? {
+        Some(axis) => file::direction(file, axis)?,
+        None => Vector3::new(0.0, 0.0, 1.0),
+    };
+    let ref_direction = match p.optional_reference(3)? {
+        Some(r) => file::direction(file, r)?,
+        None => default_ref_direction(axis).map_err(|error| ImportError::Geometry {
+            keyword: p.keyword.to_string(),
+            instance: p.id,
+            error,
+        })?,
+    };
     Ok(Placement {
-        origin: file::point(file, p.reference(1)?)?,
-        axis: file::direction(file, p.reference(2)?)?,
-        ref_direction: file::direction(file, p.reference(3)?)?,
+        origin,
+        axis,
+        ref_direction,
     })
+}
+
+/// ISO 10303-42's reference direction for a placement that gives none
+/// (`first_proj_axis` with no argument). Fails if the axis has no direction.
+fn default_ref_direction(axis: Vector3) -> Result<Vector3, geometry::GeometryError> {
+    let z = axis.normalized()?;
+    let along_x = z == Vector3::new(1.0, 0.0, 0.0) || z == Vector3::new(-1.0, 0.0, 0.0);
+    let v = if along_x {
+        Vector3::new(0.0, 1.0, 0.0)
+    } else {
+        Vector3::new(1.0, 0.0, 0.0)
+    };
+    (v - z * v.dot(z)).normalized()
 }
 
 impl Reader<'_> {
