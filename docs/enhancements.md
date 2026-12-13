@@ -142,6 +142,59 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 **Source.** Task S2.
 
+## Geometry
+
+### The curvature mismatch is a sampled maximum
+
+**Limit.** `curvature_mismatch` looks at sample points only.
+- A peak between samples is missed.
+- A path that crosses a break and comes back within 1/64 of a stretch is not cut there.
+- Breaks closer together than 1e-10 times the larger end of the domain are not told apart.
+
+**When it matters.** When a loft (P4-15) must prove G2 and not only show it.
+
+**Options**
+
+1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
+2. **A bound from Bezier pieces.** It works for splines only.
+
+**Source.** PR #134.
+
+### A curvature jump where breaks nearly line up
+
+**Limit.** `curvature_mismatch` can report a jump that is only there over a sliver.
+- If two surfaces have the same jump at places slightly apart, the sliver between them is a piece of its own and shows the whole jump. A jump from 1 to 9 placed 1e-9 apart gives 8.
+- If a path crosses a break in `u` and one in `v` between about 1e-12 and 1e-10 apart, the short piece between them can be read from a neighbouring patch that the path does not enter.
+
+Both make the result too large, not too small.
+
+**When it matters.** For imported or fitted surfaces whose knots agree only to a tolerance.
+
+**Options**
+
+1. **Leave it,** and look at the parameter that is reported. Recommended until a case turns up.
+2. **Ignore pieces shorter than the linear tolerance** in model space. It also hides a real narrow span.
+
+**Source.** PR #134.
+
+### Rounding in a small curvature
+
+**Limit.** The error of a curvature is about 2e-16 times the size of the second partials over the first squared, not 2e-16 times the curvature. Measured on nearly flat bicubic patches, the error in 1/mm is:
+
+| Patch size | At the origin | 1 m away | 1 km away |
+|---|---|---|---|
+| 0.01 mm | 2e-13 | 5e-8 | 5e-5 |
+| 1 mm | 2e-15 | 5e-12 | 5e-9 |
+| 100 mm | 2e-17 | 5e-16 | 4e-13 |
+
+It is about the same for a true curvature from 0 to 1e-3. It comes from rounding of the stored control points and the partials, so a better formula would not remove it.
+
+**When it matters.** When a mismatch is compared with a limit below these numbers: tiny faces far from the origin.
+
+**Option.** Choose the limit with the size and position in mind, or move the body near the origin.
+
+**Source.** PR #134.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

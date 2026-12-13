@@ -61,7 +61,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1292 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1336 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -73,6 +73,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: new `curvature_mismatch`, with `BoundarySide`, `PathSide`,
+  `CurvatureMismatch` and `WorstSample`: the largest difference in normal
+  curvature found along a shared boundary. Breaking for a `match` that lists
+  every variant: `GeometryError` gains `BoundaryGap`. Nothing else changed.
 - `geometry`: new `NormalCurvatures` (`new`, `reversed`, `largest_difference`):
   the normal curvatures of a surface at a point. Nothing else changed.
 - `fit`: `approximate_curves_shared`, `approximate_curves_shared_2d` and
