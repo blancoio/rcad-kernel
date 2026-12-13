@@ -60,7 +60,10 @@ fn points_2d(n: usize, seed: u64) -> Vec<Point2> {
     for _ in 0..n {
         out.push(at);
         let len = 10f64.powf(-3.0 + 6.0 * rng.next());
-        at = Point2::new(at.u + len * (rng.next() + 0.1), at.v + len * (rng.next() - 0.5));
+        at = Point2::new(
+            at.u + len * (rng.next() + 0.1),
+            at.v + len * (rng.next() - 0.5),
+        );
     }
     out
 }
@@ -70,7 +73,11 @@ fn points_2d(n: usize, seed: u64) -> Vec<Point2> {
 fn distances_3d(points: &[Point3]) -> Vec<f64> {
     points
         .windows(2)
-        .map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y).hypot(w[1].z - w[0].z))
+        .map(|w| {
+            (w[1].x - w[0].x)
+                .hypot(w[1].y - w[0].y)
+                .hypot(w[1].z - w[0].z)
+        })
         .collect()
 }
 
