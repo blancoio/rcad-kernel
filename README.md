@@ -18,6 +18,17 @@ Phase 1 is done. It covers:
 There are no Boolean operations, no exact predicates and no file formats yet.
 [docs/STATUS.md](docs/STATUS.md) has the details.
 
+## What's next
+
+Phase 2 makes the decisions that build topology exact:
+- which side of a line or plane a point lies on;
+- whether two vertices coincide.
+
+Other tolerance checks stay ordinary floating-point comparisons, by design.
+Phase 2 also adds the first check of which way a face's boundary runs.
+[docs/plan.md](docs/plan.md) lists the tasks. Later phases add NURBS,
+construction operations, Booleans, a feature tree and tessellation.
+
 [docs/usage.md](docs/usage.md) shows how to build and check a body. Its
 examples run as tests.
 
