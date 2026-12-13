@@ -262,7 +262,13 @@ pub fn find_surface_creases(
                     } else {
                         span[0] + (span[1] - span[0]) * (k as f64 / CREASE_SAMPLES_PER_SPAN as f64)
                     };
-                    let inside = if last { Side::Before } else { Side::After };
+                    // An inner sample of a span a few ulps long can round to
+                    // its end; it is read from inside the span all the same.
+                    let inside = if last || at >= span[1] {
+                        Side::Before
+                    } else {
+                        Side::After
+                    };
                     let side = |s: Side| match direction {
                         SurfaceDirection::U => normal(parameter, at, s, inside),
                         SurfaceDirection::V => normal(at, parameter, inside, s),
