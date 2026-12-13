@@ -905,3 +905,10 @@ plan.md takes the shared tasks that phase 4's first version waits for, from docs
 - B7, which replaces the two-sided sheets, goes in although phase 4 doesn't wait for it, so that the body-kind work ends without two ways to store a sheet. Rejected: leaving it in the drafts.
 - S6 reads only patches bounded by constant-parameter edges, and fits the p-curve of an edge that runs along one with another parameter, such as a circle shared with a cylinder. Rejected: an exact line there, which is the right path at the wrong parameter; and trimmed patches now, which need phase 5's nearest-point search.
   Revisit: when phase 5 has that search; trimmed patches become a task of their own.
+
+## PR #107 — 2026-12-12
+
+plan.md takes phase 4's tasks from docs/drafts/phase-4.md.
+- Only the first version goes in. Rejected: adding the later tasks (`P4-L*`) as well, which depend on code that doesn't exist and can't be sized.
+  Revisit: when P4-32 is done.
+- P4-21 depends on P6-1, so every operation returns the shared change report from the start. Rejected: adding the report afterwards, which reopens every operation.
