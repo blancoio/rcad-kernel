@@ -19,13 +19,17 @@
 //! be refused once it is placed, with
 //! [`GeometryError::ExtentBelowTolerance`].
 
+mod blind_hole;
 mod block;
 mod cylinder;
+mod half_cylinder;
 mod place;
 mod prism;
 
+pub use blind_hole::{BlindHole, block_with_blind_hole};
 pub use block::block;
 pub use cylinder::cylinder;
+pub use half_cylinder::half_cylinder;
 
 use geometry::{Frame, GeometryError, Point3, Vector3};
 use numeric::Tolerance;

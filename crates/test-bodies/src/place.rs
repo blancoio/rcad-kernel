@@ -106,7 +106,8 @@ impl Flat {
         )?))
     }
 
-    fn uv(&self, p: Local) -> Point2 {
+    /// Where `p` is in the plane.
+    pub fn uv(&self, p: Local) -> Point2 {
         let offset = |axis: usize| p[axis % 3] - self.centre[axis % 3];
         Point2::new(offset(self.axis + 1), self.sign() * offset(self.axis + 2))
     }
