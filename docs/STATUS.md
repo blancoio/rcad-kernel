@@ -57,7 +57,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 5 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -69,7 +69,10 @@ stands is in [usage.md](usage.md).
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
   spline surface, each with the map from the profile's parameter and the
-  distance to the surface's `(u, v)`
+  distance to the surface's `(u, v)`. P4-16 is done: the `construct` crate
+  gives the frame at each parameter of a path by rotation-minimising double
+  reflection, fixed direction or Frenet, from samples fixed by the path and the
+  tolerance alone, so a sweep repeats bit for bit
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -78,7 +81,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1670 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1787 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -90,6 +93,9 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `PathFrames`, `FrameRule`, `frenet_frame`, `fixed_direction_frame`
+  and `double_reflection` are new, with `FrameError` and the constants
+  `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. Nothing else changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.

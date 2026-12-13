@@ -1515,7 +1515,7 @@ holds.
   - The measured bounds go to the owner before design.md states one.
   _Depends on: 29, 31, P4-6, P4-13._
 
-- [ ] **P4-16. Frames along a path.** _Decision._
+- [x] **P4-16. Frames along a path.** _Decision._
   - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
     2008), fixed direction, and Frenet.
   - The samples are fixed by the path alone: per smooth piece, by a stated rule.
