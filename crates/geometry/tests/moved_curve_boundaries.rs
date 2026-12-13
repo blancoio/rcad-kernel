@@ -580,3 +580,22 @@ fn a_shape_far_out_moved_back_to_the_origin_keeps_the_bound() {
     assert_eq!(coords(as_line(&m).origin()), [0.0, 0.0, 0.0]);
     assert_eq!(coords(m.evaluate(10.0).unwrap()), [0.0, 10.0, 0.0]);
 }
+
+#[test]
+fn a_line_near_max_moves_when_only_a_partial_sum_passes_max() {
+    // The half turn about `(1, 1, 1)` takes `(m, m, m)` to itself. Two terms
+    // of `2/3 m` in each component add past `MAX` before the `-1/3 m` one, but
+    // the moved origin is finite, so the move succeeds.
+    let m = 0.9 * MAX;
+    let t = RigidTransform::new(frame([0.0; 3], [2.0, 2.0, -1.0], [-1.0, 2.0, 2.0]));
+    let original = line([m; 3], [1.0, 0.0, 0.0], range(0.0, 1.0));
+    let moved_line = moved(&original, &t);
+    let got = coords(as_line(&moved_line).origin());
+    let bound = (32.0 * EPS * 3.0) * m;
+    for k in 0..3 {
+        assert!((got[k] - m).abs() <= bound, "origin[{k}] = {:e}", got[k]);
+    }
+    // A translation of `m` on top cannot fit.
+    let far = RigidTransform::new(frame([m; 3], [2.0, 2.0, -1.0], [-1.0, 2.0, 2.0]));
+    overflows(&original, &far);
+}
