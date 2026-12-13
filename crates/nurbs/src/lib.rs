@@ -9,6 +9,8 @@
 //! Boor's algorithm; basis functions come from
 //! [`KnotVector::basis_functions`] and are never used to evaluate a point.
 //!
+//! `insert_knot` on either curve type adds a knot and leaves the shape alone.
+//!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
@@ -40,6 +42,7 @@ mod curve;
 mod curve2;
 mod deboor;
 mod error;
+mod insert;
 mod knots;
 mod shared;
 mod wide;

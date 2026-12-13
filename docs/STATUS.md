@@ -20,8 +20,9 @@ stands is in [usage.md](usage.md).
   (`NurbsCurve` is a `Curve` and the p-curve `NurbsCurve2` a `Curve2`, with a
   break at each interior knot), and the `fit` crate has its tolerance,
   parameterization, a banded Givens QR solver with a rank check, and the
-  Schoenberg-Whitney check. The records live in their own `records` crate;
-  next: knot insertion and surfaces
+  Schoenberg-Whitney check. The records live in their own `records` crate.
+  Knots can be
+  inserted into a curve; next: splitting and restricting curves, and surfaces
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -35,7 +36,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 906 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 920 tests pass with `cargo test --all-features --workspace`, which CI runs.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -91,3 +92,4 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   that is not exactly one shell. `step` now depends on `topology` and
   `geometry`. `StableId::get()` is new, so that IDs can be written into names.
 - `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives now do too, where they gave `Overflow` or a wrong number for weights over about 250 decades apart; `Overflow` now means a derivative, or the terms it is summed from, is too large for an `f64`. `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
+- `nurbs`: `NurbsCurve::insert_knot(u, times)` and `NurbsCurve2::insert_knot` are new. `NurbsError` gains `KnotNotInside` and `WeightsTooFarApart`, so a `match` that lists every variant needs two more. Nothing else changed.
