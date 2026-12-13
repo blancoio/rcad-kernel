@@ -1,4 +1,6 @@
-use crate::frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
+use crate::frames::{
+    FrameError, angle_between_units, double_reflection, fixed_direction_frame, frenet_frame,
+};
 use geometry::{Curve, Frame, GeometryError, Vector3};
 use numeric::Tolerance;
 use nurbs::break_angle;
@@ -194,11 +196,6 @@ fn smallest_axis(tangent: Vector3) -> Vector3 {
     } else {
         Vector3::new(0.0, 0.0, 1.0)
     }
-}
-
-/// The angle in `[0, pi]` between two unit vectors.
-fn angle_between_units(a: Vector3, b: Vector3) -> f64 {
-    a.cross(b).length().atan2(a.dot(b))
 }
 
 /// Where in a step the second probe of the estimate sits, as a fraction of the
