@@ -421,6 +421,32 @@ first. It stays banded.
 
 **Source.** PR #139.
 
+### Parameters from distances can fit badly
+
+**Limit.** Parameters are worked out from the distances between points, and know nothing of the shape. Where the spacing is very uneven the fit can be poor with no warning. Data that is exactly a quadratic surface, with 25 lines spaced geometrically, is missed by 0.065 with centripetal parameters and fitted exactly with its own. A fit on given knots does not report a miss; `approximate_surface` does.
+
+**When it matters.** For data with strongly uneven spacing whose own parameters are not known.
+
+**Options**
+
+1. **Leave it.** A caller who knows the parameters gives them. Recommended.
+2. **Correct the parameters** by projecting each point on the fit and fitting again (Hoschek, 1988), at the cost of several fits.
+
+**Source.** PR #140, case S1 of `crates/fit/tests/corpus_hard_inputs.rs`.
+
+### A fitted surface does not keep a pole
+
+**Limit.** Where one side of a grid is one point, the fit leaves the control points of that side a little apart. On three quarters of a cap they differ by 1.8e-3, the surface misses the data by 0.036, and it runs just past the pole, so the normal there is defined and points into the sphere.
+
+**When it matters.** For any grid with a pole or a tip, once a face is built on the surface.
+
+**Options**
+
+1. **Leave it** until phase 4 decides how a collapsed side is represented. Recommended.
+2. **Hold the side at the point** when all its points are equal, which is a fixed boundary.
+
+**Source.** PR #140, case S2 of `crates/fit/tests/corpus_hard_inputs.rs`.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces

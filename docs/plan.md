@@ -475,7 +475,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
   - **Oracle:** the error is checked densely between points, in tests only.
   _Depends on: 31._
 
-- [ ] **33. Surfaces from point grids, and the hard-input corpus.**
+- [x] **33. Surfaces from point grids, and the hard-input corpus.**
   - A least-squares surface for given knots.
   - Surface approximation to a tolerance.
   - A corpus of hard inputs: uneven spacing, near-duplicates, near-cusps.
