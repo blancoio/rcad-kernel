@@ -92,7 +92,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1882 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1909 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
