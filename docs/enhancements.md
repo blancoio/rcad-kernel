@@ -1,7 +1,8 @@
 # Possible enhancements
 
 Things that work today but could be better, and limits we know about. None of
-these is a task yet. An item becomes a task only when the owner adds it to
+these is a task yet, except where an entry says that plan.md has a task that
+covers it. An item becomes a task only when the owner adds it to
 [plan.md](plan.md), and one that changes the design needs a
 [design.md](design.md) change first.
 
@@ -47,6 +48,11 @@ a body meant to be a solid has a gap.
 means changes to design.md, the Euler operators, `validate()` and the record
 format.
 
+**Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
+add free halfedges, their operators and a body kind, B5 and B6 read and write
+open shells with boundary edges, and B7 replaces the STEP export rule below.
+None of these is done yet.
+
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
@@ -64,13 +70,16 @@ form for arcs. The sign needs care where arcs nearly cancel.
 
 **Source.** PRs #72 and #73.
 
+**Plan.** Task S8 ([drafts/tracks.md](drafts/tracks.md)), not done yet.
+
 ### Self-intersecting loops
 
 **Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer
 for a bow-tie loop, but the answer means nothing.
 
 **Option.** A separate check that a loop does not cross itself. That needs
-segment intersection, which phase 3 brings.
+segment intersection, which phase 5 brings. S3 in plan.md leaves the check
+out for that reason.
 
 **Source.** Stress test of the phase 2 freeze, against PR #75.
 
@@ -211,12 +220,13 @@ searches, which phase 3 does not yet do.
 **Options**
 
 1. **Split at the knots into Bezier pieces** and take the union of their
-   control boxes. Recommended once knot insertion exists (task 26).
+   control boxes. Recommended. Knot insertion exists (PR #106); splitting is
+   the rest of task 26, and is being written.
 2. **Subdivide** each piece until its box is within a tolerance of the curve.
 3. **Solve for the extremes** of each coordinate, the roots of a polynomial
    per span: exact, but needs a polynomial root finder.
 
-**Cost.** Option 1 is a few lines over task 26's knot insertion.
+**Cost.** Option 1 is a few lines over task 26's splitting.
 
 **Source.** PR #88 (task 25).
 
@@ -232,7 +242,8 @@ and something iterates over its breaks.
 
 **Option.** Knot removal (The NURBS Book, ch. 5) at import or after fitting,
 within a tolerance, rather than a smoothness test inside `breaks()`, which
-would make the break list depend on a tolerance.
+would make the break list depend on a tolerance. P4-3 in plan.md writes knot
+removal; nothing calls it after import or fitting yet.
 
 **Source.** PR #88 (task 25).
 
@@ -367,6 +378,9 @@ Boolean between them (phase 5).
 
 **Cost.** Option 1 changes the entity types, the records and `validate()`.
 
+**Plan.** T1 and T2 in plan.md store and check it, and T3 sets it on import. None
+is done yet.
+
 **Source.** PR #89 (task 37).
 
 ### What import accepts beyond the exporter's output
@@ -387,7 +401,7 @@ built.
 
 **Option.** Add each form with a file that needs it and a test for it, as
 the corpus grows. Converting units is a scale on every length read, in
-`import/model.rs`.
+`import/model.rs`; X2 in plan.md is that task, and is not done yet.
 
 **Source.** PR #89 (task 37).
 
@@ -520,8 +534,12 @@ seam edge, and parts with several loose gaps on one face.
 1. **Add the missing seam** to a band with two rims on import. Recommended
    first, since such files are valid STEP.
 2. **Check each p-curve against its edge curve** after import, with the
-   geometric validity check once there is one, which bounds the total gap.
+   geometric validity check (S3 in plan.md, not done yet), which bounds the
+   total gap.
 3. **Refuse a radius past the model range** by name.
+
+PR #100 tests that a hole is moved by a whole turn when it should be. The hole
+close to the seam line is still open.
 
 **Source.** Stress test of c8c4d0b.
 

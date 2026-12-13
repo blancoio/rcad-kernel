@@ -1,6 +1,10 @@
 # Draft: phase 4 (construction operations)
 
-> **Draft, not approved.** Nothing here is in force until the owner approves
+> **The first-version tasks (P4-1 to P4-33, and P4-26a) are in plan.md since PR #107,** and
+> where the wording differs plan.md holds. The `P4-L*` tasks and the rest are still
+> draft.
+>
+> **Draft, not approved.** Nothing else here is in force until the owner approves
 > its text. docs/design.md and docs/plan.md are protected, and this file
 > changes neither.
 
