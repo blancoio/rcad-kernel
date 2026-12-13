@@ -134,10 +134,12 @@ impl<P> Parts<P> {
             let mut new_weights = Vec::with_capacity(last - first + 1);
             for i in first..=last {
                 // `t[i] < u < t[i + p]`: `i < below`, and `i + p > span`.
-                let width = t[i + p] - t[i];
+                // Each share is divided as a `Wide`, since a quotient of tiny
+                // parameters can be too small for an `f64`.
+                let width = Wide::of(t[i + p] - t[i]);
                 let (w0, w1) = (weights[i - 1], weights[i]);
-                let low = Wide::of(w0).mul(Wide::of((t[i + p] - u) / width));
-                let high = Wide::of(w1).mul(Wide::of((u - t[i]) / width));
+                let low = Wide::of(w0).mul(Wide::of(t[i + p] - u).div(width));
+                let high = Wide::of(w1).mul(Wide::of(u - t[i]).div(width));
                 let sum = low.add(high);
                 let w = between(sum.to_f64(), w0, w1);
                 if w0 != w1 && w < f64::MIN_POSITIVE {

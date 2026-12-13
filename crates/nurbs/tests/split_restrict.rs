@@ -943,6 +943,13 @@ fn weights_too_far_apart_to_store_a_blend_are_an_error() {
         let d = distance(r.point_at(u).unwrap(), c.point_at(u).unwrap());
         assert!(d <= 3.0 * POINT, "u {u}: {d}");
     }
+    // The same with the largest weight before the range.
+    let c = curve(1, &knots, &p, &[f64::MAX, 1.0, 2.0 * SUB, SUB]);
+    let r = c.restrict(range(0.6, 0.9)).unwrap();
+    for u in samples(r.domain(), 20) {
+        let d = distance(r.point_at(u).unwrap(), c.point_at(u).unwrap());
+        assert!(d <= 3.0 * POINT, "u {u}: {d}");
+    }
 
     let knots = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0];
     let p = points(&p[..3]);
@@ -951,6 +958,37 @@ fn weights_too_far_apart_to_store_a_blend_are_an_error() {
         far
     );
     assert!(from_unclamped(2, &knots, &p, &[SUB, 4.0 * SUB, 1.0]).is_ok());
+}
+
+/// On a line with weights `w0` and `w1` over `[0, 3]`, the point at `u` is
+/// `u w1 / ((3 - u) w0 + u w1)` of the way along, and its weight
+/// `((3 - u) w0 + u w1) / 3`. The numbers below are that in exact rationals,
+/// rounded once. One ulp from the end, `1 - u / 3` has no correct digits.
+#[test]
+fn a_cut_next_to_the_end_is_right_with_uneven_weights() {
+    let p = [[0.0; 3], [1.0; 3]];
+    let c = curve(1, &[0.0, 0.0, 3.0, 3.0], &p, &[1e16, 1.0]);
+    let (_, after) = c.split(3.0_f64.next_down()).unwrap();
+    let (x, w) = (after.control_points()[0].x, after.weights()[0]);
+    assert!((x / 0.403_177_463_170_644_73 - 1.0).abs() < 1e-15, "{x}");
+    assert!((w / 2.480_297_366_166_875_2 - 1.0).abs() < 1e-15, "{w}");
+}
+
+/// The smallest parameter there is, over a span of 4: a quarter of it is not
+/// an `f64`. With weights 3 SUB and 1 the point is
+/// `SUB / ((4 - SUB) 3 SUB + SUB)`, 1/13 of the way along.
+#[test]
+fn a_cut_at_the_smallest_parameter_is_right() {
+    let p = [[0.0; 3], [1.0; 3]];
+    let c = curve(1, &[0.0, 0.0, 4.0, 4.0], &p, &[3.0 * SUB, 1.0]);
+    let (before, after) = c.split(SUB).unwrap();
+    for x in [
+        c.point_at(SUB).unwrap().x,
+        before.control_points()[1].x,
+        after.control_points()[0].x,
+    ] {
+        assert!((x * 13.0 - 1.0).abs() < 1e-15, "{x}");
+    }
 }
 
 #[test]

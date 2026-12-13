@@ -88,9 +88,11 @@ fn evaluate_wide<const N: usize>(
             let (lo, hi) = (t[i], t[i + p + 1 - r]);
             // Each share is formed from its own difference: `1 - alpha` would
             // have few digits for an `alpha` near 1, and a large `w[j - 1]`
-            // would show it.
-            let low = w[j - 1].mul(Wide::of((hi - u) / (hi - lo)));
-            let high = w[j].mul(Wide::of((u - lo) / (hi - lo)));
+            // would show it. It is divided as a `Wide`, since a quotient of
+            // tiny parameters can be too small for an `f64`.
+            let width = Wide::of(hi - lo);
+            let low = w[j - 1].mul(Wide::of(hi - u).div(width));
+            let high = w[j].mul(Wide::of(u - lo).div(width));
             let sum = low.add(high);
             blend(d, j, high.over(sum));
             w[j] = sum;
