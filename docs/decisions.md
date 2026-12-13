@@ -1549,3 +1549,14 @@ Revisit: if the owner wants `R = linear` refused too; one comparison in `Torus::
 
 `Torus::axis_distance(v)` is public, with its rounding order stated, so tests, G10 and P4-27 name the quantity the rule uses. Rejected: private, where each caller re-derives it. The name is provisional (owner question).
 Revisit: if the owner prefers another name or private; a rename in torus.rs and its tests, cheap before release.
+
+
+## PR #188 — 2026-12-13
+
+Task G7 part 2, `Surface` for `Torus`. The torus stores no tolerance: part 1's refusal keeps `normal` defined on every accepted domain. Rejected: storing `linear` as `Cone` does (G5, PR #167), a field no answer depends on that makes otherwise equal tori unequal.
+Revisit: if a torus ever accepts a domain touching its axis; store `linear` in crates/geometry/src/torus.rs, which adds a field and changes `PartialEq`. Cheap while tori are stored only in tests.
+
+`v = 0` is the outermost circle and `v` turns toward `+z`. Rejected: `v` measured from the top. ISO 10303-42's convention was not read; owner question.
+Revisit: if the standard or G10 needs the other origin; it changes every stored torus domain and p-curve, so it is expensive once G4 and G10 have landed.
+
+A `u` arc is measured at the largest distance from the axis over the `v` domain and a `v` arc at `r` times its length. Rejected: `R` times the `u` length, which refuses a narrow `u` strip on a fat outer patch with a small `R`. Cheap to change (two lines in `Torus::new`).
