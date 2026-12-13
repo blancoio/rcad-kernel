@@ -433,3 +433,10 @@ the tests, not `proptest`. Rejected: `proptest`, a dependency for one test
 pattern, in a kernel meant to stay near-dependency-free. Fixed seeds make each
 failure repeat; what is lost is shrinking a failure to its smallest case.
 docs/design.md now says this, and that a loop may be a lone vertex (PR #8).
+
+## PR #47 — 2026-12-12
+
+A shape's bounding box that overflows reports `Overflow`, as its `evaluate`
+does. `NonFiniteBoundingBox` is left for corners passed in non-finite.
+Rejected: keeping `NonFiniteBoundingBox` for shapes, which blamed the input
+for an overflow the shape caused, and was not what line and plane boxes did.
