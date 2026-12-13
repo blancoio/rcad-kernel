@@ -596,6 +596,32 @@ fn every_operand_is_checked_for_fates() {
     );
 }
 
+/// A fault in the third operand only, which a loop that stops after two
+/// operands would miss.
+#[test]
+fn the_third_operand_is_checked_for_fates() {
+    let operands = [inventory([f(1)]), inventory([f(2)]), inventory([f(3)])];
+    let mut report = Report::<Role>::new();
+    report.set(f(1), Entry::Kept);
+    report.set(f(2), Entry::Kept);
+    assert_eq!(
+        report.check(&operands, &inventory([f(1), f(2)]), 0),
+        Err(ReportError::NoFate { entity: f(3) })
+    );
+    report.set(f(3), Entry::Kept);
+    let result = inventory([f(1), f(2), f(3)]);
+    assert_eq!(report.check(&operands, &result, 0), Ok(()));
+    report.mark_removed(f(3));
+    assert_eq!(
+        report.check(&operands, &result, 0),
+        Err(ReportError::MixedFates {
+            entity: f(3),
+            first: Fate::Kept,
+            second: Fate::Removed
+        })
+    );
+}
+
 #[test]
 fn mixed_fates_name_the_first_two_and_entities_go_operand_by_operand() {
     let mut report = Report::<Role>::new();
@@ -639,6 +665,34 @@ fn operands_must_not_share_ids() {
     assert_eq!(
         report.check(&operands, &result, 0),
         Err(ReportError::SharedOperandId { entity: f(31) })
+    );
+}
+
+/// An ID that only the third operand repeats, under the same kind and under
+/// another one.
+#[test]
+fn the_third_operand_must_not_share_ids() {
+    let result = Inventory::new();
+    let report = Report::<Role>::new();
+    let operands = [inventory([f(1)]), inventory([f(2)]), inventory([f(1)])];
+    assert_eq!(
+        report.check(&operands, &result, 0),
+        Err(ReportError::SharedOperandId { entity: f(1) })
+    );
+    let operands = [inventory([f(1)]), inventory([f(2)]), inventory([e(2)])];
+    assert_eq!(
+        report.check(&operands, &result, 0),
+        Err(ReportError::SharedOperandId { entity: e(2) })
+    );
+    // Three operands that share nothing pass.
+    let operands = [inventory([f(1)]), inventory([f(2)]), inventory([e(3)])];
+    let mut report = Report::<Role>::new();
+    report.set(f(1), Entry::Kept);
+    report.set(f(2), Entry::Moved);
+    report.set(e(3), Entry::Kept);
+    assert_eq!(
+        report.check(&operands, &inventory([f(1), f(2), e(3)]), 0),
+        Ok(())
     );
 }
 
