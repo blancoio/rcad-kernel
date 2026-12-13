@@ -4,8 +4,8 @@
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
 //! know has no record. It knows `geometry`'s lines, circles, ellipses, planes
-//! and cylinders, the p-curves `Line2` and `Circle2`, the spline curves and
-//! p-curves `NurbsCurve` and `NurbsCurve2`, and the spline surface
+//! and cylinders, the p-curves `Line2`, `Circle2` and `Ellipse2`, the spline
+//! curves and p-curves `NurbsCurve` and `NurbsCurve2`, and the spline surface
 //! `NurbsSurface`.
 //!
 //! With the `serde` feature the records can be saved and loaded. It is off by
@@ -19,7 +19,7 @@
 //! a direction or a frame.
 
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Frame, GeometryError, Line, Line2,
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
     ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
@@ -363,6 +363,12 @@ pub enum Curve2Record {
         control_points: Vec<Point2>,
         weights: Vec<f64>,
     },
+    Ellipse2 {
+        centre: Point2,
+        start: Vector2,
+        quarter: Vector2,
+        domain: RangeRecord,
+    },
 }
 
 impl Curve2Record {
@@ -385,6 +391,14 @@ impl Curve2Record {
                 domain: circle.domain().into(),
             });
         }
+        if let Some(ellipse) = any.downcast_ref::<Ellipse2>() {
+            return Some(Self::Ellipse2 {
+                centre: ellipse.centre(),
+                start: ellipse.start(),
+                quarter: ellipse.quarter(),
+                domain: ellipse.domain().into(),
+            });
+        }
         let spline = any.downcast_ref::<NurbsCurve2>()?;
         Some(Self::NurbsCurve2 {
             knots: spline.knots().into(),
@@ -394,8 +408,12 @@ impl Curve2Record {
     }
 
     /// The p-curve this record names. Fails as its constructor would, with the
-    /// constructor's own error inside a [`RecordError`].
-    pub fn build(&self) -> Result<Arc<dyn Curve2 + Send + Sync>, RecordError> {
+    /// constructor's own error inside a [`RecordError`]. `tolerance` matters
+    /// only to an [`Ellipse2`], whose vectors must not be parallel within it.
+    pub fn build(
+        &self,
+        tolerance: Tolerance,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, RecordError> {
         Ok(match *self {
             Self::Line2 {
                 origin,
@@ -419,6 +437,15 @@ impl Curve2Record {
                     control_points.clone(),
                     weights.clone(),
                 )?)
+            }
+            Self::Ellipse2 {
+                centre,
+                start,
+                quarter,
+                domain,
+            } => {
+                let domain = domain.build()?;
+                Arc::new(Ellipse2::new(centre, start, quarter, domain, tolerance)?)
             }
         })
     }

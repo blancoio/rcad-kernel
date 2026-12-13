@@ -42,7 +42,7 @@ parametric feature history, then speed.
 
 | | Feature | Where |
 |:-:|---|---|
-| ✅ | Lines, circles, planes and cylinders, with p-curves | Phase 1 |
+| ✅ | Lines, circles, ellipses, planes and cylinders, with p-curves | Phase 1 |
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
@@ -148,7 +148,7 @@ starts:
 ```mermaid
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
-    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
+    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder<br/>p-curves: Line2, Circle2, Ellipse2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape, splines too"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]

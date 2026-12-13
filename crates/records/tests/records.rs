@@ -3,8 +3,8 @@
 
 use geometry::{
     BoundingBox, Circle, Circle2, Curve, Curve2, Curve2Derivatives, CurveDerivatives, Cylinder,
-    Ellipse, Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface,
-    SurfaceDerivatives, Vector2, Vector3, Winding,
+    Ellipse, Ellipse2, Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3,
+    Surface, SurfaceDerivatives, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
@@ -114,7 +114,7 @@ fn a_parameter_space_line_rebuilds_exactly() {
     let origin = Point2::new(0.25, -1.0);
     let line = Line2::new(origin, Vector2::new(0.1, 3.0), range(0.0, 7.0)).unwrap();
     let record = Curve2Record::of(&line).unwrap();
-    let rebuilt = record.build().unwrap();
+    let rebuilt = record.build(tolerance()).unwrap();
     assert_eq!(Curve2Record::of(&*rebuilt), Some(record));
 }
 
@@ -124,9 +124,28 @@ fn a_parameter_space_circle_rebuilds_exactly_either_way_round() {
         let start = Vector2::new(0.3, -0.4);
         let circle = Circle2::new(Point2::new(1.0, 2.0), start, winding, range(1.0, 4.0));
         let record = Curve2Record::of(&circle.unwrap()).unwrap();
-        let rebuilt = record.build().unwrap();
+        let rebuilt = record.build(tolerance()).unwrap();
         assert_eq!(Curve2Record::of(&*rebuilt), Some(record), "{winding:?}");
     }
+}
+
+#[test]
+fn a_parameter_space_ellipse_rebuilds_exactly() {
+    let (start, quarter) = (Vector2::new(0.3, -0.4), Vector2::new(0.7, 0.2));
+    let domain = range(1.0, 4.0);
+    let ellipse = Ellipse2::new(Point2::new(1.0, 2.0), start, quarter, domain, tolerance());
+    let record = Curve2Record::of(&ellipse.unwrap()).unwrap();
+    assert_eq!(
+        record,
+        Curve2Record::Ellipse2 {
+            centre: Point2::new(1.0, 2.0),
+            start,
+            quarter,
+            domain: domain.into(),
+        }
+    );
+    let rebuilt = record.build(tolerance()).unwrap();
+    assert_eq!(Curve2Record::of(&*rebuilt), Some(record));
 }
 
 // A shape that has no record says so rather than inventing one.
@@ -438,8 +457,35 @@ fn a_parameter_space_record_breaking_a_constructor_rule_is_refused() {
         },
     };
     assert_eq!(
-        line.build().err(),
+        line.build(tolerance()).err(),
         Some(RecordError::Geometry(GeometryError::InvalidDirection))
+    );
+}
+
+#[test]
+fn a_parameter_space_ellipse_record_breaking_a_constructor_rule_is_refused() {
+    let record = |start: Vector2, quarter: Vector2| Curve2Record::Ellipse2 {
+        centre: Point2::new(0.0, 0.0),
+        start,
+        quarter,
+        domain: RangeRecord {
+            start: 0.0,
+            end: 1.0,
+        },
+    };
+    let x = Vector2::new(1.0, 0.0);
+    assert_eq!(
+        record(x, Vector2::new(2.0, 0.0)).build(tolerance()).err(),
+        Some(RecordError::Geometry(GeometryError::ParallelAxes))
+    );
+    // The tolerance passed to `build` is the one that decides: 1e-9 rad apart
+    // is fine by the default angular tolerance, 1e-11, and parallel by 1e-6.
+    let nearly = record(x, Vector2::new(1.0, 1e-9));
+    assert!(nearly.build(tolerance()).is_ok());
+    let coarse = Tolerance::new(tolerance().linear(), 1e-6).unwrap();
+    assert_eq!(
+        nearly.build(coarse).err(),
+        Some(RecordError::Geometry(GeometryError::ParallelAxes))
     );
 }
 
@@ -514,6 +560,12 @@ mod json {
                 winding: Winding::Clockwise,
                 domain,
             },
+            Curve2Record::Ellipse2 {
+                centre: point,
+                start: Vector2::new(0.1, 1.0 / 3.0),
+                quarter: Vector2::new(f64::MIN_POSITIVE, 0.2),
+                domain,
+            },
         ];
         for record in p_curves {
             assert_eq!(round_trip(&record), record);
@@ -550,6 +602,19 @@ mod json {
                 r#"{"kind":"Ellipse","frame":{"origin":{"x":1.0,"y":2.0,"z":3.0},"#,
                 r#""z_axis":{"x":0.0,"y":0.0,"z":1.0},"x_axis":{"x":1.0,"y":0.0,"z":0.0}},"#,
                 r#""x_radius":3.0,"y_radius":2.0,"domain":{"start":0.0,"end":1.5}}"#
+            )
+        );
+        let ellipse2 = Curve2Record::Ellipse2 {
+            centre: Point2::new(1.0, 2.0),
+            start: Vector2::new(3.0, 0.0),
+            quarter: Vector2::new(0.5, 2.0),
+            domain,
+        };
+        assert_eq!(
+            serde_json::to_string(&ellipse2).unwrap(),
+            concat!(
+                r#"{"kind":"Ellipse2","centre":{"u":1.0,"v":2.0},"start":{"u":3.0,"v":0.0},"#,
+                r#""quarter":{"u":0.5,"v":2.0},"domain":{"start":0.0,"end":1.5}}"#
             )
         );
     }
