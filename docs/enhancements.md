@@ -395,7 +395,7 @@ first. It stays banded.
 2. **Fit the four boundary curves first** with fixed ends, then the inside with them held. Each step splits into the two directions, but the result is not the nearest surface of all that have those corners.
 3. **The whole system with constraints,** which needs a sparse solver.
 
-**Source.** PR #PRNUM.
+**Source.** PR #138.
 
 ## NURBS
 
