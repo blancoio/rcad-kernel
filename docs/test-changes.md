@@ -103,3 +103,22 @@ Phase 1 decided coincidence by computing the distance in `f64`. Tasks 17 and 18 
   - `just_under_the_tolerance_reads_as_apart` → `just_under_the_tolerance_is_coincident`: (6e-6, 8e-6) is coincident with the origin, so `Line::between` now fails.
   - `a_valid_body_is_rejected_as_not_transitive` → `the_three_four_five_body_validates`: the body now validates, as plan.md task 18 says it should. The transitivity check itself is still tested in `tests/validate.rs`.
   - `near_coincident_sweep`: the table is now `[[40, 0], [0, 41]]`. The one misread case is gone.
+
+## Loop winding — 2026-12-12
+
+`validate()` now checks each loop's winding, which the sheets and half-built bodies in existing tests got wrong. No assertion was weakened or removed: where a test checked a body, it still checks the same body for the same faults. Changes, by cause:
+
+**A. Two-sided sheets had both faces with sense `true`.** One face of a one-plane sheet winds clockwise, so its sense must be `false`. The sheet's back face is now set with `set_face_sense(back, false)` in:
+- `crates/topology/examples/shared/bodies.rs`, `square_sheet`, which `tests/examples.rs` builds and compares with the fixtures (3 tests: `building_each_body_gives_its_fixture`, `every_fixture_loads_validates_and_has_its_counts`, `splitting_the_sheet_adds_one_edge_and_one_face`);
+- the fixtures `examples/data/square_sheet.json` and `square_sheet_split.json`, regenerated with the `make_bodies` and `modify` examples. The only content added is `"same_sense": false` on the back face (the split fixture has two such faces, since splitting keeps the sense);
+- the usage.md example (a doctest).
+
+**B. Bodies part-built with the Euler operators have no winding to judge** (spurs have no area, and the box test's spurs carry p-curves of other faces). They now call `validate_structure()`, which does everything `validate()` did before, so each asserts exactly what it asserted before. `validate()` stays for finished bodies. Changed calls:
+- `tests/euler.rs`: the `check` helper (every Euler test, 40 tests);
+- `tests/box.rs` and `tests/cylinder.rs`: the `check` helper, which runs after every step; the finished box and cylinder are also checked with `validate()` in new tests, `a_box_winds_outward` and `a_cylinder_winds_outward`;
+- `tests/validate.rs`: `empty_body_is_valid`, `check_valid` (the cube tests, which use one plane for every face) and `every_step_of_building_a_cube_validates`;
+- `src/validate.rs`, inline tests: 7 call sites;
+- `tests/records.rs`: 3 call sites (`sample_and_removed`, loading, and the JSON test), which build and reload a body of one plane;
+- the README example, a body of one edge (a doctest).
+
+**C. Loading checks structure only.** `Body::from_record` now calls `validate_structure`, so that a record from before faces had a sense (every sense `true`) still loads, and a record may hold a part-built body. Behaviour for every existing record and fixture is the same.

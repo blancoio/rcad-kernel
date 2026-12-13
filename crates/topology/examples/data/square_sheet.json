@@ -367,7 +367,8 @@
           "start": -10.0,
           "end": 10.0
         }
-      }
+      },
+      "same_sense": false
     },
     {
       "id": 18,

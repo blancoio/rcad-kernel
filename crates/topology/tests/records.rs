@@ -110,7 +110,7 @@ fn sample_and_removed() -> (Body, Vec<StableId>) {
             .unwrap(),
     ];
     body.kill_edge_vertex(made).unwrap();
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
     (body, removed)
 }
 
@@ -170,7 +170,7 @@ fn a_body_survives_saving_and_loading() {
     let body = sample();
     let saved = body.record().unwrap();
     let loaded = load(&saved).unwrap();
-    assert_eq!(loaded.validate(tolerance()), Ok(()));
+    assert_eq!(loaded.validate_structure(tolerance()), Ok(()));
     assert_same(&loaded.record().unwrap(), &saved);
     assert_eq!(loaded.faces().len(), body.faces().len());
     assert_eq!(loaded.halfedges().len(), body.halfedges().len());
@@ -371,7 +371,7 @@ mod json {
         let read: BodyRecord = serde_json::from_str(&text).unwrap();
         assert_eq!(read, saved);
         let loaded = load(&read).unwrap();
-        assert_eq!(loaded.validate(tolerance()), Ok(()));
+        assert_eq!(loaded.validate_structure(tolerance()), Ok(()));
         assert_same(&loaded.record().unwrap(), &saved);
     }
 

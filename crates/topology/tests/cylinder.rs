@@ -132,7 +132,7 @@ impl Spec {
 }
 
 fn check(body: &Body) {
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
 }
 
 fn twin(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<HalfEdge> {
@@ -384,5 +384,5 @@ fn a_cylinder_survives_json() {
 fn a_cylinder_winds_outward() {
     let body = build(&UPRIGHT);
     assert!(body.faces().iter().all(|(_, face)| face.same_sense()));
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
 }

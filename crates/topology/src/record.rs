@@ -129,7 +129,8 @@ pub enum LoadError {
     Geometry(GeometryError),
     /// The body has no room for the record's entities.
     Topology(TopologyError),
-    /// The entities link up into a body that does not validate.
+    /// The entities link up into a body that does not pass
+    /// [`validate_structure`](Body::validate_structure).
     Invalid(ValidationError),
 }
 
@@ -263,7 +264,10 @@ impl Body {
 
     /// Rebuilds a body saved by [`record`](Self::record), with the same IDs.
     /// Geometry is rebuilt through its constructors with `tolerance`, and the
-    /// result must pass [`validate`](Self::validate) with it.
+    /// result must pass [`validate_structure`](Self::validate_structure) with it.
+    /// Winding is not checked: a record from before faces had a sense has
+    /// every sense `true`, and should still load; call
+    /// [`validate`](Self::validate) on a body that is finished.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot
@@ -409,7 +413,8 @@ impl Body {
             body.shells.get_mut(handle)?.faces = faces;
         }
 
-        body.validate(tolerance).map_err(LoadError::Invalid)?;
+        body.validate_structure(tolerance)
+            .map_err(LoadError::Invalid)?;
         for id in seen.into_iter().chain(record.last_id) {
             ids.skip_past(id);
         }

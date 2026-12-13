@@ -209,7 +209,7 @@ fn curve_ends(body: &Body, halfedge: Handle<HalfEdge>) -> (Point3, Point3) {
 }
 
 fn check(body: &Body) {
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
 }
 
 /// Splits `bound` with an edge from `from` to `to`. The new face is the part
@@ -417,6 +417,6 @@ fn a_box_winds_outward() {
     ] {
         let body = build(spec);
         assert!(body.faces().iter().all(|(_, face)| face.same_sense()));
-        assert_eq!(body.validate_winding(tolerance()), Ok(()));
+        assert_eq!(body.validate(tolerance()), Ok(()));
     }
 }

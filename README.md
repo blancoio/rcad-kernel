@@ -26,7 +26,7 @@ parametric feature history, then speed.
   operators. Each one checks its input, and either succeeds or leaves the
   body as it was.
 - **Checked.** `validate()` checks the links, the Euler-Poincaré formula,
-  connectivity and coincident vertices.
+  connectivity, coincident vertices and loop winding.
 - **Tolerances are explicit.** Every comparison takes a `Tolerance`, in
   millimetres and radians. Defaults follow Parasolid's published precision.
 - **No panics.** APIs return `Result`, so the kernel is safe to call
@@ -96,7 +96,7 @@ body.make_edge_vertex(
 )?;
 
 assert_eq!((body.vertices().len(), body.edges().len(), body.faces().len()), (2, 1, 1));
-assert!(body.validate(t).is_ok());
+assert!(body.validate_structure(t).is_ok()); // one edge: no area to wind yet
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
