@@ -4,6 +4,7 @@
 //! `f64`, by design (see docs/design.md).
 
 mod exact;
+mod expansion;
 mod orientation;
 mod tolerance;
 

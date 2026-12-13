@@ -8,17 +8,21 @@
 //! 1. **Filter.** The determinant in plain `f64`, and a bound on its
 //!    rounding error from the paper's analysis. When the value is further
 //!    from zero than the bound, its sign is the true sign. Almost every
-//!    input that is not close to degenerate stops here.
-//! 2. **Exact.** Otherwise, the determinant in integers ([`crate::exact`]),
-//!    with no rounding at all.
+//!    input that is not close to degenerate stops here. Used only where its
+//!    bound holds: every nonzero difference between 2^-300 and 2^300 in
+//!    size, so no product of up to three overflows or underflows.
+//! 2. **Expansions.** The paper's exact stage ([`crate::expansion`]): the
+//!    determinant as an exact sum of floating-point products. Exact only
+//!    without overflow or underflow, so used only when every nonzero
+//!    coordinate is between 2^-300 and 2^300.
+//! 3. **Integers.** Otherwise, the determinant in integers
+//!    ([`crate::exact`]), with no rounding at all and no range limit.
 //!
-//! The paper's own exact stage, floating-point expansions, is exact only if
-//! nothing overflows or underflows. The integer stage has no such limit,
-//! which is why it is used here (docs/decisions.md). The filter is used only
-//! where its bound holds: every nonzero difference between `[2^-300,
-//! 2^300]` in size, so no product of up to three overflows or underflows.
+//! `examples/orient_bench.rs` measures what each stage costs
+//! (docs/decisions.md).
 
 use crate::exact::{self, Int};
+use crate::expansion;
 
 /// The sign of an orientation determinant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,10 +79,19 @@ pub fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Option<Sign> {
         }
     }
     let coordinates = [a[0], a[1], b[0], b[1], c[0], c[1]];
+    if in_filter_range(&coordinates) {
+        return Some(expansion::orient2d(a, b, c));
+    }
+    Some(orient2d_integers(a, b, c))
+}
+
+/// [`orient2d`] in integers, for finite input.
+fn orient2d_integers(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> Sign {
+    let coordinates = [a[0], a[1], b[0], b[1], c[0], c[1]];
     let base = exact::common_exponent(&coordinates);
     let [ax, ay, bx, by, cx, cy] = coordinates.map(|x| Int::from_f64(x, base));
     let (acx, acy, bcx, bcy) = (ax.sub(&cx), ay.sub(&cy), bx.sub(&cx), by.sub(&cy));
-    Some(acx.mul(&bcy).sub(&acy.mul(&bcx)).sign())
+    acx.mul(&bcy).sub(&acy.mul(&bcx)).sign()
 }
 
 /// Which side of the plane through `a`, `b`, `c` `d` is on: positive on the
@@ -106,6 +119,14 @@ pub fn orient3d(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Option<Si
             return Some(sign);
         }
     }
+    if in_filter_range([a, b, c, d].as_flattened()) {
+        return Some(flip(expansion::det3(a, b, c, d)));
+    }
+    Some(orient3d_integers(a, b, c, d))
+}
+
+/// [`orient3d`] in integers, for finite input.
+fn orient3d_integers(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Sign {
     let points = [a, b, c, d];
     let base = exact::common_exponent(points.as_flattened());
     let [a, b, c, d] = points.map(|p| p.map(|x| Int::from_f64(x, base)));
@@ -115,7 +136,7 @@ pub fn orient3d(a: [f64; 3], b: [f64; 3], c: [f64; 3], d: [f64; 3]) -> Option<Si
         .mul(&by.mul(&cz).sub(&bz.mul(&cy)))
         .add(&bx.mul(&cy.mul(&az).sub(&cz.mul(&ay))))
         .add(&cx.mul(&ay.mul(&bz).sub(&az.mul(&by))));
-    Some(flip(det.sign()))
+    flip(det.sign())
 }
 
 fn flip(sign: Sign) -> Sign {
@@ -123,5 +144,57 @@ fn flip(sign: Sign) -> Sign {
         Sign::Negative => Sign::Positive,
         Sign::Zero => Sign::Zero,
         Sign::Positive => Sign::Negative,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// SplitMix64.
+    struct Seeded(u64);
+
+    impl Seeded {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^ (z >> 31)
+        }
+
+        /// A coordinate in the expansion stage's range: some exactly on a
+        /// coarse grid, so many inputs are degenerate, some anywhere, at
+        /// magnitudes from 2^-300 to 2^300.
+        fn coordinate(&mut self) -> f64 {
+            let power = (self.next() % 560) as i32 - 280;
+            let scale = 2.0f64.powi(power);
+            match self.next() % 3 {
+                0 => 0.0,
+                1 => ((self.next() % 7) as f64 - 3.0) * scale,
+                _ => (self.next() >> 11) as f64 * 2.0f64.powi(-53) * scale,
+            }
+        }
+    }
+
+    // The two exact stages must agree wherever both apply.
+    #[test]
+    fn expansions_agree_with_integers() {
+        let mut rng = Seeded(16);
+        let mut zeros = 0;
+        for _ in 0..20_000 {
+            let mut p2 = || [rng.coordinate(), rng.coordinate()];
+            let (a, b, c) = (p2(), p2(), p2());
+            let sign = orient2d_integers(a, b, c);
+            assert_eq!(expansion::orient2d(a, b, c), sign, "{a:?} {b:?} {c:?}");
+            zeros += usize::from(sign == Sign::Zero);
+            let mut p3 = || [rng.coordinate(), rng.coordinate(), rng.coordinate()];
+            let (a, b, c, d) = (p3(), p3(), p3(), p3());
+            let sign = orient3d_integers(a, b, c, d);
+            let answer = flip(expansion::det3(a, b, c, d));
+            assert_eq!(answer, sign, "{a:?} {b:?} {c:?} {d:?}");
+            zeros += usize::from(sign == Sign::Zero);
+        }
+        assert!(zeros > 1000, "{zeros}");
     }
 }
