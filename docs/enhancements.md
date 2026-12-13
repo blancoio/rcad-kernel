@@ -1546,6 +1546,37 @@ orders of magnitude within one span.
 
 **Source.** P4-9 part 2, in this PR.
 
+### A reversed full-turn circle can end a rounding short of `-s`
+
+**Limit.** Reversing a clockwise circle on `[s, e]` negates its domain, but a
+full turn accepted as `e <= s + TAU` can come out of negation a rounding longer
+than `Circle::new` accepts. Its end is then cut back to `-e + TAU`, so `-s` is
+outside the reversed domain and only the end point, within the linear
+tolerance, stands for the original's point at `s`. About one start in six on a
+sweep does this.
+
+**When it matters.** For a caller that maps a parameter of the original curve
+to the reversed one as `-t` at the very end of a full turn, for example a
+vertex parameter carried across a reversal.
+
+**Options**
+
+1. **Keep it and document it.** Recommended: the point is the same within
+   tolerance, and the full-turn limit stays as G3 set it.
+2. **Make the full-turn check symmetric** in `check_at_most_full_turn`: refuse
+   only if both `end > start + TAU` and `start < end - TAU`. That set is closed
+   under negation, so the reversal could take `[-e, -s]` exactly. It widens what
+   every angular domain accepts (circles, cylinders, cones, tori) by a rounding,
+   and the test `a_full_turn_circle_domain_reverses_whatever_its_start` pins
+   `end <= start + TAU` on the reversed domain, so it would change.
+3. **Clamp the parameter at the call site**, `-t` cut into the domain, which is
+   what `ParameterRange::check` asks of a caller whose parameter drifted.
+
+**Cost.** Option 2 is two lines in `crates/geometry/src/parameter_range.rs`
+and the reversal in `crates/construct/src/profile.rs`, plus a test change.
+
+**Source.** Freeze stress finding profile-rules-1 on 1a180ef, in PR #190.
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
