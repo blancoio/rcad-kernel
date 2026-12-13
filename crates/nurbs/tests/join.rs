@@ -618,7 +618,7 @@ fn coincidence_is_decided_exactly_not_by_a_rounded_length() {
     // The gap (1/64, 1/64, 0) has length sqrt(2)/64, which rounds up to this
     // tolerance; the exact length is below it, so the curves join.
     let linear = 0.022_097_086_912_079_61;
-    let g = 1.0 / 64.0;
+    let g: f64 = 1.0 / 64.0;
     assert!((g * g + g * g).sqrt() >= linear);
     let a = first_line();
     let b = curve(
