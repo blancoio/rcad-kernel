@@ -64,8 +64,13 @@ pub struct ImportedBody {
 /// The file gives no p-curves, and its planes and cylinders are unbounded:
 /// each halfedge's p-curve is worked out from its edge's curve, and each
 /// surface's domain is the smallest that holds its face's p-curves, widened
-/// by the linear tolerance in millimetres (not in angle). An edge's curve is
-/// trimmed where its vertices project onto it.
+/// by the linear tolerance in millimetres (not in angle). On a cylinder, a
+/// face whose p-curves span a full turn to within the linear tolerance over
+/// the radius, strictly, gets a domain of exactly one turn, and its p-curves
+/// are moved by under that angle to meet and to fit in it; one at or past
+/// that is refused. An edge's curve is trimmed where its vertices project
+/// onto it. A placement's axis or reference direction may be omitted (`$`),
+/// meaning ISO 10303-42's default.
 ///
 /// Stable IDs are restored from the entities' `rcad:<n>` names when every
 /// entity of the body has one, no two are the same, and `ids` has given out

@@ -762,6 +762,8 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 - "Equal body" in the round-trip test: under the same stable IDs, the same entities of each kind; every link the same (outgoing halfedges and loops' first halfedges compared by what they must satisfy, since any of several is right); vertex positions bit for bit; curves, p-curves and surface frames and radii within 1e-12; surface domains not compared, since the file has none, but every p-curve end lies in its surface's domain.
 - usage.md's Reading STEP example cannot run as a `topology` doctest, so it is a `text` block there and runs from the `step` crate docs; `tests/usage.rs` keeps the copies equal. Rejected: an `ignore` block, which shows as a skipped test.
 
+Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
+
 ## PR #90 — 2026-12-12
 
 Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solver shapes, two mutation-test gaps.
@@ -778,3 +780,16 @@ Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solve
 - Coincidence transitivity is checked once per distinct position (equal positions have equal neighbours, so the first vertex there is the one named), and a neighbour of a position already found transitive passes exactly when it has as many neighbours, which needs no pairwise check. Positions checked pair by pair are pairwise at least the tolerance apart, so at most 27 cover any point and the cost is O(n + candidate pairs), plus one quadratic check at the fault. Every decision is still `coincides_with`; no candidate list is kept, so memory is O(n).
 - Rejected: union-find components with an edge count per component, which still stores every coincident pair and needs this search anyway to name the same vertex; comparing against one representative per component, which is unsound because coincidence is not transitive; an `f64` diameter test that accepts a cluster without pairwise checks, which could change an answer near the tolerance.
 - Revisit: if dense clusters of distinct vertices matter (still quadratic, see enhancements.md), with an exactly decided diameter bound per cluster.
+
+## PR #92 — 2026-12-12
+
+Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from ISO 10303-42's `build_axes`/`first_proj_axis` and this crate's code; no other reader was read.
+- **"Full turn within tolerance" as an angle:** the linear tolerance over the cylinder's radius, so a face accepted is one that overlaps itself by an arc strictly under the linear tolerance (`<`, as gaps are); a span of a turn plus that angle or more is refused by `Cylinder::new` as before. Rejected: the angular tolerance (1e-11 rad), which is for directions, and would refuse a seam vertex 1e-6 mm off at radius 1 that the gap check accepts. A span within it of a full turn gets a domain of exactly one turn, and p-curves ending past it are moved back.
+  Revisit: if a cylinder of radius near the tolerance needs this, cap the angle (it grows as the radius shrinks).
+- **Seam and rim parameters agree:** in the walk round each loop, a p-curve starting within that angle of where the one before ended is moved to start there, a seam line exactly. Rejected: only clamping the span at the end, which leaves the seam and rims meeting up to the tolerance apart in `u`.
+  Revisit: if loops with junctions under the tolerance but drift over it in total appear; they are refused today.
+- **Circle angles on a 2^-47 rad grid** (trim angles and the rim p-curve's `u` origin): a full circle's p-curve then spans exactly `TAU` in `f64`, and a one-turn domain starting on the grid holds it. Rejected: nudging p-curves by units in the last place, tried and found to fail in the moved-cylinder sweep where a circle's computed span is half a unit over `TAU`; and loosening `Cylinder::new`'s exact full-turn check, already rejected in PRs #4 and #44. The rounding moves a point by under 4e-15 rad times the radius.
+  Revisit: if an angle past 32 rad must be exact, since sums on the grid stop being exact there.
+- **Omitted placement axes:** `$` axis means +z; `$` reference direction means +x, or +y when the normalized axis is exactly ±x, with its part along the axis removed and normalized, as ISO 10303-42's `first_proj_axis` does (read on the STEP Tools AIM pages). A given reference direction is used as before, not projected. Rejected: refusing `$`, which turns valid files away, and taking +x for every axis, which fails when the axis is along x.
+  Revisit: if a file gives a reference direction not square to its axis, project it as the standard does.
+- The moved-cylinder round trip compares frames within 1e-12, not re-exported text, since the exporter writes each frame's axes as the kernel normalized them, which can differ from the file in the last place.

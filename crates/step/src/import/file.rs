@@ -99,6 +99,15 @@ impl<'a> Inst<'a> {
             .ok_or_else(|| self.malformed(format!("parameter {} is not a reference", i + 1)))
     }
 
+    /// A reference, or `None` for `$`, for a parameter the schema makes
+    /// optional.
+    pub fn optional_reference(&self, i: usize) -> Result<Option<InstanceId>, ImportError> {
+        match self.param(i)? {
+            Value::Unset => Ok(None),
+            _ => self.reference(i).map(Some),
+        }
+    }
+
     pub fn references(&self, i: usize) -> Result<Vec<InstanceId>, ImportError> {
         let not = || self.malformed(format!("parameter {} is not a list of references", i + 1));
         match self.param(i)? {
