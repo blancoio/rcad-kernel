@@ -22,6 +22,10 @@
   "Generated with" footer, no session link.
 - If your branch falls behind main, merge main into it and resolve any
   conflicts. Say so in the PR.
+- From phase 2 on, open a PR into `main` only when every task of the current
+  phase is done. For a large phase I may decide that 30-50% of it is enough:
+  that call is mine, so ask, and wait until I say so. Until then, work lands on
+  the development branch through its own PRs.
 
 ## Status
 
