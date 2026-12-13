@@ -158,7 +158,7 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
 2. **A bound from Bezier pieces.** It works for splines only.
 
-**Source.** PR #PRNUM.
+**Source.** PR #134.
 
 ### A curvature jump where breaks nearly line up
 
@@ -175,7 +175,7 @@ Both make the result too large, not too small.
 1. **Leave it,** and look at the parameter that is reported. Recommended until a case turns up.
 2. **Ignore pieces shorter than the linear tolerance** in model space. It also hides a real narrow span.
 
-**Source.** PR #PRNUM.
+**Source.** PR #134.
 
 ### Rounding in a small curvature
 
@@ -193,7 +193,7 @@ It is about the same for a true curvature from 0 to 1e-3. It comes from rounding
 
 **Option.** Choose the limit with the size and position in mind, or move the body near the origin.
 
-**Source.** PR #PRNUM.
+**Source.** PR #134.
 
 ## Numerics
 
