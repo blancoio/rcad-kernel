@@ -12,7 +12,7 @@ The task checklist is [plan.md](plan.md).
 
 ## Latest numbers
 
-- 282 tests pass.
+- 285 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 

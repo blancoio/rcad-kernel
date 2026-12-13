@@ -86,16 +86,36 @@ fn orient2d_has_no_answer_for_non_finite_input() {
     }
 }
 
-// Finite input whose determinant overflows has no answer either, rather
-// than the sign of an infinity. Just under, the largest coordinates whose
-// products stay finite still answer.
+// The answer does not depend on the size of the triangle: the same right
+// triangle from the largest scale to the smallest subnormal, where the
+// determinant itself would overflow or underflow. Scaling every point by a
+// power of two never changes the true sign.
 #[test]
-fn orient2d_has_no_answer_when_the_determinant_overflows() {
-    let big = 1.0e200;
-    assert_eq!(orient2d([0.0, 0.0], [big, 0.0], [0.0, big]), None);
-    let fits = 1.0e150;
-    let answer = orient2d([0.0, 0.0], [fits, 0.0], [0.0, fits]);
-    assert_eq!(answer, Some(Sign::Positive));
+fn orient2d_answers_at_every_scale() {
+    for scale in [1e300, 1e200, 1e150, 1.0, 1e-150, 1e-200, 1e-300, 5e-324] {
+        let (a, b, c) = ([0.0, 0.0], [scale, 0.0], [0.0, scale]);
+        assert_eq!(orient2d(a, b, c), Some(Sign::Positive), "{scale}");
+        assert_eq!(orient2d(a, c, b), Some(Sign::Negative), "{scale}");
+        assert_eq!(
+            orient2d(a, b, [2.0 * scale, 0.0]),
+            Some(Sign::Zero),
+            "{scale}"
+        );
+    }
+}
+
+// No answer only when a coordinate differs from the last point's by more
+// than an f64 holds. Just under, the largest such difference still answers.
+#[test]
+fn orient2d_has_no_answer_when_a_difference_overflows() {
+    let (half, max) = (f64::MAX / 2.0, f64::MAX);
+    let top = [0.0, half];
+    // a - c is -MAX: clockwise.
+    assert_eq!(
+        orient2d([-half, 0.0], top, [half, 0.0]),
+        Some(Sign::Negative)
+    );
+    assert_eq!(orient2d([-max, 0.0], top, [max, 0.0]), None);
 }
 
 // orient3d
@@ -197,13 +217,37 @@ fn orient3d_has_no_answer_for_non_finite_input() {
     }
 }
 
-// Products of three coordinates: 1e110 cubed overflows, 1e100 cubed does
-// not.
 #[test]
-fn orient3d_has_no_answer_when_the_determinant_overflows() {
-    let corner = |s: f64| ([0.0, 0.0, 0.0], [s, 0.0, 0.0], [0.0, s, 0.0], [0.0, 0.0, s]);
-    let (a, b, c, d) = corner(1.0e110);
-    assert_eq!(orient3d(a, b, c, d), None);
-    let (a, b, c, d) = corner(1.0e100);
-    assert_eq!(orient3d(a, b, c, d), Some(Sign::Positive));
+fn orient3d_answers_at_every_scale() {
+    for scale in [1e300, 1e110, 1.0, 1e-110, 1e-200, 1e-300, 5e-324] {
+        let z = [0.0, 0.0, 0.0];
+        let (a, b, c) = ([scale, 0.0, 0.0], [0.0, scale, 0.0], [0.0, 0.0, scale]);
+        assert_eq!(orient3d(z, a, b, c), Some(Sign::Positive), "{scale}");
+        assert_eq!(orient3d(z, b, a, c), Some(Sign::Negative), "{scale}");
+        let level = [scale, scale, 0.0];
+        assert_eq!(orient3d(z, a, b, level), Some(Sign::Zero), "{scale}");
+    }
+}
+
+#[test]
+fn orient3d_has_no_answer_when_a_difference_overflows() {
+    let (half, max) = (f64::MAX / 2.0, f64::MAX);
+    let (b, c) = ([0.0, half, 0.0], [0.0, 0.0, half]);
+    // (b - a) × (c - a) has a positive x, and d - a is (MAX, 0, 0).
+    let answer = orient3d([-half, 0.0, 0.0], b, c, [half, 0.0, 0.0]);
+    assert_eq!(answer, Some(Sign::Positive));
+    assert_eq!(orient3d([-max, 0.0, 0.0], b, c, [max, 0.0, 0.0]), None);
+}
+
+// The documented limit: differences spanning about 2^1023, from 1 to MAX,
+// make the smaller products underflow once rescaled. This sliver is exactly
+// positive and reads as flat.
+#[test]
+fn a_sliver_spanning_the_whole_range_can_read_as_flat() {
+    let half = f64::MAX / 2.0;
+    let (b, c) = ([0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let (exact, phase1) = (Sign::Positive, Sign::Zero);
+    assert_ne!(exact, phase1);
+    let answer = orient3d([-half, 0.0, 0.0], b, c, [half, 0.0, 0.0]);
+    assert_eq!(answer, Some(phase1));
 }

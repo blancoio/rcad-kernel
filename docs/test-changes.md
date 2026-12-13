@@ -39,3 +39,16 @@ pairs a kilometre from the origin. No assertion was weakened or removed.
 
 A new boundary test checks that the exact check is strict: exactly at the
 tolerance counts as apart. Without it, changing its `<` to `<=` broke no test.
+
+## Orientation at every scale — 2026-12-12
+
+In `crates/numeric/tests/orientation.rs`, the two overflow tests from task 14a
+expected `None` for points about 1e154 apart, because squaring their
+differences overflowed. The predicates now rescale the differences by a power
+of two first, so those points get an answer. The tests are replaced by
+`orient2d_answers_at_every_scale` and `orient3d_answers_at_every_scale`, which
+check the sign from 1e300 down to the smallest subnormal, and by two tests that
+expect `None` only where a difference itself overflows, with a case on each
+side of that limit. A new test records that a sliver spanning the whole range
+can still read as flat. The answer changed from `None` to the correct sign; no
+assertion was weakened.
