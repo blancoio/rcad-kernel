@@ -615,3 +615,25 @@ fn the_largest_degree_with_weights() {
         Err(other) => panic!("{other:?}"),
     }
 }
+
+/// The limit on how far apart the weights may be, at the threshold. The
+/// weights are first scaled by a power of two so that the largest is in
+/// `[1, 2)`, and a weight that is then under `2^-500` fails with
+/// `WeightsTooFarApart` (`<`, so exactly `2^-500` passes). The limit is on
+/// the ratio to the largest weight rounded down to a power of two, so it
+/// moves at the next power of two above 1, not at `2^500`. A weight that
+/// passes may still give `Overflow` or an undecided area; only the error
+/// kind is pinned here.
+#[test]
+fn the_weight_limit_is_two_to_the_minus_500_after_scaling() {
+    let far = |w: f64| matches!(conic(w).chord_area(), Err(NurbsError::WeightsTooFarApart));
+    let limit = pow2(-500);
+    // Below 1 the largest weight is 1, so the middle one is compared as is.
+    assert!(!far(limit), "exactly 2^-500");
+    assert!(!far(limit.next_up()), "just over 2^-500");
+    assert!(far(limit.next_down()), "just under 2^-500");
+    // Above 1 the ends, of weight 1, are scaled with the largest.
+    assert!(!far(pow2(500)), "2^500");
+    assert!(!far(pow2(501).next_down()), "just under 2^501");
+    assert!(far(pow2(501)), "2^501");
+}
