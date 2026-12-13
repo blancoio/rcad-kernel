@@ -57,7 +57,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -68,7 +68,10 @@ stands is in [usage.md](usage.md).
   the number of interior knots (about 1e-4 at degree 8 with 10 knots), and a
   high degree with several knots and uneven weights can be refused with
   `ElevationFailed`. P4-5 is done: the creases of a curve or a surface are found,
-  and the curve or surface is cut along them.
+  and the curve or surface is cut along them. P4-6 is done: the largest gap
+  and the largest angle between normals can be measured along a shared
+  boundary of two surfaces, or the seam of one, from the same samples as the
+  curvature measure.
   No operation on bodies is written yet. P4-7 is done:
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
@@ -94,6 +97,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: new `tangent_mismatch`, with `TangentMismatch`: the largest gap
+  and the largest angle between normals found along a shared boundary, from the
+  same samples as `curvature_mismatch`. It reuses `BoundarySide`, `PathSide`,
+  `WorstSample` and `NormalScale`. No new error variant, and
+  `curvature_mismatch` behaves as before. Nothing else changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.
