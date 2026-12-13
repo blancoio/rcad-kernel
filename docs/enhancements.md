@@ -113,6 +113,17 @@ cap the vertices per grid cell in `from_record` and refuse the record.
 
 **Source.** Stress test of the topology freeze (coincidence speed fix).
 
+### No test body has a hole right through it
+
+**Limit.** `test-bodies` builds a block with a blind hole, not a through hole.
+Every Euler operator keeps a shell's genus, and a through hole has genus 1.
+
+**When it matters.** When a test needs a solid of genus 1 built by operators.
+
+**Option.** Add it once the genus operator exists (P4-20 in plan.md).
+
+**Source.** Task S2.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
