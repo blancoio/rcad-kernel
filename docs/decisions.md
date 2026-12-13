@@ -1014,6 +1014,8 @@ Task B1.
 - `from_record` builds each halfedge `OnFace` with a stand-in loop, not `Free`, so a bad p-curve is still reported before an unknown ID.
 - Prior art: Parasolid attaches SP-curves to fins (PR #8); nothing else was consulted.
 
+Edit (2026-12-13): B2 keeps the one private `HalfEdgeSide` in memory. Only the record has two `Option`s, because the JSON of a halfedge on a face had to stay the same, and loading checks that they agree. `from_record` now builds a free halfedge `Free`, with no stand-in loop, and checks the side before it builds the p-curve. `record()` no longer refuses a free halfedge.
+
 ## PR #121 — 2026-12-13
 
 Task 27, partials, normal and `Surface` for surfaces.
@@ -1426,6 +1428,16 @@ P4-6 `tangent_mismatch`.
 Revisit (undefined normals): if a consumer needs `compared` to mean the same for the gap and the angle; change `tangent_mismatch` in crates/geometry/src/tangent_mismatch.rs to count gap samples apart, and the tests that check `compared + skipped`. Cheap.
 Revisit (names): `tangent_mismatch` and `TangentMismatch` are provisional until the owner confirms them; renaming touches lib.rs, the module, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
 
+## PR #174 — 2026-12-13
+
+B2, records. Decision named by the plan: how the record holds a halfedge's side.
+- A halfedge record has two `Option` fields, `parent_loop` and `pcurve`, and loading checks that they agree. Rejected: a record enum `side: Side { OnFace {..}, Free }`, which changes the JSON of every halfedge on a face; the plan asks for the fields to be left out when absent.
+  Revisit: when the JSON format gets a version; change `HalfEdgeRecord` to the enum in `topology/src/record.rs` and read the old shape too. Breaking again for code that reads the record fields.
+- A missing key loads as `None` (`serde(default)`), so a halfedge with both keys missing is free. Rejected: requiring an explicit `null`, which changes no saved file and only moves the error. A halfedge wrongly left free fails `validate_structure()` (its loop no longer closes). Cheap to reverse: it is the serde attribute.
+- Two load errors, `LoopWithoutPcurve` and `PcurveWithoutLoop`. Rejected: one mismatch variant, which does not say which field is missing; a `TopologyError`, since the record is wrong, not the body.
+- `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
+- `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
+  Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
 
 ## PR #175 — 2026-12-13
 

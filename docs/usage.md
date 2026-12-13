@@ -1230,9 +1230,10 @@ that made it. `body.vertices()`, `halfedges()`, `edges()`, `loops()`,
 links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
 `inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
-`None` if there is no face on its side of the edge, but nothing makes such a
-halfedge yet. The Euler operators and `Body::record` refuse one with
-`TopologyError::FreeHalfEdge`.
+`None` if there is no face on its side of the edge: a free halfedge, on an
+open boundary. No operator makes one yet. The Euler operators refuse one with
+`TopologyError::FreeHalfEdge`, and `Body::record` saves it with no loop and no
+p-curve.
 
 For anything that must outlive a rebuild, use the `StableId` from
 `body.vertices().id(handle)` and the like. IDs come from an `IdSource`, and a
@@ -1284,9 +1285,14 @@ assert_eq!(loaded.record()?, record);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+A free halfedge has no loop and no p-curve in its record. A halfedge record
+with one and not the other fails to load with `LoadError::LoopWithoutPcurve` or
+`LoadError::PcurveWithoutLoop`.
+
 With the `serde` feature, records serialize with serde. JSON is meant for
 debugging and tests. Enable `serde_json`'s `float_roundtrip` feature, or
-coordinates can come back one bit off.
+coordinates can come back one bit off. A free halfedge's loop and p-curve are
+left out of JSON, so the JSON of a halfedge on a face is as before.
 
 A record keeps what each shape's constructor takes, and loading goes back
 through the constructor. Lines and frames normalize their directions there,

@@ -361,3 +361,28 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Free halfedges in records (B2) — 2026-12-13
+
+`HalfEdgeRecord`'s `parent_loop` and `pcurve` are now `Option`.
+
+- **Unwrapped or compared as `Option`.** Every halfedge in these bodies is on
+  a face, so `None` would fail the test: `crates/step/tests/import.rs` (the
+  `cycle` filter compares with `Some(loop_id)`, and `assert_same_body` and
+  `a_circle_on_a_turned_plane_has_its_radius_along_both_axes` unwrap the
+  p-curve), `crates/step/tests/import_seam.rs` (`pcurve_ends` unwraps, and
+  `assert_full_turn` compares with `Some(l.id)`), and
+  `crates/topology/tests/nurbs_records.rs` (two unwraps in
+  `a_body_with_spline_geometry_saves_and_loads`, one in
+  `a_bad_weight_in_a_p_curve_is_refused`).
+- **Expectation changed**, in the inline tests of `crates/topology/src/record.rs`.
+  `a_body_with_a_free_halfedge_has_no_record` is now
+  `the_record_of_a_free_halfedge_has_no_loop_and_no_pcurve`: `record()` of a
+  body with a free halfedge was `Err(FreeHalfEdge)`, which B1 said B2 would
+  lift, and is now a record in which that halfedge has no loop and no p-curve
+  and its twin still has both. `a_free_halfedge_is_reported_before_other_faults_on_it`
+  is now `a_free_halfedge_with_a_dangling_edge_is_reported_as_stale`: a free
+  halfedge is no longer refused, so its dangling edge is reported, as
+  `StaleHandle`.
+
+No other assertion was removed or weakened.
