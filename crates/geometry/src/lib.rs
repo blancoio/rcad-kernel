@@ -32,6 +32,7 @@ mod parameter_space;
 mod plane;
 mod side;
 mod surface;
+mod torus;
 mod vector;
 
 pub use boundary::{BoundarySide, CurvatureMismatch, PathSide, WorstSample, curvature_mismatch};
@@ -58,4 +59,5 @@ pub use parameter_space::{Point2, Vector2};
 pub use plane::Plane;
 pub use side::Side;
 pub use surface::Surface;
+pub use torus::Torus;
 pub use vector::{Point3, Vector3};
