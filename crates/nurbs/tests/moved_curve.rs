@@ -12,8 +12,8 @@
 //! design.md References). `<=` for every bound.
 
 use geometry::{
-    Circle, Curve, Frame, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3,
-    RigidTransform, Vector3,
+    Circle, Curve, Curve2, Frame, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Plane,
+    Point3, RigidTransform, Surface, Vector3,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve};
@@ -562,5 +562,86 @@ fn moving_there_and_back_returns_the_curve_within_bound() {
                 "there and back",
             );
         }
+    }
+}
+
+// -------------------------------- with Surface::moved: p-curves on a plane
+
+#[test]
+fn p_curve_on_a_plane_is_untouched_and_still_traces_the_moved_edge() {
+    // The plane at the world frame; the circle lies in it. The p-curve
+    // is not moved; moved plane at p(t) equals moved curve at t.
+    let circle = Circle::new(
+        frame([1.0, 2.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        3.0,
+        ParameterRange::FULL_TURN,
+        tol(),
+    )
+    .unwrap();
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &f, tol()).unwrap();
+    let pcurve_before = pcurve.clone();
+    let plane = Plane::new(
+        f,
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
+    let t = q1();
+    let (mc, mp) = (curve.moved(&t).unwrap(), plane.moved(&t).unwrap());
+    for i in 0..=8 {
+        let s = curve.domain().start() + curve.domain().length() * (i as f64) / 8.0;
+        let uv = pcurve.evaluate(s).unwrap();
+        // 64 EPS M: the moved plane at p(s) and the moved curve at s are two
+        // computed images of one point, each within 32 EPS M (spec section
+        // 3); M = |t.origin| + the larger of the two shapes' own terms.
+        let m_spec =
+            mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
+        assert_within(
+            arr(mp.evaluate(uv.u, uv.v).unwrap()),
+            arr(mc.evaluate(s).unwrap()),
+            64.0,
+            m_spec,
+            "S(p(s)) vs C(s)",
+        );
+    }
+    assert_eq!(pcurve, pcurve_before);
+}
+
+#[test]
+fn rational_circle_on_a_plane_moves_with_its_plane() {
+    // from_circle_on_plane: the moved curve and the moved plane at the
+    // unchanged p-curve agree, for a quarter-turn arc and a tilted move.
+    let circle = Circle::new(
+        frame([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        5.0,
+        ParameterRange::new(0.0, 2.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &f, tol()).unwrap();
+    let plane = Plane::new(
+        f,
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
+    let t = xf([300.0, -200.0, 100.0], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
+    let (mc, mp) = (curve.moved(&t).unwrap(), plane.moved(&t).unwrap());
+    for i in 0..=8 {
+        let s = curve.domain().start() + curve.domain().length() * (i as f64) / 8.0;
+        let uv = pcurve.evaluate(s).unwrap();
+        let m_spec =
+            mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
+        assert_within(
+            arr(mp.evaluate(uv.u, uv.v).unwrap()),
+            arr(mc.evaluate(s).unwrap()),
+            64.0,
+            m_spec,
+            "S(p(s)) vs C(s)",
+        );
     }
 }
