@@ -1,7 +1,7 @@
 //! Creases: the breaks of a curve where its two sides meet at a sharp angle.
 
-use crate::{NurbsCurve, NurbsError};
-use geometry::{Curve, GeometryError, Side, Vector3};
+use crate::{NurbsCurve, NurbsError, NurbsSurface};
+use geometry::{Curve, GeometryError, NormalScale, Side, Surface, Vector3, normal_is_undefined};
 use numeric::Tolerance;
 use std::f64::consts::PI;
 use std::fmt;
@@ -158,5 +158,192 @@ impl NurbsCurve {
         }
         pieces.push(rest);
         Ok(pieces)
+    }
+}
+
+/// How many samples [`find_surface_creases`] takes in each span of a break
+/// line, apart from the one at its start: positions `k / 8` of the way along,
+/// for `k = 0..=8`. A crease that falls between samples is not seen.
+pub const CREASE_SAMPLES_PER_SPAN: usize = 8;
+
+/// The parameter a break line of a surface is at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceDirection {
+    /// The line `u = parameter`, running along `v`.
+    U,
+    /// The line `v = parameter`, running along `u`.
+    V,
+}
+
+/// A break line of a surface that is a crease.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfaceCrease {
+    /// Which parameter is constant along the line.
+    pub direction: SurfaceDirection,
+    /// The value of that parameter.
+    pub parameter: f64,
+    /// The largest sampled angle between the unit normals on the two sides.
+    pub angle: f64,
+    /// The other parameter at the first sample that has that angle.
+    pub at: f64,
+}
+
+/// The creases of a surface, and how many samples could not be taken.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SurfaceCreases {
+    /// The creases: `u` lines ascending, then `v` lines ascending.
+    pub creases: Vec<SurfaceCrease>,
+    /// Samples left out because a normal was undefined on either side, over
+    /// all lines, creases or not.
+    pub skipped: usize,
+}
+
+/// The break lines of `surface`, in `u` and in `v`, along which the normals on
+/// the two sides meet at `crease_angle` or more, by the same rule as
+/// [`find_creases`]: strictly under is smooth, at or over is a crease.
+///
+/// A line is sampled at [`CREASE_SAMPLES_PER_SPAN`] steps along each span
+/// between consecutive breaks of the other parameter, ends of the domain
+/// included, and its angle is the largest sample. The normal on a side is
+/// `S_u x S_v` from that side's one-sided first derivatives, unit length. It
+/// is undefined by [`normal_is_undefined`], judged with `scale` and
+/// `tol.linear()`, as in the rest of the kernel; that sample is skipped and
+/// counted, since a spline sphere or cone has poles on its break lines. A line
+/// with no usable sample is not a crease. At a span's end the other parameter
+/// is taken from inside the span, so a break between spans is sampled from both
+/// sides.
+///
+/// The angle is between normals and not between `S_u` directions, so a break
+/// that only shears the parameters of a smooth surface is not a crease. A
+/// crease that falls between samples is not seen, and a crease that covers
+/// only part of its line is reported for the line.
+///
+/// Fails, in this order: [`CreaseError::InvalidAngle`], as for
+/// [`find_creases`]; then [`CreaseError::Geometry`] from the first sample
+/// whose derivatives fail, an overflow included.
+pub fn find_surface_creases(
+    surface: &dyn Surface,
+    crease_angle: f64,
+    scale: &NormalScale,
+    tol: Tolerance,
+) -> Result<SurfaceCreases, CreaseError> {
+    check_angle(crease_angle)?;
+    let normal = |u: f64, v: f64, us: Side, vs: Side| -> Result<Option<Vector3>, GeometryError> {
+        let d = surface.derivatives_from(u, v, 1, us, vs)?;
+        let (Some(su), Some(sv)) = (d.get(1, 0), d.get(0, 1)) else {
+            return Ok(None);
+        };
+        let cross = su.cross(sv);
+        if normal_is_undefined(cross.length(), scale, tol.linear()) {
+            return Ok(None);
+        }
+        Ok(cross.normalized().ok())
+    };
+    let (ud, vd) = (surface.u_domain(), surface.v_domain());
+    let (ub, vb) = (surface.u_breaks(), surface.v_breaks());
+    let mut found = SurfaceCreases {
+        creases: Vec::new(),
+        skipped: 0,
+    };
+    for (direction, lines, along, domain) in [
+        (SurfaceDirection::U, &ub, &vb, vd),
+        (SurfaceDirection::V, &vb, &ub, ud),
+    ] {
+        let mut ends = vec![domain.start()];
+        ends.extend(along);
+        ends.push(domain.end());
+        for &parameter in lines {
+            let mut worst: Option<(f64, f64)> = None;
+            for span in ends.windows(2) {
+                for k in 0..=CREASE_SAMPLES_PER_SPAN {
+                    let last = k == CREASE_SAMPLES_PER_SPAN;
+                    let at = if last {
+                        span[1]
+                    } else {
+                        span[0] + (span[1] - span[0]) * (k as f64 / CREASE_SAMPLES_PER_SPAN as f64)
+                    };
+                    // An inner sample of a span a few ulps long can round to
+                    // its end; it is read from inside the span all the same.
+                    let inside = if last || at >= span[1] {
+                        Side::Before
+                    } else {
+                        Side::After
+                    };
+                    let side = |s: Side| match direction {
+                        SurfaceDirection::U => normal(parameter, at, s, inside),
+                        SurfaceDirection::V => normal(at, parameter, inside, s),
+                    };
+                    let (Some(a), Some(b)) = (side(Side::Before)?, side(Side::After)?) else {
+                        found.skipped += 1;
+                        continue;
+                    };
+                    let angle = angle_of_units(a, b);
+                    if worst.is_none_or(|(w, _)| angle > w) {
+                        worst = Some((angle, at));
+                    }
+                }
+            }
+            if let Some((angle, at)) = worst
+                && angle >= crease_angle
+            {
+                found.creases.push(SurfaceCrease {
+                    direction,
+                    parameter,
+                    angle,
+                    at,
+                });
+            }
+        }
+    }
+    Ok(found)
+}
+
+impl NurbsSurface {
+    /// Cuts the surface along its [`find_surface_creases`] into pieces that
+    /// are smooth across their edges, as far as the sampling shows. The result
+    /// is `out[i][j]`: strip `i` in `u`, and in it piece `j` in `v`, each over
+    /// its own part of the original parameters. With no crease the result is
+    /// one strip of one piece, equal to the surface.
+    ///
+    /// The creases are found once, on the whole surface. A crease that covers
+    /// only part of its line cuts along the whole line, so that every piece
+    /// is a rectangle in the parameters.
+    ///
+    /// Fails as [`find_surface_creases`] does, and with the errors of
+    /// [`split_at_u`](Self::split_at_u) wrapped in [`CreaseError::Nurbs`].
+    pub fn split_at_creases(
+        &self,
+        crease_angle: f64,
+        scale: &NormalScale,
+        tol: Tolerance,
+    ) -> Result<Vec<Vec<Self>>, CreaseError> {
+        let found = find_surface_creases(self, crease_angle, scale, tol)?.creases;
+        let lines = |d: SurfaceDirection| {
+            found
+                .iter()
+                .filter(move |c| c.direction == d)
+                .map(|c| c.parameter)
+        };
+        let mut strips = Vec::new();
+        let mut rest = self.clone();
+        for u in lines(SurfaceDirection::U) {
+            let (head, tail) = rest.split_at_u(u)?;
+            strips.push(head);
+            rest = tail;
+        }
+        strips.push(rest);
+        let mut out = Vec::new();
+        for strip in strips {
+            let mut row = Vec::new();
+            let mut rest = strip;
+            for v in lines(SurfaceDirection::V) {
+                let (head, tail) = rest.split_at_v(v)?;
+                row.push(head);
+                rest = tail;
+            }
+            row.push(rest);
+            out.push(row);
+        }
+        Ok(out)
     }
 }
