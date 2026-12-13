@@ -619,7 +619,7 @@ fn coincidence_is_decided_exactly_not_by_a_rounded_length() {
     // tolerance; the exact length is below it, so the curves join.
     let linear = 0.022_097_086_912_079_61;
     let g = 1.0 / 64.0;
-    assert!(((g * g + g * g) as f64).sqrt() >= linear);
+    assert!((g * g + g * g).sqrt() >= linear);
     let a = first_line();
     let b = curve(
         1,
