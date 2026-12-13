@@ -150,7 +150,8 @@ pub fn least_squares_control_points<const K: usize>(
                 }
             }
         }
-        if !is_finite(&rhs) {
+        // A very short span can make even a basis value infinite.
+        if !is_finite(&rhs) || !basis.values.iter().all(|b| b.is_finite()) {
             return Err(FitError::Overflow);
         }
         system.add_row(from - lo, &basis.values[from - first..to - first], rhs)?;
