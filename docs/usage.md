@@ -226,6 +226,48 @@ assert!(gap < 1e-14);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Lines and circles as splines
+
+`NurbsCurve::from_line` and `NurbsCurve::from_circle` give the spline with the
+same points and the same domain. `from_line_on_plane` and `from_circle_on_plane`
+also give the p-curve on a plane, with the same knots and weights. A circle's
+spline parameter is not its angle, since no rational curve follows the angle.
+`AngleMap` converts between the two: the parameter and the angle agree at the
+joins between arcs, and differ by under 0.02 rad elsewhere.
+
+```rust
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use nurbs::{AngleMap, NurbsCurve};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let circle = Circle::new(frame, 2.0, ParameterRange::new(0.0, 3.0)?, t)?;
+
+let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &frame, t)?;
+let map = AngleMap::from_circle(&circle);
+
+// At a join the parameter is the angle.
+let join = map.joins()[1];
+assert_eq!(map.angle_at(join)?, join);
+// The spline reaches the circle's point at the end of its domain.
+let end = curve.point_at(3.0)?;
+assert!((end.x - 2.0 * 3.0_f64.cos()).abs() < 1e-12);
+// The p-curve is the same point seen in the plane's own (u, v).
+let flat = pcurve.point_at(3.0)?;
+assert!((flat.u - end.x).abs() < 1e-12 && (flat.v - end.y).abs() < 1e-12);
+// Somewhere between joins the parameter and the angle differ a little.
+let angle = map.angle_at(0.5)?;
+assert!(angle != 0.5 && (angle - 0.5).abs() < 0.02);
+assert!((map.parameter_at(angle)? - 0.5).abs() < 1e-14);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,
