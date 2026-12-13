@@ -48,10 +48,10 @@ pub enum NurbsError {
     /// p-curve was asked for on. `distance` is in millimetres and not negative.
     NotOnPlane { index: usize, distance: f64 },
     /// A new weight would be subnormal, which has too few digits to keep the
-    /// curve's shape, and the largest weight leaves no room to scale all of
-    /// them up. The new weight can be one that a split or a restriction would
-    /// go on to drop. It takes a subnormal weight on the same curve as one
-    /// above about `f64::MAX / 2^52`.
+    /// shape, and the largest weight leaves no room to scale all of them up.
+    /// The new weight can be one that a split, a restriction or a curve at a
+    /// constant parameter would go on to drop. It takes a subnormal weight on
+    /// the same curve or surface as one above about `f64::MAX / 2^52`.
     WeightsTooFarApart,
     /// A parameter was outside its knot vector's domain, or NaN.
     ParameterOutOfDomain {

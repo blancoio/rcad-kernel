@@ -1,8 +1,9 @@
 use crate::curve::control_box;
 use crate::deboor::{self, Weight};
+use crate::insert::{self, Polygon};
 use crate::shared::{EvalError, FAST_RATIO_MIN, check_points};
 use crate::wide::{Real, Wide};
-use crate::{KnotVector, MAX_DEGREE, NurbsError};
+use crate::{KnotVector, MAX_DEGREE, NurbsCurve, NurbsError};
 use geometry::{
     BoundingBox, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3, Side, Surface,
     SurfaceDerivatives, Vector3,
@@ -143,6 +144,80 @@ impl NurbsSurface {
     /// inside. The error carries that parameter and its own domain.
     pub fn point_at(&self, u: f64, v: f64) -> Result<Point3, NurbsError> {
         Ok(self.point(u, v)?)
+    }
+
+    /// The same surface with `u` added `times` times to its `u` knots. The
+    /// shape, the parameters and the derivatives stay as they are, to within
+    /// rounding; `times` more rows of control points describe them. Control
+    /// points that the new knot doesn't affect are kept exactly. If a new
+    /// weight would be subnormal, all weights are first scaled by 2^52, which
+    /// leaves the surface alone.
+    ///
+    /// Fails, in this order: if `u` is not strictly inside the `u` domain,
+    /// even for 0 times ([`NurbsError::KnotNotInside`]); if it would then be
+    /// there more than the `u` degree times
+    /// ([`NurbsError::InteriorMultiplicityTooHigh`]); or with
+    /// [`NurbsError::WeightsTooFarApart`].
+    pub fn insert_knot_u(&self, u: f64, times: usize) -> Result<Self, NurbsError> {
+        let (knots, lines) = insert::insert_knot(&self.u_knots, &self.u_lines(), u, times)?;
+        let (points, weights) = across_u(&lines);
+        Self::new(knots, self.v_knots.clone(), points, weights)
+    }
+
+    /// [`insert_knot_u`](Self::insert_knot_u) for `v`.
+    pub fn insert_knot_v(&self, v: f64, times: usize) -> Result<Self, NurbsError> {
+        let (knots, lines) = insert::insert_knot(&self.v_knots, &self.v_lines(), v, times)?;
+        let (points, weights): (Vec<_>, Vec<_>) = lines.into_iter().unzip();
+        let (points, weights) = (points.concat(), weights.concat());
+        Self::new(self.u_knots.clone(), knots, points, weights)
+    }
+
+    /// The curve `v -> S(u, v)` at constant `u`. It has the surface's `v`
+    /// knots exactly, and so its `v` parameter, degree and breaks. At either
+    /// end of the `u` domain its control points and weights are the surface's
+    /// own side, bit for bit.
+    ///
+    /// Where a side of the surface is collapsed, all its control points are
+    /// equal: a curve that stays at one point and has no tangent.
+    ///
+    /// Fails if `u` is NaN or outside the `u` domain, ends included in it
+    /// ([`NurbsError::ParameterOutOfDomain`]), or with
+    /// [`NurbsError::WeightsTooFarApart`], never at the ends.
+    pub fn curve_at_u(&self, u: f64) -> Result<NurbsCurve, NurbsError> {
+        let (points, weights) = at_parameter(&self.u_knots, &self.u_lines(), u)?;
+        NurbsCurve::new(self.v_knots.clone(), points, weights)
+    }
+
+    /// The curve `u -> S(u, v)` at constant `v`, as
+    /// [`curve_at_u`](Self::curve_at_u).
+    pub fn curve_at_v(&self, v: f64) -> Result<NurbsCurve, NurbsError> {
+        let (points, weights) = at_parameter(&self.v_knots, &self.v_lines(), v)?;
+        NurbsCurve::new(self.u_knots.clone(), points, weights)
+    }
+
+    /// The control polygons along `u`, one for each `j`.
+    fn u_lines(&self) -> Vec<Polygon<Point3>> {
+        let nv = self.v_knots.control_point_count();
+        (0..nv)
+            .map(|j| {
+                let at = |i: usize| i * nv + j;
+                let nu = self.u_knots.control_point_count();
+                (
+                    (0..nu).map(|i| self.points[at(i)]).collect(),
+                    (0..nu).map(|i| self.weights[at(i)]).collect(),
+                )
+            })
+            .collect()
+    }
+
+    /// The control polygons along `v`, one for each `i`.
+    fn v_lines(&self) -> Vec<Polygon<Point3>> {
+        let nv = self.v_knots.control_point_count();
+        self.points
+            .chunks(nv)
+            .zip(self.weights.chunks(nv))
+            .map(|(p, w)| (p.to_vec(), w.to_vec()))
+            .collect()
     }
 
     /// Where the control points that act on a pair of spans start in the net,
@@ -359,6 +434,55 @@ impl NurbsSurface {
         }
         out
     }
+}
+
+/// The net and weights, in the order of [`NurbsSurface::new`], of polygons
+/// along `u`, one for each `j`.
+fn across_u(lines: &[Polygon<Point3>]) -> (Vec<Point3>, Vec<f64>) {
+    let rows = lines.first().map_or(0, |line| line.0.len());
+    let points = (0..rows)
+        .flat_map(|i| lines.iter().map(move |line| line.0[i]))
+        .collect();
+    let weights = (0..rows)
+        .flat_map(|i| lines.iter().map(move |line| line.1[i]))
+        .collect();
+    (points, weights)
+}
+
+/// The control points and weights of the curve at `t`, with one of each from
+/// every one of `lines`, which are control polygons on `knots`.
+///
+/// At an end of the domain that is the first or last of each line. Elsewhere
+/// `t` is inserted until it is a knot of full multiplicity, where each line
+/// passes through a control point.
+fn at_parameter(
+    knots: &KnotVector,
+    lines: &[Polygon<Point3>],
+    t: f64,
+) -> Result<Polygon<Point3>, NurbsError> {
+    knots.find_span(t)?;
+    let domain = knots.domain();
+    fn pick(lines: &[Polygon<Point3>], index: impl Fn(usize) -> usize) -> Polygon<Point3> {
+        lines
+            .iter()
+            .map(|(points, weights)| {
+                let i = index(points.len());
+                (points[i], weights[i])
+            })
+            .unzip()
+    }
+    if t == domain.start() {
+        return Ok(pick(lines, |_| 0));
+    }
+    if t == domain.end() {
+        return Ok(pick(lines, |len| len - 1));
+    }
+    let times = knots.degree() - knots.multiplicity(t);
+    let (knots, lines) = insert::insert_knot(knots, lines, t, times)?;
+    // `t` is there `degree` times, and each curve passes through the control
+    // point before the first knot that is not below it.
+    let below = knots.as_slice().partition_point(|&k| k < t);
+    Ok(pick(&lines, |_| below - 1))
 }
 
 impl Surface for NurbsSurface {

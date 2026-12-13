@@ -19,7 +19,10 @@
 //! [`NurbsSurface`] is a rational tensor-product surface in model space, with
 //! its own degree and knots in each parameter. It implements
 //! [`geometry::Surface`]: points by de Boor's algorithm in `v` and then in
-//! `u`, every mixed partial, and the unit normal.
+//! `u`, every mixed partial, and the unit normal. `insert_knot_u` and
+//! `insert_knot_v` add a knot in one parameter and leave the shape alone, and
+//! `curve_at_u` and `curve_at_v` give the [`NurbsCurve`] at a constant
+//! parameter.
 //!
 //! [`NurbsCurve::from_line`] and [`NurbsCurve::from_circle`] turn the analytic
 //! shapes into splines. A circle's spline has the circle's points and domain,
