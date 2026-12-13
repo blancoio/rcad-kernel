@@ -179,8 +179,8 @@ pub(crate) fn assemble(
             next: h[halfedge.next],
             prev: h[halfedge.prev],
             edge: e[halfedge.edge],
-            parent_loop: l[halfedge.parent_loop],
-            pcurve,
+            parent_loop: Some(l[halfedge.parent_loop]),
+            pcurve: Some(pcurve),
         });
     }
     let mut faces = Vec::new();

@@ -217,7 +217,7 @@ fn cycle(record: &BodyRecord, loop_id: StableId) -> BTreeSet<StableId> {
     record
         .halfedges
         .iter()
-        .filter(|h| h.parent_loop == loop_id)
+        .filter(|h| h.parent_loop == Some(loop_id))
         .map(|h| h.id)
         .collect()
 }
@@ -259,7 +259,7 @@ fn assert_same_body(original: &Body, imported: &Body) {
         };
         assert_eq!(links(x), links(y), "halfedge {:?}", x.id);
         assert!(
-            same_pcurve(&x.pcurve, &y.pcurve),
+            same_pcurve(x.pcurve.as_ref().unwrap(), y.pcurve.as_ref().unwrap()),
             "halfedge {:?}: {:?} and {:?}",
             x.id,
             x.pcurve,
@@ -373,7 +373,11 @@ fn a_circle_on_a_turned_plane_has_its_radius_along_both_axes() {
                 end: TAU,
             },
         };
-        assert!(same_pcurve(&on_cap.pcurve, &want), "{:?}", on_cap.pcurve);
+        assert!(
+            same_pcurve(on_cap.pcurve.as_ref().unwrap(), &want),
+            "{:?}",
+            on_cap.pcurve
+        );
     }
 }
 

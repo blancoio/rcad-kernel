@@ -592,7 +592,7 @@ with boundaries, where `B` is the number of boundary cycles.
   - Breaking change to `topology`'s public API; flag it.
   _Depends on: 23a (to avoid a conflict, not for anything in it)._
 
-- [ ] **B2. Free halfedges in records and `validate_structure()`.**
+- [x] **B2. Free halfedges in records and `validate_structure()`.**
   - **Records:** `HalfEdgeRecord`'s loop and p-curve become optional and are
     left out when absent, so existing JSON is unchanged. One without the other
     is a load error.
@@ -774,7 +774,7 @@ The code has one `Tolerance` passed in by the caller, and
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
 
-- [ ] **P6-1. One change report for every operation.** _Decision._
+- [x] **P6-1. One change report for every operation.** _Decision._
   - The type design.md describes ("One change report"), in `kernel`. The drafts call
     it the account. Each entry for the result is one of:
     - **kept:** the operand's entity, with the same ID;
@@ -984,7 +984,7 @@ Rules for every shape in this track:
   _Depends on: G3. Moves existing code: import tests and golden files must not
   change._
 
-- [ ] **G5. `Cone`.** _Decision._
+- [x] **G5. `Cone`.** _Decision._
   - Frame, radius at `v = 0`, and half-angle; `v` runs along the axis. One
     side of the apex only.
   - Half-angle strictly between 0 and 90°. One within the angular tolerance of
@@ -1325,7 +1325,7 @@ holds.
     (`<=` succeeds).
   _Size uncertain: the weighted case may be its own task._ _Depends on: 26._
 
-- [ ] **P4-4. Degree elevation.** _Decision._
+- [x] **P4-4. Degree elevation.** _Decision._
   - Split into Bézier pieces, raise each, then take the added knots out again.
     Each interior knot's multiplicity rises by exactly one.
   - **Decision:** this route. Rejected: a direct formula on the whole curve,
@@ -1351,9 +1351,9 @@ holds.
   - **Boundaries:** just under the angle is smooth; at and just over it is a
     crease; 180 degrees is a crease.
   - Import repair will also use this.
-  _Depends on: 26, 27 for the surface part._
+  _Depends on: 26, 27, 28 for the surface part._
 
-- [ ] **P4-6. Position and tangent match across a boundary.**
+- [x] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
     boundary of two surfaces, or the seam of one. It sits beside task 29's
     curvature measure and samples the same way.
