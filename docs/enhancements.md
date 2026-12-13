@@ -72,7 +72,7 @@ Neither was designed for open boundaries.
 1. **Decide in B3** whether those cases need names of their own. Recommended.
 2. **Keep the current errors.**
 
-**Source.** PR #PRNUM.
+**Source.** PR #120.
 
 ### Winding of mixed line and arc loops
 
