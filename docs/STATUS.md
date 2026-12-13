@@ -1,7 +1,8 @@
 # Status
 
 Every pull request into `main` updates this file. Keep one short line per item.
-The task checklist is [plan.md](plan.md).
+The task checklist is [plan.md](plan.md). How to use the kernel as it
+stands is in [usage.md](usage.md).
 
 ## Milestones
 
@@ -12,7 +13,7 @@ The task checklist is [plan.md](plan.md).
 
 ## Latest numbers
 
-- 295 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 298 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
