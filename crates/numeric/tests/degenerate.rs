@@ -1,12 +1,11 @@
 //! Task 14b: the near-collinear and near-coplanar corpus, phase 2's
 //! regression target.
 //!
-//! Each case keeps two answers. `exact` is the true sign, worked out by hand
-//! from how the points were built, never from the code under test. `phase1`
-//! is what the plain `f64` predicates of task 14a answer now, wrong or not,
-//! and is what these tests assert. Where the two differ, phase 1 is wrong.
-//! Phase 2 should make `phase1` equal `exact` everywhere; updating these
-//! values then is a test change to record in docs/test-changes.md.
+//! Each case's `exact` answer is the true sign, worked out by hand from how
+//! the points were built, never from the code under test. Phase 1's plain
+//! `f64` predicates got many of them wrong; the comments keep what they
+//! answered. Since task 16 the predicates are exact, and these tests assert
+//! the exact answer everywhere (docs/test-changes.md, "Exact orientation").
 //!
 //! The points are one or a few units in the last place off a line or plane
 //! through points much farther away. Every coordinate is exactly
@@ -35,14 +34,14 @@ fn index(sign: Sign) -> usize {
 }
 
 /// How many cases of a sweep fall in each pair of answers:
-/// `table[exact][phase1]`, in the order negative, zero, positive. Only the
+/// `table[exact][answer]`, in the order negative, zero, positive. Only the
 /// diagonal is right.
 type Table = [[usize; 3]; 3];
 
 fn tabulate(cases: impl Iterator<Item = (Sign, Sign)>) -> Table {
     let mut table = [[0; 3]; 3];
-    for (exact, phase1) in cases {
-        table[index(exact)][index(phase1)] += 1;
+    for (exact, answer) in cases {
+        table[index(exact)][index(answer)] += 1;
     }
     table
 }
@@ -77,52 +76,53 @@ fn the_line_sweep_has_the_signs_it_claims() {
     assert_eq!(orient2d(near_line(0, 0), Q, R), Some(Sign::Zero));
 }
 
-/// One unit in the last place above the line, `orient2d` says it is on it.
+/// One unit in the last place above the line. Phase 1 said it was on it.
 #[test]
-fn just_off_a_line_reads_as_on_it() {
+fn just_off_a_line_is_off_it() {
     let p = near_line(0, 1);
-    let (exact, phase1) = (Sign::Positive, Sign::Zero);
-    assert_eq!(line_exact(0, 1), exact);
-    assert_eq!(orient2d(p, Q, R), Some(phase1));
+    assert_eq!(line_exact(0, 1), Sign::Positive);
+    assert_eq!(orient2d(p, Q, R), Some(Sign::Positive));
 }
 
-/// One point, three rotations of the same triangle, three answers. Exactly,
-/// all are positive. Rotating the points is meant to change nothing, which
-/// task 14a tests on exact inputs.
+/// One point, three rotations of the same triangle. Phase 1 gave three
+/// answers: positive, negative and zero.
 #[test]
-fn rotating_the_points_changes_the_answer() {
+fn rotating_the_points_keeps_the_answer() {
     let p = near_line(41, 48);
     assert_eq!(line_exact(41, 48), Sign::Positive);
     assert_eq!(orient2d(p, Q, R), Some(Sign::Positive));
-    assert_eq!(orient2d(Q, R, p), Some(Sign::Negative));
-    assert_eq!(orient2d(R, p, Q), Some(Sign::Zero));
+    assert_eq!(orient2d(Q, R, p), Some(Sign::Positive));
+    assert_eq!(orient2d(R, p, Q), Some(Sign::Positive));
 }
 
-/// Every `p` with `i` and `j` below 256, under each rotation. None of the
-/// three is right everywhere, and the middle one gives the wrong sign, not
-/// just a false zero, 672 times.
+/// Every `p` with `i` and `j` below 256, under each rotation. Every answer
+/// is exact. Phase 1 was wrong in each rotation, and in the middle one gave
+/// the wrong sign, not just a false zero, 672 times.
 #[test]
 fn near_collinear_sweep() {
     type Rotation = fn([f64; 2]) -> Option<Sign>;
     let rotations: [(Rotation, Table); 3] = [
+        // Phase 1: [[26894, 5746, 0], [0, 256, 0], [0, 5746, 26894]].
         (
             |p| orient2d(p, Q, R),
-            [[26894, 5746, 0], [0, 256, 0], [0, 5746, 26894]],
+            [[32640, 0, 0], [0, 256, 0], [0, 0, 32640]],
         ),
+        // Phase 1: [[26654, 5650, 336], [0, 256, 0], [336, 5650, 26654]].
         (
             |p| orient2d(Q, R, p),
-            [[26654, 5650, 336], [0, 256, 0], [336, 5650, 26654]],
+            [[32640, 0, 0], [0, 256, 0], [0, 0, 32640]],
         ),
+        // Phase 1: [[29764, 2876, 0], [0, 256, 0], [0, 2876, 29764]].
         (
             |p| orient2d(R, p, Q),
-            [[29764, 2876, 0], [0, 256, 0], [0, 2876, 29764]],
+            [[32640, 0, 0], [0, 256, 0], [0, 0, 32640]],
         ),
     ];
     for (n, (rotation, recorded)) in rotations.into_iter().enumerate() {
         let cases = (0..256).flat_map(|i| (0..256).map(move |j| (i, j)));
         let table = tabulate(cases.map(|(i, j)| {
-            let phase1 = rotation(near_line(i, j)).unwrap();
-            (line_exact(i, j), phase1)
+            let answer = rotation(near_line(i, j)).unwrap();
+            (line_exact(i, j), answer)
         }));
         assert_eq!(table, recorded, "rotation {n}");
     }
@@ -157,40 +157,38 @@ fn the_plane_sweep_has_the_signs_it_claims() {
     assert_eq!(orient3d(A, B, C, near_plane(0, 0)), Some(Sign::Zero));
 }
 
-/// Above the plane by 7 units in the last place, `orient3d` says below.
+/// Above the plane by 7 units in the last place. Phase 1 said below.
 #[test]
-fn just_above_a_plane_reads_as_below() {
-    let (exact, phase1) = (Sign::Positive, Sign::Negative);
-    assert_eq!(plane_exact(17, 5), exact);
-    assert_eq!(orient3d(A, B, C, near_plane(17, 5)), Some(phase1));
+fn just_above_a_plane_is_above_it() {
+    assert_eq!(plane_exact(17, 5), Sign::Positive);
+    assert_eq!(orient3d(A, B, C, near_plane(17, 5)), Some(Sign::Positive));
 }
 
-/// Below the plane, `orient3d` says on it.
+/// Below the plane. Phase 1 said on it.
 #[test]
-fn just_below_a_plane_reads_as_on_it() {
-    let (exact, phase1) = (Sign::Negative, Sign::Zero);
-    assert_eq!(plane_exact(0, 1), exact);
-    assert_eq!(orient3d(A, B, C, near_plane(0, 1)), Some(phase1));
+fn just_below_a_plane_is_below_it() {
+    assert_eq!(plane_exact(0, 1), Sign::Negative);
+    assert_eq!(orient3d(A, B, C, near_plane(0, 1)), Some(Sign::Negative));
 }
 
-/// Exactly on the plane, `orient3d` says below.
+/// Exactly on the plane. Phase 1 said below.
 #[test]
-fn on_a_plane_reads_as_off_it() {
-    let (exact, phase1) = (Sign::Zero, Sign::Negative);
-    assert_eq!(plane_exact(18, 9), exact);
-    assert_eq!(orient3d(A, B, C, near_plane(18, 9)), Some(phase1));
+fn on_a_plane_is_on_it() {
+    assert_eq!(plane_exact(18, 9), Sign::Zero);
+    assert_eq!(orient3d(A, B, C, near_plane(18, 9)), Some(Sign::Zero));
 }
 
-/// Every `d` with `i` below 256 and `j` below 128. Unlike the line, this
-/// goes wrong in every way: wrong signs, false zeros, and points on the plane
-/// read as off it.
+/// Every `d` with `i` below 256 and `j` below 128. Every answer is exact.
+/// Phase 1 went wrong in every way here: wrong signs, false zeros, and
+/// points on the plane read as off it.
 #[test]
 fn near_coplanar_sweep() {
     let cases = (0..256).flat_map(|i| (0..128).map(move |j| (i, j)));
     let table = tabulate(cases.map(|(i, j)| {
-        let phase1 = orient3d(A, B, C, near_plane(i, j)).unwrap();
-        (plane_exact(i, j), phase1)
+        let answer = orient3d(A, B, C, near_plane(i, j)).unwrap();
+        (plane_exact(i, j), answer)
     }));
-    let recorded = [[14144, 1324, 788], [53, 35, 40], [717, 1293, 14374]];
+    // Phase 1: [[14144, 1324, 788], [53, 35, 40], [717, 1293, 14374]].
+    let recorded = [[16256, 0, 0], [0, 128, 0], [0, 0, 16384]];
     assert_eq!(table, recorded);
 }

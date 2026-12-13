@@ -7,8 +7,8 @@ stands is in [usage.md](usage.md).
 ## Milestones
 
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
-- [ ] Phase 2, exact arithmetic: 1 of 6 tasks done. Scope settled; next:
-  exact orientation and coincidence, then a loop-winding check
+- [ ] Phase 2, exact arithmetic: 2 of 6 tasks done. Orientation is exact;
+  next: exact coincidence, then a loop-winding check
 - [ ] Phase 3, NURBS and fitting: 0 of 13 tasks done. Planned, not started:
   spline curves and surfaces, and fitting splines to points
 - [ ] STEP track, AP242 export and import: 0 of 4 tasks done. Planned,
@@ -17,7 +17,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 319 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 329 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
