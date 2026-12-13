@@ -12,9 +12,10 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
-  breaks and one-sided derivatives, and an undefined normal is decided by
-  one rule; next: scaled shape checks, the records crate
+- [ ] Phase 3, NURBS and fitting: 3 of 14 tasks done. Shapes can report
+  breaks and one-sided derivatives, an undefined normal is decided by
+  one rule, and the `nurbs` crate has knot vectors and NURBS curve points
+  (de Boor) with basis values; next: scaled shape checks, the records crate
 - [ ] STEP track, AP242 export and import: 3 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, and reads any Part 21 file back into untyped
@@ -24,7 +25,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 644 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 688 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
@@ -32,6 +33,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- New crate `nurbs`: `KnotVector`, `NurbsCurve` (`point_at`), `BasisValues`, `NurbsError`, `MAX_DEGREE`, `MAX_KNOT`. Nothing else changed.
 - `Face::same_sense()` and `Body::set_face_sense()` are new, and `FaceRecord`
   has a new `same_sense` field, left out of JSON when `true` and read as `true`
   when absent (`#[serde(default, skip_serializing_if)]`), so existing JSON is
