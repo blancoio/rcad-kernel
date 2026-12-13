@@ -1,5 +1,8 @@
 # Tracks before and alongside phase 4 (draft)
 
+**B1-B7, T1, T2, S0-S7, G3-G11 and X2 are in plan.md since PR #TBD,** and where
+the wording differs plan.md holds. The rest is still a draft.
+
 **Draft, not approved.** Proposed text for [plan.md](../plan.md). Nothing here
 is a task until the owner approves it and it is pasted there. Checked against
 the code at `c8c4d0b`. Labels are provisional; plan numbers are given when the
@@ -596,7 +599,7 @@ Rules for every shape in this track:
   _Depends on: B2._
 
 - [ ] **S2. Bodies for tests.** _Decision._
-  - An unpublished crate, as `shape-checks` is, that builds a box, a cylinder
+  - An unpublished crate, as `shape-checks` is, that builds a box, a cylinder,
     a block with a hole, half a cylinder and, once B4 is in, a sheet, from sizes
     and a placement. G2, G5, G6 and G7
     add placed bodies, frustum, sphere and torus.

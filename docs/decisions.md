@@ -894,3 +894,12 @@ design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.
 - Where the draft blocks left an accepted decision unsaid, the text adds it: an imported body's growth limit is measured from its import tolerance, import stores the gap it measured on each entity, a boolean consumes its operands, and a collapsed side is not written to STEP. Rejected: the import tolerance on every entity, which makes every imported edge look as loose as the worst one could be.
   Revisit: the measured gaps, when real files are tried; the change is in STEP import only.
 - Groups 4 and 5 (import repair, file formats, rendering) are left for their own PR. Rejected: one PR for all five, which is too long to review and mixes in questions still open.
+
+## PR #TBD — 2026-12-12
+
+plan.md takes the shared tasks that phase 4's first version waits for, from docs/drafts/tracks.md.
+- The tasks keep their draft labels (B1, T1, S3). Rejected: continuing plan.md's numbers, since the drafts refer to these tasks hundreds of times and every reader would need a table to match them.
+  Revisit: cheap until tasks are done and cited in merged PRs.
+- B7, which replaces the two-sided sheets, goes in although phase 4 doesn't wait for it, so that the body-kind work ends without two ways to store a sheet. Rejected: leaving it in the drafts.
+- S6 reads only patches bounded by constant-parameter edges, and fits the p-curve of an edge that runs along one with another parameter, such as a circle shared with a cylinder. Rejected: an exact line there, which is the right path at the wrong parameter; and trimmed patches now, which need phase 5's nearest-point search.
+  Revisit: when phase 5 has that search; trimmed patches become a task of their own.
