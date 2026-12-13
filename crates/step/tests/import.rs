@@ -439,6 +439,55 @@ fn a_bound_against_its_loop_imports_to_the_same_body() {
     assert_same_body(&corpus("box"), &imported(&text).body);
 }
 
+// A face with one bound may give it as a plain FACE_BOUND.
+#[test]
+fn a_lone_face_bound_is_the_outer_bound() {
+    let text = edit(
+        SHEET,
+        "#48=FACE_OUTER_BOUND('',#47,.T.);",
+        "#48=FACE_BOUND('',#47,.T.);",
+    );
+    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+}
+
+#[test]
+fn several_bounds_with_none_outer_are_malformed() {
+    let text = edit(
+        SHEET,
+        "#59=EDGE_LOOP('rcad:17',(#55,#56,#57,#58));",
+        "#59=EDGE_LOOP('rcad:17',(#55,#56,#57,#58));\n#100=CARTESIAN_POINT('',(0.5,0.5,0.0));\n#101=VERTEX_POINT('rcad:90',#100);\n#102=VERTEX_LOOP('rcad:91',#101);\n#103=FACE_BOUND('',#102,.T.);",
+    );
+    let text = edit(
+        &text,
+        "#60=FACE_OUTER_BOUND('',#59,.T.);",
+        "#60=FACE_BOUND('',#59,.T.);",
+    );
+    let text = edit(
+        &text,
+        "#66=ADVANCED_FACE('rcad:18',(#60),",
+        "#66=ADVANCED_FACE('rcad:18',(#60,#103),",
+    );
+    match import_error(&text) {
+        ImportError::Malformed {
+            keyword, instance, ..
+        } => {
+            assert_eq!((keyword.as_str(), instance), ("ADVANCED_FACE", 66))
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+// Some writers give whole numbers without a decimal point.
+#[test]
+fn integers_are_read_as_reals() {
+    let text = edit(
+        SHEET,
+        "#17=CARTESIAN_POINT('',(1.0,0.0,0.0));",
+        "#17=CARTESIAN_POINT('',(1,0,0));",
+    );
+    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+}
+
 // Stable IDs.
 
 #[test]
