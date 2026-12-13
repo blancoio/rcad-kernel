@@ -507,6 +507,37 @@ first. It stays banded.
 
 **Source.** PR #140, case S2 of `crates/fit/tests/corpus_hard_inputs.rs`.
 
+### The p-curve bound takes one bound per shape, not per span
+
+**Limit.** `pcurve_error_bound` takes one bound on each derivative of the curve, of the surface and of each coordinate of the p-curve, over the whole shape (`derivative_bounds`, `partial_bounds`). On a long or uneven spline, an interval where the shape is gentle pays for its worst span.
+
+**When it matters.** A spline with one tight turn among long gentle spans: every interval is cut as finely as the tight turn needs, so a fit takes more samples than it must, and may reach its sample budget.
+
+**Options**
+
+1. **Bounds per span**, from the hodograph of the span's own control points, asked for by each interval. Recommended.
+2. **A sub-net**: only the part of a surface's net that the p-curve's box reaches.
+
+**Cost.** Option 1 gives the bounds in `crates/nurbs/src/bounds.rs` a range of spans, and `Setup::interval` in `crates/fit/src/pcurve_bound.rs` asks for the bound of its own interval.
+
+**Source.** Task S7, parts 1 and 2.
+
+### The p-curve may leave the surface's domain between samples
+
+**Limit.** The p-curve's samples are checked against the surface's domain, exactly. Between two samples `p(t)` may leave it by up to its rate times half the interval, and nothing checks that, so the bound assumes it does not.
+
+**When it matters.** An edge that runs along the boundary of its face's domain, such as the rim of a cut cylinder whose `v` range is exactly the edge's extent: a sample can land an ulp outside and fail with `Geometry(ParameterOutOfDomain)`, and between samples the p-curve can leave unchecked.
+
+**Options**
+
+1. **Check the p-curve's control-point box against the domain**, since a spline stays in the hull of its control points; refuse or report when it leaves. Recommended.
+2. **Clamp** `(u, v)` to the domain, which hides a fault in the map or the fit.
+3. **Leave it to the geometric check** of an edge against its faces (S3).
+
+**Cost.** Option 1 is a few lines in `Setup::new` in `crates/fit/src/pcurve_bound.rs` and a new error variant.
+
+**Source.** Task S7, part 2.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces
