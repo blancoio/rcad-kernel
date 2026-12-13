@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the change report in the `kernel` crate and test bodies | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the change report in the `kernel` crate, test bodies and the cone | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
@@ -148,7 +148,7 @@ starts:
 ```mermaid
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
-    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder<br/>p-curves: Line2, Circle2, Ellipse2"]
+    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder, Cone<br/>p-curves: Line2, Circle2, Ellipse2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape, splines too"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]

@@ -1386,3 +1386,10 @@ Task G5, part 2, `Surface for Cone`.
   Revisit: if a face size becomes available to `normal`; replace the stored tolerance in `Cone` (crates/geometry/src/cone.rs) and change the trait for every shape, which is expensive.
 - The bounding box finds its extremes itself, one rim at a time. Rejected: G3's `arc_bounding_box` (crates/geometry/src/circle.rs), which takes one positive radius and cannot hold a rim of radius zero at the apex or slightly negative past it; a `Circle` per rim, for the same reason.
   Revisit: when G6 and G7 need the same for the sphere and torus; let `arc_bounding_box` take a signed radius and call it once per rim from `Cone::bounding_box`. Cheap to reverse; one method. Listed in docs/enhancements.md.
+
+## PR #168 — 2026-12-13
+
+Task G5, part 3, records and STEP.
+- A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
+- STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
+  Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
