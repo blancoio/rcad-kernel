@@ -15,8 +15,12 @@
 //!   errors (`errors.rs`);
 //! - rows 4 to 6: a line, circle and ellipse on a cylinder, and the angle
 //!   grid (`cylinder.rs`, `cylinder_bounds.rs`, `grid.rs`); the properties
-//!   of orientation, rotation, translation and scale (`properties.rs`).
+//!   of orientation, rotation, translation and scale (`properties.rs`);
+//! - rows 7 to 9: a line (a ruling), circle and ellipse on a cone
+//!   (`cone.rs`, `cone_bounds.rs`).
 
+mod cone;
+mod cone_bounds;
 mod cylinder;
 mod cylinder_bounds;
 mod errors;

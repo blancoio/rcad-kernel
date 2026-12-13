@@ -386,3 +386,11 @@ pub fn wrap(x: f64) -> f64 {
 pub fn cylinder(f: Frame, radius: f64) -> Cylinder {
     Cylinder::new(f, radius, FULL, range(-100.0, 100.0), tol()).unwrap()
 }
+
+// ---- Cones ------------------------------------------------------------------
+
+/// A cone of half angle `atan(slope)`, so that its radius at `v` is
+/// `radius + v * slope`. `slope` 3/4 has sine 3/5 and cosine 4/5.
+pub fn cone(f: Frame, radius: f64, slope: f64) -> Cone {
+    Cone::new(f, radius, slope.atan(), FULL, range(0.0, 8.0), tol()).unwrap()
+}
