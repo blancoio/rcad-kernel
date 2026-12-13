@@ -766,6 +766,8 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 
 Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
 
+Edit (2026-12-13): The walk that moves each p-curve of a cylinder face by whole turns is now `geometry::place_loops` (task G8), which STEP import calls. Two rules changed. The first p-curve of a loop is put in `(-π, π]` from its own start, not from its vertex's angle; the two differ only within rounding of ±π, and then by a whole turn of the whole face. The full-turn fit now counts lone vertices, and if any p-curve or vertex still lies outside the turn, the moves back are undone in full, where import kept them. No existing import test or golden file changed.
+
 ## PR #90 — 2026-12-12
 
 Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solver shapes, two mutation-test gaps.
