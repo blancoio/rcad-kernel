@@ -55,7 +55,10 @@ impl NurbsCurve {
     ///
     /// Fails with [`NurbsError::KnotsCollide`] if two distinct knots, the ends
     /// included, are so close that rounding loses their order: merging them
-    /// would change the curve. The lowest such pair is named.
+    /// would change the curve. The lowest such pair is named. A reversed curve
+    /// can itself be refused: `a + b` is rounded in the binade of the larger
+    /// end, so a knot one ulp inside the smaller end can mirror back onto the
+    /// other end.
     pub fn reversed(&self) -> Result<Self, NurbsError> {
         let (knots, points, weights) =
             reverse::<Point3>(self.knots(), self.control_points(), self.weights())?;
