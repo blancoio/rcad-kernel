@@ -87,6 +87,22 @@ impl NurbsCurve2 {
         Ok(self.core.point_at(t)?)
     }
 
+    /// The same curve with `t` added `times` times to its knots. The shape,
+    /// the parameter and the derivatives stay as they are, to within
+    /// rounding; `times` more control points describe them. Control points
+    /// that the new knot doesn't affect are kept exactly. If a new weight
+    /// would be subnormal, all weights are first scaled by 2^52, which leaves
+    /// the curve alone.
+    ///
+    /// Fails if `t` is not strictly inside the domain, if it would then be
+    /// there more than `degree` times, or with
+    /// [`NurbsError::WeightsTooFarApart`].
+    pub fn insert_knot(&self, t: f64, times: usize) -> Result<Self, NurbsError> {
+        Ok(Self {
+            core: self.core.insert_knot(t, times)?,
+        })
+    }
+
     fn package(
         &self,
         t: f64,

@@ -906,6 +906,15 @@ plan.md takes the shared tasks that phase 4's first version waits for, from docs
 - S6 reads only patches bounded by constant-parameter edges, and fits the p-curve of an edge that runs along one with another parameter, such as a circle shared with a cylinder. Rejected: an exact line there, which is the right path at the wrong parameter; and trimmed patches now, which need phase 5's nearest-point search.
   Revisit: when phase 5 has that search; trimmed patches become a task of their own.
 
+## PR #106 — 2026-12-12
+
+Task 26, first half.
+- Knots are inserted one at a time by Boehm's rule (The NURBS Book, ch. 5), with points and weights blended as a pair, as de Boor's step does. Rejected: blending weighted points `w P` and dividing afterwards, which overflows for large coordinates and loses digits for uneven weights; and inserting all copies at once, which saves little at these degrees.
+- Each new coordinate and weight is clamped between the two it came from, so a shared coordinate stays exact. Rejected: leaving the rounding, which lets a flat curve leave its plane by an ulp.
+- If a new weight would be subnormal, all weights are scaled by 2^52, and if that overflows it is an error. Rejected: rounding the weight, which changes the shape; and always scaling, which changes weights that need no change.
+  Revisit: if fitting or STEP import needs a weight-ratio limit.
+- A knot at an end of the domain is an error even when inserted 0 times. Rejected: accepting it as no change, which makes the answer depend on the count.
+
 ## PR #107 — 2026-12-12
 
 plan.md takes phase 4's tasks from docs/drafts/phase-4.md.

@@ -24,6 +24,9 @@ pub enum NurbsError {
         multiplicity: usize,
         max: usize,
     },
+    /// A knot to insert was at an end of the domain, outside it, or NaN. The
+    /// ends of a clamped knot vector already hold all the knots they may.
+    KnotNotInside { knot: f64, domain: ParameterRange },
     /// The number of control points did not match the knots.
     ControlPointCountMismatch { expected: usize, found: usize },
     /// The number of weights did not match the knots.
@@ -32,6 +35,10 @@ pub enum NurbsError {
     NonFinitePoint { index: usize },
     /// A weight was zero, negative, NaN or infinite.
     InvalidWeight { index: usize, weight: f64 },
+    /// A new weight would be subnormal, which has too few digits to keep the
+    /// curve's shape, and the largest weight leaves no room to scale all of
+    /// them up.
+    WeightsTooFarApart,
     /// A parameter was outside the knot vector's domain, or NaN.
     ParameterOutOfDomain {
         parameter: f64,
@@ -98,6 +105,15 @@ impl fmt::Display for NurbsError {
                     f,
                     "weight {index} is {weight}, not a positive finite number"
                 )
+            }
+            Self::KnotNotInside { knot, domain } => write!(
+                f,
+                "knot {knot} is not strictly inside the domain [{}, {}]",
+                domain.start(),
+                domain.end()
+            ),
+            Self::WeightsTooFarApart => {
+                write!(f, "the weights are too far apart to store a blend of them")
             }
             Self::ParameterOutOfDomain { parameter, domain } => write!(
                 f,
