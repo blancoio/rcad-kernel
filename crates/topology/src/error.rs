@@ -16,10 +16,15 @@ pub enum TopologyError {
     LoopHasEdges,
     /// The operation would remove a vertex that other edges still use.
     VertexHasOtherEdges,
-    /// The operation would remove a shell that has more than one loop.
-    ShellHasOtherLoops,
+    /// The operation would remove a shell that has more than one face.
+    ShellHasOtherFaces,
     /// The operation would remove a face that has holes.
     FaceHasOtherLoops,
+    /// The operation needs the outer loop of a face, and this loop is a hole.
+    NotOuterLoop,
+    /// The operation needs an edge with two different vertices, and both ends
+    /// of this one are the same vertex.
+    ClosedEdge,
     /// The operation needs two corners of one loop.
     CornersInDifferentLoops,
     /// The operation needs a hole in the same face as the other corner, and
@@ -47,8 +52,10 @@ impl fmt::Display for TopologyError {
             Self::IdsExhausted => write!(f, "no stable IDs left"),
             Self::LoopHasEdges => write!(f, "loop has edges, expected a lone vertex"),
             Self::VertexHasOtherEdges => write!(f, "vertex is used by other edges"),
-            Self::ShellHasOtherLoops => write!(f, "shell has other loops"),
+            Self::ShellHasOtherFaces => write!(f, "shell has other faces"),
             Self::FaceHasOtherLoops => write!(f, "face has holes"),
+            Self::NotOuterLoop => write!(f, "loop is a hole, not the outer loop of its face"),
+            Self::ClosedEdge => write!(f, "both ends of the edge are the same vertex"),
             Self::CornersInDifferentLoops => write!(f, "corners are in different loops"),
             Self::NotAnotherHole => write!(f, "corner is not in another hole of the face"),
             Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
