@@ -344,6 +344,28 @@ by `check_normal` as a failure.
 
 **Source.** PR #167, task G5.
 
+### Revolutions: a control polygon past the axis
+
+**Limit.** `revolve_spline` refuses a spline when any control point is at least
+the linear tolerance past the axis (`ProfileCrossesAxis`), though the curve
+itself may stay on one side: a control polygon reaches beyond its curve. A
+circle or a line is tested exactly, on the arc or at its ends, so a circle is
+accepted where its own spline, given to `revolve_spline`, is refused.
+
+**When it matters.** A curve that runs close to the axis, within about its own
+bulge, such as a fitted arc that nearly touches it.
+
+**Options**
+
+1. **Leave it.** Recommended: the caller can move the curve off the axis or
+   pass a circle, and a refusal is safe.
+2. **Subdivide by knot insertion until conclusive,** with a depth cap. Needs a
+   stopping rule for a curve that grazes the axis.
+
+**Cost.** Small for option 2 in `Profile::check_crossing`, plus the cap's rule.
+
+**Source.** P4-8 part 1.
+
 ### A closed path's frames do not close
 
 **Limit.** The rotation-minimising frames of a closed path come back to the start
