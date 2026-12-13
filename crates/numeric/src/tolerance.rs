@@ -3,11 +3,13 @@ use std::fmt;
 
 /// A per-entity linear/angular precision, not a global constant.
 ///
-/// Individual edges and vertices may eventually carry a looser `Tolerance`
-/// than the session default (Parasolid/ACIS-style tolerant modeling; the
-/// kernel does not implement this yet) — see docs/design.md's Tolerance model,
-/// Tier 2. Keeping this a value rather than a constant means that can be
-/// added later without touching call sites.
+/// Individual edges and vertices may carry a looser linear value than the
+/// session default (Parasolid/ACIS-style tolerant modeling) — see
+/// docs/design.md's Tolerance model, Tier 2. The topology crate stores that
+/// value as a plain `f64` on each vertex and edge, and
+/// [`Tolerance::with_linear_at_least`] combines it with the session's
+/// `Tolerance`. Keeping this a value rather than a constant means call sites
+/// do not change.
 ///
 /// # Dynamic range
 ///
@@ -67,6 +69,33 @@ impl Tolerance {
             Ok(Self { linear, angular })
         } else {
             Err(ToleranceError::NotPositiveFinite)
+        }
+    }
+
+    /// This tolerance with its linear value raised to `linear`, if that is
+    /// larger. The angular value is kept.
+    ///
+    /// The comparison is strict: a `linear` equal to or below this one gives
+    /// back `self` bit for bit, and a larger one is used exactly as given. So
+    /// the result's linear value is always one of the two inputs, and the
+    /// order of several calls does not matter.
+    ///
+    /// Used to widen the session's tolerance by the stored value of a vertex
+    /// or an edge.
+    ///
+    /// # Errors
+    ///
+    /// [`ToleranceError::NotPositiveFinite`] if `linear` is zero (either
+    /// sign), negative, NaN or infinite. This is checked before the
+    /// comparison, so an invalid value below this tolerance is still an error.
+    pub fn with_linear_at_least(self, linear: f64) -> Result<Self, ToleranceError> {
+        if !is_positive_finite(linear) {
+            return Err(ToleranceError::NotPositiveFinite);
+        }
+        if linear > self.linear {
+            Ok(Self { linear, ..self })
+        } else {
+            Ok(self)
         }
     }
 

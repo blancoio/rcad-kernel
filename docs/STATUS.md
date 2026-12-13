@@ -98,7 +98,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2003 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2029 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -110,6 +110,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear value to a
+  given one if that is larger, keeps the angular value, and refuses a value that is
+  not positive and finite with `ToleranceError::NotPositiveFinite`. Nothing else
+  changed.
 - `topology`: `BodyKind` (`Solid` or `Sheet`, non-exhaustive) is new, with
   `Body::kind` and `Body::set_kind`. A new body is a solid. Breaking:
   `BodyRecord` has a `kind` field, so a struct literal needs it. JSON is
