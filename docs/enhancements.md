@@ -1239,13 +1239,16 @@ next and knots packed closely can collide (see the entry above).
 **Source.** This session's measurement of reversed curves of 1 to 500 knots at
 degrees 1 to 25 (task P4-2).
 
-### Removing a fully repeated knot at high degree is badly conditioned
+### Long chains of knot operations lose digits at a high degree
 
-**Limit.** After `remove_knot` takes out a knot of full multiplicity (`p`
-copies) at degree 12 or more, the curve changed by up to about 3e9 ulps of its
-size. The returned bound stayed honest: it was above the true change in every
-measured run. A knot removed one copy at a time, or at a low degree, lost a
-few ulps.
+**Limit.** In a chain of 64 operations that repeats insert, split, join,
+reverse and the removal of a knot's `p` copies, the curve drifted by up to
+about 3e9 ulps of its size at degree 25, 7.6e4 at degree 16 and 1.8e3 at
+degree 12. At degree 8 or less it stayed under about 1.2e3 ulps. The
+measurement did not separate the steps, so how much comes from the removals
+and how much from the reversals (see "Reversing a curve with many knots drifts
+its parameters") is not known. The bound `remove_knot` returned stayed honest: it was above
+the true change in every measured run.
 
 **When it matters.** For P4-10, compatible sections, which raises curves to a
 common degree: `elevate_degree` takes each added knot out again, so it meets
@@ -1261,8 +1264,9 @@ use to a loft.
    solves for the removed control points from the nearer side of the knot, so
    that the large cancelling terms do not appear.
 
-**Source.** This session's measurement of knot removals at degrees 1 to 25
-(tasks P4-3 and P4-4).
+**Source.** A measurement of chains of knot operations at degrees 1 to 25,
+made during the freeze before the release of PRs #158 to #168 (tasks P4-3 and
+P4-4).
 
 ## Operations
 
