@@ -166,8 +166,11 @@ pub enum ImportError {
     /// The `EDGE_CURVE` at `instance` is not used exactly once each way, so
     /// its two sides cannot be paired.
     EdgeNotPaired { instance: u32 },
-    /// The edge curve at `edge` does not lie on the surface of the face at
-    /// `face`.
+    /// The vertex at `vertex` is not within the import tolerance of the
+    /// curve of the edge at `edge`, which it bounds.
+    VertexOffCurve { vertex: u32, edge: u32 },
+    /// The edge curve at `edge` is not within the import tolerance of the
+    /// surface of the face at `face`, or cannot lie on it at all.
     CurveOffSurface { edge: u32, face: u32 },
     /// A curve or surface built from the entity at `instance` was refused by
     /// its constructor.
@@ -212,6 +215,10 @@ impl fmt::Display for ImportError {
             Self::EdgeNotPaired { instance } => write!(
                 f,
                 "#{instance} (EDGE_CURVE) is not used exactly once each way"
+            ),
+            Self::VertexOffCurve { vertex, edge } => write!(
+                f,
+                "#{vertex} (VERTEX_POINT) is off the curve of #{edge} (EDGE_CURVE)"
             ),
             Self::CurveOffSurface { edge, face } => write!(
                 f,

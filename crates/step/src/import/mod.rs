@@ -3,6 +3,7 @@
 
 mod assemble;
 mod file;
+mod gaps;
 mod model;
 mod pcurves;
 
@@ -72,10 +73,16 @@ pub struct ImportedBody {
 /// [`ImportedBody::ids`] says which. Either way `ids` never gives out an ID
 /// of the body again.
 ///
+/// Gaps are checked at `options.tolerance`: each vertex against the point
+/// where its edge's curve is trimmed for it, exactly, and each edge's curve
+/// against the surface of each face it bounds. A gap strictly under the
+/// tolerance is accepted and kept as it is; one at or over it is an error.
+/// Lengths must be in millimetres.
+///
 /// Fails on the first entity the kernel cannot represent, or that does not
-/// fit the others, naming its keyword and instance number; and if the body
-/// fails [`Body::validate`] at `options.tolerance`. Nothing is skipped or
-/// repaired.
+/// fit the others, naming its keyword and instance number; on the first
+/// gap; and if the body fails [`Body::validate`] at `options.tolerance`.
+/// Nothing is skipped or repaired.
 pub fn import_body(
     file: &Part21File,
     options: &ImportOptions,
@@ -83,6 +90,7 @@ pub fn import_body(
 ) -> Result<ImportedBody, ImportError> {
     let model = model::read_model(file)?;
     let derived = pcurves::derive(&model, options.tolerance)?;
+    gaps::check(&model, &derived, options.tolerance)?;
     let (body, origin) = assemble::assemble(&model, &derived, options.tolerance, ids)?;
     Ok(ImportedBody {
         body,

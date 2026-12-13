@@ -4,7 +4,7 @@
 
 use super::file::{self, Inst, instance, simple, stable_number};
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
-use crate::{ImportError, InstanceId, Part21File};
+use crate::{ImportError, InstanceId, Part21File, Value};
 use geometry::Point3;
 use std::collections::HashMap;
 
@@ -153,6 +153,7 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
             });
         }
     };
+    check_length_unit(file, &root)?;
     let shell = shell_of(file, root)?;
 
     let mut reader = Reader {
@@ -181,6 +182,76 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
         loops: reader.loops,
         faces: reader.faces,
     })
+}
+
+/// Fails unless the representation holding `root` gives lengths in
+/// millimetres, the kernel's unit. Angles are not checked: no entity the
+/// importer reads holds one.
+fn check_length_unit(file: &Part21File, root: &Inst<'_>) -> Result<(), ImportError> {
+    let holds_root = |params: &[Value]| match params {
+        [_, Value::List(items), Value::Reference(_)] => items
+            .iter()
+            .any(|v| matches!(v, Value::Reference(id) if id.get() == root.id)),
+        _ => false,
+    };
+    let representation = file
+        .instances
+        .iter()
+        .find_map(|raw| match raw.parts.as_slice() {
+            [only] if !raw.complex && holds_root(&only.params) => Some(simple(raw)),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            root.malformed("is in no representation, so its length unit is unknown")
+        })??;
+    let context_id = representation.reference(2)?;
+    let context = file
+        .instance(context_id.get())
+        .ok_or_else(|| representation.malformed("its context is not in the file"))?;
+    let units = context
+        .parts
+        .iter()
+        .find(|p| p.keyword == "GLOBAL_UNIT_ASSIGNED_CONTEXT")
+        .and_then(|p| match p.params.as_slice() {
+            [Value::List(units)] => Some(units),
+            _ => None,
+        });
+    let no_unit = || ImportError::Malformed {
+        keyword: "GLOBAL_UNIT_ASSIGNED_CONTEXT".to_string(),
+        instance: context_id.get(),
+        detail: "gives no length unit".to_string(),
+    };
+    for unit in units.ok_or_else(no_unit)? {
+        let Value::Reference(id) = unit else {
+            continue;
+        };
+        let Some(raw) = file.instance(id.get()) else {
+            continue;
+        };
+        if !raw.parts.iter().any(|p| p.keyword == "LENGTH_UNIT") {
+            continue;
+        }
+        let millimetre = raw.parts.iter().any(|p| {
+            p.keyword == "SI_UNIT"
+                && matches!(p.params.as_slice(),
+                    [Value::Enumeration(prefix), Value::Enumeration(name)]
+                        if prefix == "MILLI" && name == "METRE")
+        });
+        return if millimetre {
+            Ok(())
+        } else {
+            Err(ImportError::Unsupported {
+                keyword: raw
+                    .parts
+                    .iter()
+                    .map(|p| p.keyword.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                instance: id.get(),
+            })
+        };
+    }
+    Err(no_unit())
 }
 
 /// The shell of a body: a solid's must be closed, and a surface model must

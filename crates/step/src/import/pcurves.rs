@@ -46,6 +46,10 @@ pub(crate) struct Derived {
     /// For each halfedge, its p-curve on its face's surface.
     pub pcurves: Vec<Pcurve>,
     pub surface_domains: Vec<SurfaceDomain>,
+    /// For each edge, its curve with its frame or unit direction.
+    pub curves: Vec<Curve>,
+    /// For each face, its surface with its frame.
+    pub surfaces: Vec<Surface>,
 }
 
 fn frame(placement: &Placement, tolerance: Tolerance) -> Result<Frame, geometry::GeometryError> {
@@ -64,14 +68,14 @@ fn angle(frame: &Frame, offset: Vector3) -> f64 {
 }
 
 /// A curve with its frame or unit direction worked out once.
-enum Curve {
+pub(crate) enum Curve {
     Line { origin: Point3, direction: Vector3 },
     Circle { frame: Frame, radius: f64 },
 }
 
-enum Surface {
+pub(crate) enum Surface {
     Plane(Frame),
-    Cylinder(Frame),
+    Cylinder { frame: Frame, radius: f64 },
 }
 
 pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, ImportError> {
@@ -102,9 +106,10 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         };
         surfaces.push(match &face.surface {
             SurfaceShape::Plane(p) => Surface::Plane(frame(p, tolerance).map_err(geometry_error)?),
-            SurfaceShape::Cylinder { placement, .. } => {
-                Surface::Cylinder(frame(placement, tolerance).map_err(geometry_error)?)
-            }
+            SurfaceShape::Cylinder { placement, radius } => Surface::Cylinder {
+                frame: frame(placement, tolerance).map_err(geometry_error)?,
+                radius: *radius,
+            },
         });
     }
 
@@ -162,7 +167,7 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
     for (index, face) in model.faces.iter().enumerate() {
         let domain = match &surfaces[index] {
             Surface::Plane(frame) => plane_domain(model, &edge_domains, &pcurves, frame, index),
-            Surface::Cylinder(frame) => {
+            Surface::Cylinder { frame, .. } => {
                 cylinder_domain(model, &edge_domains, &mut pcurves, frame, index).ok_or_else(
                     || ImportError::Malformed {
                         keyword: face.tag.keyword.clone(),
@@ -176,7 +181,7 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         surface_domains.push(match &surfaces[index] {
             Surface::Plane(_) => (widen(domain.0), widen(domain.1)),
             // An angle is not widened: a full turn must stay one.
-            Surface::Cylinder(_) => (domain.0, widen(domain.1)),
+            Surface::Cylinder { .. } => (domain.0, widen(domain.1)),
         });
     }
 
@@ -184,6 +189,8 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         edge_domains,
         pcurves,
         surface_domains,
+        curves,
+        surfaces,
     })
 }
 
@@ -228,7 +235,7 @@ fn pcurve(curve: &Curve, surface: &Surface) -> Option<Pcurve> {
                 anticlockwise: facing > 0.0,
             })
         }
-        (Curve::Line { origin, direction }, Surface::Cylinder(c)) => {
+        (Curve::Line { origin, direction }, Surface::Cylinder { frame: c, .. }) => {
             let offset = *origin - c.origin();
             let rise = direction.dot(c.z_axis());
             (rise != 0.0).then_some(Pcurve::Line {
@@ -236,7 +243,7 @@ fn pcurve(curve: &Curve, surface: &Surface) -> Option<Pcurve> {
                 velocity: Vector2::new(0.0, rise),
             })
         }
-        (Curve::Circle { frame, .. }, Surface::Cylinder(c)) => {
+        (Curve::Circle { frame, .. }, Surface::Cylinder { frame: c, .. }) => {
             let facing = frame.z_axis().dot(c.z_axis());
             let turn = if facing > 0.0 { 1.0 } else { -1.0 };
             (facing != 0.0).then_some(Pcurve::Line {
