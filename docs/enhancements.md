@@ -397,6 +397,30 @@ first. It stays banded.
 
 **Source.** PR #PRNUM.
 
+### Surface approximation makes two fits for each knot
+
+**Limit.** Each step fits the whole surface twice, with one more knot in `u` and one more in `v`, and keeps one. A diagonal ridge to 1e-3 at degree 3, about 17 interior knots each way, takes 0.25 s for 101 by 101 points and 1.7 s for 201 by 201. The choice looks one knot ahead, so the knots are not the fewest possible, and a feature that runs diagonally takes many knots in both directions. The largest residual can rise with a knot, and a stop reports the last fit. Where two choices tie exactly, rounding decides between them.
+
+**When it matters.** For grids of hundreds of points each way that need many knots.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Keep one direction's factorisation** while the other is tried, since only one changes.
+3. **Add several knots in a step.** Fewer passes, at the cost of more knots.
+
+**Source.** PR #PRNUM.
+
+### No bound on a fitted surface between the grid points
+
+**Limit.** `approximate_surface` is within its tolerance at the grid points. Between them nothing is promised. On one smooth surface sampled 21 by 21 the distance to the source stayed under the tolerance, but that is a measurement.
+
+**When it matters.** When the grid is coarse, or the tolerance has to hold everywhere.
+
+**Option.** The control points of each Bezier patch against the bilinear patch of the four grid points around it, as `curve_sag_bound` does with segments.
+
+**Source.** PR #PRNUM.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces
