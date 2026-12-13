@@ -164,10 +164,18 @@ fn a_quadratic_bezier_gets_the_cubic_control_points_with_thirds() {
     );
     let (e, _) = c.elevate_degree().unwrap();
     assert_eq!(e.degree(), 3);
-    assert_eq!(e.knots().as_slice(), &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(
+        e.knots().as_slice(),
+        &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]
+    );
     assert_points(
         &e,
-        &[[0.0, 0.0, 0.0], [2.0, 4.0, 0.0], [4.0, 4.0, 0.0], [6.0, 0.0, 0.0]],
+        &[
+            [0.0, 0.0, 0.0],
+            [2.0, 4.0, 0.0],
+            [4.0, 4.0, 0.0],
+            [6.0, 0.0, 0.0],
+        ],
         4.0 * EPS * 6.0,
     );
     assert_eq!(e.weights(), &[1.0; 4], "equal weights stay exactly 1");
@@ -186,7 +194,10 @@ fn a_polyline_gets_its_midpoints() {
         &[1.0; 3],
     );
     let (e, _) = c.elevate_degree().unwrap();
-    assert_eq!(e.knots().as_slice(), &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
+    assert_eq!(
+        e.knots().as_slice(),
+        &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0]
+    );
     assert_points(
         &e,
         &[
@@ -242,7 +253,11 @@ fn a_rational_quadratic_bezier_gets_the_blended_weights_and_points() {
         ],
         8.0 * EPS * 10.0,
     );
-    assert_weights(e.weights(), &[1.0, 5.0 / 3.0, 8.0 / 3.0, 4.0], 8.0 * EPS * 4.0);
+    assert_weights(
+        e.weights(),
+        &[1.0, 5.0 / 3.0, 8.0 / 3.0, 4.0],
+        8.0 * EPS * 4.0,
+    );
 }
 
 #[test]
@@ -350,7 +365,15 @@ fn a_rational_cubic_with_a_simple_knot_in_the_plane_gets_the_quartic_worked_out_
     }
     assert_weights(
         e.weights(),
-        &[1.0, 7.0 / 4.0, 7.0 / 4.0, 11.0 / 8.0, 5.0 / 2.0, 5.0 / 2.0, 1.0],
+        &[
+            1.0,
+            7.0 / 4.0,
+            7.0 / 4.0,
+            11.0 / 8.0,
+            5.0 / 2.0,
+            5.0 / 2.0,
+            1.0,
+        ],
         1e-13,
     );
 }
@@ -492,7 +515,10 @@ fn a_plane_curve_is_the_same_as_the_space_curve_with_z_zero() {
         let space = curve(
             degree,
             c.knots().as_slice(),
-            &coords(&c).iter().map(|p| [p[0], p[1], 0.0]).collect::<Vec<_>>(),
+            &coords(&c)
+                .iter()
+                .map(|p| [p[0], p[1], 0.0])
+                .collect::<Vec<_>>(),
             c.weights(),
         );
         let (e2, b2) = flat.elevate_degree().unwrap();
@@ -544,7 +570,10 @@ fn the_shape_stays_within_a_few_ulps_up_to_degree_five_and_within_the_bound_alwa
                 if degree <= 5 {
                     // Measured on a float prototype: change at most 6.1 ulps of
                     // the size, bound at most 980.
-                    assert!(moved <= 32.0 * EPS * size, "degree {degree}: change {moved}");
+                    assert!(
+                        moved <= 32.0 * EPS * size,
+                        "degree {degree}: change {moved}"
+                    );
                     assert!(
                         elevation.bound <= 1e-12 * size,
                         "degree {degree}: bound {}",
@@ -583,7 +612,13 @@ fn a_chain_of_elevations_keeps_the_shape_and_adds_the_bounds() {
 /// knots `a + b - u`, which is exact for knots that are multiples of 1/16.
 fn mirrored(c: &NurbsCurve) -> NurbsCurve {
     let (a, b) = (c.domain().start(), c.domain().end());
-    let knots: Vec<f64> = c.knots().as_slice().iter().rev().map(|u| a + b - u).collect();
+    let knots: Vec<f64> = c
+        .knots()
+        .as_slice()
+        .iter()
+        .rev()
+        .map(|u| a + b - u)
+        .collect();
     let mut points = coords(c);
     points.reverse();
     let mut weights = c.weights().to_vec();
@@ -731,13 +766,17 @@ fn degree_24_goes_to_25_and_25_is_refused() {
     let top = bezier_of_degree(&mut random, MAX_DEGREE);
     assert_eq!(
         top.elevate_degree().err(),
-        Some(NurbsError::InvalidDegree { degree: MAX_DEGREE + 1 })
+        Some(NurbsError::InvalidDegree {
+            degree: MAX_DEGREE + 1
+        })
     );
     // With a knot too: the degree is checked before any work.
     let top_knot = one_knot_curve(&mut random, MAX_DEGREE);
     assert_eq!(
         top_knot.elevate_degree().err(),
-        Some(NurbsError::InvalidDegree { degree: MAX_DEGREE + 1 })
+        Some(NurbsError::InvalidDegree {
+            degree: MAX_DEGREE + 1
+        })
     );
 }
 
@@ -756,10 +795,15 @@ fn the_plane_curve_has_the_same_limit() {
             &vec![1.0; degree + 1],
         )
     };
-    assert_eq!(line(MAX_DEGREE - 1).elevate_degree().unwrap().0.degree(), MAX_DEGREE);
+    assert_eq!(
+        line(MAX_DEGREE - 1).elevate_degree().unwrap().0.degree(),
+        MAX_DEGREE
+    );
     assert_eq!(
         line(MAX_DEGREE).elevate_degree().err(),
-        Some(NurbsError::InvalidDegree { degree: MAX_DEGREE + 1 })
+        Some(NurbsError::InvalidDegree {
+            degree: MAX_DEGREE + 1
+        })
     );
 }
 
@@ -866,7 +910,10 @@ fn weights_far_from_one_are_elevated_without_scaling() {
     ] {
         let c = quadratic_with(weights);
         let (e, elevation) = c.elevate_degree().unwrap();
-        assert!(change(&c, &e) <= elevation.bound + 16.0 * EPS * 2.0, "{weights:?}");
+        assert!(
+            change(&c, &e) <= elevation.bound + 16.0 * EPS * 2.0,
+            "{weights:?}"
+        );
         assert!(e.weights().iter().all(|w| *w > 0.0 && w.is_finite()));
         // Elevated weights lie between the old ones; the ends are kept.
         assert_eq!(e.weights()[0], weights[0]);
@@ -888,5 +935,8 @@ fn subnormal_weights_that_differ_are_scaled_up_as_knot_insertion_does() {
 fn weights_that_cannot_be_scaled_into_range_are_refused_by_name() {
     // The same, but the largest weight would overflow when scaled.
     let c = quadratic_with([SUB, 2.0 * SUB, f64::MAX]);
-    assert_eq!(c.elevate_degree().err(), Some(NurbsError::WeightsTooFarApart));
+    assert_eq!(
+        c.elevate_degree().err(),
+        Some(NurbsError::WeightsTooFarApart)
+    );
 }

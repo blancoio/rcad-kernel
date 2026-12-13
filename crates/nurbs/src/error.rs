@@ -91,6 +91,14 @@ pub enum NurbsError {
     Crease { angle: f64 },
     /// The largest change a knot removal may make was negative or NaN.
     InvalidTolerance { distance: f64 },
+    /// A degree elevation could not take out again the copies of `knot` that
+    /// its route puts in: only `removed` of the `needed` came out. Rounding
+    /// can refuse a copy; no input is known that does.
+    ElevationFailed {
+        knot: f64,
+        removed: usize,
+        needed: usize,
+    },
 }
 
 impl fmt::Display for NurbsError {
@@ -198,6 +206,14 @@ impl fmt::Display for NurbsError {
             Self::InvalidTolerance { distance } => {
                 write!(f, "tolerance {distance} is not a distance of zero or more")
             }
+            Self::ElevationFailed {
+                knot,
+                removed,
+                needed,
+            } => write!(
+                f,
+                "degree elevation took only {removed} of {needed} copies of knot {knot} out again"
+            ),
         }
     }
 }
