@@ -430,3 +430,42 @@ struct Share {
     /// face. The first keeps the shell. None: the shell goes.
     parts: Vec<Vec<Handle<Face>>>,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::IdSource;
+    use crate::euler::tests::plane;
+    use geometry::Point3;
+
+    // Inline because the public API cannot make a vertex that nothing uses:
+    // the test inserts one by hand. remove_faces removes only what the faces
+    // it is given leave unused, so a vertex they never touched stays.
+    #[test]
+    fn a_vertex_the_removed_faces_never_used_stays() {
+        let mut body = Body::new(IdSource::new());
+        let gone = body
+            .make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), plane())
+            .unwrap();
+        let kept = body
+            .make_vertex_face_shell(Point3::new(1.0, 0.0, 0.0), plane())
+            .unwrap();
+        let alone = body
+            .vertices
+            .insert(Vertex {
+                position: Point3::new(2.0, 0.0, 0.0),
+                outgoing: None,
+            })
+            .unwrap();
+        let LoopBoundary::Vertex(gone_vertex) = body.loops.get(gone).unwrap().boundary else {
+            panic!("a new shell's loop is a lone vertex");
+        };
+        let face = body.loops.get(gone).unwrap().face;
+
+        body.remove_faces(&[face]).unwrap();
+        assert!(body.vertices.get(gone_vertex).is_err());
+        assert!(body.vertices.get(alone).is_ok());
+        assert!(body.loops.get(kept).is_ok());
+        assert_eq!(body.vertices.len(), 2);
+    }
+}
