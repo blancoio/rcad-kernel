@@ -1,6 +1,8 @@
 //! The angle grid: `ANGLE_GRID = 2^-47` and `on_angle_grid(a) =
 //! (a / ANGLE_GRID).round() * ANGLE_GRID`, the rule that makes a closed
-//! circle's p-curve span exactly one turn.
+//! circle's p-curve span exactly one turn. The last two tests moved here from
+//! `step/src/import/pcurves.rs` when STEP import started to call
+//! `closed_form_pcurve` (see docs/test-changes.md).
 //!
 //! The rounding is half away from zero (`f64::round`). `<` and `<=` are stated
 //! where a threshold appears. Expected values are derived in exact rational
@@ -226,4 +228,35 @@ fn past_64_a_turn_is_no_longer_exact() {
     // 57.7 + TAU is 63.98 < 64: exact.
     let near = on_angle_grid(57.7);
     assert_eq!((near + TAU) - near, TAU);
+}
+
+// ---- Moved from `step/src/import/pcurves.rs` -------------------------------------
+//
+// The two tests below were `a_turn_is_a_whole_number_of_grid_steps` and
+// `grid_values_add_exactly` there. Their assertions are unchanged; only the
+// names of the grid and its rounding are the public ones.
+
+// `fit_turn` relies on a turn being a whole number of grid steps, which
+// is a fact about the `f64` nearest 2π.
+#[test]
+fn a_turn_is_a_whole_number_of_grid_steps() {
+    let steps = TAU / ANGLE_GRID;
+    assert_eq!(steps, steps.round());
+    assert_eq!(on_angle_grid(TAU), TAU);
+}
+
+// Sums of grid values are exact while |o| + |a| + TAU < 64 (see above), so
+// a circle's p-curve spans exactly one turn.
+#[test]
+fn grid_values_add_exactly() {
+    for a in [-3.0, -0.3, 0.0, 1e-9, 2.5, 3.1] {
+        let t0 = on_angle_grid(a);
+        let t1 = t0 + TAU;
+        assert_eq!(t1 - t0, TAU);
+        for o in [-3.1, -1.0, 0.7, 3.0] {
+            let o = on_angle_grid(o);
+            assert_eq!((o + t1) - (o + t0), TAU);
+            assert_eq!((o - t0) - (o - t1), TAU);
+        }
+    }
 }

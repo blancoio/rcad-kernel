@@ -10,7 +10,11 @@
 use super::model::{Boundary, Model};
 use crate::ImportError;
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
-use geometry::{Frame, Point2, Point3, Vector2, Vector3};
+use geometry::{
+    ANGLE_GRID, Circle, ClosedFormPcurve, Cylinder, Frame, GeometryError, Line, ParameterRange,
+    PcurveError, Plane, Point2, Point3, Vector2, Vector3, Winding, closed_form_pcurve,
+    on_angle_grid,
+};
 use numeric::Tolerance;
 use std::f64::consts::TAU;
 
@@ -65,19 +69,6 @@ fn frame(placement: &Placement, tolerance: Tolerance) -> Result<Frame, geometry:
 /// `(-π, π]`. Negative zero is made zero, so that a domain starts at `0.0`.
 fn angle(frame: &Frame, offset: Vector3) -> f64 {
     offset.dot(frame.y_axis()).atan2(offset.dot(frame.x_axis())) + 0.0
-}
-
-/// The step to which the angles of circles are rounded: 2^-47 rad, about
-/// 7e-15 rad, which moves a point on a circle of a kilometre by under 1e-8
-/// mm. The `f64` nearest 2π is a whole number of these steps, and so is any
-/// angle under 32 rad in size that is a sum of them, exactly. So a closed
-/// circle's domain, and its p-curve on a cylinder, span exactly `TAU`, and a
-/// domain of one turn that starts on the grid holds it.
-const GRID: f64 = 1.0 / (1u64 << 47) as f64;
-
-/// `x` rounded to the nearest multiple of [`GRID`].
-fn on_grid(x: f64) -> f64 {
-    (x / GRID).round() * GRID
 }
 
 /// A curve with its frame or unit direction worked out once.
@@ -150,20 +141,61 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
                 }
                 (t0, t1)
             }
-            // On the grid; see `GRID`.
+            // On the grid; see `ANGLE_GRID`.
             Curve::Circle { frame, .. } => {
-                let a0 = on_grid(angle(frame, start - frame.origin()));
+                let a0 = on_angle_grid(angle(frame, start - frame.origin()));
                 if closed {
                     (a0, a0 + TAU)
                 } else {
                     let span = (angle(frame, end - frame.origin()) - a0).rem_euclid(TAU);
-                    let a1 = on_grid(a0 + span);
+                    let a1 = on_angle_grid(a0 + span);
                     if a1 <= a0 {
                         return Err(malformed("its vertices are at one angle on its circle"));
                     }
                     (a0, a1)
                 }
             }
+        });
+    }
+
+    // The shapes `geometry` works the p-curves out from. Each curve has its
+    // edge's own domain, so a curve that is too short is refused here.
+    let mut shapes: Vec<Box<dyn geometry::Curve>> = Vec::new();
+    for (edge, &(t0, t1)) in model.edges.iter().zip(&edge_domains) {
+        let geometry_error = |error| ImportError::Geometry {
+            keyword: curve_keyword(&edge.curve).to_string(),
+            instance: edge.curve_instance,
+            error,
+        };
+        let domain = ParameterRange::new(t0, t1).map_err(geometry_error)?;
+        shapes.push(match &edge.curve {
+            // The line normalizes its direction itself, once, as `Curve` did.
+            CurveShape::Line { origin, direction } => {
+                Box::new(Line::new(*origin, *direction, domain, tolerance).map_err(geometry_error)?)
+            }
+            CurveShape::Circle { placement, radius } => {
+                let frame = frame(placement, tolerance).map_err(geometry_error)?;
+                Box::new(Circle::new(frame, *radius, domain, tolerance).map_err(geometry_error)?)
+            }
+        });
+    }
+    // The domains of a surface are not read: a turn and a unit height.
+    let mut sheets: Vec<Box<dyn geometry::Surface>> = Vec::new();
+    for (face, surface) in model.faces.iter().zip(&surfaces) {
+        let geometry_error = |error| ImportError::Geometry {
+            keyword: surface_keyword(&face.surface).to_string(),
+            instance: face.surface_instance,
+            error,
+        };
+        let unit = ParameterRange::new(0.0, 1.0).map_err(geometry_error)?;
+        sheets.push(match surface {
+            Surface::Plane(frame) => {
+                Box::new(Plane::new(*frame, unit, unit, tolerance).map_err(geometry_error)?)
+            }
+            Surface::Cylinder { frame, radius } => Box::new(
+                Cylinder::new(*frame, *radius, ParameterRange::FULL_TURN, unit, tolerance)
+                    .map_err(geometry_error)?,
+            ),
         });
     }
 
@@ -175,7 +207,15 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
             edge: edge.tag.instance,
             face: model.faces[face].tag.instance,
         };
-        pcurves.push(pcurve(&curves[h.edge], &surfaces[face]).ok_or_else(off)?);
+        let found =
+            pcurve(shapes[h.edge].as_ref(), sheets[face].as_ref(), tolerance).map_err(|error| {
+                ImportError::Geometry {
+                    keyword: curve_keyword(&edge.curve).to_string(),
+                    instance: edge.curve_instance,
+                    error,
+                }
+            })?;
+        pcurves.push(found.ok_or_else(off)?);
     }
 
     let mut surface_domains = Vec::new();
@@ -224,52 +264,33 @@ pub(crate) fn surface_keyword(surface: &SurfaceShape) -> &'static str {
     }
 }
 
-/// The p-curve of `curve` on `surface`, or `None` if the curve cannot lie on
-/// it at all: a line across a plane's normal or a cylinder's axis, or a
-/// circle whose axis is square to the plane's normal or cylinder's axis.
-/// How far a curve that can lie on the surface is from it is not checked
-/// here.
-fn pcurve(curve: &Curve, surface: &Surface) -> Option<Pcurve> {
-    match (curve, surface) {
-        (Curve::Line { origin, direction }, Surface::Plane(p)) => {
-            let offset = *origin - p.origin();
-            let velocity = Vector2::new(direction.dot(p.x_axis()), direction.dot(p.y_axis()));
-            (velocity != Vector2::ZERO).then_some(Pcurve::Line {
-                origin: Point2::new(offset.dot(p.x_axis()), offset.dot(p.y_axis())),
-                velocity,
-            })
-        }
-        (Curve::Circle { frame, radius }, Surface::Plane(p)) => {
-            let facing = frame.z_axis().dot(p.z_axis());
-            let offset = frame.origin() - p.origin();
-            (facing != 0.0).then_some(Pcurve::Circle {
-                centre: Point2::new(offset.dot(p.x_axis()), offset.dot(p.y_axis())),
-                start: Vector2::new(
-                    frame.x_axis().dot(p.x_axis()) * radius,
-                    frame.x_axis().dot(p.y_axis()) * radius,
-                ),
-                anticlockwise: facing > 0.0,
-            })
-        }
-        (Curve::Line { origin, direction }, Surface::Cylinder { frame: c, .. }) => {
-            let offset = *origin - c.origin();
-            let rise = direction.dot(c.z_axis());
-            (rise != 0.0).then_some(Pcurve::Line {
-                origin: Point2::new(angle(c, offset), offset.dot(c.z_axis())),
-                velocity: Vector2::new(0.0, rise),
-            })
-        }
-        (Curve::Circle { frame, .. }, Surface::Cylinder { frame: c, .. }) => {
-            let facing = frame.z_axis().dot(c.z_axis());
-            let turn = if facing > 0.0 { 1.0 } else { -1.0 };
-            (facing != 0.0).then_some(Pcurve::Line {
-                origin: Point2::new(
-                    on_grid(angle(c, frame.x_axis())),
-                    (frame.origin() - c.origin()).dot(c.z_axis()),
-                ),
-                velocity: Vector2::new(turn, 0.0),
-            })
-        }
+/// The p-curve of `curve` on `surface`, from `geometry`. The geometry shapes
+/// are `curve` and `surface` built again: the curve with its edge's domain,
+/// the surface with a placeholder domain, which `closed_form_pcurve` does not
+/// read. A curve that cannot lie on the surface at all, a line across a
+/// plane's normal or a cylinder's axis or a circle whose axis is square to
+/// it, is `None`. How far a curve that can lie on the surface is from it is
+/// not checked here.
+fn pcurve(
+    curve: &dyn geometry::Curve,
+    surface: &dyn geometry::Surface,
+    tolerance: Tolerance,
+) -> Result<Option<Pcurve>, GeometryError> {
+    match closed_form_pcurve(curve, surface, tolerance) {
+        Ok(ClosedFormPcurve::Line(l)) => Ok(Some(Pcurve::Line {
+            origin: l.origin(),
+            velocity: l.velocity(),
+        })),
+        Ok(ClosedFormPcurve::Circle(c)) => Ok(Some(Pcurve::Circle {
+            centre: c.centre(),
+            start: c.start(),
+            anticlockwise: c.winding() == Winding::CounterClockwise,
+        })),
+        // The importer reads no ellipses, so none is built; one would be a
+        // curve it cannot place.
+        Ok(ClosedFormPcurve::Ellipse(_))
+        | Err(PcurveError::NoClosedForm | PcurveError::CannotLie) => Ok(None),
+        Err(PcurveError::Geometry(error)) => Err(error),
     }
 }
 
@@ -365,7 +386,7 @@ fn slide(pcurve: &mut Pcurve, du: f64) {
 /// `slack` is the angle within which two p-curve ends at one vertex are the
 /// same, and a span is a full turn: the linear tolerance over the radius. A
 /// p-curve that starts within it of where the one before it ended is moved
-/// to start there: exactly for a line along the axis, to the [`GRID`] for a
+/// to start there: exactly for a line along the axis, to the [`ANGLE_GRID`] for a
 /// circle. A face whose p-curves span a full turn to within it, strictly
 /// (`<`), gets a `u` domain of exactly one turn, and the p-curves that end
 /// past that turn are moved back into it. A span at or past a turn plus
@@ -414,7 +435,7 @@ fn cylinder_domain(
                         Pcurve::Line { origin, velocity } if velocity.u == 0.0 => {
                             origin.u = target;
                         }
-                        other => slide(other, on_grid(rest)),
+                        other => slide(other, on_angle_grid(rest)),
                     }
                 }
             }
@@ -451,7 +472,7 @@ fn cylinder_domain(
     if (high - (low + TAU)).abs() < slack {
         // On the grid, `start + TAU` is exact, so the domain is exactly one
         // turn and a circle's p-curve, which spans exactly `TAU`, fits it.
-        let start = (low / GRID).floor() * GRID;
+        let start = (low / ANGLE_GRID).floor() * ANGLE_GRID;
         if let Some(end) = fit_turn(model, domains, pcurves, face, start) {
             return Some(((start, end), v?));
         }
@@ -461,7 +482,7 @@ fn cylinder_domain(
 
 /// Moves every p-curve of the face that ends past `start + TAU` back by the
 /// difference: a line along the axis to it, any other by an exact multiple
-/// of the [`GRID`]. The end of the turn if every p-curve then lies in it.
+/// of the [`ANGLE_GRID`]. The end of the turn if every p-curve then lies in it.
 fn fit_turn(
     model: &Model,
     domains: &[(f64, f64)],
@@ -484,7 +505,7 @@ fn fit_turn(
             if high > end {
                 match &mut pcurves[h] {
                     Pcurve::Line { origin, velocity } if velocity.u == 0.0 => origin.u = end,
-                    other => slide(other, on_grid(end - high)),
+                    other => slide(other, on_angle_grid(end - high)),
                 }
             }
             let (low, high) = u_range(pcurves, h);
@@ -492,34 +513,4 @@ fn fit_turn(
         }
     }
     fits.then_some(end)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // `fit_turn` relies on a turn being a whole number of grid steps, which
-    // is a fact about the `f64` nearest 2π.
-    #[test]
-    fn a_turn_is_a_whole_number_of_grid_steps() {
-        let steps = TAU / GRID;
-        assert_eq!(steps, steps.round());
-        assert_eq!(on_grid(TAU), TAU);
-    }
-
-    // Sums of grid values under 32 in size are exact, so a circle's p-curve
-    // spans exactly one turn.
-    #[test]
-    fn grid_values_add_exactly() {
-        for a in [-3.0, -0.3, 0.0, 1e-9, 2.5, 3.1] {
-            let t0 = on_grid(a);
-            let t1 = t0 + TAU;
-            assert_eq!(t1 - t0, TAU);
-            for o in [-3.1, -1.0, 0.7, 3.0] {
-                let o = on_grid(o);
-                assert_eq!((o + t1) - (o + t0), TAU);
-                assert_eq!((o - t0) - (o - t1), TAU);
-            }
-        }
-    }
 }

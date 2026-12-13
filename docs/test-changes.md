@@ -361,3 +361,15 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Task G4 — 2026-12-13
+
+`a_turn_is_a_whole_number_of_grid_steps` and `grid_values_add_exactly` moved
+from the inline tests of `crates/step/src/import/pcurves.rs` to
+`crates/geometry/tests/pcurves/grid.rs`, because the angle grid they test is
+now `geometry::ANGLE_GRID` and `geometry::on_angle_grid`. Their assertions are
+unchanged: only the names `GRID` and `on_grid` became the public ones. The
+comment above `grid_values_add_exactly` said sums of grid values "under 32 in
+size" are exact; the bound is on the sum, `|o| + |a| + TAU < 64`, and the
+comment now says so. No other test changed, and no step test or golden file
+was touched. `crates/step/tests/import_short_edges.rs` is new.
