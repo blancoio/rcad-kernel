@@ -307,7 +307,6 @@ Boolean between them (phase 5).
 forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
 plain `FACE_BOUND`, integers where reals are meant. Files from other systems
 may also have:
-- `$` for a placement's axis or reference direction, meaning the default;
 - a length unit other than the millimetre (refused by name, not converted);
 - several bounds with none marked outer;
 - p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
@@ -321,25 +320,6 @@ built.
 **Option.** Add each form with a file that needs it and a test for it, as
 the corpus grows. Converting units is a scale on every length read, in
 `import/model.rs`.
-
-**Source.** PR #89 (task 37).
-
-### A cylinder face just over a full turn
-
-**Limit.** On a cylinder, each p-curve is moved by whole turns to follow on
-from the one before. A full-turn face whose rims start at angles that differ
-by rounding can span a few units in the last place more than 2π, and
-`Cylinder::new` refuses that, so the import fails with `ExceedsFullTurn`.
-The golden files and any body whose frames line up with its rims are not
-affected.
-
-**When it matters.** On cylinders whose axis is not along a coordinate axis,
-from other systems.
-
-**Option.** Snap a span within the angular equivalent of the linear
-tolerance (`tolerance / radius`) of a full turn to exactly 2π, and move the
-p-curves that end past it by the difference. Recommended over widening the
-check in `geometry`, which other callers rely on.
 
 **Source.** PR #89 (task 37).
 
@@ -359,3 +339,91 @@ well as or instead of the handle. This is a change to `topology`'s public
 error type.
 
 **Source.** PR #89 (task 37).
+
+### Values the writer accepts and the reader refuses
+
+**Limit.** `Part21Writer` accepts a value nested deeper than the reader's
+default limit of 64 levels, and writes it; `step::read` then refuses the
+file with `NestingTooDeep`. The writer's documentation says what it accepts
+is validated as it goes in. Nothing the exporter writes nests that deep, so
+only hand-built values are affected.
+
+**When it matters.** When a caller builds deeply nested values by hand and
+expects any file the writer produces to read back.
+
+**Options**
+
+1. **Have the writer refuse values deeper than the reader's default limit.**
+   Recommended: one depth check where values are validated, and the writer
+   and reader then agree.
+2. **Document the mismatch** on the writer and leave it.
+
+**Cost.** Small: a recursive depth count in the writer and a test at the
+limit and one past it.
+
+**Source.** Stress test of aa7f2c2.
+
+### Reals that underflow read as zero
+
+**Limit.** A real too small for `f64`, such as `1.E-400`, is read as `0.0`,
+while one too large is `RealOutOfRange` (PR #82 chose this). A non-zero value
+in the file silently becomes zero.
+
+**When it matters.** Only for hand-written or corrupted files; the writer
+never produces such a value.
+
+**Options**
+
+1. **Refuse a non-zero literal that reads as zero**, as overflow is refused.
+   Recommended if any file in the wild is found to rely on it.
+2. **Keep it** and document it at the reader.
+
+**Cost.** Small: check the mantissa's digits for a non-zero one when the
+parsed value is zero, and a test each way.
+
+**Source.** Stress test of aa7f2c2.
+
+### A body the exporter writes that import refuses
+
+**Limit.** A face on a cylinder bounded only by a lone vertex validates and
+exports, but import refuses it ("a face on a cylinder must have edges"),
+because without edges its extent round the cylinder is unknown. The same
+body on a plane round-trips. design.md expects import to accept what the
+exporter writes.
+
+**When it matters.** For bodies built with a lone-vertex face on a cylinder,
+which no current operation makes on purpose.
+
+**Options**
+
+1. **Import such a face as covering the full turn**, with the `v` range from
+   the vertex widened by the tolerance. Recommended if such bodies are made.
+2. **Refuse it at export** so the asymmetry is caught earlier.
+3. **Document it** as a known limit.
+
+**Cost.** Small for any option; option 1 needs a decision on the `v` range.
+
+**Source.** Stress test of aa7f2c2.
+
+### Plane origins far from the face
+
+**Limit.** A plane whose placement origin is very far along the plane (about
+1e15 mm) from its face imports and validates, but its p-curves, computed
+relative to that origin, lose precision: they evaluate through the surface
+about 0.06 mm from the edges' curves. Origins up to 1e6 mm were fine.
+
+**When it matters.** Only for files with absurd placements; no real model is
+that large.
+
+**Options**
+
+1. **Refuse a placement origin beyond a sanity limit** (for example the
+   model-size bound design.md assumes), naming the instance. Recommended if
+   this is ever met.
+2. **Re-centre the plane's origin** near the face before computing p-curves;
+   this changes the surface's stored frame, so a round trip would not keep
+   it.
+
+**Cost.** Small for option 1.
+
+**Source.** Stress test of aa7f2c2.

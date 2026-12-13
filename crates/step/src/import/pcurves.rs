@@ -67,6 +67,19 @@ fn angle(frame: &Frame, offset: Vector3) -> f64 {
     offset.dot(frame.y_axis()).atan2(offset.dot(frame.x_axis())) + 0.0
 }
 
+/// The step to which the angles of circles are rounded: 2^-47 rad, about
+/// 7e-15 rad, which moves a point on a circle of a kilometre by under 1e-8
+/// mm. The `f64` nearest 2π is a whole number of these steps, and so is any
+/// angle under 32 rad in size that is a sum of them, exactly. So a closed
+/// circle's domain, and its p-curve on a cylinder, span exactly `TAU`, and a
+/// domain of one turn that starts on the grid holds it.
+const GRID: f64 = 1.0 / (1u64 << 47) as f64;
+
+/// `x` rounded to the nearest multiple of [`GRID`].
+fn on_grid(x: f64) -> f64 {
+    (x / GRID).round() * GRID
+}
+
 /// A curve with its frame or unit direction worked out once.
 pub(crate) enum Curve {
     Line { origin: Point3, direction: Vector3 },
@@ -137,16 +150,18 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
                 }
                 (t0, t1)
             }
+            // On the grid; see `GRID`.
             Curve::Circle { frame, .. } => {
-                let a0 = angle(frame, start - frame.origin());
+                let a0 = on_grid(angle(frame, start - frame.origin()));
                 if closed {
                     (a0, a0 + TAU)
                 } else {
                     let span = (angle(frame, end - frame.origin()) - a0).rem_euclid(TAU);
-                    if span == 0.0 {
+                    let a1 = on_grid(a0 + span);
+                    if a1 <= a0 {
                         return Err(malformed("its vertices are at one angle on its circle"));
                     }
-                    (a0, a0 + span)
+                    (a0, a1)
                 }
             }
         });
@@ -167,14 +182,15 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
     for (index, face) in model.faces.iter().enumerate() {
         let domain = match &surfaces[index] {
             Surface::Plane(frame) => plane_domain(model, &edge_domains, &pcurves, frame, index),
-            Surface::Cylinder { frame, .. } => {
-                cylinder_domain(model, &edge_domains, &mut pcurves, frame, index).ok_or_else(
-                    || ImportError::Malformed {
+            Surface::Cylinder { frame, radius } => {
+                // The angle whose arc on the cylinder is the linear tolerance.
+                let slack = tolerance.linear() / radius;
+                cylinder_domain(model, &edge_domains, &mut pcurves, frame, slack, index)
+                    .ok_or_else(|| ImportError::Malformed {
                         keyword: face.tag.keyword.clone(),
                         instance: face.tag.instance,
                         detail: "a face on a cylinder must have edges".to_string(),
-                    },
-                )?
+                    })?
             }
         };
         let widen = |(a, b): (f64, f64)| (a - tolerance.linear(), b + tolerance.linear());
@@ -248,7 +264,7 @@ fn pcurve(curve: &Curve, surface: &Surface) -> Option<Pcurve> {
             let turn = if facing > 0.0 { 1.0 } else { -1.0 };
             (facing != 0.0).then_some(Pcurve::Line {
                 origin: Point2::new(
-                    angle(c, frame.x_axis()),
+                    on_grid(angle(c, frame.x_axis())),
                     (frame.origin() - c.origin()).dot(c.z_axis()),
                 ),
                 velocity: Vector2::new(turn, 0.0),
@@ -334,22 +350,35 @@ fn plane_domain(
     (u.unwrap_or((0.0, 0.0)), v.unwrap_or((0.0, 0.0)))
 }
 
+/// Moves `pcurve` round the cylinder by `du` in `u`.
+fn slide(pcurve: &mut Pcurve, du: f64) {
+    if let Pcurve::Line { origin, .. } = pcurve {
+        origin.u += du;
+    }
+}
+
 /// Moves each p-curve of the face round the cylinder by whole turns, so that
 /// each loop is continuous in `u` and its holes lie within its outer loop's
 /// span, and returns the range of `u` and `v` they cover. `None` if the face
 /// has no edges, which leaves its extent round the cylinder unknown.
+///
+/// `slack` is the angle within which two p-curve ends at one vertex are the
+/// same, and a span is a full turn: the linear tolerance over the radius. A
+/// p-curve that starts within it of where the one before it ended is moved
+/// to start there: exactly for a line along the axis, to the [`GRID`] for a
+/// circle. A face whose p-curves span a full turn to within it, strictly
+/// (`<`), gets a `u` domain of exactly one turn, and the p-curves that end
+/// past that turn are moved back into it. A span at or past a turn plus
+/// `slack` is left as it is, for the cylinder to refuse.
 fn cylinder_domain(
     model: &Model,
     domains: &[(f64, f64)],
     pcurves: &mut [Pcurve],
     frame: &Frame,
+    slack: f64,
     face: usize,
 ) -> Option<SurfaceDomain> {
-    let shift = |pcurve: &mut Pcurve, turns: f64| {
-        if let Pcurve::Line { origin, .. } = pcurve {
-            origin.u += turns * TAU;
-        }
-    };
+    let shift = |pcurve: &mut Pcurve, turns: f64| slide(pcurve, turns * TAU);
     let mut u: Option<(f64, f64)> = None;
     let mut v: Option<(f64, f64)> = None;
     let mut lone = Vec::new();
@@ -362,7 +391,8 @@ fn cylinder_domain(
             Boundary::HalfEdges(halfedges) => halfedges,
         };
         // Each p-curve starts where the one before it ended, to within whole
-        // turns, so those turns are taken off.
+        // turns, so those turns are taken off; and then, within `slack`, the
+        // rest, so that the two meet.
         let mut last_end: Option<f64> = None;
         let mut loop_u: Option<(f64, f64)> = None;
         for &h in halfedges {
@@ -376,6 +406,18 @@ fn cylinder_domain(
             };
             let (start, _) = ends(model, domains, &pcurves[h], h);
             shift(&mut pcurves[h], ((target - start.u) / TAU).round());
+            if last_end.is_some() {
+                let (start, _) = ends(model, domains, &pcurves[h], h);
+                let rest = target - start.u;
+                if rest.abs() < slack {
+                    match &mut pcurves[h] {
+                        Pcurve::Line { origin, velocity } if velocity.u == 0.0 => {
+                            origin.u = target;
+                        }
+                        other => slide(other, on_grid(rest)),
+                    }
+                }
+            }
             let (start, end) = ends(model, domains, &pcurves[h], h);
             include(&mut loop_u, start.u);
             include(&mut loop_u, end.u);
@@ -405,5 +447,79 @@ fn cylinder_domain(
         include(&mut u, a + ((low - a) / TAU).ceil() * TAU);
         include(&mut v, offset.dot(frame.z_axis()));
     }
-    Some((u?, v?))
+    let (low, high) = u?;
+    if (high - (low + TAU)).abs() < slack {
+        // On the grid, `start + TAU` is exact, so the domain is exactly one
+        // turn and a circle's p-curve, which spans exactly `TAU`, fits it.
+        let start = (low / GRID).floor() * GRID;
+        if let Some(end) = fit_turn(model, domains, pcurves, face, start) {
+            return Some(((start, end), v?));
+        }
+    }
+    Some(((low, high), v?))
+}
+
+/// Moves every p-curve of the face that ends past `start + TAU` back by the
+/// difference: a line along the axis to it, any other by an exact multiple
+/// of the [`GRID`]. The end of the turn if every p-curve then lies in it.
+fn fit_turn(
+    model: &Model,
+    domains: &[(f64, f64)],
+    pcurves: &mut [Pcurve],
+    face: usize,
+    start: f64,
+) -> Option<f64> {
+    let end = start + TAU;
+    let u_range = |pcurves: &[Pcurve], h: usize| {
+        let (a, b) = ends(model, domains, &pcurves[h], h);
+        (a.u.min(b.u), a.u.max(b.u))
+    };
+    let mut fits = true;
+    for boundary in face_loops(model, face) {
+        let Boundary::HalfEdges(halfedges) = boundary else {
+            continue;
+        };
+        for &h in halfedges {
+            let (_, high) = u_range(pcurves, h);
+            if high > end {
+                match &mut pcurves[h] {
+                    Pcurve::Line { origin, velocity } if velocity.u == 0.0 => origin.u = end,
+                    other => slide(other, on_grid(end - high)),
+                }
+            }
+            let (low, high) = u_range(pcurves, h);
+            fits &= start <= low && high <= end;
+        }
+    }
+    fits.then_some(end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // `fit_turn` relies on a turn being a whole number of grid steps, which
+    // is a fact about the `f64` nearest 2π.
+    #[test]
+    fn a_turn_is_a_whole_number_of_grid_steps() {
+        let steps = TAU / GRID;
+        assert_eq!(steps, steps.round());
+        assert_eq!(on_grid(TAU), TAU);
+    }
+
+    // Sums of grid values under 32 in size are exact, so a circle's p-curve
+    // spans exactly one turn.
+    #[test]
+    fn grid_values_add_exactly() {
+        for a in [-3.0, -0.3, 0.0, 1e-9, 2.5, 3.1] {
+            let t0 = on_grid(a);
+            let t1 = t0 + TAU;
+            assert_eq!(t1 - t0, TAU);
+            for o in [-3.1, -1.0, 0.7, 3.0] {
+                let o = on_grid(o);
+                assert_eq!((o + t1) - (o + t0), TAU);
+                assert_eq!((o - t0) - (o - t1), TAU);
+            }
+        }
+    }
 }
