@@ -62,7 +62,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1351 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1362 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -74,6 +74,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `fit`: `grid_parameters` is new, with `GridParameters`, `Direction` and
+  `ParameterFault`. It gives a grid of points one list of parameters in each
+  direction. Breaking for a `match` that lists every variant: `FitError` gains
+  `GridCountMismatch`, `CollapsedGrid` and `GridParameters`. Nothing else changed.
 - `geometry`: new `curvature_mismatch`, with `BoundarySide`, `PathSide`,
   `CurvatureMismatch` and `WorstSample`: the largest difference in normal
   curvature found along a shared boundary. Breaking for a `match` that lists
