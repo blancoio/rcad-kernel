@@ -376,7 +376,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - Each span lookup is tested at, just below and just above every knot.
   _Depends on: 21._
 
-- [ ] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
+- [x] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
   - **Rational derivatives** by the quotient-rule recurrence, to the existing
     cap of 16. Research measured order-2 errors of about 1e-13 or better with
     weight ratios up to 1:1e4, and orders up to 16 stay near 1e-15 on the

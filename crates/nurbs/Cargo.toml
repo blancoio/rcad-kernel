@@ -7,3 +7,6 @@ publish.workspace = true
 
 [dependencies]
 geometry.workspace = true
+
+[dev-dependencies]
+shape-checks.workspace = true

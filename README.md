@@ -147,7 +147,7 @@ flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
-    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve"]
+    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
     numeric --> geometry --> topology
     geometry --> nurbs
 ```
@@ -156,7 +156,7 @@ flowchart LR
 |---|---|
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
-| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves with de Boor evaluation |
+| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation and derivatives |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
 
 Planned crates: `fit` and `records` (phase 3), `step` (STEP track),
