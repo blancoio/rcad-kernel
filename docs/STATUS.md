@@ -46,9 +46,10 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 4 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 5 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
-  report that each of them will return, with its checker (P6-1, first half).
+  report that each of them will return (P6-1), with its checker and a join of
+  the reports of two steps.
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
@@ -230,6 +231,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 - `kernel`: `Report`, `Entry`, `Fate`, `Kind`, `EntityRef`, `Inventory` and
   `ReportError` are new: the change report and its checker, `Report::check`.
   The crate was empty. Nothing else changed.
+- `kernel`: `Report::join` and `JoinError` are new. Nothing else changed.
 - New crate `test-bodies`, for tests, never published: `block`, `block_with_blind_hole`,
   `cylinder` and `half_cylinder` each give a `TestBody`: a body and its `Facts`
   (counts, area and volume), at a placement given as a `Frame` and a `Tolerance`.

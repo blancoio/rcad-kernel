@@ -192,7 +192,7 @@ joins two crates, a direct one is left out.
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
-| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, and its checker |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, with its checker and a join of two steps |
 
 Every crate sets `publish = false`; none is released. Planned crates: `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 

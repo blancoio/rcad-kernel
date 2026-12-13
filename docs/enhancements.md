@@ -1057,3 +1057,24 @@ complete report.
 its own.
 
 **Source.** PR #NA.
+
+### Joined reports cannot merge what the first step made
+
+**Limit.** `Report::join` fails with `JoinError::MergedFromMade` when the
+second step merges an entity that the first step made, because it cannot know
+the role of the merged one.
+
+**When it matters.** When an operation made of several steps merges its own
+new faces at the end, for example two caps on one plane.
+
+**Options**
+
+1. **The second step says `Made`**, with a role, and marks the sources
+   removed. Recommended; it works today.
+2. **A function passed to `join`** that picks the role from those of the
+   sources.
+
+**Cost.** Option 1 is nothing here. Option 2 is one more argument, and a rule
+for a merge of a made entity with one of an operand.
+
+**Source.** PR #NB.
