@@ -26,7 +26,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 705 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 731 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
@@ -34,6 +34,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- New crate `fit` (task 30, first part): `FitTolerance`, `Parameterization` (presets `UNIFORM`, `CENTRIPETAL`, `CHORD_LENGTH`; `parameters`, `parameters_2d`), `FitError`. The solver follows in the second part.
 - New crate `nurbs`: `KnotVector`, `NurbsCurve` (`point_at`), `BasisValues`, `NurbsError`, `MAX_DEGREE`, `MAX_KNOT`. Nothing else changed.
 - `Face::same_sense()` and `Body::set_face_sense()` are new, and `FaceRecord`
   has a new `same_sense` field, left out of JSON when `true` and read as `true`
