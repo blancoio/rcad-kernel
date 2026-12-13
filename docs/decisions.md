@@ -806,6 +806,8 @@ NURBS weights further apart than an `f64` ratio can hold, from a stress test of 
 - Derivatives return `Overflow` when the weight sum is under 2^-969 of the largest local weight (`<`), where subnormal rounding could reach the answer. Rejected: leaving it to a non-finite result, which let wrong numbers through; and the wide exponent for derivatives too, for weights no operation makes.
   Revisit: if a real curve hits the limit (see enhancements.md); the change would be in `Core::derivatives`.
 
+Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High orders over a long parameter span can still be wrong without an error for weights over about 250 decades apart (PR #96, enhancements.md).
+
 ## PR #94 — 2026-12-12
 
 - A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
@@ -817,3 +819,10 @@ NURBS weights further apart than an `f64` ratio can hold, from a stress test of 
   Revisit: if a real curve has weights over about 1e6 apart and is evaluated right beside a knot.
 - `shape-checks` probes the end of a range as `end()` itself and clamps the fractions before it. Rejected: letting shapes accept a parameter an ulp past their domain, which would loosen an exact contract to suit a test helper.
   Revisit: if a shape's domain stops being exact at its ends.
+
+## PR #96 — 2026-12-12
+
+- Wrong high-order derivatives for weights over about 250 decades apart are recorded as a limit. Rejected: carrying the derivative sums with a wide exponent, for weights no operation makes; and refusing each order that underflows, which also refuses some that are right today.
+  Revisit: if a real curve has such weights, or derivatives of order 5 and up are used on imported curves.
+- The whole-turn shift of a hole in a cylinder face stays untested. Rejected: building a holed cylinder for it now, which no operation makes yet.
+  Revisit: when an operation or an imported file gives a cylinder face a hole.
