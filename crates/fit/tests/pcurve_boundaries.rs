@@ -1,4 +1,5 @@
-//! Boundary cases of `pcurve_error_bound`: the closed break box, the checks on
+//! Boundary cases of `pcurve_error_bound` and `fit_pcurve`: the request
+//! against the bound, the sample budget, the closed break box, the checks on
 //! the parameters, the domains, and the order of the errors.
 //!
 //! Where a threshold appears, the case at it, just under and just over are all
@@ -6,17 +7,18 @@
 //! whether the comparison is `<` or `<=`.
 //!
 //! Nothing here depends on a tolerance through rounding: the curves are in the
-//! surface (a line in a plane, a segment in an affine spline surface, a curve
-//! in its own isoline), so the p-curve data are exact and the bound is whatever the
-//! algorithm adds, which each test reads from a first run.
+//! surface (a cubic in a plane, a line in a plane, a segment in an affine
+//! spline surface, a curve in its own isoline), so the p-curve data are exact
+//! and the bound is whatever the algorithm adds, which each test reads from a
+//! first run.
 
-use fit::{FitError, pcurve_error_bound};
+use fit::{FitError, FitTolerance, PcurveFit, PcurveLimits, fit_pcurve, pcurve_error_bound};
 use geometry::{
-    BoundingBox, Curve, Frame, GeometryError, Line, ParameterRange, Plane, Point2, Point3, Surface,
-    SurfaceDerivatives, Vector3,
+    BoundingBox, Curve, Cylinder, Frame, GeometryError, Line, ParameterRange, Plane, Point2,
+    Point3, Surface, SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
-use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsSurface};
+use nurbs::{KnotVector, MAX_DEGREE, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
 use std::any::Any;
 
 fn tol() -> Tolerance {
@@ -492,5 +494,490 @@ fn the_bound_names_the_curve_before_the_surface() {
     assert_eq!(
         pcurve_error_bound(&line, &surface, &pcurve, &[f64::NAN]),
         Err(FitError::UnsupportedSurface)
+    );
+}
+
+// ---------------------------------------------------------------------
+// The fit: shared helpers.
+// ---------------------------------------------------------------------
+
+fn fit_tolerance(x: f64) -> FitTolerance {
+    FitTolerance::new(x).unwrap()
+}
+
+fn same_fit(a: &PcurveFit, b: &PcurveFit) -> bool {
+    a.curve == b.curve && a.bound.to_bits() == b.bound.to_bits() && a.samples == b.samples
+}
+
+// ---------------------------------------------------------------------
+// (5) The request against the bound.
+// ---------------------------------------------------------------------
+
+/// The initial sample count: one piece, `max(8, degree)` intervals, ends
+/// included.
+const INITIAL: usize = 9;
+
+/// A cubic polynomial curve in the plane `z = 0`.
+fn cubic() -> NurbsCurve {
+    NurbsCurve::new(
+        KnotVector::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap(),
+        vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 2.0, 0.0),
+            Point3::new(3.0, -1.0, 0.0),
+            Point3::new(4.0, 1.0, 0.0),
+        ],
+        vec![1.0; 4],
+    )
+    .unwrap()
+}
+
+/// Fit the cubic to the plane with its exact projection. The `(u, v)` data
+/// are then cubic polynomials, so the first fit does not depend on the
+/// tolerance (no interior knots are allowed, so a fit that wanted any would be
+/// an error, not a different curve).
+fn run_cubic(tolerance: f64, max_samples: usize) -> Result<PcurveFit, FitError> {
+    let curve = cubic();
+    let surface = plane((-10.0, 10.0), (-10.0, 10.0));
+    let map = |t: f64| {
+        let p = cubic().point_at(t).unwrap();
+        Point2::new(p.x, p.y)
+    };
+    fit_pcurve(
+        &curve,
+        &surface,
+        Some(&map),
+        PcurveLimits {
+            tolerance: fit_tolerance(tolerance),
+            degree: 3,
+            max_interior_knots: 0,
+            max_samples,
+        },
+    )
+}
+
+/// With `max_samples = 0`, which is under the initial count, only the first
+/// round is judged. Success is `<=`: a request equal to the bound is met.
+/// The request is the bound, one ulp under it, and one ulp over it.
+#[test]
+fn the_request_against_the_bound_of_the_first_round() {
+    let reference = run_cubic(1e30, 0).unwrap();
+    let b0 = reference.bound;
+    assert!(b0.is_finite() && b0 > 0.0);
+    assert_eq!(reference.samples, INITIAL);
+
+    // At it: accepted (`bound <= tolerance`), the same bits, the same curve.
+    let at = run_cubic(b0, 0).unwrap();
+    assert!(same_fit(&at, &reference));
+
+    // Just under: refused, with the bound, the request and the count.
+    let under = b0.next_down();
+    assert_eq!(
+        run_cubic(under, 0).err(),
+        Some(FitError::PcurveBoundNotMet {
+            bound: b0,
+            tolerance: under,
+            samples: INITIAL,
+        })
+    );
+
+    // Just over: accepted, nothing else changes.
+    let over = run_cubic(b0.next_up(), 0).unwrap();
+    assert!(same_fit(&over, &reference));
+}
+
+/// The same with the budget not at zero but at the initial count (`>` is
+/// what refuses, see below): a first round that already meets the request is
+/// returned for every budget from 0 up, and the budget does not change it.
+#[test]
+fn a_budget_under_at_and_over_the_initial_count_does_not_change_a_met_request() {
+    let reference = run_cubic(1e30, 0).unwrap();
+    for max_samples in [0, INITIAL - 1, INITIAL, INITIAL + 1, 100_000] {
+        let fit = run_cubic(1e30, max_samples).unwrap();
+        assert!(same_fit(&fit, &reference), "budget {max_samples}");
+    }
+}
+
+// ---------------------------------------------------------------------
+// (6) The budget.
+// ---------------------------------------------------------------------
+
+/// An ellipse (radii 3 and 2) in a plane that is oblique to the axes, with
+/// the exact map `(3 cos t, 2 sin t)`: the p-curve is not polynomial, so a
+/// tight request needs refinement.
+fn run_ellipse(tolerance: f64, max_samples: usize) -> Result<PcurveFit, FitError> {
+    let frame = Frame::new(
+        Point3::new(1.0, 2.0, 3.0),
+        Vector3::new(1.0, 2.0, 2.0),
+        Vector3::new(2.0, -1.0, 0.0),
+        tol(),
+    )
+    .unwrap();
+    let ellipse =
+        geometry::Ellipse::new(frame, 3.0, 2.0, range(0.0, std::f64::consts::TAU), tol()).unwrap();
+    let surface = Plane::new(frame, range(-5.0, 5.0), range(-5.0, 5.0), tol()).unwrap();
+    let map = |t: f64| Point2::new(3.0 * t.cos(), 2.0 * t.sin());
+    fit_pcurve(
+        &ellipse,
+        &surface,
+        Some(&map),
+        PcurveLimits {
+            tolerance: fit_tolerance(tolerance),
+            degree: 3,
+            max_interior_knots: 400,
+            max_samples,
+        },
+    )
+}
+
+/// Refinement stops before going over the budget: the budget `N` that a run
+/// ended on is enough (`count > max_samples` refuses, so `N` itself is
+/// fine), and `N - 1` is not.
+#[test]
+fn the_budget_is_refused_only_above_it() {
+    let tolerance = 1e-6;
+    let reference = run_ellipse(tolerance, 1_000_000).unwrap();
+    let n = reference.samples;
+    assert!(n > INITIAL, "the request must need refinement: {n} samples");
+    assert!(reference.bound <= tolerance);
+
+    // At the count it ended on: identical.
+    let at = run_ellipse(tolerance, n).unwrap();
+    assert!(same_fit(&at, &reference));
+    // Over it: identical.
+    let over = run_ellipse(tolerance, n + 1).unwrap();
+    assert!(same_fit(&over, &reference));
+
+    // Under it: refused, with this round's bound, not met, and its count,
+    // which is not over the budget.
+    match run_ellipse(tolerance, n - 1).err() {
+        Some(FitError::PcurveBoundNotMet {
+            bound,
+            tolerance: asked,
+            samples,
+        }) => {
+            assert_eq!(asked, tolerance);
+            assert!(bound > tolerance, "{bound} meets {tolerance}");
+            assert!(samples < n, "{samples} samples over a budget of {}", n - 1);
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The budget at the initial count lets the first round be judged and
+/// forbids any refinement (a refinement adds at least one sample): the count
+/// in the error is the initial one.
+#[test]
+fn a_budget_equal_to_the_initial_count_allows_no_refinement() {
+    for max_samples in [0, INITIAL - 1, INITIAL] {
+        match run_ellipse(1e-6, max_samples).err() {
+            Some(FitError::PcurveBoundNotMet { samples, .. }) => {
+                assert_eq!(samples, INITIAL, "budget {max_samples}");
+            }
+            other => panic!("budget {max_samples}: {other:?}"),
+        }
+    }
+}
+
+/// The line `C(t) = (t, 0, 0)` over `[0, 8]` in the plane `z = 0`, with its
+/// exact map `(t, 0)` and a p-curve of degree 1 with no interior knots: the
+/// chord, fixed by its two ends, so every round fits the same p-curve. At the
+/// samples, which are whole numbers and their halves, everything is exact:
+/// the error is 0, its second derivative is 0, and the bound on `|e'''|` is 0.
+/// So an interval's bound is the larger of its two ends' rounding allowances,
+/// `32 eps (|S(p(t))| + |C(t)|) = 64 eps t`: the interval `[k, k + 1]` has the
+/// bound `64 eps (k + 1)`, exactly.
+fn run_counted_line(tolerance: f64, max_samples: usize) -> Result<PcurveFit, FitError> {
+    let map = |t: f64| Point2::new(t, 0.0);
+    fit_pcurve(
+        &x_line(0.0, 8.0),
+        &plane((-10.0, 10.0), (-10.0, 10.0)),
+        Some(&map),
+        PcurveLimits {
+            tolerance: fit_tolerance(tolerance),
+            degree: 1,
+            max_interior_knots: 0,
+            max_samples,
+        },
+    )
+}
+
+fn refused_samples(result: Result<PcurveFit, FitError>) -> usize {
+    match result {
+        Err(FitError::PcurveBoundNotMet { samples, .. }) => samples,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An interval whose bound equals the request is not over it: `c > tolerance`
+/// is what counts against the budget and what is cut in two, in both places.
+///
+/// On `run_counted_line` the two largest interval bounds are `512 eps`
+/// (`[7, 8]`) and `448 eps` (`[6, 7]`). The request is `448 eps`, so `[6, 7]`
+/// is exactly at it, and the budget is the first round's 9 samples plus 1.
+/// At the request: one interval is over, so the round's 9 + 1 fits the
+/// budget and `[7, 8]` alone is cut; the next round, of 10 samples, still has
+/// `[7.5, 8]` over (`512 eps`), and is refused with its 10. One ulp under the
+/// request: two intervals are over, 9 + 2 is over the budget, and the first
+/// round is refused with its 9. One ulp over: as at it.
+///
+/// A count of `>=` would refuse at the request with 9; a cut of `>=` would
+/// cut `[6, 7]` too and report 11.
+#[test]
+fn an_interval_exactly_at_the_request_is_not_over_it() {
+    let eps = f64::EPSILON;
+    // The closed form, checked against the largest interval bound.
+    match run_counted_line(1e-30, 0) {
+        Err(FitError::PcurveBoundNotMet { bound, samples, .. }) => {
+            assert_eq!(bound.to_bits(), (512.0 * eps).to_bits());
+            assert_eq!(samples, INITIAL);
+        }
+        other => panic!("{other:?}"),
+    }
+    let c2 = 448.0 * eps;
+    let budget = INITIAL + 1;
+    assert_eq!(refused_samples(run_counted_line(c2, budget)), INITIAL + 1);
+    assert_eq!(
+        refused_samples(run_counted_line(c2.next_up(), budget)),
+        INITIAL + 1
+    );
+    assert_eq!(
+        refused_samples(run_counted_line(c2.next_down(), budget)),
+        INITIAL
+    );
+}
+
+/// The target of each fit of `(u, v)` is the request over four times the
+/// surface's bound on `|S_u| + |S_v|`, exactly: 2 on a plane, `r + 1` on a
+/// cylinder of radius `r`. A fit that cannot reach it (no interior knots for
+/// an ellipse) reports that target as its tolerance.
+#[test]
+fn the_fit_of_u_v_aims_at_a_quarter_of_the_request_over_the_surface_speed() {
+    let circle = |frame: Frame, radius: f64| {
+        geometry::Ellipse::new(
+            frame,
+            radius * 1.5,
+            radius,
+            range(0.0, std::f64::consts::TAU),
+            tol(),
+        )
+        .unwrap()
+    };
+    let limits = |tolerance: f64| PcurveLimits {
+        tolerance: fit_tolerance(tolerance),
+        degree: 3,
+        max_interior_knots: 0,
+        max_samples: 100_000,
+    };
+    let target_of = |result: Result<PcurveFit, FitError>| match result {
+        Err(FitError::ToleranceNotMet { tolerance, .. }) => tolerance,
+        other => panic!("{other:?}"),
+    };
+    let tolerance = 1e-6;
+
+    // A plane: the ellipse in it, mapped to its own coordinates.
+    let surface = plane((-5.0, 5.0), (-5.0, 5.0));
+    let map = |t: f64| Point2::new(3.0 * t.cos(), 2.0 * t.sin());
+    let got = target_of(fit_pcurve(
+        &circle(xy_frame(), 2.0),
+        &surface,
+        Some(&map),
+        limits(tolerance),
+    ));
+    assert_eq!(got.to_bits(), (tolerance / (4.0 * 2.0)).to_bits());
+
+    // A cylinder of radius 10: an oblique ellipse cut from it, at its angle.
+    let r = 10.0;
+    let theta = 0.5_f64;
+    let (s, c) = theta.sin_cos();
+    let tilted = Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(-s, 0.0, c),
+        Vector3::new(c, 0.0, s),
+        tol(),
+    )
+    .unwrap();
+    let ellipse =
+        geometry::Ellipse::new(tilted, r / c, r, range(0.0, std::f64::consts::TAU), tol()).unwrap();
+    let cylinder = Cylinder::new(
+        xy_frame(),
+        r,
+        ParameterRange::FULL_TURN,
+        range(-20.0, 20.0),
+        tol(),
+    )
+    .unwrap();
+    let amplitude = r * theta.tan();
+    let map = move |t: f64| Point2::new(t, amplitude * t.cos());
+    let got = target_of(fit_pcurve(
+        &ellipse,
+        &cylinder,
+        Some(&map),
+        limits(tolerance),
+    ));
+    assert_eq!(got.to_bits(), (tolerance / (4.0 * (r + 1.0))).to_bits());
+}
+
+// ---------------------------------------------------------------------
+// (7) The degree of `fit_pcurve`.
+// ---------------------------------------------------------------------
+
+fn limits(degree: usize) -> PcurveLimits {
+    PcurveLimits {
+        tolerance: fit_tolerance(1e-6),
+        degree,
+        max_interior_knots: 4,
+        max_samples: 1000,
+    }
+}
+
+/// `C(t) = (t, 0, 0)` over `[0, 8]` in a plane, map `(t, 0)`.
+fn line_fit(degree: usize, map: Option<&dyn Fn(f64) -> Point2>) -> Result<PcurveFit, FitError> {
+    let curve = x_line(0.0, 8.0);
+    let surface = plane((-10.0, 10.0), (-10.0, 10.0));
+    fit_pcurve(&curve, &surface, map, limits(degree))
+}
+
+fn is_invalid_degree(result: &Result<PcurveFit, FitError>, degree: usize) -> bool {
+    matches!(
+        result,
+        Err(FitError::Nurbs(NurbsError::InvalidDegree { degree: d })) if *d == degree
+    )
+}
+
+/// Degree 0 and `MAX_DEGREE + 1` are refused (`degree == 0 || degree >
+/// MAX_DEGREE`); degree 1 and `MAX_DEGREE` are not refused for their degree.
+#[test]
+fn the_degree_range_of_a_pcurve_fit() {
+    let map = |t: f64| Point2::new(t, 0.0);
+    assert!(is_invalid_degree(&line_fit(0, Some(&map)), 0));
+    assert!(is_invalid_degree(
+        &line_fit(MAX_DEGREE + 1, Some(&map)),
+        MAX_DEGREE + 1
+    ));
+    let one = line_fit(1, Some(&map)).unwrap();
+    assert!(one.bound.is_finite());
+    assert!(!is_invalid_degree(
+        &line_fit(MAX_DEGREE, Some(&map)),
+        MAX_DEGREE
+    ));
+}
+
+// ---------------------------------------------------------------------
+// (8) The order of the errors of `fit_pcurve`.
+// ---------------------------------------------------------------------
+
+fn opaque_fit(
+    curve_opaque: bool,
+    surface_opaque: bool,
+    degree: usize,
+    map: Option<&dyn Fn(f64) -> Point2>,
+) -> Result<PcurveFit, FitError> {
+    let line = x_line(0.0, 8.0);
+    let base = plane((-10.0, 10.0), (-10.0, 10.0));
+    let opaque_curve = OpaqueCurve(line);
+    let opaque_surface = OpaqueSurface(base);
+    let curve: &dyn Curve = if curve_opaque { &opaque_curve } else { &line };
+    let surface: &dyn Surface = if surface_opaque {
+        &opaque_surface
+    } else {
+        &base
+    };
+    fit_pcurve(curve, surface, map, limits(degree))
+}
+
+/// Each error beats the ones after it, with everything after it also wrong:
+/// `InvalidDegree`, `UnsupportedCurve`, `UnsupportedSurface`,
+/// `NoParameterMap`.
+#[test]
+fn the_errors_of_a_pcurve_fit_come_in_order() {
+    let map = |t: f64| Point2::new(t, 0.0);
+
+    // All four wrong, with and without a map.
+    assert!(is_invalid_degree(&opaque_fit(true, true, 0, None), 0));
+    assert!(is_invalid_degree(
+        &opaque_fit(true, true, MAX_DEGREE + 1, Some(&map)),
+        MAX_DEGREE + 1
+    ));
+    // The degree is right.
+    assert_eq!(
+        opaque_fit(true, true, 3, None).err(),
+        Some(FitError::UnsupportedCurve)
+    );
+    assert_eq!(
+        opaque_fit(true, true, 3, Some(&map)).err(),
+        Some(FitError::UnsupportedCurve)
+    );
+    // The curve is known.
+    assert_eq!(
+        opaque_fit(false, true, 3, None).err(),
+        Some(FitError::UnsupportedSurface)
+    );
+    assert_eq!(
+        opaque_fit(false, true, 3, Some(&map)).err(),
+        Some(FitError::UnsupportedSurface)
+    );
+    // The surface is known too: only the map is missing.
+    assert_eq!(
+        opaque_fit(false, false, 3, None).err(),
+        Some(FitError::NoParameterMap)
+    );
+    // An unsupported curve with a known surface.
+    assert_eq!(
+        opaque_fit(true, false, 3, None).err(),
+        Some(FitError::UnsupportedCurve)
+    );
+}
+
+/// A cylinder is a known shape too, so it gets as far as the map.
+#[test]
+fn a_known_curve_and_surface_without_a_map_need_a_map() {
+    let cylinder =
+        Cylinder::new(xy_frame(), 1.0, range(0.0, 1.0), range(-5.0, 5.0), tol()).unwrap();
+    let result = fit_pcurve(&x_line(0.0, 1.0), &cylinder, None, limits(3));
+    assert_eq!(result.err(), Some(FitError::NoParameterMap));
+}
+
+/// A map point that is not finite is reported by the index of its sample;
+/// the first index wins. With one piece of domain `[0, 8]` and degree 3 there
+/// are 8 intervals and the sample `j` is `t = j`.
+#[test]
+fn a_map_point_that_is_not_finite_is_reported_by_index() {
+    let at_or_after = |first: f64, value: Point2| {
+        move |t: f64| {
+            if t >= first {
+                value
+            } else {
+                Point2::new(t, 0.0)
+            }
+        }
+    };
+    for (first, index) in [(0.0, 0), (1.0, 1), (3.0, 3), (7.0, 7), (8.0, 8)] {
+        for bad in [
+            Point2::new(f64::NAN, 0.0),
+            Point2::new(0.0, f64::INFINITY),
+            Point2::new(f64::NEG_INFINITY, f64::NAN),
+        ] {
+            let map = at_or_after(first, bad);
+            assert_eq!(
+                line_fit(3, Some(&map)).err(),
+                Some(FitError::NonFinitePoint { index }),
+                "from t = {first}"
+            );
+        }
+    }
+    // Two separate faults: the lower index is the one reported.
+    let map = |t: f64| {
+        if t == 5.0 {
+            Point2::new(f64::INFINITY, 0.0)
+        } else if t == 3.0 {
+            Point2::new(0.0, f64::NAN)
+        } else {
+            Point2::new(t, 0.0)
+        }
+    };
+    assert_eq!(
+        line_fit(3, Some(&map)).err(),
+        Some(FitError::NonFinitePoint { index: 3 })
     );
 }
