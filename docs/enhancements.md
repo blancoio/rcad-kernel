@@ -341,6 +341,12 @@ which do not read it. The placeholders are in
 
 **Source.** Task G4.
 
+Edit (2026-12-13): G8 did not take this up. `place_loops` returns the range of
+`u` and `v`, but it places p-curves that are worked out on the placeholder
+surface, so option 1 now means building each surface a second time from that
+range; import still passes the placeholders, and `place_loops` does not read
+them either.
+
 ### Seam placement: spline p-curves, spheres and tori
 
 **Limit.** `place_loops` (`crates/geometry/src/seam/mod.rs`) moves `Line2`
@@ -366,6 +372,31 @@ direction needs only that slack: the private `place` core already places each
 direction on its own coordinate, and its inline tests cover `v`.
 
 **Cost.** Small for each row; moderate for splines.
+
+**Source.** Task G8.
+
+### Seam placement: a cone's slack is set by its widest rim
+
+**Limit.** On a cone, `place_loops` treats two ends as the same point when
+their angles differ by less than `linear / rmax`, `rmax` the largest radius
+over the face's p-curve ends and lone points. Near a narrow end of the face
+that angle is an arc shorter than the linear tolerance, so a gap there that is
+under the tolerance, measured round the cone, may not be snapped and stays a
+gap. No end is ever snapped by more than the tolerance.
+
+**When it matters.** A cone face that is wide at one rim and reaches close to
+the apex at the other, once a face may reach the apex (P4-19).
+
+**Options**
+
+1. **Keep the face-wide slack.** Recommended: a snap never moves a point of the
+   face by more than the linear tolerance, and a gap left open is reported by
+   the checks that measure gaps.
+2. **A slack per end,** `linear / (radius there)`. It grows without bound
+   towards the apex, where it would join ends a turn apart.
+
+**Cost.** None until a case is found; option 2 is local to the cone's row in
+`crates/geometry/src/seam/mod.rs`.
 
 **Source.** Task G8.
 
