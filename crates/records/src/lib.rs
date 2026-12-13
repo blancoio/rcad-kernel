@@ -4,8 +4,9 @@
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
 //! know has no record. It knows `geometry`'s lines, circles, planes and
-//! cylinders, the p-curves `Line2` and `Circle2`, and the spline curves and
-//! p-curves `NurbsCurve` and `NurbsCurve2`.
+//! cylinders, the p-curves `Line2` and `Circle2`, the spline curves and
+//! p-curves `NurbsCurve` and `NurbsCurve2`, and the spline surface
+//! `NurbsSurface`.
 //!
 //! With the `serde` feature the records can be saved and loaded. It is off by
 //! default, so the crate has no third-party dependency unless it is asked for.
@@ -22,7 +23,7 @@ use geometry::{
     Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
+use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
 use std::fmt;
 use std::sync::Arc;
 
@@ -216,7 +217,7 @@ impl CurveRecord {
 }
 
 /// A [`Surface`] this crate can rebuild.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind"))]
 pub enum SurfaceRecord {
@@ -230,6 +231,14 @@ pub enum SurfaceRecord {
         radius: f64,
         u_domain: RangeRecord,
         v_domain: RangeRecord,
+    },
+    /// `control_points` and `weights` are in the order `NurbsSurface::new`
+    /// takes: `v` runs fastest.
+    NurbsSurface {
+        u_knots: KnotVectorRecord,
+        v_knots: KnotVectorRecord,
+        control_points: Vec<Point3>,
+        weights: Vec<f64>,
     },
 }
 
@@ -245,17 +254,27 @@ impl SurfaceRecord {
                 v_domain: plane.v_domain().into(),
             });
         }
-        let cylinder = any.downcast_ref::<Cylinder>()?;
-        Some(Self::Cylinder {
-            frame: cylinder.frame().into(),
-            radius: cylinder.radius(),
-            u_domain: cylinder.u_domain().into(),
-            v_domain: cylinder.v_domain().into(),
+        if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
+            return Some(Self::Cylinder {
+                frame: cylinder.frame().into(),
+                radius: cylinder.radius(),
+                u_domain: cylinder.u_domain().into(),
+                v_domain: cylinder.v_domain().into(),
+            });
+        }
+        let spline = any.downcast_ref::<NurbsSurface>()?;
+        Some(Self::NurbsSurface {
+            u_knots: spline.u_knots().into(),
+            v_knots: spline.v_knots().into(),
+            control_points: spline.control_points().to_vec(),
+            weights: spline.weights().to_vec(),
         })
     }
 
     /// The surface this record names. Fails as its constructor would, with the
     /// constructor's own error inside a [`RecordError`].
+    ///
+    /// `tolerance` is not used for a spline.
     pub fn build(
         &self,
         tolerance: Tolerance,
@@ -279,6 +298,20 @@ impl SurfaceRecord {
                 let frame = frame.build(tolerance)?;
                 let (u, v) = (u_domain.build()?, v_domain.build()?);
                 Arc::new(Cylinder::new(frame, radius, u, v, tolerance)?)
+            }
+            Self::NurbsSurface {
+                ref u_knots,
+                ref v_knots,
+                ref control_points,
+                ref weights,
+            } => {
+                let (u_knots, v_knots) = (u_knots.build()?, v_knots.build()?);
+                Arc::new(NurbsSurface::new(
+                    u_knots,
+                    v_knots,
+                    control_points.clone(),
+                    weights.clone(),
+                )?)
             }
         })
     }
