@@ -18,7 +18,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane. See [Extruding a curve](#extruding-a-curve) and [Planar profiles](#planar-profiles). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane. See [Extruding a curve](#extruding-a-curve), [Frames along a path](#frames-along-a-path) and [Planar profiles](#planar-profiles). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
@@ -1174,6 +1174,68 @@ let outer: Vec<ProfileCurve> = (0..4)
 let profile = Profile::new(outer, vec![], tolerance.angular(), tolerance)?;
 assert_eq!(profile.outer().edges().len(), 4);
 assert_eq!(profile.outer().sources(), &[0, 1, 2, 3]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Frames along a path
+
+`PathFrames::new(path, rule, tolerance)` gives the frame a sweep places its
+profile in at each parameter of a smooth path, by one of three `FrameRule`s:
+`RotationMinimising { start }` (the default: the frame turns as little as it
+can, by the double reflection of Wang, Juttler, Zheng and Liu, 2008),
+`FixedDirection(d)` (as an extrusion does) and `Frenet`. A frame is a `Frame`
+at `path.evaluate(u)` with `z` the unit tangent, `x` the rule's normal and `y`
+their cross product; at a break the tangent is `Curve::tangent`'s (`After`, but
+`Before` at the end of the domain). `frame_at(u)` gives it.
+
+The rotation-minimising frames are carried from the start by steps between
+samples that depend on the path and the tolerance only: each smooth piece starts
+as 4 equal steps (`INITIAL_STEPS_PER_PIECE`), and a step is halved while one
+step differs by more than `STEP_ERROR` (1e-12 rad) from two steps through its
+midpoint, or from two through a point 0.382 of the way along it, or until its
+chord is within the linear tolerance. The second point keeps a step that holds
+whole turns of a helix from reading as no twist. A frame at a parameter between two
+samples is one step from the sample before it, so a frame never depends on which
+other parameters were asked, or in what order, and a second `PathFrames` on the
+same input gives the same frames bit for bit. `samples()` lists the parameters.
+More than `MAX_STEPS` (2^18) steps is `FrameError::TooManySteps`.
+
+Failures are `FrameError`s. `new` checks, in order: the rule's vector (zero or
+not finite is `Geometry(InvalidDirection)`), then creases of the path at the
+angular tolerance (`Crease`; 180 degrees counts), then, for the rotation-
+minimising rule, that `start` is not along the start tangent
+(`DirectionAlongTangent`). Fixed direction and Frenet are checked only where
+asked: `frame_at` gives `DirectionAlongTangent` or `NoCurvature` at that
+parameter. `frenet_frame`, `fixed_direction_frame` and `double_reflection`
+(one step) are also public.
+
+```rust
+use construct::{FrameRule, PathFrames};
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let plane = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let arc = Circle::new(plane, 2.0, ParameterRange::new(0.0, 3.0)?, tolerance)?;
+
+// Start with x along the plane's normal. On a plane path the frame turns with
+// the tangent and no more, so x stays along it.
+let rule = FrameRule::RotationMinimising { start: Vector3::new(0.0, 0.0, 1.0) };
+let frames = PathFrames::new(&arc, rule, tolerance)?;
+let end = frames.frame_at(3.0)?;
+assert!((end.origin() - arc.evaluate(3.0)?).length() == 0.0);
+assert!((end.x_axis() - Vector3::new(0.0, 0.0, 1.0)).length() < 1e-9);
+assert_eq!(frames.samples().first(), Some(&0.0));
+
+// Frenet on a circle: x is the principal normal, towards the centre.
+let frenet = PathFrames::new(&arc, FrameRule::Frenet, tolerance)?;
+let at_start = frenet.frame_at(0.0)?;
+assert!((at_start.x_axis() - Vector3::new(-1.0, 0.0, 0.0)).length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

@@ -66,7 +66,7 @@ impl fmt::Display for FrameError {
 impl std::error::Error for FrameError {}
 
 /// The angle in `[0, pi]` between two unit vectors.
-fn angle_between_units(a: Vector3, b: Vector3) -> f64 {
+pub(crate) fn angle_between_units(a: Vector3, b: Vector3) -> f64 {
     a.cross(b).length().atan2(a.dot(b))
 }
 
