@@ -1474,3 +1474,42 @@ control points in `loft_sections` in crates/construct/src/loft.rs, and a rule
 for which point it collapses to.
 
 **Source.** Task P4-14, part 2.
+
+### `make_compatible` errors from a loft count curve sections, not the whole row
+
+**Limit.** After a first point section, the `index` in an error from
+`make_compatible` that `loft_sections` returns is the position among the curve
+sections, one less than the section's index in the row, while the joint,
+closure and distance errors use the index in the row.
+
+**When it matters.** A caller that has a point first and gets a compatibility
+error: the index names the section before the one at fault.
+
+**Options**
+
+1. **Map the index** in `loft_sections` with one `map_err`. Recommended: every
+   loft error would then name a section the same way.
+2. **Leave it**, as usage.md and the `loft_sections` docs say now.
+
+**Cost.** Option 1 is one `map_err` in crates/construct/src/loft.rs, and it
+changes the number a caller sees after a first point. Option 2 is nothing.
+
+**Source.** Task P4-14, part 2.
+
+### The loft smoothness check against `tangent_mismatch` waits for P4-6
+
+**Limit.** The tests of an unsharp section check that the loft is smooth there
+with `nurbs::find_surface_creases` and the one-sided `S_v`. The check the plan
+names, `geometry::tangent_mismatch` (P4-6) along the shared section, is not in
+the loft tests, because P4-6 is not in the branch the loft work is built on.
+
+**When it matters.** Until it lands, the P4-14 box in plan.md stays unticked.
+
+**Options**
+
+1. **Add crates/construct/tests/loft_sharp_mismatch.rs** once the loft branches
+   contain P4-6 (written, held back). Recommended.
+
+**Cost.** One test file; no code change expected.
+
+**Source.** Task P4-14, part 2. Remove when that test lands.

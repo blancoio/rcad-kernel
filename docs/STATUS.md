@@ -88,6 +88,16 @@ stands is in [usage.md](usage.md).
   sections are the same for every segment, so neighbouring surfaces share their
   boundary bit for bit. The joints between a section's segments are checked and
   made exact. `fit` gains `Parameterization::parameters_from_distances`.
+  P4-14 is built but not yet ticked: `loft_sections` splits a loft at the
+  sections marked sharp (`LoftSection::sharp`), one `Loft` per piece, and the
+  sharp section is the last row of one piece and the first of the next, bit for
+  bit, because each segment's curves are made compatible once across all
+  pieces. The first or last section can be a point (`LoftSection::point`): that
+  row is the point in every control point with the neighbour's weights, so a
+  circle and a point give a cone, and `Loft::collapsed` says which ends are
+  points. A sharp flag at an end and a point anywhere else are errors. The box
+  waits for the smoothness check against `geometry::tangent_mismatch` (P4-6),
+  which is not in this branch yet.
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -108,6 +118,14 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `loft_sections`, `LoftSection` (`curves`, `sharp`, `point`) and
+  `CollapsedSides` are new, and `Loft` gains the field `collapsed`. Breaking
+  for anyone who builds a `Loft` by hand (a struct literal needs `collapsed`),
+  and for a `match` that lists every variant: `ConstructError` gains
+  `SharpEndSection` and `InnerPointSection`. `NoSegments` now also covers a
+  loft with no curve section, and its message reads "no section has any
+  segments". `loft` keeps its signature and returns the same loft as before,
+  with `collapsed` false at both ends.
 - `construct`: `loft`, `Loft` and `LoftOptions` are new, and `construct` now
   depends on `fit`. Breaking for a `match` that lists every variant:
   `ConstructError` gains `TooFewSections`, `NoSegments`,
