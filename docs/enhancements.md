@@ -366,6 +366,27 @@ bulge, such as a fitted arc that nearly touches it.
 
 **Source.** P4-8 part 1.
 
+### Revolutions: a profile that runs along the axis
+
+**Limit.** Only the ends of a profile can collapse. A profile that runs along
+the axis between its ends, such as a spline with its middle control points on
+it, is not reported: the surface is a single line there, and
+`ConstructError::ProfileOnAxis` is for a profile wholly on the axis.
+
+**When it matters.** A spline with a stretch on the axis reaches
+`validate()`, which sees a face with a degenerate stretch.
+
+**Options**
+
+1. **Leave it to the body check.** Recommended: such a profile is not made by
+   any construction in the kernel, and `validate()` finds the result.
+2. **Report it by name** with a new error, found from the control points
+   within the linear tolerance of the axis between the ends.
+
+**Cost.** Small for option 2: a scan of the radii already found in `Profile::new`.
+
+**Source.** P4-8 part 2.
+
 ### A closed path's frames do not close
 
 **Limit.** The rotation-minimising frames of a closed path come back to the start

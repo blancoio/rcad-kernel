@@ -18,7 +18,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. See [Extruding a curve](#extruding-a-curve) and [Frames along a path](#frames-along-a-path). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve) and [Frames along a path](#frames-along-a-path). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
@@ -1107,6 +1107,79 @@ assert_eq!(tube.map.apply(1.5, 4.0), (1.5, 4.0));
 // Tilted, the same circle gives a spline surface.
 let tilted = extrude_circle(&circle, Vector3::new(0.0, 0.6, 0.8), 4.0, tolerance)?;
 assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Revolving a curve
+
+`revolve_line`, `revolve_circle` and `revolve_spline` take the profile, a point
+on the axis, the axis's direction (its own length is ignored), an `angle` in
+radians and the tolerance. Each gives a `Revolution`: the surface, a
+`RevolutionMap`, the `collapsed` sides and a `deviation`. The profile must be in
+a plane that holds the axis and on one side of it. The turn is counter-clockwise
+about the direction, from the profile (angle 0) to `angle`, which is positive
+and at most a full turn, `std::f64::consts::TAU`. A clockwise turn is a turn
+about the reversed direction.
+
+`u` goes round the axis and `v` along the profile, for every kind. A line
+parallel to the axis, within the angular tolerance, gives a `Cylinder`, where
+`u` is the angle. A line perpendicular to it gives a `Plane`, whose domain holds
+the swept sector widened by the linear tolerance, as import widens one, and
+whose map is polar. Any other line, a circle and a spline give a `NurbsSurface`
+of degree 2 in `u`, where `u` is the parameter of the spline
+`NurbsCurve::from_circle` makes of a circle over `[0, angle]`, not the angle (see
+`AngleMap`), and `v` is the profile's own parameter. For a circle that is the
+parameter of its spline, and `AngleMap::from_circle` gives it from the angle.
+The row of the net at `u = 0` is the profile's control points, bit for bit. A
+full turn closes to rounding.
+
+`RevolutionMap::apply(t, angle)` gives the surface's `(u, v)` for the profile's
+point at `t`, turned by `angle`. It fails for an angle outside `[0, turn]`,
+and for a circle, whose `t` is its angle, for a `t` off the arc.
+`collapsed` says which ends of the profile, less than the linear tolerance from
+the axis, make a side of the surface a single point: a cone's apex, or the poles
+of a sphere. The surface is not moved onto the axis. For a line within the
+angular tolerance of parallel or perpendicular, `deviation` is the most a point
+can be off the true revolution.
+
+A profile on the axis, out of a plane through it, or crossing it is refused with
+`ConstructError::ProfileOnAxis`, `ProfileNotInAxisPlane` or `ProfileCrossesAxis`.
+A circle and a line are tested exactly, but a spline by its control points, so a
+curve whose control polygon reaches past the axis is refused.
+
+```rust
+use construct::{RevolvedSurface, revolve_circle, revolve_line};
+use geometry::{Circle, Frame, Line, ParameterRange, Point3, Surface, Vector3};
+use numeric::Tolerance;
+use std::f64::consts::{FRAC_PI_2, PI};
+
+let tolerance = Tolerance::default();
+let origin = Point3::new(0.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+
+// A line parallel to the z axis, 2 mm out, turned a quarter: a cylinder.
+let wall = Line::between(Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 0.0, 5.0), tolerance)?;
+let tube = revolve_line(&wall, origin, z, FRAC_PI_2, tolerance)?;
+assert!(matches!(tube.surface, RevolvedSurface::Cylinder(_)));
+let (u, v) = tube.map.apply(2.5, FRAC_PI_2)?;
+let point = tube.surface.as_surface().evaluate(u, v)?;
+assert!((point - Point3::new(0.0, 2.0, 2.5)).length() < 1e-12);
+
+// A slanted line from the axis is a cone, and its apex side is collapsed.
+let slant = Line::between(origin, Point3::new(3.0, 0.0, 4.0), tolerance)?;
+let cone = revolve_line(&slant, origin, z, PI, tolerance)?;
+assert!(matches!(cone.surface, RevolvedSurface::Spline(_)));
+assert!(cone.collapsed.v_start && !cone.collapsed.v_end);
+
+// A half circle about a centre on the axis is a sphere, collapsed at both
+// poles. Its radius is 2 at every point of the surface.
+let frame = Frame::new(origin, Vector3::new(0.0, 1.0, 0.0), z, tolerance)?;
+let arc = Circle::new(frame, 2.0, ParameterRange::new(0.0, PI)?, tolerance)?;
+let sphere = revolve_circle(&arc, origin, z, PI, tolerance)?;
+assert!(sphere.collapsed.v_start && sphere.collapsed.v_end);
+let (u, v) = sphere.map.apply(FRAC_PI_2, FRAC_PI_2)?;
+let point = sphere.surface.as_surface().evaluate(u, v)?;
+assert!((point - Point3::new(0.0, 2.0, 0.0)).length() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

@@ -52,10 +52,12 @@ stands is in [usage.md](usage.md).
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
   (G3) and `Cone` (G5). Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 8 of 34 tasks done. Curves: lines and
+- [ ] Phase 4, construction operations: 9 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
-  (P4-5). Surfaces: extrusion (P4-7), and the gap and normal angle along a
+  (P4-5). Surfaces: extrusion (P4-7), revolution of a line, a circle or a
+  spline about an axis, up to a full turn, with which ends of the profile are
+  on the axis (P4-8), and the gap and normal angle along a
   shared boundary or a seam (P4-6). Paths: the frame at each parameter, by
   rotation-minimising double reflection, fixed direction or Frenet, from
   samples fixed by the path and the tolerance alone, so a sweep repeats bit
@@ -70,7 +72,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 8 of 34 done
+### Phase 4, task by task: 9 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -81,7 +83,7 @@ stands is in [usage.md](usage.md).
 | P4-5 | Creases | ✅ done |
 | P4-6 | Position and tangent match across a boundary | ✅ done |
 | P4-7 | The crate, and extruded surfaces | ✅ done |
-| P4-8 | Surfaces of revolution | 🔜 ready |
+| P4-8 | Surfaces of revolution | ✅ done |
 | P4-9 | Planar profiles | 🔜 ready |
 | P4-10 | Compatible sections, and ruled surfaces | 🔜 ready |
 | P4-11 | Lining up sections | ⏳ waits on P4-9, P4-10 |
@@ -90,14 +92,14 @@ stands is in [usage.md](usage.md).
 | P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
 | P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
 | P4-16 | Frames along a path | ✅ done |
-| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-8 |
+| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13 |
 | P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
 | P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
 | P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S1, S3 |
 | P4-22 | Extruded bodies | ⏳ waits on P4-9, P4-21 |
 | P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
-| P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-8, P4-9, P4-21 |
+| P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-9, P4-21 |
 | P4-25 | Rings | ⏳ waits on P4-20, P4-24 |
 | P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
 | P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
@@ -154,7 +156,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2047 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2102 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - Freeze stress test on 2827a62: 12 shards, each with a verify stage, found no
   confirmed fault. Mutation reruns: `tangent_mismatch` 12 of 12 killed, the
@@ -171,6 +173,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `revolve_line`, `revolve_circle` and `revolve_spline` are new,
+  with `Revolution`, `RevolvedSurface`, `RevolutionMap` and `CollapsedSides`.
+  Breaking for a `match` that lists every variant: `ConstructError` gains
+  `InvalidAngle`, `ProfileOnAxis`, `ProfileNotInAxisPlane` and
+  `ProfileCrossesAxis`. Nothing else changed.
 - `construct`: `PathFrames`, `FrameRule`, `frenet_frame`, `fixed_direction_frame`
   and `double_reflection` are new, with `FrameError` and the constants
   `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. Nothing else changed.
