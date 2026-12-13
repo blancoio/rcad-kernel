@@ -643,8 +643,9 @@ fn error_order_v_arc_before_the_u_arc() {
 
 #[test]
 fn axis_distance_answers_at_both_ends_of_the_v_domain() {
+    // An outer patch with the tube wider than the ring: it stays off the axis.
     let (major, minor) = (1.0_f64, 2.0);
-    let domain = range(1.5, 2.5);
+    let domain = range(-1.0, 1.0);
     let torus = Torus::new(
         world_frame(),
         major,
@@ -654,14 +655,14 @@ fn axis_distance_answers_at_both_ends_of_the_v_domain() {
         Tolerance::default(),
     )
     .unwrap();
-    for v in [domain.start(), domain.end(), 2.0] {
+    for v in [domain.start(), domain.end(), 0.0] {
         assert_eq!(torus.axis_distance(v), Ok(rho(major, minor, v)), "{v}");
     }
 }
 
 #[test]
 fn axis_distance_is_refused_just_outside_the_v_domain() {
-    let domain = range(1.5, 2.5);
+    let domain = range(-1.0, 1.0);
     let torus = Torus::new(world_frame(), 1.0, 2.0, FULL, domain, Tolerance::default()).unwrap();
     for v in [
         domain.start().next_down(),
