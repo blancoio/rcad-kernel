@@ -347,3 +347,12 @@ The corpus's exact coincidence check scales each pair of points by its own
 power of two and squares only gaps shorter than the tolerance. Rejected: one
 fixed scale for every input, which covered only 1e-6 to 1e-4 mm, and a
 big-number dependency, for a check that fits in `i128`.
+
+## PR #40 — 2026-12-12
+
+Orientation predicates rescale their differences by a power of two before the
+determinant, so the squares cannot overflow or flush to zero. Rejected:
+returning `None` at extreme scales, which is what the code did before.
+Rejected: computing the determinant in extended precision, which is the job
+of phase 2's exact predicates. A power of two is exact, so every answer phase 1
+gave before is unchanged.
