@@ -879,8 +879,8 @@ fn neighbouring_segments_share_their_boundary_column_with_vectors_under_the_tole
         let nseg = sections[0].len();
         let perturb = |mut rows: Vec<Vec<Vector3>>| {
             // Segment j + 1 starts 0.4 lin (along x) from where segment j ends.
-            for j in 1..nseg {
-                rows[j][0] = rows[j][0] + v(0.4 * lin, 0.0, 0.0);
+            for row in rows.iter_mut().take(nseg).skip(1) {
+                row[0] = row[0] + v(0.4 * lin, 0.0, 0.0);
             }
             if closed {
                 let last = rows[nseg - 1].len() - 1;
