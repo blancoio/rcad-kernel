@@ -1477,6 +1477,18 @@ Revisit: a path whose twist hides from both probes (enhancements.md), a sweep ne
 Revisit: a sweep that must know before sampling; a check in P4-17's sampling, not here.
 - Creases: the lowest break that is a crease, or whose angle cannot be found, decides the error; breaks above it are not looked at. The crease angle is `tol.angular()`, `>=` a crease, 180 degrees included. Rejected: a caller-given angle, pending the owner (enhancements.md).
 
+## PR #183 — 2026-12-13
+
+P4-9 part 1, planar profiles: plane, creases, planarity limit and p-curves.
+- Decision: a control point may be out of the plane by strictly under a tenth of the linear tolerance (`PLANARITY_FRACTION = 0.1`, `distance < limit`; equal is refused). Rejected: the whole linear tolerance, which leaves nothing for the p-curve, extrusion and booleans, each of which adds error while the edge must still end within tolerance.
+Revisit: if imported flat faces are refused; change the constant in crates/construct/src/profile.rs and its boundary tests in crates/construct/tests/profile_limits.rs. Cheap to reverse.
+- The plane is Newell's vector of the outer loop's control polygon, the origin the mean of its vertices; holes are checked against it but do not steer it. Rejected: least squares (needs an eigen solver), minimax (a search), three chosen points (depends on which).
+- The normal's sign is canonical: its component of largest magnitude is positive. Rejected: the sign from the outer loop's winding, under which a clockwise outer loop could never be reversed.
+- Planarity is tested at control points (a circle through `from_circle`'s), on the pieces after the crease split. Rejected: the exact maximum of an arc's height (a second rule beside P4-1's) and sampling (no bound between samples). Conservative, by up to `sqrt(2)` for a tilted arc; logged in enhancements.md.
+- "Joins the ends" is read as a check: each curve's end strictly within the linear tolerance of the next one's start, curves left as given. Rejected: snapping ends (impossible for lines and circles) and merging smooth neighbours (P4-12's job, and recognition).
+- The crease angle is an argument of `Profile::new`, as design.md lets the caller give a larger one. Rejected: always `tolerance.angular()`.
+Revisit (names): `Profile`, `ProfileCurve`, `ProfileEdge`, `ProfileLoop`, `LoopIndex`, `PLANARITY_FRACTION` and the new `ConstructError` variants are provisional until the owner confirms them; renaming touches profile.rs, error.rs, lib.rs, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+
 ## PR #184 — 2026-12-13
 
 P4-8 part 1, surfaces of revolution: the types and `revolve_spline`.
