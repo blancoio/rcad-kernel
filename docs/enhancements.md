@@ -279,13 +279,13 @@ by `check_normal` as a failure.
 
 **Cost.** Small for option 1; G6 owns option 3.
 
-**Source.** PR #167, task G5.
-
 **Torus.** `Torus::bounding_box` (G7) did not need a signed radius: it calls
 `arc_bounding_box` once for each of the two rims of its `v` domain, and once for
 each meridian at an end of `u` or at a `u` where an axis peaks. The distance from
 the axis on an accepted torus is always above the tolerance, so each arc has one
 positive multiple, as the routine needs.
+
+**Source.** PR #167, task G5; the torus note, task G7 part 3.
 
 ### A torus touching its axis
 
@@ -313,7 +313,7 @@ that gives a sphere, or a spindle, which has to be a different shape or a spline
 record would store the tolerance or rebuild with the caller's); option 3 is in
 the construction code.
 
-**Source.** G7.
+**Source.** Task G7, part 4 (the record and STEP).
 
 ## Numerics
 
