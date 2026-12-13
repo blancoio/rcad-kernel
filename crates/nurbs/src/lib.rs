@@ -17,10 +17,11 @@
 //! clamped curve with the same shape.
 //!
 //! [`NurbsSurface`] is a rational tensor-product surface in model space, with
-//! its own degree and knots in each parameter. It gives points, by de Boor's
-//! algorithm in `v` and then in `u`.
+//! its own degree and knots in each parameter. It implements
+//! [`geometry::Surface`]: points by de Boor's algorithm in `v` and then in
+//! `u`, every mixed partial, and the unit normal.
 //!
-//! Through the curve traits, every distinct interior knot is a break, with
+//! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
 //! [`NurbsError`] from the inherent methods and as

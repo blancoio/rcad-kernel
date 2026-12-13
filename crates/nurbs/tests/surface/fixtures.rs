@@ -154,6 +154,12 @@ impl Sphere {
 pub struct Complex(pub f64, pub f64);
 
 impl Complex {
+    pub fn mul(self, o: Self) -> Self {
+        Self(self.0 * o.0 - self.1 * o.1, self.0 * o.1 + self.1 * o.0)
+    }
+    pub fn abs(self) -> f64 {
+        self.0.hypot(self.1)
+    }
     pub fn div(self, o: Self) -> Self {
         let n = o.0 * o.0 + o.1 * o.1;
         Self(
@@ -175,7 +181,22 @@ pub fn arc_point(phi: f64, t: f64) -> Complex {
     Complex(1.0 + x * t, y * t).div(Complex(1.0 + x * t, -y * t))
 }
 
-/// Knots of degree `p` over `[0, 2]` with `inside` there `(p + 1) / 2` times.
+/// `12 (1, u, v) / (1 + u + v)`, of degree 1 by 1 over the unit square. Its
+/// weights are not a product of one factor per direction, none of its partials
+/// is ever zero, and it lies in the plane `x + y + z = 12`.
+pub fn reciprocal() -> NurbsSurface {
+    let points = [
+        (12.0, 0.0, 0.0),
+        (6.0, 0.0, 6.0),
+        (6.0, 6.0, 0.0),
+        (4.0, 4.0, 4.0),
+    ];
+    let points = points.map(|(x, y, z)| Point3::new(x, y, z)).to_vec();
+    let unit = || piece(1, (0.0, 1.0));
+    NurbsSurface::new(unit(), unit(), points, vec![1.0, 2.0, 2.0, 3.0]).unwrap()
+}
+
+/// Knots of degree `p` from 0 to `end` with `inside` there `(p + 1) / 2` times.
 fn saddle_knots(p: usize, inside: f64, end: f64) -> KnotVector {
     let mut t = vec![0.0; p + 1];
     t.extend(vec![inside; p.div_ceil(2)]);

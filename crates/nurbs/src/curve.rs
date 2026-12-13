@@ -206,13 +206,17 @@ impl Curve for NurbsCurve {
     }
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
-        let points = self.core.points();
-        let mut lo = points[0];
-        let mut hi = points[0];
-        for p in points {
-            lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
-            hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
-        }
-        BoundingBox::from_corners(lo, hi)
+        control_box(self.core.points())
     }
+}
+
+/// The box of `points`, of which there is at least one.
+pub(crate) fn control_box(points: &[Point3]) -> Result<BoundingBox, GeometryError> {
+    let mut lo = points[0];
+    let mut hi = points[0];
+    for p in points {
+        lo = Point3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+        hi = Point3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+    }
+    BoundingBox::from_corners(lo, hi)
 }

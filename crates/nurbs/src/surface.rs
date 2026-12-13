@@ -1,8 +1,41 @@
+use crate::curve::control_box;
 use crate::deboor::{self, Weight};
-use crate::shared::{EvalError, check_points};
-use crate::wide::Wide;
+use crate::shared::{EvalError, FAST_RATIO_MIN, check_points};
+use crate::wide::{Real, Wide};
 use crate::{KnotVector, MAX_DEGREE, NurbsError};
-use geometry::{ParameterRange, Point3};
+use geometry::{
+    BoundingBox, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3, Side, Surface,
+    SurfaceDerivatives, Vector3,
+};
+use std::any::Any;
+
+/// One more than the highest order: how many there are, with 0.
+const ORDERS: usize = MAX_DERIVATIVE_ORDER + 1;
+
+/// `[i][j]` is the partial taken `i` times in `u` and `j` times in `v`. Those
+/// above the order asked for, and `[0][0]`, are not used.
+type Partials = [[[f64; 3]; ORDERS]; ORDERS];
+
+/// `[n][k]` is `n` over `k`, exact in an `f64`.
+const BINOMIAL: [[f64; ORDERS]; ORDERS] = {
+    let mut table = [[0.0; ORDERS]; ORDERS];
+    let mut n = 0;
+    while n < ORDERS {
+        table[n][0] = 1.0;
+        let mut k = 1;
+        while k <= n {
+            table[n][k] = table[n - 1][k - 1] + table[n - 1][k];
+            k += 1;
+        }
+        n += 1;
+    }
+    table
+};
+
+/// The largest sine of the angle between `S_u` and `S_v` for which the normal
+/// is undefined. Each partial is off by at least a few units in the last
+/// place, so below this no digit of the direction of `S_u x S_v` is sure.
+const PARALLEL_SINE: f64 = 16.0 * f64::EPSILON;
 
 /// A rational tensor-product B-spline surface in model space.
 ///
@@ -17,6 +50,15 @@ use geometry::{ParameterRange, Point3};
 /// positive. The surface is clamped: its corners are the corner control
 /// points, and each of its four sides is the NURBS curve of that side's
 /// control points.
+///
+/// As a [`Surface`], it lists every distinct interior knot as a break
+/// ([`u_breaks`](Surface::u_breaks), [`v_breaks`](Surface::v_breaks)), and
+/// [`derivatives_from`](Surface::derivatives_from) takes the polynomial piece
+/// on the requested side in each parameter. Partials are rational and do not
+/// vanish above the degrees, so every total order up to
+/// [`MAX_DERIVATIVE_ORDER`] is computed, whatever the degrees.
+/// [`bounding_box`](Surface::bounding_box) is the box of the control points,
+/// which holds the surface because the weights are positive.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NurbsSurface {
     u_knots: KnotVector,
@@ -157,5 +199,255 @@ impl NurbsSurface {
         }
         deboor::run(&self.u_knots, spans.0, &mut d, &mut w, u);
         deboor::finite(d[p])
+    }
+
+    /// The point and the partials up to `order`, each from the side given, or
+    /// from the one [`Surface::derivatives`] means when it is `None`. Checks
+    /// `u`'s domain and side, then `v`'s, then the order.
+    fn package(
+        &self,
+        (u, v): (f64, f64),
+        order: usize,
+        (u_side, v_side): (Option<Side>, Option<Side>),
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        let u_side = self.u_knots.side_at(u, u_side)?;
+        let v_side = self.v_knots.side_at(v, v_side)?;
+        if order > MAX_DERIVATIVE_ORDER {
+            return Err(GeometryError::UnsupportedDerivativeOrder {
+                requested: order,
+                max: MAX_DERIVATIVE_ORDER,
+            });
+        }
+        // The point is the same from every side, and is always the one
+        // `point_at` gives, bit for bit.
+        let point = self.point(u, v)?;
+        let partials = self.partials((u, v), order, (u_side, v_side))?;
+        SurfaceDerivatives::from_fn(point, order, |i, j| {
+            let [x, y, z] = partials[i][j];
+            Vector3::new(x, y, z)
+        })
+    }
+
+    /// The partials of total order `1..=order` at `(u, v)`. `order` is at most
+    /// [`MAX_DERIVATIVE_ORDER`].
+    fn partials(
+        &self,
+        (u, v): (f64, f64),
+        order: usize,
+        (u_side, v_side): (Side, Side),
+    ) -> Result<Partials, EvalError> {
+        if order == 0 {
+            return Ok([[[0.0; 3]; ORDERS]; ORDERS]);
+        }
+        let spans = (
+            self.u_knots.span_from(u, u_side)?,
+            self.v_knots.span_from(v, v_side)?,
+        );
+        let finite = |out: &Partials| {
+            (0..=order).all(|i| out[i][..=order - i].iter().flatten().all(|c| c.is_finite()))
+        };
+        let weights = || self.local_weights(spans).flatten();
+        let largest = weights().fold(0.0, |a: f64, &b| a.max(b));
+        if weights().all(|&w| w / largest >= FAST_RATIO_MIN) {
+            let out = self.partials_in::<f64>((u, v), order, spans, largest);
+            if finite(&out) {
+                return Ok(out);
+            }
+        }
+        Err(EvalError::Overflow)
+    }
+
+    /// The steps of [`partials`](Self::partials), in `R`, by the quotient-rule
+    /// recurrence on the homogeneous surface (The NURBS Book, ch. 4).
+    /// `largest` is the largest weight that acts on `spans`.
+    ///
+    /// The surface is `S = A / W`, with `A = sum N_i M_j w_ij P_ij` and
+    /// `W = sum N_i M_j w_ij` polynomial on each pair of spans. Their partials
+    /// come from control points differenced in `v` and then in `u` (The NURBS
+    /// Book, ch. 3). Then, from `A = W S` by Leibniz's rule in each parameter,
+    /// `S^(k,l) = (A^(k,l) - sum binom(k, i) binom(l, j) W^(i,j) S^(k-i,l-j)) / W`
+    /// over `0 <= i <= k` and `0 <= j <= l` but not `i = j = 0`.
+    ///
+    /// The weights are divided by their largest, and the points are taken
+    /// relative to one of them, which only moves `S`. That one is the point
+    /// with the largest share of the result, `N_i M_j w_ij`, so that the terms
+    /// that remain are small. On a side whose control points are all equal it
+    /// is their common point, and every partial along the side is exactly 0.
+    fn partials_in<R: Real>(
+        &self,
+        (u, v): (f64, f64),
+        order: usize,
+        spans: (usize, usize),
+        largest: f64,
+    ) -> Partials {
+        let (p, q) = (self.u_degree(), self.v_degree());
+        let u_rows = self.u_knots.basis_rows::<R>(spans.0, u);
+        let v_rows = self.v_knots.basis_rows::<R>(spans.1, v);
+        let weight = |index: usize| R::of(self.weights[index]).div(R::of(largest));
+
+        let mut base = self.points[self.local_row(spans, 0)];
+        let mut most = R::ZERO;
+        for (i, n) in u_rows[p][..=p].iter().enumerate() {
+            let first = self.local_row(spans, i);
+            for (j, m) in v_rows[q][..=q].iter().enumerate() {
+                let share = n.mul(*m).mul(weight(first + j));
+                if share.exceeds(most) {
+                    most = share;
+                    base = self.points[first + j];
+                }
+            }
+        }
+        let base = [base.x, base.y, base.z].map(R::of);
+
+        // `across[j][i]` is the `j`-th derivative in `v` of local row `i`, as
+        // `[w (P - base), w]`. Above a degree, derivatives are 0.
+        let (u_top, v_top) = (order.min(p), order.min(q));
+        let mut across = [[[R::ZERO; 4]; MAX_DEGREE + 1]; ORDERS];
+        for i in 0..=p {
+            let first = self.local_row(spans, i);
+            let mut row = [[R::ZERO; 4]; MAX_DEGREE + 1];
+            for j in 0..=q {
+                let w = weight(first + j);
+                let c = self.points[first + j];
+                let moved = |c: usize, of: f64| w.mul(R::of(of).sub(base[c]));
+                row[j] = [moved(0, c.x), moved(1, c.y), moved(2, c.z), w];
+            }
+            let row = self.v_knots.differentiate(spans.1, &v_rows, row, v_top);
+            for (to, from) in across.iter_mut().zip(row) {
+                to[i] = from;
+            }
+        }
+        // `h[j][i]` is `[A, W]` taken `i` times in `u` and `j` times in `v`.
+        let mut h = [[[R::ZERO; 4]; ORDERS]; ORDERS];
+        for j in 0..=v_top {
+            let top = u_top.min(order - j);
+            h[j] = self.u_knots.differentiate(spans.0, &u_rows, across[j], top);
+        }
+
+        let w0 = h[0][0][3];
+        // `s[0][0]` is the moved point.
+        let mut s = [[[R::ZERO; 3]; ORDERS]; ORDERS];
+        let mut out = [[[0.0; 3]; ORDERS]; ORDERS];
+        for k in 0..=order {
+            for l in 0..=order - k {
+                let [x, y, z, _] = h[l][k];
+                let mut a = [x, y, z];
+                for i in 0..=k.min(u_top) {
+                    for j in 0..=l.min(v_top) {
+                        if i + j == 0 {
+                            continue;
+                        }
+                        let f = R::of(BINOMIAL[k][i] * BINOMIAL[l][j]).mul(h[j][i][3]);
+                        for c in 0..3 {
+                            a[c] = a[c].sub(f.mul(s[k - i][l - j][c]));
+                        }
+                    }
+                }
+                s[k][l] = a.map(|c| c.div(w0));
+                out[k][l] = s[k][l].map(R::to_f64);
+            }
+        }
+        out
+    }
+}
+
+impl Surface for NurbsSurface {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        self.u_knots.domain()
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        self.v_knots.domain()
+    }
+
+    /// [`point_at`](NurbsSurface::point_at), with the trait's error.
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        Ok(self.point(u, v)?)
+    }
+
+    /// The partials from `After` in each parameter, and from `Before` at that
+    /// parameter's end. The point is the one that
+    /// [`evaluate`](Surface::evaluate) gives, to the bit, at every order.
+    ///
+    /// Checks `u`, `v` and then the order. Fails with
+    /// [`GeometryError::Overflow`] if any partial of total order up to `order`,
+    /// or the rounding error of the terms it is summed from, is too large for
+    /// an `f64`. A lower order may still succeed. It also fails so if the
+    /// smallest weight that acts there is under 2^-100 of the largest.
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.package((u, v), order, (None, None))
+    }
+
+    /// Checks `u` and its side, `v` and its side, and then the order.
+    /// Overflows as [`derivatives`](Surface::derivatives) does, and gives the
+    /// same point.
+    fn derivatives_from(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.package((u, v), order, (Some(u_side), Some(v_side)))
+    }
+
+    /// The distinct interior knots in `u`, ascending.
+    fn u_breaks(&self) -> Vec<f64> {
+        self.u_knots.interior()
+    }
+
+    /// The distinct interior knots in `v`, ascending.
+    fn v_breaks(&self) -> Vec<f64> {
+        self.v_knots.interior()
+    }
+
+    /// The unit vector along `S_u x S_v`, from the partials that
+    /// [`derivatives`](Surface::derivatives) gives, so on a break from the
+    /// ones after it.
+    ///
+    /// Fails with [`GeometryError::UndefinedNormal`] where `S_u` or `S_v` is
+    /// exactly zero, as it is all along a side whose control points are all
+    /// equal, and where the sine of the angle between them is at most
+    /// `16 * f64::EPSILON`, since then no digit of the direction is sure.
+    /// Before that it fails wherever `derivatives` does.
+    ///
+    /// The direction is only as good as `S_u` and `S_v`. Each loses digits
+    /// where the terms it is summed from cancel, most of all where one weight
+    /// far outweighs the others. Two parallel partials can then look as if they
+    /// were not, as on a surface whose points all lie on one line, and the
+    /// direction returned is noise.
+    ///
+    /// This says whether there is a direction to return, not whether a face is
+    /// degenerate within a modelling tolerance. For that, use
+    /// [`checked_normal`](Surface::checked_normal).
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        let d = self.derivatives(u, v, 1)?;
+        let undefined = GeometryError::UndefinedNormal { u, v };
+        // Unit vectors first, so that the product of two tiny or two huge
+        // partials doesn't leave the range of an `f64`.
+        let unit = |i: usize, j: usize| {
+            let partial = d.get(i, j).ok_or(undefined)?;
+            partial.normalized().map_err(|_| undefined)
+        };
+        let cross = unit(1, 0)?.cross(unit(0, 1)?);
+        if cross.length() <= PARALLEL_SINE {
+            return Err(undefined);
+        }
+        cross.normalized().map_err(|_| undefined)
+    }
+
+    /// The box of all the control points, exactly. It is not padded.
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        control_box(&self.points)
     }
 }

@@ -12,6 +12,8 @@ pub(crate) trait Real: Copy {
     fn mul(self, other: Self) -> Self;
     /// `other` is not 0.
     fn div(self, other: Self) -> Self;
+    /// `self > other`, for numbers that are not negative.
+    fn exceeds(self, other: Self) -> bool;
     /// The nearest `f64`: infinite if it is too large for one.
     fn to_f64(self) -> f64;
 }
@@ -32,6 +34,9 @@ impl Real for f64 {
     }
     fn div(self, other: Self) -> Self {
         self / other
+    }
+    fn exceeds(self, other: Self) -> bool {
+        self > other
     }
     fn to_f64(self) -> f64 {
         self
@@ -133,6 +138,13 @@ impl Real for Wide {
         }
     }
 
+    fn exceeds(self, other: Self) -> bool {
+        if self.m == 0.0 || other.m == 0.0 {
+            return self.m > other.m;
+        }
+        (self.e, self.m) > (other.e, other.m)
+    }
+
     fn to_f64(self) -> f64 {
         if self.e > 1023 {
             self.m * f64::INFINITY
@@ -221,5 +233,31 @@ mod tests {
         assert_eq!(big.mul(big).to_f64(), f64::INFINITY);
         assert_eq!(small.mul(big).mul(big).mul(big).to_f64(), f64::NEG_INFINITY);
         assert_eq!(small.mul(small).to_f64(), 0.0);
+    }
+
+    #[test]
+    fn exceeds_agrees_with_f64() {
+        let values = || EDGES.into_iter().chain([0.0]);
+        for a in values() {
+            for b in values() {
+                assert_eq!(a.exceeds(b), a > b, "{a:e} > {b:e}");
+                let wide = Wide::of(a).exceeds(Wide::of(b));
+                assert_eq!(wide, a > b, "{a:e} > {b:e}");
+            }
+        }
+    }
+
+    #[test]
+    fn exceeds_orders_numbers_outside_the_range_of_an_f64() {
+        let (big, small) = (Wide::of(f64::MAX), Wide::of(5e-324));
+        for (more, less) in [
+            (big.mul(big), big),
+            (small, small.mul(small)),
+            (big.mul(big), small.mul(small)),
+            (small.mul(small), Wide::ZERO),
+        ] {
+            assert!(more.exceeds(less) && !less.exceeds(more));
+            assert!(!more.exceeds(more) && !less.exceeds(less));
+        }
     }
 }
