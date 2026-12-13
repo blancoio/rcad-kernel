@@ -9,8 +9,9 @@ const FAST_WEIGHT_MIN: f64 = 3.054936363499605e-151;
 
 /// De Boor's algorithm on a rational curve of any dimension `N`, in affine
 /// form: each step is a convex combination of points, so the result stays
-/// inside the control points' hull, no weighted sum can overflow, and an
-/// end parameter gives its control point exactly.
+/// inside the control points' hull to within rounding, no weighted sum can
+/// overflow, and an end parameter gives its control point, except that a
+/// coordinate of -0.0 can come back as 0.0.
 ///
 /// With weights `w0`, `w1` and the usual blend `alpha`, a step takes
 /// `w = (1 - alpha) w0 + alpha w1` and `beta = alpha w1 / w`, then
@@ -170,8 +171,8 @@ impl Wide {
 const FRACTION_BITS: u64 = (1 << 52) - 1;
 
 /// `x * 2^-n` for `x` in `[0, 2)` and `n >= 0`; 0 for an `n` past the range
-/// of a normal power of two, where the result is below 2^-1021 and no point
-/// can show it beside the part it is blended with.
+/// of a normal power of two, where the result is below 2^-1021. That shows
+/// only in a point blended with one about 2^970 times larger or more.
 fn scale_down(x: f64, n: i32) -> f64 {
     if n > 1022 {
         return 0.0;

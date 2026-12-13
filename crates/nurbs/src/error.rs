@@ -40,7 +40,7 @@ pub enum NurbsError {
     /// A result was not finite although every input was, or a derivative was
     /// asked for where the weights that count are under 2^-969 of the largest
     /// one acting on the span, too small beside it to give a sure answer.
-    /// Points have no such limit: weights of any positive finite size work.
+    /// Points are computed for weights of any positive finite size.
     Overflow,
 }
 
