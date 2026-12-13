@@ -4,8 +4,8 @@
 
 use super::range;
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Frame, GeometryError, Line, Line2, Plane,
-    Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
+    Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -163,6 +163,31 @@ fn p_curves_past_the_largest_f64_fail() {
     assert_eq!(circle.evaluate(0.0), Err(GeometryError::Overflow));
     assert_eq!(
         circle.derivatives(0.0, 2).err(),
+        Some(GeometryError::Overflow)
+    );
+}
+
+#[test]
+fn ellipse_p_curves_past_the_largest_f64_fail() {
+    let t = Tolerance::default();
+    let centre = Point2::new(BIG, 0.0);
+    let big = Vector2::new(BIG, 0.0);
+    let unit = Vector2::new(0.0, 1.0);
+    // As the circle: the far end along u is out of range, the near one is not.
+    let start = Ellipse2::new(centre, big, unit, range(0.0, PI), t).unwrap();
+    assert!(start.evaluate(PI).is_ok());
+    assert_eq!(start.evaluate(0.0), Err(GeometryError::Overflow));
+    assert_eq!(
+        start.derivatives(0.0, 2).err(),
+        Some(GeometryError::Overflow)
+    );
+    // The huge vector as the quarter: it is the point at a quarter turn that
+    // is out of range.
+    let quarter = Ellipse2::new(centre, unit, big, range(0.0, PI), t).unwrap();
+    assert!(quarter.evaluate(0.0).is_ok());
+    assert_eq!(quarter.evaluate(FRAC_PI_2), Err(GeometryError::Overflow));
+    assert_eq!(
+        quarter.derivatives(FRAC_PI_2, 2).err(),
         Some(GeometryError::Overflow)
     );
 }

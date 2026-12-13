@@ -3,9 +3,9 @@
 //!
 //! [`Curve`] and [`Surface`] are the boundary other crates program against.
 //! [`Line`], [`Circle`], [`Ellipse`], [`Plane`] and [`Cylinder`] implement
-//! them; the rest are value types. [`Curve2`], with [`Line2`] and [`Circle2`],
-//! describes curves in a surface's parameter space. The saved form of a shape is in the
-//! `records` crate, above this one.
+//! them; the rest are value types. [`Curve2`], with [`Line2`], [`Circle2`] and
+//! [`Ellipse2`], describes curves in a surface's parameter space. The saved
+//! form of a shape is in the `records` crate, above this one.
 //!
 //! [`NormalCurvatures`] measures how a surface bends at a point, and
 //! [`curvature_mismatch`] compares two surfaces along a shared boundary.
@@ -19,6 +19,7 @@ mod curve2;
 mod cylinder;
 mod derivatives;
 mod ellipse;
+mod ellipse2;
 mod error;
 mod frame;
 mod line;
@@ -43,6 +44,7 @@ pub use derivatives::{
     Curve2Derivatives, CurveDerivatives, MAX_DERIVATIVE_ORDER, SurfaceDerivatives,
 };
 pub use ellipse::Ellipse;
+pub use ellipse2::Ellipse2;
 pub use error::GeometryError;
 pub use frame::Frame;
 pub use line::Line;

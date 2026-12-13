@@ -942,7 +942,7 @@ Rules for every shape in this track:
 - `GeometryError` is not non-exhaustive today, so a new variant is a breaking
   change. Flag it the first time.
 
-- [ ] **G3. `Ellipse` and `Ellipse2`.** _Decision._
+- [x] **G3. `Ellipse` and `Ellipse2`.** _Decision._
   - Centre, two perpendicular axes and two radii; parameter is the angle, not
     arc length. Equal radii are allowed and stay an ellipse. Either axis may
     be the longer.

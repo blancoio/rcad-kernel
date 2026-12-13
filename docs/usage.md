@@ -13,7 +13,7 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -109,6 +109,13 @@ neither arc length, nor the direction of the point from the centre, except at
 each quarter turn. A domain of one turn or less is accepted, as for a `Circle`.
 Where the radii differ, an arc is refused as too short by the length of an
 inscribed polygon, which is under the true length by at most about 0.1%.
+
+An `Ellipse2` is the p-curve of an `Ellipse` on a `Plane`, or of any circle or
+ellipse seen through an affine map: `centre + cos(t) * start + sin(t) * quarter`.
+`start` and `quarter` need not be perpendicular, and the constructor refuses
+them if the angle between them is within the angular tolerance of 0 or pi.
+Saving and loading go through `Curve2Record::build(tolerance)`, which passes the
+tolerance on.
 
 ### Curvature across a boundary
 
@@ -965,8 +972,9 @@ that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
 decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
 area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
-with any p-curve other than a `Line2` or `Circle2`, a loop that mixes arcs and
-lines, and a loop with no edges are skipped, not failed. It does not check
+with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
+several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
+skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if

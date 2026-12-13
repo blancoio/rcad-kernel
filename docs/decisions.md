@@ -1268,3 +1268,12 @@ G3, part 2: `Ellipse`.
 - Equal radii stay an `Ellipse`. Rejected: turning into a `Circle`, since a caller would get another type depending on the last bit of a radius. Revisit: if a body pairs the two on one edge.
 - An arc's length is measured by an inscribed polygon of 32 chords when the cheap bound cannot decide. Rejected: smaller radius times angle, which refuses real edges on long thin ellipses; larger radius times angle, which accepts arcs shorter than the tolerance; the chord, which is wrong for a hairpin; an elliptic integral solver, for a decision that 0.1% settles; and 24 chords, which wrongly refuse an arc 1.1e-3 over the tolerance on a very thin ellipse. Revisit: if the kernel gets a general arc length.
 - An ellipse in an export is refused with `ExportError::Unsupported`, which task 28 added for splines. Rejected: `NoRecord`, whose message would be false; and no check until G9, which would not compile. Revisit: G9 stops using it for ellipses.
+
+## PR #151 — 2026-12-13
+
+G3, part 3: `Ellipse2` and its winding.
+- `Ellipse2` keeps the edge's angle as its parameter. Rejected: a rational spline, whose parameter is not the angle, so it cannot be paired with an exact `Ellipse`. Revisit: no.
+- It is two vectors, `start` and `quarter`. Rejected: perpendicular axes, two radii and a winding, since an affine image of a circle would need a decomposition that rounds and shifts the parameter by a constant angle. Revisit: if something needs the axes; an accessor can work them out.
+- `Ellipse2::new` takes a tolerance, so `Curve2Record::build` does. Only the angular part is used, on the angle between the vectors, not its sine; it guards the shape itself, not a distance in `(u, v)`. Rejected: refusing only exactly parallel vectors, which accepts a p-curve with no reliable inside; a fixed constant in `records`, which breaks the rule that a tolerance is passed in; and storing the tolerance in the record. Revisit: if a real surface is stretched so far that a valid ellipse falls under it.
+- `validate()` works out the turn of a one-edge ellipse from the record, by `orient2d`. Rejected: a `winding()` method as `Circle2` has, because nothing else would call it; and the sign of an `f64` product, which underflows. Revisit: S8a, which replaces this arm.
+- `Ellipse2::derivatives` is not checked for overflow beyond the position, as for the other shapes. Rejected: returning `Overflow` for any infinite derivative, which widens the trait's promise for every shape. Logged in enhancements.md.

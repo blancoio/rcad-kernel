@@ -319,7 +319,7 @@ impl Body {
                 edge: unlinked(),
                 side: HalfEdgeSide::OnFace {
                     parent_loop: unlinked(),
-                    pcurve: r.pcurve.build()?,
+                    pcurve: r.pcurve.build(tolerance)?,
                 },
             };
             body.halfedges.insert_with_id(halfedge, r.id)?;
