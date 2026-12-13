@@ -422,6 +422,48 @@ assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Creases
+
+`find_creases(&curve, crease_angle, tolerance)` lists the breaks of a curve,
+ascending, where the tangents on the two sides meet at `crease_angle` or more,
+each as a `Crease { parameter, angle }`. An angle strictly under the crease
+angle is smooth; at it, or over it, is a crease; a full reversal (pi) is a
+crease at every valid angle. The crease angle is a plain `f64` in `(0, pi]`
+(`CreaseError::InvalidAngle` otherwise), usually `tolerance.angular()`.
+`curve.split_at_creases(crease_angle, tolerance)` cuts the curve there and
+returns the pieces in order, each over its own part of the original parameter.
+`angle_between(a, b)` and `break_angle(&curve, u, tolerance)` give the angle
+itself, accurate near 0 and near pi.
+
+Only the breaks a curve lists are tested, so a cusp inside one polynomial piece
+is not found; a knot at the cusp makes it a break. Rounding in stored control
+points can make a smooth join look creased at the default angle, for example a
+small circle far from the origin: such data needs a larger crease angle.
+
+```rust
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsCurve, find_creases};
+use numeric::Tolerance;
+
+// An L: two straight spans meeting at a right angle.
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let corner = NurbsCurve::new(
+    knots,
+    vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+    ],
+    vec![1.0; 3],
+)?;
+let tol = Tolerance::default();
+let creases = find_creases(&corner, tol.angular(), tol)?;
+assert_eq!(creases.len(), 1);
+assert_eq!(creases[0].parameter, 1.0);
+assert_eq!(corner.split_at_creases(tol.angular(), tol)?.len(), 2);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,
