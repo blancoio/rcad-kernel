@@ -1326,7 +1326,11 @@ P4-5 part 3, cutting surfaces at creases.
 - Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices.
 - `split_at_u` and `split_at_v` insert the knot to full multiplicity and cut the net. Rejected: restricting twice, which would not share a row bit for bit.
 
-<<<<<<< HEAD
+## PR #161 — 2026-12-13
+
+A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
+Revisit: when a loft or sweep needs to reverse a section back; change `image` in crates/nurbs/src/reverse.rs and the test that pins the refusal. Cheap to reverse: one function and one test.
+
 ## PR #162 — 2026-12-13
 
 P4-4: degree elevation.
@@ -1337,9 +1341,3 @@ P4-4: degree elevation.
 - Chosen: a new error `ElevationFailed { knot, removed, needed }`. Rejected: `Overflow` (a refused weight is not a non-finite result) and `WeightsTooFarApart` (documented for subnormal weights alone). Breaking for exhaustive matches. Reached at a high degree with several knots and uneven weights; one such curve is a test.
 - Chosen: the whole route inside `with_normal_weights`, the bound passed out through a `Cell`. Rejected: changing it to `FnMut`, which touches `insert.rs` more.
 - Chosen: a blended weight strictly below `f64::MIN_POSITIVE` (`<`) is refused and triggers the 2^52 scaling; exactly `MIN_POSITIVE` is kept, as knot insertion does. Rejected: `<=`, which would scale curves whose weights are all normal. Cheap to reverse.
-=======
-## PR #161 — 2026-12-13
-
-A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
-Revisit: when a loft or sweep needs to reverse a section back; change `image` in crates/nurbs/src/reverse.rs and the test that pins the refusal. Cheap to reverse: one function and one test.
->>>>>>> origin/gpullela/dev
