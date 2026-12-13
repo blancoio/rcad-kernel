@@ -57,7 +57,9 @@ stands is in [usage.md](usage.md).
   formula. B3 is under way: `remove_face` takes a face away and leaves its
   outer loop as a boundary of free halfedges, refusing, with the body as it
   was, a face with a hole, the only face of a shell, an edge that would be left
-  with no face, and two free halfedges at one vertex. The Euler operators
+  with no face, and two free halfedges at one vertex. `cap_boundary` is its
+  inverse: it puts a face, with its surface and p-curves, on a boundary cycle.
+  The Euler operators
   refuse a corner or halfedge on a boundary with `FreeHalfEdge`. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its parameter,
   with its record. STEP export refuses it by name (`ExportError::Unsupported`)
@@ -102,9 +104,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
-- `topology`: `Body::remove_face` is new. `TopologyError` (non-exhaustive)
-  gains `LoopHasNoEdges`, `OnlyFaceOfShell`, `EdgeWouldBeWire` and
-  `PinchedBoundary`. Nothing else changed.
+- `topology`: `Body::remove_face` and `Body::cap_boundary` are new.
+  `TopologyError` (non-exhaustive) gains `LoopHasNoEdges`, `OnlyFaceOfShell`,
+  `EdgeWouldBeWire`, `PinchedBoundary` and `NotFreeHalfEdge`. Nothing else
+  changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains

@@ -88,6 +88,42 @@ refused.
 
 **Source.** B2 review.
 
+### `cap_boundary` does not check its geometry
+
+**Limit.** `cap_boundary` takes any surface and any p-curves, as long as there
+is one for each halfedge of the cycle. Only `validate()` finds p-curves that
+do not fit the boundary or a surface that does not hold it.
+
+**When it matters.** When phase 5 builds caps from computed curves, and a
+mistake would only show up later.
+
+**Options**
+
+1. **Keep it structural**, like the other operators, and call `validate()`
+   after building. Recommended while every caller is a test.
+2. **Check the p-curve ends against the vertices** in `cap_boundary`, with a
+   new error.
+
+**Source.** B3 part 2.
+
+### A cap with holes, or a face added outward from a boundary
+
+**Limit.** `cap_boundary` closes one boundary cycle with a face that has no
+holes. No operator closes several cycles with one face, or adds a face beside
+a free edge that leaves part of the boundary open.
+
+**When it matters.** If a task needs to fill a boundary with an island in it,
+or to grow a sheet edge by edge, as sewing or mesh import might.
+
+**Options**
+
+1. **A cap that also takes inner cycles**, when a feature needs one.
+   Recommended.
+2. **MEF-like operators on free corners**, which add one face at a time
+   outward from a boundary.
+
+**Source.** B3 part 2. The plan says no task needs faces added outward yet.
+
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight
