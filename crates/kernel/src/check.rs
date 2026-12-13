@@ -246,7 +246,8 @@ impl<R> Report<R> {
     ///
     /// `request_count` is the length of the operation's request, and every
     /// request index must be below it. An empty result is valid, and so are no
-    /// operands.
+    /// operands. The IDs in `result` are taken to be unique, as they are in a
+    /// body: one ID under two kinds is not noticed there.
     ///
     /// Returns the first fault. Entities are visited by kind (vertex, edge,
     /// face) and then ID, so the answer does not vary. In order:

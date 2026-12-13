@@ -314,6 +314,22 @@ fn made_sources() {
         })
     );
     assert_eq!(made_face(vec![f(1)], vec![], 0), Ok(()));
+    // Each source is checked, not the first alone.
+    assert_eq!(
+        made_face(vec![f(1), f(999)], vec![], 0),
+        Err(ReportError::UnknownSource {
+            entity: f(100),
+            source: f(999)
+        })
+    );
+    // The first bad one is named, and before a request index out of range.
+    assert_eq!(
+        made_face(vec![f(998), f(999)], vec![5], 1),
+        Err(ReportError::UnknownSource {
+            entity: f(100),
+            source: f(998)
+        })
+    );
 }
 
 #[test]
@@ -350,6 +366,19 @@ fn a_merge_needs_two() {
             source: f(12)
         })
     );
+    // Past the second source, and the first of two bad ones.
+    for (list, source) in [
+        (vec![e(11), e(12), e(999)], e(999)),
+        (vec![e(998), e(999)], e(998)),
+    ] {
+        assert_eq!(
+            merged(list),
+            Err(ReportError::UnknownSource {
+                entity: e(301),
+                source
+            })
+        );
+    }
 }
 
 #[test]
@@ -364,6 +393,15 @@ fn a_merge_across_two_operands() {
 fn a_merge_needs_sources_of_its_own_kind() {
     let mut report = Report::new();
     report.set(e(301), merge(&[e(11), f(12)]));
+    assert_eq!(
+        report.check(&[inventory([e(11), f(12)])], &inventory([e(301)]), 0),
+        Err(ReportError::WrongSourceKind {
+            entity: e(301),
+            source: f(12)
+        })
+    );
+    // The kind comes before the count.
+    report.set(e(301), merge(&[f(12)]));
     assert_eq!(
         report.check(&[inventory([e(11), f(12)])], &inventory([e(301)]), 0),
         Err(ReportError::WrongSourceKind {
@@ -529,6 +567,30 @@ fn every_operand_entity_has_one_fate() {
         Err(ReportError::MixedFates {
             entity: e(11),
             first: Fate::Merged,
+            second: Fate::Removed
+        })
+    );
+}
+
+/// A forgotten entity of the tool, where all is well with the first operand.
+#[test]
+fn every_operand_is_checked_for_fates() {
+    let operands = [inventory([f(1)]), inventory([f(2)])];
+    let mut report = Report::<Role>::new();
+    report.set(f(1), Entry::Kept);
+    assert_eq!(
+        report.check(&operands, &inventory([f(1)]), 0),
+        Err(ReportError::NoFate { entity: f(2) })
+    );
+    report.set(f(2), Entry::Kept);
+    let result = inventory([f(1), f(2)]);
+    assert_eq!(report.check(&operands, &result, 0), Ok(()));
+    report.mark_removed(f(2));
+    assert_eq!(
+        report.check(&operands, &result, 0),
+        Err(ReportError::MixedFates {
+            entity: f(2),
+            first: Fate::Kept,
             second: Fate::Removed
         })
     );
@@ -774,6 +836,9 @@ fn map_roles_changes_roles_only() {
     let mut report = Report::new();
     report.set(f(1), Entry::Kept);
     report.set(f(2), made(Role::Cap, vec![f(9)], vec![3]));
+    report.set(f(3), Entry::Moved);
+    report.set(f(4), Entry::Piece(f(8)));
+    report.set(f(5), merge(&[f(6), f(7)]));
     report.mark_removed(f(9));
     let mapped = report.map_roles(|role| role == Role::Cap);
     let mut expected = Report::new();
@@ -786,6 +851,9 @@ fn map_roles_changes_roles_only() {
             request: [3].into(),
         },
     );
+    expected.set(f(3), Entry::Moved);
+    expected.set(f(4), Entry::Piece(f(8)));
+    expected.set(f(5), Entry::Merged([f(6), f(7)].into()));
     expected.mark_removed(f(9));
     assert_eq!(mapped, expected);
 }
