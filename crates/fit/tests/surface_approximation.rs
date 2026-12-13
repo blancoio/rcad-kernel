@@ -584,6 +584,8 @@ fn errors_come_in_the_documented_order() {
         (0, 1, 0),
         (1, 0, 0),
         (nurbs::MAX_DEGREE + 1, 1, nurbs::MAX_DEGREE + 1),
+        (0, nurbs::MAX_DEGREE + 1, 0),
+        (nurbs::MAX_DEGREE + 1, 0, nurbs::MAX_DEGREE + 1),
     ] {
         assert_eq!(
             run(du, dv, &[f64::NAN], &ok_v, &[]).map(|_| ()),
@@ -601,6 +603,14 @@ fn errors_come_in_the_documented_order() {
             found: 3
         })
     );
+    // Also where a direction has too few.
+    assert_eq!(
+        run(1, 1, &[0.0], &[0.0, 0.5, 1.0], &rows[..5]).map(|_| ()),
+        Err(FitError::GridCountMismatch {
+            expected: 3,
+            found: 5
+        })
+    );
     // 3: too few, u first.
     assert_eq!(
         run(1, 1, &[0.0], &[f64::NAN], &[[0.0]]).map(|_| ()),
@@ -614,6 +624,11 @@ fn errors_come_in_the_documented_order() {
     assert_eq!(
         run(1, 1, &[0.0, 0.7, 0.6], &[0.0, f64::NAN], &rows).map(|_| ()),
         fault(Direction::U, ParameterFault::NotSorted { index: 2 })
+    );
+    // One that is both is not finite.
+    assert_eq!(
+        run(1, 1, &[0.0, f64::NEG_INFINITY, 1.0], &ok_v, &rows).map(|_| ()),
+        fault(Direction::U, ParameterFault::NonFinite { index: 1 })
     );
     // The first faulty index decides, not the kind of fault.
     assert_eq!(
@@ -661,4 +676,40 @@ fn errors_come_in_the_documented_order() {
         run(2, 1, &[0.0, 1.0], &ok_v, &rows4).map(|_| ()),
         fault(Direction::U, ParameterFault::SchoenbergWhitney { basis: 1 })
     );
+}
+
+// ---- the choice of a direction is by squares ----
+
+#[test]
+fn the_smaller_sum_of_squares_decides_and_not_the_smaller_sum() {
+    // Degree (1, 1) on 4 by 4. In exact rationals, a knot in u leaves misses
+    // that add up to 8, with squares adding up to 59/12 and the largest 53/60.
+    // One in v leaves 7, 179/30 and 8/5. By squares u is chosen, and is within
+    // 0.9 at once. By plain sums v would be, which is not.
+    let p = [0.0, 1.0, 2.0, 3.0];
+    let rows = [
+        1.0, 1.0, 1.0, 3.0, 2.0, 1.0, 1.0, 2.0, 3.0, 1.0, 1.0, 2.0, 0.0, 1.0, 1.0, 1.0,
+    ]
+    .map(|z| [z]);
+    let run = |tolerance, u, v| {
+        approximate_surface_control_points(1, 1, &p, &p, &rows, limits(tolerance, u, v))
+    };
+    let only_u = stopped(run(1e-9, 1, 0).unwrap_err()).2;
+    let only_v = stopped(run(1e-9, 0, 1).unwrap_err()).2;
+    assert!(close(only_u, 53.0 / 60.0, 1e-13), "{only_u}");
+    assert!(close(only_v, 1.6, 1e-13), "{only_v}");
+    let fit = run(0.9, 1, 1).unwrap();
+    assert_eq!(interior(&fit.u_knots).len(), 1);
+    assert_eq!(interior(&fit.v_knots).len(), 0);
+}
+
+// ---- among equal residuals the first row is the worst ----
+
+#[test]
+fn among_equal_residuals_the_first_row_is_the_worst() {
+    // A constant is fitted bit for bit, so every residual is exactly 0.
+    let p = [0.0, 1.0, 2.0];
+    let fit = approximate_surface_control_points(1, 1, &p, &p, &[[0.75]; 9], limits(1e-9, 2, 2));
+    let fit = fit.unwrap();
+    assert_eq!((fit.max_residual, fit.worst), (0.0, (0, 0)));
 }

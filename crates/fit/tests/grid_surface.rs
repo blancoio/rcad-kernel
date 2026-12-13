@@ -405,6 +405,13 @@ fn errors_come_in_the_documented_order() {
         least_squares_surface_control_points(&ku, &kv, &bad_u, &bad_v, &rows),
         Err(FitError::NonFinitePoint { index: 3 })
     );
+    // Of two, the first.
+    rows[1] = [f64::NAN];
+    assert_eq!(
+        least_squares_surface_control_points(&ku, &kv, &bad_u, &bad_v, &rows),
+        Err(FitError::NonFinitePoint { index: 1 })
+    );
+    rows[1] = [0.0];
     rows[3] = [0.0];
     assert!(matches!(
         least_squares_surface_control_points(&ku, &kv, &bad_u, &bad_v, &rows),
