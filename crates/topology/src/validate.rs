@@ -1629,6 +1629,38 @@ mod tests {
             huge_arc(runs_along(body, at) != at_its_start)
         }
 
+        /// A quarter arc of the unit circle: out, from (1, 0) to (0, 1), or
+        /// back, whichever way the halfedge runs against its edge.
+        fn quarter(body: &Body, at: Handle<HalfEdge>, out: bool) -> Pcurve {
+            let origin = Point2::new(0.0, 0.0);
+            if runs_along(body, at) == out {
+                arc(
+                    origin,
+                    Vector2::new(1.0, 0.0),
+                    Winding::CounterClockwise,
+                    FRAC_PI_2,
+                )
+            } else {
+                arc(
+                    origin,
+                    Vector2::new(0.0, 1.0),
+                    Winding::Clockwise,
+                    FRAC_PI_2,
+                )
+            }
+        }
+
+        /// The outer loop of the first face as a quarter arc out and the same
+        /// arc back: no area, and not straight, so row 5. The p-curves are the
+        /// only thing changed, so `validate_structure` is as happy as before.
+        fn out_and_back(body: &mut Body, p: &Parts) -> [Handle<HalfEdge>; 2] {
+            let [first, second] = pair(body, p);
+            let (out, back) = (quarter(body, first, true), quarter(body, second, false));
+            set_pcurve(body, first, out);
+            set_pcurve(body, second, back);
+            [first, second]
+        }
+
         fn fresh() -> (Body, Parts) {
             let mut body = Body::new(IdSource::new());
             let parts = two_faces(&mut body);
@@ -1819,6 +1851,62 @@ mod tests {
         }
 
         // --- the walk against the verdict on the area ---------------------------
+
+        /// A loop of a quarter arc out and the same arc back has no area and
+        /// is not straight: `loop_area` has an area that refuses, and
+        /// `validate` says `LoopTooThin` at the loop, never `DegenerateLoop`.
+        /// (The straight loop of `two_faces` is the contrast: `DegenerateLoop`.)
+        #[test]
+        fn a_curved_loop_with_no_area_is_too_thin_and_a_straight_one_is_degenerate() {
+            let (body, p) = fresh();
+            assert_eq!(
+                body.validate(Tolerance::default()),
+                Err(loop_fault(Fault::DegenerateLoop, p.outer))
+            );
+
+            let (mut body, p) = fresh();
+            out_and_back(&mut body, &p);
+            let area = body.loop_area(p.outer).unwrap().unwrap();
+            assert_eq!(area.winding(), None, "{area:?}");
+            assert_eq!(
+                body.validate(Tolerance::default()),
+                Err(loop_fault(Fault::LoopTooThin, p.outer))
+            );
+            // The structure is as it was: `LoopTooThin` is not its to find.
+            assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
+        }
+
+        /// Any fault in the walk beats `LoopTooThin`, whichever halfedge it
+        /// is on: the loop that would be too thin is not judged if one of its
+        /// halfedges cannot be walked.
+        #[test]
+        fn a_walk_fault_beats_too_thin() {
+            for index in 0..2 {
+                // No p-curve, through `loop_area`: `validate_structure` would
+                // report the free halfedge first.
+                let (mut body, p) = fresh();
+                let halfedges = out_and_back(&mut body, &p);
+                free(&mut body, halfedges[index]);
+                assert_eq!(
+                    body.loop_area(p.outer),
+                    Err(walk_fault(Fault::LoopNotClosed, halfedges[index]))
+                );
+
+                // An end that cannot be evaluated, through both entries. The
+                // first face is the first in the arena, so `validate` meets
+                // this loop before any other.
+                for at_its_start in [true, false] {
+                    let (mut body, p) = fresh();
+                    let halfedges = out_and_back(&mut body, &p);
+                    let at = halfedges[index];
+                    let pcurve = failing_pcurve(&body, at, at_its_start);
+                    set_pcurve(&mut body, at, pcurve);
+                    let fault = walk_fault(Fault::NonFinitePosition, at);
+                    assert_eq!(body.loop_area(p.outer), Err(fault));
+                    assert_eq!(body.validate(Tolerance::default()), Err(fault));
+                }
+            }
+        }
 
         /// Row 3 shares the walk: a straight loop with one halfedge whose end
         /// cannot be evaluated is `NonFinitePosition` at that halfedge, which
