@@ -409,8 +409,8 @@ fn arcs_of_one_angle_keep_every_columns_weights_and_lie_at_the_sections_radius()
     let nv = n_v(&l);
     // The input's own weights, the same for every section.
     let w = l.sections[0][0].curve.weights().to_vec();
-    for k in 1..4 {
-        assert_bits_eq(l.sections[k][0].curve.weights(), &w, "sections' weights");
+    for section in &l.sections[1..4] {
+        assert_bits_eq(section[0].curve.weights(), &w, "sections' weights");
     }
     // Weights: interpolating one constant in every row of the fourth
     // coordinate. Within 4 EPSILON, relative.
@@ -506,9 +506,9 @@ fn end_rows_equal_the_first_and_last_sections_bit_for_bit() {
     // coordinate back changes it: the copy is what keeps the bits.
     let weights = [0.7, 1.9, 0.3];
     let mut sections = Vec::new();
-    for k in 0..3 {
+    for (k, &weight) in weights.iter().enumerate() {
         let kf = k as f64;
-        let xs = inexact_under_weight(weights[k], 3);
+        let xs = inexact_under_weight(weight, 3);
         let points = vec![
             p(0.0 + kf, 0.0, kf),
             p(xs[0], xs[1], xs[2]),
@@ -518,7 +518,7 @@ fn end_rows_equal_the_first_and_last_sections_bit_for_bit() {
             2,
             vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
             points,
-            vec![1.0, weights[k], 1.0],
+            vec![1.0, weight, 1.0],
         )]);
     }
     let l = loft(&sections, LoftOptions::default(), tolerance()).unwrap();
