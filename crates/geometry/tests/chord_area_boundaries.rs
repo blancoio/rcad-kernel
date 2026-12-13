@@ -221,7 +221,14 @@ fn the_bound_is_the_documented_formula() {
     let cases = [
         // start (2, 0), anticlockwise: quarter (0, 2); Mk = |2*2| + |0*0|.
         (
-            circle(p(5.0, -3.0), v(2.0, 0.0), Winding::CounterClockwise, 0.0, 1.5).chord_area(),
+            circle(
+                p(5.0, -3.0),
+                v(2.0, 0.0),
+                Winding::CounterClockwise,
+                0.0,
+                1.5,
+            )
+            .chord_area(),
             4.0,
             1.5_f64,
         ),
