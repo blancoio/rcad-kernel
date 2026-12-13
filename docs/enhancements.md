@@ -281,6 +281,40 @@ by `check_normal` as a failure.
 
 **Source.** PR #167, task G5.
 
+**Torus.** `Torus::bounding_box` (G7) did not need a signed radius: it calls
+`arc_bounding_box` once for each of the two rims of its `v` domain, and once for
+each meridian at an end of `u` or at a `u` where an axis peaks. The distance from
+the axis on an accepted torus is always above the tolerance, so each arc has one
+positive multiple, as the routine needs.
+
+### A torus touching its axis
+
+**Limit.** `Torus::new` refuses any domain on which the distance from the axis,
+`major_radius + minor_radius * cos(v)`, is at most the linear tolerance, with
+`GeometryError::TorusReachesAxis`. A horn torus (the minor radius equal to the
+major) or a spindle torus (above it) over a domain that reaches the axis is
+therefore not a `Torus`, though it is a real surface. The normal there is
+undefined, by the rule of task 21, at the point where the surface touches itself.
+
+**When it matters.** P4-27 revolves an arc about the axis it touches or crosses;
+that gives a sphere, or a spindle, which has to be a different shape or a spline.
+
+**Options**
+
+1. **Refuse, as now.** Recommended: every accepted torus has a normal everywhere,
+   and a rounded shaft end, which stays on the outer part, is accepted.
+2. **Accept it,** with the linear tolerance stored in `Torus` and `UndefinedNormal`
+   at the axis, as `Cone` does at its apex. This adds a field and changes
+   `PartialEq`, and the shape still crosses itself where the domain does.
+3. **Split the revolved arc into sphere-like patches** that each stay on one side
+   of the axis.
+
+**Cost.** Small for option 2 (a field in `crates/geometry/src/torus.rs`, and the
+record would store the tolerance or rebuild with the caller's); option 3 is in
+the construction code.
+
+**Source.** G7.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

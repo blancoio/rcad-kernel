@@ -361,3 +361,10 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Task G7, the torus record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes, cylinders and cones also takes `Torus`:
+the test has only cylinders. No assertion or expected value changed.
