@@ -35,7 +35,7 @@
 //! - the key always written, or not last: the JSON tests.
 
 use geometry::{
-    Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3,
+    Curve, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3,
 };
 use numeric::Tolerance;
 use records::CurveRecord;
@@ -159,10 +159,12 @@ fn body_with_stale_edge() -> (Body, Handle<Edge>, Handle<Vertex>) {
 
 // ------------------------------------------------------------------ setters
 
+type SetFn<'a> = dyn Fn(&mut Body, Option<f64>) -> Result<(), TopologyError> + 'a;
+
 /// A setter and its reader, over one live entity of a body.
 struct Target<'a> {
     body: &'a mut Body,
-    set: &'a dyn Fn(&mut Body, Option<f64>) -> Result<(), TopologyError>,
+    set: &'a SetFn<'a>,
     get: &'a dyn Fn(&Body) -> Option<f64>,
 }
 
@@ -218,7 +220,7 @@ fn check_accepted(t: Target) {
 
 /// A stale handle reports `StaleHandle` for a bad value, a good value and
 /// `None`, and the body is unchanged.
-fn check_stale(body: &mut Body, set: &dyn Fn(&mut Body, Option<f64>) -> Result<(), TopologyError>) {
+fn check_stale(body: &mut Body, set: &SetFn<'_>) {
     let before = body.record().unwrap();
     for v in REFUSED {
         assert_eq!(set(body, Some(v)), Err(TopologyError::StaleHandle), "{v:e}");
@@ -757,10 +759,9 @@ mod json {
     fn the_smallest_number_json_can_spell_parses_and_loads() {
         for raw in ["5e-324", "4.9e-324", "1.7976931348623157e308"] {
             let mut record = base();
-            let mut vertex: VertexRecord =
+            let vertex: VertexRecord =
                 serde_json::from_str(&with_raw(&vertex_text(None), raw)).unwrap();
-            vertex.id = record.vertices[2].id;
-            record.vertices[2] = vertex;
+            record.vertices[2].tolerance = vertex.tolerance;
             assert!(load(&record).is_ok(), "{raw}");
         }
     }
