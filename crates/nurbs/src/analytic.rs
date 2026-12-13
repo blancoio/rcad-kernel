@@ -134,7 +134,7 @@ impl NurbsCurve {
     /// A plane is affine in its parameters, and a point of the curve is a
     /// weighted mean of the control points. So at any parameter the two differ
     /// by the same mean of the control points' distances from the plane, which
-    /// is less than the largest of them.
+    /// is at most the largest of them.
     pub(crate) fn pcurve_on_plane(
         &self,
         frame: &Frame,

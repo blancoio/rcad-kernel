@@ -214,6 +214,21 @@ fn a_lines_domain_reaches_the_largest_knot_and_no_further() {
         assert!(convert(0.0, max).is_ok());
         assert!(convert(-max, 0.0).is_ok());
     }
+    // The knots are checked before the points are evaluated.
+    let huge = Line::new(
+        Point3::new(1.7e308, 0.0, 0.0),
+        X,
+        ParameterRange::new(0.0, 1e308).unwrap(),
+        Tolerance::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        NurbsCurve::from_line(&huge),
+        Err(NurbsError::KnotOutOfRange {
+            index: 2,
+            value: 1e308
+        })
+    );
     let value = MAX_KNOT.next_up();
     assert_eq!(
         convert(0.0, value),
@@ -234,6 +249,9 @@ fn a_point_too_large_for_an_f64_is_an_overflow() {
     let turned = frame(ORIGIN, Z, Vector3::new(1.0, 1.0, 0.0));
     let fits = arc(turned, f64::MAX / 1.5, 0.0, TAU);
     assert!(NurbsCurve::from_circle(&fits).is_ok());
+    // The radius is applied last, so a short arc of a huge circle converts.
+    let short = arc(frame(ORIGIN, Z, X), f64::MAX / 1.5, 0.0, 0.5);
+    assert!(NurbsCurve::from_circle(&short).is_ok());
     let circle = arc(turned, f64::MAX / 1.2, 0.0, TAU);
     for &join in AngleMap::from_circle(&circle).joins() {
         assert!(circle.evaluate(join).is_ok());
@@ -473,6 +491,18 @@ fn errors_come_in_the_documented_order() {
         NurbsCurve::from_line_on_plane(&line, &far, tolerance),
         Err(NurbsError::Overflow)
     );
+    // Each of the three coordinates in the plane's frame can overflow alone.
+    let domain = ParameterRange::new(0.0, 1.0).unwrap();
+    let line = Line::new(Point3::new(1.5e308, 1.5e308, 0.0), X, domain, tolerance).unwrap();
+    let u = frame(ORIGIN, Z, Vector3::new(1.0, 1.0, 0.0));
+    let v = frame(ORIGIN, Z, Vector3::new(1.0, -1.0, 0.0));
+    let height = frame(ORIGIN, Vector3::new(1.0, 1.0, 0.0), Z);
+    for plane in [u, v, height] {
+        assert_eq!(
+            NurbsCurve::from_line_on_plane(&line, &plane, tolerance),
+            Err(NurbsError::Overflow)
+        );
+    }
     // The circle's own overflow comes before its distance from the plane.
     let high = frame(Point3::new(0.0, 0.0, 1.0), Z, Vector3::new(1.0, 1.0, 0.0));
     let circle = arc(high, f64::MAX / 1.2, 0.0, TAU);
