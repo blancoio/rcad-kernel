@@ -29,6 +29,9 @@ pub enum GeometryError {
     ExceedsFullTurn { domain: ParameterRange },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
+    /// A result had a coordinate or length too large for an `f64`, though
+    /// every input was finite.
+    Overflow,
 }
 
 impl fmt::Display for GeometryError {
@@ -67,6 +70,7 @@ impl fmt::Display for GeometryError {
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }
+            Self::Overflow => write!(f, "result is too large for an f64"),
         }
     }
 }

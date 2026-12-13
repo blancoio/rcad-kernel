@@ -49,7 +49,7 @@ impl Curve2 for Line2 {
 
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
         self.domain.check(t)?;
-        Ok(self.origin + self.velocity * t)
+        (self.origin + self.velocity * t).finite()
     }
 
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {

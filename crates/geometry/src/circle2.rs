@@ -86,7 +86,7 @@ impl Curve2 for Circle2 {
 
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
         self.domain.check(t)?;
-        Ok(self.centre + self.radius_derivative(t, 0))
+        (self.centre + self.radius_derivative(t, 0)).finite()
     }
 
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {

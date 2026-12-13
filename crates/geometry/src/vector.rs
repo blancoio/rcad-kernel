@@ -31,6 +31,15 @@ impl Point3 {
     pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
+
+    /// `self`, or [`GeometryError::Overflow`] if computing it overflowed.
+    pub(crate) fn finite(self) -> Result<Self, GeometryError> {
+        if self.is_finite() {
+            Ok(self)
+        } else {
+            Err(GeometryError::Overflow)
+        }
+    }
 }
 
 impl Vector3 {
@@ -53,8 +62,24 @@ impl Vector3 {
         )
     }
 
+    /// The Euclidean length, correct to a few ulps at any magnitude.
+    ///
+    /// Infinite only if the length itself exceeds `f64::MAX`, and NaN if a
+    /// component is NaN.
     pub fn length(self) -> f64 {
-        self.dot(self).sqrt()
+        let naive = self.dot(self).sqrt();
+        // Below this the squares may have lost bits to underflow; above
+        // `f64::MAX` they overflowed. In between the naive result is kept, so
+        // ordinary lengths are bit-for-bit what they always were.
+        if (SMALLEST_EXACT_LENGTH..=f64::MAX).contains(&naive) {
+            return naive;
+        }
+        let largest = self.x.abs().max(self.y.abs()).max(self.z.abs());
+        if largest == 0.0 || !largest.is_finite() {
+            return naive;
+        }
+        let scaled = Self::new(self.x / largest, self.y / largest, self.z / largest);
+        largest * scaled.dot(scaled).sqrt()
     }
 
     /// The unit vector in this direction.
@@ -79,6 +104,9 @@ impl Vector3 {
         ))
     }
 }
+
+/// 2^-511: the shortest length whose square is still a normal `f64`.
+const SMALLEST_EXACT_LENGTH: f64 = 1.4916681462400413e-154;
 
 impl Add<Vector3> for Point3 {
     type Output = Self;

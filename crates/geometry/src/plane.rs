@@ -54,7 +54,7 @@ impl Surface for Plane {
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
         self.u_domain.check(u)?;
         self.v_domain.check(v)?;
-        Ok(self.frame.origin() + self.frame.x_axis() * u + self.frame.y_axis() * v)
+        (self.frame.origin() + self.frame.x_axis() * u + self.frame.y_axis() * v).finite()
     }
 
     fn derivatives(

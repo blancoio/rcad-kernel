@@ -356,3 +356,13 @@ returning `None` at extreme scales, which is what the code did before.
 Rejected: computing the determinant in extended precision, which is the job
 of phase 2's exact predicates. A power of two is exact, so every answer phase 1
 gave before is unchanged.
+
+## PR #41 — 2026-12-12
+
+Results too large for an f64 fail with a new `GeometryError::Overflow`, checked
+where each result is made. Rejected: reusing `NonFinitePoint` or
+`InvalidParameterRange`, which name the input as the problem, and returning
+`Ok` with infinite coordinates. `Vector3::length` rescales only outside the
+range where plain `sqrt(dot)` is exact, so ordinary lengths keep their bits.
+Rejected: always rescaling, which would change ordinary results by an ulp and
+cost a division.

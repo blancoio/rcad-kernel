@@ -16,7 +16,8 @@ pub trait Curve2 {
     /// The position at `t`.
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] outside
-    /// [`domain`](Self::domain).
+    /// [`domain`](Self::domain), and with [`GeometryError::Overflow`] where
+    /// the position has a coordinate too large for an `f64`.
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError>;
 
     /// The position and all derivatives up to and including `order` at `t`,

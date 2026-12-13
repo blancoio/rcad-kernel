@@ -246,3 +246,37 @@ fn an_offset_of_the_tolerance_is_lost_far_from_the_origin() {
     let (inside, outside) = (1e6 + 9.99999e-6, 1e6 + 1e-5);
     assert_eq!(inside, outside);
 }
+
+/// With a tolerance far below 1e-154, squaring the gap used to flush it to
+/// zero, so points well apart read as coincident. The exact and kernel
+/// answers now agree at each side of a tiny tolerance.
+#[test]
+fn a_tolerance_too_small_to_square_still_separates_points() {
+    let tiny = Tolerance::new(1e-170, tolerance().angular()).unwrap();
+    for (gap, exact) in [(1e-165, false), (1e-170, false), (1e-171, true)] {
+        let q = Point3::new(0.0, gap, 0.0);
+        assert_eq!(exactly_within(ORIGIN, q, 1e-170), exact, "{gap}");
+        let kernel = matches!(
+            Line::between(ORIGIN, q, tiny),
+            Err(GeometryError::ExtentBelowTolerance { .. })
+        );
+        assert_eq!(kernel, exact, "{gap}");
+    }
+    // The same through validate(): two vertices 1e-165 apart are distinct.
+    let plane: std::sync::Arc<dyn Surface + Send + Sync> = {
+        use geometry::{Frame, ParameterRange, Plane, Vector3};
+        let frame = Frame::new(
+            ORIGIN,
+            Vector3::new(0.0, 0.0, 1.0),
+            Vector3::new(1.0, 0.0, 0.0),
+            tiny,
+        );
+        let side = ParameterRange::new(-1.0, 1.0).unwrap();
+        std::sync::Arc::new(Plane::new(frame.unwrap(), side, side, tiny).unwrap())
+    };
+    let mut body = Body::new(IdSource::new());
+    for p in [ORIGIN, Point3::new(0.0, 1e-165, 0.0)] {
+        body.make_vertex_face_shell(p, plane.clone()).unwrap();
+    }
+    assert_eq!(body.validate(tiny).map_err(|error| error.fault), Ok(()));
+}
