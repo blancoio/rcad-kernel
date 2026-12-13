@@ -1314,7 +1314,8 @@ P4-5, curves.
 ## PR #158 — 2026-12-13
 
 P4-5 part 2, finding surface creases.
-- A surface crease is the angle between one-sided unit normals, the largest over fixed samples. Rejected: the angle between one-sided `S_u`, which flags a pure shear of the parameters. Rejected: sampling only at knots or net corners, which misses a fold that dies out along the line. Rejected: adaptive refinement, whose answer depends on a stopping rule.
-- Limit: a crease between samples is not seen; `CREASE_SAMPLES_PER_SPAN` (8) is public so the limit can be stated.
+- A surface crease is the angle between one-sided unit normals, the largest over fixed samples. Rejected: the angle between one-sided `S_u`, as design.md's "one-sided tangents" reads for a surface, which flags a pure shear of the parameters; the deviation is put to the owner on the PR. Rejected: sampling only at knots or net corners, which misses a fold that dies out along the line. Rejected: adaptive refinement, whose answer depends on a stopping rule. Revisit: if the owner wants tangents; the angle is taken in one place in `find_surface_creases`, `crates/nurbs/src/crease.rs`, cheap to change.
+- Limit: a crease between samples is not seen; `CREASE_SAMPLES_PER_SPAN` (8) is public so the limit can be stated, and enhancements.md lists it. Revisit: if a real crease is missed between samples; raising the constant is cheap and keeps the API, refinement changes results.
 - An undefined normal skips its sample and is counted in `skipped`. Rejected: an error, since spline spheres and cones have poles on their break lines.
 - The undefined rule is the shared `normal_is_undefined` with a caller-supplied `NormalScale`. Rejected: a private `16 EPS` rule on unit partials, which would disagree with task 29 and P4-6 near a pole.
+- Detection is on `dyn Surface`, as for curves (PR #154). Rejected: `NurbsSurface` only, which surfaces stored as other types could not use.

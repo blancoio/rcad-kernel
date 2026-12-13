@@ -15,7 +15,7 @@ here and runs as a doctest of `step` instead.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
-| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
@@ -440,17 +440,6 @@ is not found; a knot at the cusp makes it a break. Rounding in stored control
 points can make a smooth join look creased at the default angle, for example a
 small circle far from the origin: such data needs a larger crease angle.
 
-For a surface, `find_surface_creases(&surface, crease_angle, &scale, tolerance)`
-tests its `u` and `v` break lines. A line is sampled 8 times per span between
-the breaks of the other parameter (`CREASE_SAMPLES_PER_SPAN`), and the angle
-is the largest between the unit normals on the two sides; a crease that falls
-between samples is not seen. It is the normals that count, so a break that only
-shears the parameters of a smooth surface is no crease. A sample whose normal
-is undefined (`scale` and `tolerance.linear()` decide, as for a surface's
-normal) is left out and counted in `skipped`. Each `SurfaceCrease` names the
-direction, the parameter of the line, the angle, and where along it the angle
-was first met.
-
 ```rust
 use geometry::Point3;
 use nurbs::{KnotVector, NurbsCurve, find_creases};
@@ -474,6 +463,17 @@ assert_eq!(creases[0].parameter, 1.0);
 assert_eq!(corner.split_at_creases(tol.angular(), tol)?.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+For a surface, `find_surface_creases(&surface, crease_angle, &scale, tolerance)`
+tests its `u` and `v` break lines. A line is sampled 8 times per span between
+the breaks of the other parameter (`CREASE_SAMPLES_PER_SPAN`), and the angle
+is the largest between the unit normals on the two sides; a crease that falls
+between samples is not seen. It is the normals that count, so a break that only
+shears the parameters of a smooth surface is no crease. A sample whose normal
+is undefined (`scale` and `tolerance.linear()` decide, as for a surface's
+normal) is left out and counted in `skipped`. Each `SurfaceCrease` names the
+direction, the parameter of the line, the angle, and where along it the angle
+was first met.
 
 ## NURBS surfaces
 
