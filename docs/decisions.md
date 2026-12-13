@@ -1287,3 +1287,13 @@ G3, part 3: `Ellipse2` and its winding.
 - `length` is positive and the direction is signed; a length exactly at the linear tolerance is accepted, as `Plane::new` does. Rejected: a signed length, which would hide the direction, and a range (P4-L14).
 - `ConstructError` wraps `GeometryError` and `NurbsError`. Rejected: reusing `GeometryError`, which cannot carry a spline's error.
 - `construct` depends on `numeric`, `geometry` and `nurbs`, not `fit`. Rejected: listing `fit` now, as plan.md and design.md do; nothing in P4-7 uses it, so it is added by the first task that does (P4-12).
+
+## PR #153 — 2026-12-13
+
+- A circle pushed within the angular tolerance of its axis, either way, is a `Cylinder`, and the sideways error is returned as `deviation`. Rejected: snapping the direction silently, and exact parallel only (the plan sets the rule on the angular tolerance). `<`: just under is a cylinder, at it a spline.
+- A cylinder pushed against its axis has a negative `v` range and keeps the circle's frame. Rejected: flipping the frame, which reverses the angle and changes the domain, so the profile edge would no longer be at the circle's own parameter.
+- A spline is refused when its control points seen along the direction lie within the linear tolerance of one line, unless the curve is itself straight; a straight spline pushed across the direction is a strip. Rejected: planarity alone, which refuses straight strips, and finding the curve's plane, which is P4-9's job.
+- A circle that becomes a spline is judged by its angle to the circle's plane and by the same flat test. Rejected: the angle only, which accepts a sheet 1e-9 high that the circle's own spline would be refused for.
+- A circle in the profile's plane is judged by angle only. Rejected: also testing the height against the linear tolerance (open question for the owner).
+- A spline surface for a circle uses the spline's parameter in `u`, not the angle, and its map is `shear` 0, `scale` 1. Rejected: converting to the angle, which no rational surface can follow (see `nurbs::AngleMap`).
+- A spline surface is refused for a length over `MAX_KNOT` (2^20 mm) through `KnotVector::new`, and a cylinder or plane is not. Rejected: a separate length limit in `construct`.

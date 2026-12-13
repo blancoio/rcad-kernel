@@ -1365,7 +1365,7 @@ holds.
 
 ### `construct`
 
-- [ ] **P4-7. The crate, and extruded surfaces.** _Decision._
+- [x] **P4-7. The crate, and extruded surfaces.** _Decision._
   - New crate over `numeric`, `geometry`, `nurbs` and `fit`. It never sees
     `topology`.
   - A `Line` gives a `Plane`. A `Circle` whose axis is parallel to the direction

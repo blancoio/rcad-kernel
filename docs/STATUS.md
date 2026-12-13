@@ -57,16 +57,17 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 3 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 4 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
   to start can be joined into one, and a closed curve can be made to start at
   another point. P4-3 is done: a knot can be removed from a curve within a
-  bound on the change. No operation on bodies is written yet. P4-7 (in
-  progress) adds the `construct` crate: a line pushed along a direction gives a
-  plane, with the map from the profile's parameter and distance to the plane's
-  `(u, v)`. Circles and splines follow
+  bound on the change. No operation on bodies is written yet. P4-7 is done:
+  the `construct` crate pushes a line, a circle or a spline along a direction.
+  A line gives a plane, a circle along its axis a cylinder, anything else a
+  spline surface, each with the map from the profile's parameter and the
+  distance to the surface's `(u, v)`
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -75,7 +76,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1594 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1628 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
