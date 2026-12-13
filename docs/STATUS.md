@@ -154,7 +154,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- TESTCOUNT tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2006 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - Freeze stress test on 2827a62: 12 shards, each with a verify stage, found no
   confirmed fault. Mutation reruns: `tangent_mismatch` 12 of 12 killed, the
