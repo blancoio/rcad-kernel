@@ -64,7 +64,12 @@ fn plate(place: &Place, k: f64, holes: &[&str]) -> (Vec<ProfileCurve>, Vec<Vec<P
             "circle" => vec![full_circle(place, (1.5 * k, 2.0 * k), 0.5 * k, true)],
             "rect" => poly(
                 place,
-                &[(3.5 * k, 1.5 * k), (3.5 * k, 2.5 * k), (5.0 * k, 2.5 * k), (5.0 * k, 1.5 * k)],
+                &[
+                    (3.5 * k, 1.5 * k),
+                    (3.5 * k, 2.5 * k),
+                    (5.0 * k, 2.5 * k),
+                    (5.0 * k, 1.5 * k),
+                ],
             ),
             "spline" => spline_loop(&at(place, 2.0 * k, 0.5 * k), 0.2 * k, false),
             other => panic!("unknown hole {other}"),
@@ -149,7 +154,10 @@ fn xy_profile_built_against_the_axis_still_gets_plus_z() {
 }
 
 fn tie_case(corners: &[[f64; 3]], expected: [f64; 3]) {
-    let pts: Vec<Point3> = corners.iter().map(|c| Point3::new(c[0], c[1], c[2])).collect();
+    let pts: Vec<Point3> = corners
+        .iter()
+        .map(|c| Point3::new(c[0], c[1], c[2]))
+        .collect();
     for ccw in [true, false] {
         let mut ps = pts.clone();
         if !ccw {
@@ -171,12 +179,22 @@ fn sign_rule_tie_between_components_takes_the_first_of_x_y_z() {
     let s = std::f64::consts::FRAC_1_SQRT_2;
     // Plane normal along (1, -1, 0): |x| = |y| tie, x positive.
     tie_case(
-        &[[0.0, 0.0, 0.0], [2.0, 2.0, 0.0], [2.0, 2.0, 3.0], [0.0, 0.0, 3.0]],
+        &[
+            [0.0, 0.0, 0.0],
+            [2.0, 2.0, 0.0],
+            [2.0, 2.0, 3.0],
+            [0.0, 0.0, 3.0],
+        ],
         [s, -s, 0.0],
     );
     // Normal along (0, 1, -1): y and z tie, y positive.
     tie_case(
-        &[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0], [3.0, 2.0, 2.0], [0.0, 2.0, 2.0]],
+        &[
+            [0.0, 0.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [3.0, 2.0, 2.0],
+            [0.0, 2.0, 2.0],
+        ],
         [0.0, s, -s],
     );
     // Normal along (1, 1, 1): three-way tie.
@@ -187,7 +205,12 @@ fn sign_rule_tie_between_components_takes_the_first_of_x_y_z() {
     );
     // Normal along (-1, 0, 1) is a tie of x and z: x positive.
     tie_case(
-        &[[0.0, 0.0, 0.0], [0.0, 3.0, 0.0], [2.0, 3.0, 2.0], [2.0, 0.0, 2.0]],
+        &[
+            [0.0, 0.0, 0.0],
+            [0.0, 3.0, 0.0],
+            [2.0, 3.0, 2.0],
+            [2.0, 0.0, 2.0],
+        ],
         [s, 0.0, -s],
     );
 }
@@ -217,7 +240,13 @@ fn origin_of_a_rectangle_is_the_mean_of_its_four_corners() {
 fn cyclic_rotation_of_the_outer_loop_keeps_the_plane_and_the_shapes() {
     for (pn, place) in places(1.0) {
         for name in ["rectangle", "slot", "mixed"] {
-            let get = || shapes(&place).into_iter().find(|(n, _)| *n == name).unwrap().1;
+            let get = || {
+                shapes(&place)
+                    .into_iter()
+                    .find(|(n, _)| *n == name)
+                    .unwrap()
+                    .1
+            };
             let base = make(get(), vec![]);
             let n = get().len();
             for k in 1..n {
@@ -250,7 +279,10 @@ fn rigid_motion_of_the_input_keeps_the_plane_and_the_shapes() {
             let moved = make(get(&place), vec![]);
             // The same plane: the normal is the placement's, by the sign rule.
             let want = canonical(place.normal());
-            assert!(want.cross(moved.frame().z_axis()).length() < 1e-14, "{pn} {name}");
+            assert!(
+                want.cross(moved.frame().z_axis()).length() < 1e-14,
+                "{pn} {name}"
+            );
             let sm = signature(&moved);
             assert_eq!(sb.len(), sm.len());
             for (x, y) in sb.iter().zip(&sm) {
@@ -303,7 +335,10 @@ fn pcurves_pass_the_oracle_for_every_edge_kind_and_every_hole() {
 fn spline_pcurve_has_projected_control_points_and_the_same_knots_and_weights() {
     for (pn, place) in places(1.0) {
         // A mixed outer, so a spline of degree 2 is covered, and a cubic hole.
-        let profile = make(mixed_ccw(&place, 1.0), vec![spline_loop(&at(&place, 1.5, 0.5), 0.1, false)]);
+        let profile = make(
+            mixed_ccw(&place, 1.0),
+            vec![spline_loop(&at(&place, 1.5, 0.5), 0.1, false)],
+        );
         let f = profile.frame();
         let mut seen = 0;
         for l in all_loops(&profile) {
@@ -430,7 +465,10 @@ fn a_straight_spline_stays_a_spline() {
         let profile = make(curves, vec![]);
         let e = profile.outer().edges();
         assert_eq!(e.len(), 3, "degree {degree}");
-        assert!(is_spline(&e[0]) && is_line(&e[1]) && is_line(&e[2]), "degree {degree}");
+        assert!(
+            is_spline(&e[0]) && is_line(&e[1]) && is_line(&e[2]),
+            "degree {degree}"
+        );
         assert_eq!(profile.outer().sources(), &[0, 1, 2]);
         check_pcurves(&profile, 1e2);
     }
@@ -456,7 +494,12 @@ fn closed_square_spline_is_cut_at_its_four_corners() {
         for i in 0..4 {
             let end = *curves[i].control_points().last().unwrap();
             let next = curves[(i + 1) % 4].control_points()[0];
-            assert_eq!(end, next, "{pn}: piece {i} ends where piece {} starts", (i + 1) % 4);
+            assert_eq!(
+                end,
+                next,
+                "{pn}: piece {i} ends where piece {} starts",
+                (i + 1) % 4
+            );
         }
         // The corners are the input's control points.
         let input = match &spline_square(&place, 3.0, true)[0] {
@@ -464,7 +507,11 @@ fn closed_square_spline_is_cut_at_its_four_corners() {
             _ => unreachable!(),
         };
         for i in 0..4 {
-            assert_eq!(curves[i].control_points()[0], input.control_points()[i], "{pn}");
+            assert_eq!(
+                curves[i].control_points()[0],
+                input.control_points()[i],
+                "{pn}"
+            );
         }
         check_pcurves(&profile, 1e2);
     }
@@ -501,10 +548,16 @@ fn crease_angle_at_the_corner_angle_cuts_and_just_above_does_not() {
     // In the XY plane with exact corners, the corner angle is exactly pi/2
     // and an angle at least the crease angle is a crease (>=).
     let place = place_xy();
-    let at_corner = Profile::new(spline_square(&place, 4.0, true), vec![], FRAC_PI_2, tol()).unwrap();
+    let at_corner =
+        Profile::new(spline_square(&place, 4.0, true), vec![], FRAC_PI_2, tol()).unwrap();
     assert_eq!(at_corner.outer().edges().len(), 4);
-    let above =
-        Profile::new(spline_square(&place, 4.0, true), vec![], next_up(FRAC_PI_2), tol()).unwrap();
+    let above = Profile::new(
+        spline_square(&place, 4.0, true),
+        vec![],
+        next_up(FRAC_PI_2),
+        tol(),
+    )
+    .unwrap();
     assert_eq!(above.outer().edges().len(), 1);
 }
 
@@ -524,7 +577,10 @@ fn creases_in_one_caller_curve_keep_the_sources_of_all_the_curves() {
         let profile = make(curves, vec![]);
         let e = profile.outer().edges();
         assert_eq!(e.len(), 4, "{pn}");
-        assert!(is_line(&e[0]) && is_spline(&e[1]) && is_spline(&e[2]) && is_line(&e[3]), "{pn}");
+        assert!(
+            is_line(&e[0]) && is_spline(&e[1]) && is_spline(&e[2]) && is_line(&e[3]),
+            "{pn}"
+        );
         assert_eq!(profile.outer().sources(), &[0, 1, 1, 2], "{pn}");
         check_pcurves(&profile, 1e2);
     }
@@ -585,7 +641,10 @@ fn sizes_from_a_hundredth_to_a_hundred_thousand_mm_pass_the_oracle() {
             let profile = make(o, h);
             let scale = 6.0 * k + 80.0 * k;
             let want = canonical(place.normal());
-            assert!(want.cross(profile.frame().z_axis()).length() < 1e-14, "{pn} k={k}");
+            assert!(
+                want.cross(profile.frame().z_axis()).length() < 1e-14,
+                "{pn} k={k}"
+            );
             check_pcurves(&profile, scale);
         }
     }

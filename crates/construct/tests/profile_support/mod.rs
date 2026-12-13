@@ -62,17 +62,29 @@ pub fn place_xy() -> Place {
 /// A tilted plane whose normal has a positive largest component, origin far from 0
 /// (all lengths scale with `k`).
 pub fn place_tilted(k: f64) -> Place {
-    place([30.0 * k, -40.0 * k, 50.0 * k], [2.0, -1.0, 3.0], [1.0, 0.0, 0.0])
+    place(
+        [30.0 * k, -40.0 * k, 50.0 * k],
+        [2.0, -1.0, 3.0],
+        [1.0, 0.0, 0.0],
+    )
 }
 
 /// A tilted plane whose normal has a negative largest component.
 pub fn place_flipped(k: f64) -> Place {
-    place([-7.0 * k, 5.0 * k, 11.0 * k], [-1.5, 1.0, -3.0], [0.0, 1.0, 0.0])
+    place(
+        [-7.0 * k, 5.0 * k, 11.0 * k],
+        [-1.5, 1.0, -3.0],
+        [0.0, 1.0, 0.0],
+    )
 }
 
 /// A tilted plane whose normal is mostly along x.
 pub fn place_x(k: f64) -> Place {
-    place([3.0 * k, 2.0 * k, -1.0 * k], [4.0, -1.0, 1.0], [0.0, 0.0, 1.0])
+    place(
+        [3.0 * k, 2.0 * k, -1.0 * k],
+        [4.0, -1.0, 1.0],
+        [0.0, 0.0, 1.0],
+    )
 }
 
 /// The sign rule: the component of largest magnitude positive, the first of
@@ -113,13 +125,7 @@ pub fn arc(place: &Place, centre: (f64, f64), r: f64, a: f64, b: f64, flip: bool
     } else {
         place.normal()
     };
-    let frame = Frame::new(
-        place.pt(centre.0, centre.1),
-        z,
-        place.frame.x_axis(),
-        tol(),
-    )
-    .unwrap();
+    let frame = Frame::new(place.pt(centre.0, centre.1), z, place.frame.x_axis(), tol()).unwrap();
     ProfileCurve::Circle(Circle::new(frame, r, range(a, b), tol()).unwrap())
 }
 
@@ -218,7 +224,9 @@ pub fn reverse_curve(c: &ProfileCurve) -> ProfileCurve {
                 tol(),
             )
             .unwrap();
-            ProfileCurve::Circle(Circle::new(f, c.radius(), range(-d.end(), -d.start()), tol()).unwrap())
+            ProfileCurve::Circle(
+                Circle::new(f, c.radius(), range(-d.end(), -d.start()), tol()).unwrap(),
+            )
         }
         ProfileCurve::Spline(s) => ProfileCurve::Spline(s.reversed().unwrap()),
     }
@@ -314,7 +322,10 @@ pub fn check_plane(profile: &Profile, place: &Place, curves: &[ProfileCurve], sc
         want.cross(z).length() < 1e-14,
         "normal {z:?} is not parallel to {want:?}"
     );
-    assert!(dot(want, z) > 0.0, "normal {z:?} has the wrong sign, want {want:?}");
+    assert!(
+        dot(want, z) > 0.0,
+        "normal {z:?} has the wrong sign, want {want:?}"
+    );
     assert!(dot(f.x_axis(), z).abs() < 1e-14 && dot(f.y_axis(), z).abs() < 1e-14);
     assert!(dot(f.x_axis(), f.y_axis()).abs() < 1e-14);
     assert!((f.x_axis().length() - 1.0).abs() < 1e-14);
@@ -342,7 +353,11 @@ pub fn check_pcurves(profile: &Profile, scale: f64) {
         for (ei, e) in l.edges().iter().enumerate() {
             let c = e.curve();
             let pc = e.pcurve();
-            assert_eq!(c.domain(), pc.domain(), "loop {li} edge {ei}: same parameter");
+            assert_eq!(
+                c.domain(),
+                pc.domain(),
+                "loop {li} edge {ei}: same parameter"
+            );
             let extra = match e {
                 ProfileEdge::Circle { curve, .. } => {
                     2.0 * curve.radius() * (1.0 - dot(curve.frame().z_axis(), f.z_axis()).abs())
@@ -407,7 +422,10 @@ pub fn same_points(a: &[Point3], b: &[Point3], e: f64) -> bool {
     }
     let mut free: Vec<Option<Point3>> = b.iter().copied().map(Some).collect();
     for p in a {
-        match free.iter_mut().find(|q| q.is_some_and(|q| dist(q, *p) <= e)) {
+        match free
+            .iter_mut()
+            .find(|q| q.is_some_and(|q| dist(q, *p) <= e))
+        {
             Some(slot) => *slot = None,
             None => return false,
         }
