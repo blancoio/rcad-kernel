@@ -1,6 +1,6 @@
 # Tracks before and alongside phase 4 (draft)
 
-**B1-B7, T1, T2, S0-S7, G3-G11 and X2 are in plan.md since PR #TBD,** and where
+**B1-B7, T1, T2, S0-S7, G3-G11 and X2 are in plan.md since PR #105,** and where
 the wording differs plan.md holds. The rest is still a draft.
 
 **Draft, not approved.** Proposed text for [plan.md](../plan.md). Nothing here

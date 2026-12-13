@@ -895,7 +895,7 @@ design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.
   Revisit: the measured gaps, when real files are tried; the change is in STEP import only.
 - Groups 4 and 5 (import repair, file formats, rendering) are left for their own PR. Rejected: one PR for all five, which is too long to review and mixes in questions still open.
 
-## PR #TBD — 2026-12-12
+## PR #105 — 2026-12-12
 
 plan.md takes the shared tasks that phase 4's first version waits for, from docs/drafts/tracks.md.
 - The tasks keep their draft labels (B1, T1, S3). Rejected: continuing plan.md's numbers, since the drafts refer to these tasks hundreds of times and every reader would need a table to match them.
