@@ -40,7 +40,8 @@ pub struct ExportOptions {
 /// on where its entities sit in memory.
 ///
 /// Fails, before returning any text, if the body has no shell or several, or
-/// if a curve or surface has no record. It does not validate the body:
+/// if a curve or surface is not a line, circle, plane or cylinder. P-curves
+/// are not written, so they can be of any type. It does not validate the body:
 /// check [`Body::validate`] first.
 pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, ExportError> {
     let mut shells = body.shells().iter();

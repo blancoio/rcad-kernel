@@ -155,7 +155,7 @@ Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
 `validate()` skips the winding of a loop with a NURBS p-curve (see
 [Checking a body](#checking-a-body)). Both have records, so a body that holds
 one can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
-cannot write them yet.
+cannot write an edge on a `NurbsCurve` yet (see [Writing STEP](#writing-step)).
 
 ### Inserting knots
 
