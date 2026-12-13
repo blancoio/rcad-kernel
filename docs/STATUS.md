@@ -14,15 +14,15 @@ stands is in [usage.md](usage.md).
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
-- [ ] STEP track, AP242 export and import: 1 of 4 tasks done. The `step`
-  crate writes Part 21 files with an AP242 header and units context; next:
-  exporting analytic bodies
+- [ ] STEP track, AP242 export and import: 2 of 4 tasks done. The `step`
+  crate writes Part 21 files and exports analytic bodies (lines, circles,
+  planes, cylinders) as AP242; next: the Part 21 reader
 - [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
   briefs in docs/drafts/, not approved
 
 ## Latest numbers
 
-- 560 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 599 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
@@ -38,3 +38,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `step::export_body(&Body, &ExportOptions)` is new: it writes a body as an
+  AP242 file, and fails with `ExportError` on a shape with no record, or a body
+  that is not exactly one shell. `step` now depends on `topology` and
+  `geometry`. `StableId::get()` is new, so that IDs can be written into names.
