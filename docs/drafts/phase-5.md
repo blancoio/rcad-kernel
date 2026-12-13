@@ -513,7 +513,7 @@ Coincident, tangent and singular cases return their errors here.
   If it is too large, history is a second PR.
   **Oracle:** every entity of the result has exactly one origin, and every operand
   entity one fate. Tests: the same body whatever order the operands were built in.
-  _Depends on: P5-6a, P5-7, P5-28, S1 (invert), P6-1 (the account, if P6-Q7 is yes)._
+  _Depends on: P5-6a, P5-7, P5-28, S1 (invert), P6-1 (the account)._
 - [ ] **P5-30. The check before returning.** `validate()`; the geometric check (S3);
   and S9's check that each shell is the right way out, shell by shell, by the sign
   of its volume. A ray from outside (P5-27) stays in the tests, as a second

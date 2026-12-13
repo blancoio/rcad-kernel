@@ -658,7 +658,7 @@ answered as recommended; whether P5-6's copy is cheap enough; stage 3's order.
   it, every replay gives new numbers, and phase 7 can reuse meshes only before the first changed feature.
 - **P6-Q6. A saved format with a promise?** **Recommended: yes,** for the tree only (section 8). It settles
   Q16's last point. Alternative: no promise until a first release, then this.
-- **P6-Q7. May P6-1 go into phase 4's plan now?** **Recommended: yes,** before P4-21. It is small, and adding
+- **P6-Q7. May P6-1 go into phase 4's plan now?** **Answered by the owner (2026-12-12): yes.** Recommended: before P4-21. It is small, and adding
   it later is not. Stages 0 and 1 otherwise wait.
 - **P6-Q8. A patent search?** **Recommended:** before a release that includes naming, by someone qualified.
   I can't judge it.
@@ -753,7 +753,7 @@ format. STEP carries the resulting shapes and not how they were made.
   [drafts/phase-6.md](drafts/phase-6.md), to be rechecked when the features phase is done.
 ```
 
-And, if P6-Q7 is answered as recommended, P6-1 goes before P4-21 in phase 4's list, after S0.
+P6-1 goes before P4-21, after S0 (P6-Q7, answered yes).
 
 ## 14. Contradictions, and needs from other drafts
 
@@ -766,7 +766,7 @@ And, if P6-Q7 is answered as recommended, P6-1 goes before P4-21 in phase 4's li
 - **phase-5.md's "every loop over entities goes by stable ID"** makes results depend on the numbers, and so on
   how the user got there. Section 6 handles it by saving the table.
 - **P5-29 and F1 describe the same report in different words,** and P4-21 reports less than either (section 7).
-  All three now point to P6-1, if P6-Q7 is answered as recommended.
+  All three now point to P6-1 (P6-Q7, answered yes).
 - **The existing drafts don't say who defines the report.** P6-1 does, before all three.
 
 **Needs from the phase 4, 5 and features drafts:** the gaps in section 7's table; P5-6's copy to share

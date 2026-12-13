@@ -5,6 +5,13 @@
 A from-scratch B-rep CAD kernel in Rust. Priorities, in order: correctness,
 then extensibility toward feature-history preservation, then performance.
 
+**Goal.** The kernel should do at least what comparable kernels do, the open
+ones first (OpenCascade is the main measure), and do it better where it can.
+This doesn't change the priorities: correctness still comes first, so a case
+the kernel can't yet get right is refused with a typed error. Such an error is
+a stage, not the end state. Each one either names the task in plan.md that will
+remove it, or is listed under Non-goals with the reason.
+
 ## Non-goals
 
 Explicitly out of scope, so work doesn't drift into them:
@@ -36,9 +43,23 @@ phase, not out of scope. See NURBS and free-form surfaces below.
   Callers of the exact decisions change, because an exact answer needs the
   coordinates, not a value already rounded from them.
 - **Phase 3 — NURBS and fitting**, decomposed in [plan.md](plan.md).
-- **Phase 4+ — construction operations, booleans, feature tree,
-  tessellation/rendering.** Not decomposed yet. Boolean ops depend on
-  phase 2; the feature tree can likely start in parallel.
+- **Before and alongside phase 4 — shared tracks.** Each part is done before
+  the first task that needs it. Per-entity tolerance; free
+  halfedges and a body kind; the remaining analytic surfaces, with the ellipse
+  and rigid moves; and shared groundwork: inverting a body, the geometric
+  validity check, test bodies, and STEP for NURBS bodies.
+- **Phase 4 — construction operations.** Surfaces and bodies built from
+  curves: ruled, extruded, revolved, lofted and swept. Needs phase 3 and the
+  tracks.
+- **Phase 5 — boolean operations.** Needs phase 2 for its exact decisions,
+  phase 3 for fitting intersection curves, and the tracks. Its first stage,
+  on planes and cylinders, does not need phase 4; spline operands do.
+- **Features phase — chamfers, fillets, offsets, shelling and draft.** Changes
+  to an existing body. Needs phase 5's intersections, its splitting of edges and
+  faces, and its check for faces that cross. Comes before the feature tree, so
+  that the tree has real features to replay.
+- **Phase 6 — feature tree.**
+- **Phase 7 — tessellation.**
 
 This split exists so "is the structure right" and "is the structure exact"
 are reviewed as separate efforts, rather than one task trying to be both.
@@ -73,12 +94,28 @@ not licensed technology.
 (Parasolid's `1e-8` at metre base unit). Directions are parallel below
 `1e-11` radians.
 
-**Tier 2 — local/tolerant precision.** Individual edges and vertices may
-carry a *looser* precision than the session value, for geometry imported
-from dirty sources. This is how tolerant modeling works in Parasolid and
-ACIS. Not implemented in phase 1, but `Tolerance` must be shaped as a
-per-entity value from the start, not a global constant, or this cannot be
-added later without touching everything.
+**Tier 2 — per-entity tolerance.** A vertex or an edge may carry its own
+linear tolerance, looser than the model's. An entity without one uses the
+model's. Two things need it: imported geometry, and edges whose curve or
+p-curves are fitted, such as intersection edges. This is how tolerant modeling
+works in Parasolid and ACIS.
+
+- **Storage.** On the vertex and the edge themselves, and in their records.
+  Faces and halfedges carry none. Rejected: a side table, which every
+  operation would have to carry along. Only the linear tolerance is per
+  entity; angles are always compared at the model's.
+- **Comparison.** Two entities are compared at the larger of their two
+  tolerances, strictly (`<`), like every coincidence. For two vertices this is
+  still the exact predicate, given the larger value. Rejected: always using
+  the model's tolerance, which calls a fitted or imported edge a gap; and the
+  sum of the two, which merges points that neither entity claims.
+- **Growth.** An operation may loosen an entity, never silently: the new value
+  is stored on it. No entity may be looser than a named multiple of the
+  model's tolerance, provisionally 10, with exactly 10 allowed; beyond it the
+  operation returns an error. The limit must stay well below the 100x guard
+  band, or loosened entities could reach features that were meant to be apart.
+  An imported body's model tolerance is the one it was imported at. The value
+  is settled by trying it on real imported files.
 
 **Tier 3 — tessellation/chord tolerance.** Typically `0.001`–`0.1` mm,
 controls triangle density for display and CAM. A completely separate
@@ -106,6 +143,14 @@ must be respected rather than assumed.
 - **Transitivity.** Linear precision must be transitive. If A and B are
   coincident, and B and C are coincident, but A and C are not, the body is
   invalid. This is a concrete `validate()` check and a non-obvious one.
+  When vertices carry different tolerances, each pair is judged at the larger
+  of its two, and the rule doesn't change: the result must still be
+  transitive. So a loose vertex that coincides with two tight ones, which are
+  apart from each other, makes the body invalid: it can't say which of the two
+  it is. It follows that loosening a vertex can invalidate a body that was
+  valid, and an operation that loosens one must check its neighbourhood again.
+  Rejected: exempting mixed triples, which would hide exactly the ambiguity
+  the rule exists to find.
 - **100x guard band.** Geometry not *intended* to be coincident should be
   separated by more than 100x linear precision (and 100x angular for
   parallelism). Raw precision is a floor to stay away from, not a target to
@@ -134,6 +179,27 @@ never an arena handle. This distinction is a phase 1 decision because
 retrofitting stable IDs onto a structure that only has arena handles means
 touching every operation.
 
+**Identity through an operation.** When an operation builds a result from
+existing bodies, a face or edge that is kept whole keeps its ID. When one is
+split, every piece gets a new ID, and the kernel records which entity it came
+from. The record is history: it is saved with the body, and may name an entity
+that no longer exists. Rejected: letting one piece keep the parent's ID, which
+makes the choice of piece part of the model's meaning. An entity can
+have more than one parent. An edge merged from two coincident ones records
+both, and an intersection edge records the two faces that made it.
+
+**One change report.** Every operation that makes or changes a body returns the
+same kind of report with it, defined in `kernel`:
+- each face, edge and vertex of the result has exactly one entry: kept, moved, a
+  piece of one entity, merged from several, or made, with what it was made from;
+- each entity of each operand has exactly one fate: kept, moved, in pieces, merged
+  or removed.
+
+An operation made of several steps returns one report for the whole. The parent
+records above stay with the body, and the report is the full account of one
+operation. Later, the feature tree binds to it. Rejected: a report type for each
+operation, which the feature tree would have to know one by one.
+
 ## Topology representation
 
 Standard DCEL (doubly-connected edge list), extended to 3D with faces
@@ -144,14 +210,23 @@ carrying surface references:
 - **HalfEdge** — origin vertex, twin, next/prev within its loop, parent
   loop, and a **p-curve**: the halfedge's path in the (u,v) parameter space
   of its face's surface
-- **Edge** — the twin pair; 3D curve geometry attaches here. Whether this is
-  a distinct arena type or folded into `HalfEdge.twin` is an explicit task-6
-  decision, not a default — it determines where curve geometry lives
+- **Edge** — the twin pair, a distinct arena type holding the 3D curve. Its
+  `halfedge` is the one that runs along the curve; the twin runs against it
 - **Loop** — boundary of a face (one outer loop, zero or more inner loops):
   an ordered cycle of halfedges, or a lone vertex with no edges. The lone
   vertex is what MVFS creates, and a hole can shrink to one point
-- **Face** — its loops plus a reference to its underlying `Surface`
-- **Shell** — closed set of faces forming one connected solid boundary
+- **Face** — its loops, a reference to its underlying `Surface`, and
+  `same_sense`: whether the surface's normal points out of the solid
+- **Shell** — connected set of faces. It is closed exactly when it has no free
+  halfedge
+- **Free halfedge** — the side of an edge with no face on it. It marks an open
+  boundary. It keeps its origin, its twin and its place in the cycle round the
+  opening, but it is on no loop and has no p-curve. Every edge still has two
+  halfedges
+- **Body kind** — solid or sheet, set when the body is built. It records
+  intent, and free halfedges are the fact, so the two check each other: a
+  solid with a free halfedge is a fault, and `validate()` names the edge. A
+  sheet's faces agree on which side is the front, since a sheet has no outside
 
 **P-curves are not optional.** A trimmed surface needs its boundary
 represented in the surface's own parameter space, not only in 3D. OpenCascade
@@ -160,10 +235,16 @@ attaches them to edge fins. The 3D curve and its p-curve must stay consistent
 within tolerance. This is a phase 1 structural decision because retrofitting
 it touches every topology operation.
 
+A p-curve is stored on its halfedge and shares its edge curve's parameter: the
+same domain, and the same point within tolerance at every `t`. Both halfedges'
+p-curves therefore run the way the edge's curve does.
+
 Halfedge chosen over radial-edge on the assumption that early phases are
-manifold-solid-only. Radial-edge is the migration path if non-manifold
-sheet bodies become a requirement; these types should be shaped so that
-migration doesn't force a rewrite of everything downstream.
+manifold only: at most two faces meet at an edge, and the faces round a vertex
+form one fan, which may be open at a boundary. That covers solids and sheets.
+Radial-edge is the migration path if non-manifold bodies become a
+requirement, such as three faces meeting at an edge; these types should be
+shaped so that migration doesn't force a rewrite of everything downstream.
 
 ## Topology construction — Euler operators
 
@@ -174,16 +255,63 @@ construction:
 
     V - E + F - (L - F) - 2(S - G) = 0
 
+A shell with open boundaries counts each opening as one more face:
+
+    V - E + F + B - (L - F) - 2(S - G) = 0
+
+where `B` is the number of cycles of free halfedges. For a solid `B` is 0.
+
 This is how production kernels guarantee a solid can't be driven
 non-manifold by a malformed sequence of edits, and it matters more for
 "rock-solid from the start" than exact predicates do — predicates stop
 *numerical* misclassification, Euler operators stop *structural*
 corruption. Direct handle manipulation outside these operators is a bug,
-not an optimization.
+not an optimization. The one exception is loading: `Body::from_record` links
+the entities of a saved or imported body itself, and refuses one that fails
+the structural check.
 
-`validate()` is then a defence-in-depth check (Euler formula holds, every
-twin is reciprocal, every loop closes, winding is consistent, no dangling
-handles), not the primary safety mechanism.
+The operators guarantee structure, not geometry. They don't check that curves
+meet their vertices, or that p-curves match them.
+
+Some changes are beyond the classic set. They are operators too: they live in
+`topology`, they keep the formula, and they succeed whole or leave the body as
+it was.
+
+- **Splitting an edge** at a point on it.
+- **Sewing** two open boundary edges into one, which can join shells and
+  change the genus. The caller says which edges pair up. Sewing doesn't search
+  for partners by distance.
+- **Making a handle** (Mäntylä's KFMRH), for a hole through a solid.
+- **Inverting a body**: every face's sense is flipped and every loop is
+  reversed, all at once. Flipping the flag alone is not enough, because the
+  winding then contradicts it, and one face can't be reversed on its own,
+  because its halfedges would run the same way as its neighbours'. Curves,
+  surfaces and p-curves don't change, and inverting twice gives the body back.
+  An inverted solid describes the space outside it. It is a step inside an
+  operation such as subtraction, not a result.
+
+`validate()` is then a defence-in-depth check, not the primary safety
+mechanism. It has two levels:
+- `validate_structure()`, for a body part-built with the operators: links,
+  twins, closed loops, the Euler formula for each shell, one fan of faces at
+  each vertex, finite positions, and transitive coincidence;
+- `validate()`, for a finished body: all of that, plus each loop winding the
+  right way for its face's sense. Loops it can't judge exactly are skipped and
+  documented: loops that mix lines and arcs, spline p-curves, and lone
+  vertices.
+
+**Geometric validity** is a further level, for a finished body whose shapes
+must also fit together:
+- each vertex is at the end of each of its edges' curves;
+- each p-curve, mapped through its face's surface, follows its edge's curve at
+  the same parameter;
+- each p-curve lies in its surface's domain, and has its edge's domain.
+
+Distances are judged strictly (`<`) at the larger tolerance of the entities
+compared. The level is separate because it evaluates geometry along every
+edge. It samples each smooth piece, so it finds faults and is not a proof. It
+doesn't find loops or faces that cross themselves or each other: that needs
+intersection, and comes after phase 5 builds it.
 
 ## Numeric foundations
 
@@ -191,10 +319,11 @@ Two different notions of "exact" apply, and they must not be conflated:
 
 - **Topological predicates** — orientation tests (`orient2d`, `orient3d`):
   which side of a line/plane a point falls on. These are exactly decidable
-  with adaptive-precision arithmetic. Phase 1 computes their sign in plain
-  `f64`; phase 2 makes it exact with Shewchuk's algorithms, the same technique
-  used inside Parasolid/ACIS/OpenCascade. Whether through the `robust` crate
-  or our own implementation from the paper is decided in phase 2.
+  with adaptive-precision arithmetic. The implementation is our own, in three
+  stages: an `f64` filter with Shewchuk's error bounds, then his expansion
+  arithmetic, then exact integers where expansions could overflow or
+  underflow. It is exact for every finite input. Rejected: the `robust` crate,
+  a dependency that is exact only without overflow or underflow.
   (`incircle`/`insphere` are Delaunay predicates — they belong to
   tessellation, not B-rep classification.) After phase 2, no `f64`
   comparison decides topology:
@@ -210,10 +339,13 @@ Two different notions of "exact" apply, and they must not be conflated:
   they're transcendental. These use tolerant modeling: every geometric
   entity carries an explicit tolerance, and topology is built to be
   numerically consistent *within* that tolerance, never via scattered
-  ad-hoc epsilons. True coincidence ties (a point exactly on a line, past
-  what tolerance resolves) are where Simulation of Simplicity — consistent
-  symbolic perturbation — applies; not needed until intersection-curve
-  construction, noted so it isn't rediscovered from scratch.
+  ad-hoc epsilons. Tangent, coincident and singular contacts are handled as
+  cases of their own, one kind at a time; a kind not handled yet is a typed
+  error. Geometry is never perturbed to avoid them: that moves it by more than
+  the tolerance, and a face lying on another face is an answer the caller
+  needs, not a tie to break. Simulation of Simplicity — consistent
+  symbolic perturbation — is kept in reserve for ties in exact predicates on
+  planar data. It can't decide contacts between spline surfaces.
 
 `Tolerance` is introduced in phase 1 and threaded through from the start. Its
 helpers take values already computed in `f64` (a length, an angle). They stay
@@ -224,16 +356,32 @@ rounding has already happened before its helpers see the value.
 
 ## Geometry layer
 
-`Curve` and `Surface` traits, structurally separate from topology so
-topology never depends on a concrete curve/surface implementation.
+`Curve` and `Surface` traits, structurally separate from topology, so the
+structure and its operators never depend on a concrete curve or surface. Two
+things look at which shape it is, through its record: saving, and the winding
+check, which is exact for lines and circles only.
 
 **Dual representation.** Analytic surfaces (`Plane`, `Cylinder`, `Sphere`,
 `Cone`, `Torus`) stay distinct types *alongside* NURBS rather than being
-converted to NURBS. This is what every major kernel does: analytic-analytic
-intersections have closed-form exact solutions (plane ∩ cylinder = an
-ellipse, exactly), while NURBS ∩ NURBS requires iterative numerical
-marching. Converting a plane into a NURBS patch discards exactness for
-nothing.
+converted to NURBS. This is what every major kernel does: many
+analytic-analytic intersections have closed-form curves (plane ∩ cylinder is
+a circle, an ellipse or lines, exactly), while NURBS ∩ NURBS requires
+iterative numerical marching. Converting a plane into a NURBS patch discards
+exactness for nothing.
+
+`Sphere`, `Cone` and `Torus` join `Plane` and `Cylinder` alongside phase 4,
+before the tasks that need them, with `Ellipse` and its 2D form for p-curves. They follow the rules `Circle` and
+`Cylinder` set: angles in radians, finite domains of at most one turn,
+parameters that never wrap, an explicit seam, and a normal that points away
+from the axis or centre line unless the face's sense reverses it. An ellipse's
+parameter is its angle, not its arc length. A cone stops at its apex
+and never covers both sides of it. A torus's tube radius is strictly less than
+its ring radius, so it doesn't touch itself.
+
+**Rigid moves.** A body can be moved by a rotation and a translation. Every
+shape keeps its type and its parameter, so p-curves don't change. Mirroring
+and scaling are not rigid moves: a mirror also reverses every loop, and
+scaling changes what the tolerance means.
 
 **Derivatives to order 2, minimum.** The trait exposes
 `derivatives(u, v, order)`, not just `evaluate()` and `normal()`.
@@ -244,12 +392,26 @@ rewriting it later.
 **Degenerate boundaries** are a first-class case, not an exotic one. A cone
 apex, a sphere pole, and a sharp edge on a lofted surface all collapse a
 surface boundary to a line or point, leaving the normal undefined there.
-Degenerate edges carry an explicit flag rather than being discovered by
-numerical accident. How a collapsed boundary is represented in topology is
-still open (drafts/phase-3.md, Q2) and is decided before phase 4 needs it. When
-the normal there counts as undefined is phase 3's shared rule, below.
+They are marked explicitly rather than being discovered by numerical accident.
+A collapsed side is a **marker on a loop corner**: at the vertex the side has
+shrunk to, the corner holds the p-curve along that side. It is not an edge. It
+has no twin and no 3D curve, and the Euler count doesn't see it.
 
-Phase 1 implementors: `Line`, `Plane`, `Circle`/`Arc`, `Cylinder`. The
+- Anything that follows a loop through (u, v), such as the winding check, goes
+  along the marker's p-curve.
+- Anything that follows edges, twins or fans of faces passes it by.
+
+A side is collapsed when all of it is strictly closer to one vertex than
+the linear tolerance. A longer side is an ordinary edge, and an operation that
+would build one shorter than the guard band returns an error. When the normal
+there counts as undefined is phase 3's shared rule, below.
+
+Rejected: a flagged edge with a zero-area face, a false face every algorithm
+must skip; and a flagged edge without a twin, which breaks the rule that every
+edge has two halfedges.
+
+Phase 1 implementors: `Line`, `Plane`, `Circle`, `Cylinder`. An arc is a
+`Circle` with a shorter domain, not a type of its own. The
 curved pair is deliberate — a line/plane-only phase 1 can only build boxes,
 which under-tests the trait boundary. A cylinder (planar caps, one curved
 lateral face, circular edges, a seam) is the smallest shape that exercises
@@ -257,8 +419,8 @@ the whole stack.
 
 ## NURBS and free-form surfaces
 
-Later phase, but the requirements are recorded now because they constrain
-the trait design above.
+Phase 3, in progress. Curves and the fitting solver exist; surfaces and the
+fits themselves are still to come.
 
 Phase 3 is decomposed into tasks 21-33 in [plan.md](plan.md), from the
 planning brief [drafts/phase-3.md](drafts/phase-3.md) and the research behind
@@ -298,8 +460,12 @@ alternatives in decisions.md:
     control points, and its bounding box is then wrong.
   - Knots are a flat list, compared exactly and never rescaled, because a
     p-curve shares its edge's parameter.
-  - Ends are clamped only, and other forms are converted on input; parameters
-    never wrap.
+  - Ends are clamped only. `KnotVector::new` refuses any other form
+    (`NotClamped`). Converting one needs knot insertion and the control
+    points, so it is a separate operation on a curve, not part of
+    construction. Parameters never wrap.
+  - A knot is at most 2^20 in magnitude, and an interior knot is repeated at
+    most `degree` times, so a spline is always continuous.
   - Trimming inserts knots rather than adding a separate domain.
 - **2D and 3D.** Parameter-space and model-space splines are separate public
   types over one private core, so neither can pass for the other.
@@ -308,7 +474,9 @@ alternatives in decisions.md:
   there is no degree-based cap.
 - **Undefined normals.** One shared rule decides when a normal is undefined
   rather than poorly conditioned. It compares `|S_u × S_v|` with the largest
-  `|S_u|` and `|S_v|` over the face, scaled by tolerance over model size.
+  `|S_u|` and `|S_v|` over the face, scaled by tolerance over the face's own
+  size, which the caller supplies. At the threshold the normal is undefined
+  (`<=`).
   Rejected: an angle-based test, because at a sphere's pole `S_u` and `S_v`
   stay perpendicular while both shrink to zero.
 - **Fitting.**
@@ -320,6 +488,63 @@ alternatives in decisions.md:
   - A tolerance that isn't met is an error, not a flag.
   - The maximum-error claim is exact at the data points, and a convex-hull
     bound between them.
+
+Choices for phase 4:
+
+- **Exact where the type exists.** Extruding a line gives a `Plane`, and a
+  circle along its own axis a `Cylinder`. Revolving a line parallel to the
+  axis gives a `Cylinder`, and one perpendicular to it a `Plane`. The rule is
+  the type, not this list: once `Cone`, `Sphere` and `Torus` exist, a
+  revolution that makes one returns it. Everything else is NURBS, and exact
+  where a rational surface can be. Rejected: always NURBS, with the analytic
+  shape recognised later. That is guessing within a tolerance what was known
+  exactly, and it would take the closed-form cases away from booleans.
+- **The parameter of an exact conic.** A circle or ellipse written as a NURBS
+  has the same points but not the same parameter: it is rational, not the
+  angle. A p-curve shares its edge's parameter, so an edge's curve and its
+  p-curves are converted together or not at all. An edge between an
+  analytic face and a spline one keeps the analytic curve and its angle. Its
+  p-curve on the spline face is fitted, and the error is the edge's
+  tolerance.
+- **Lofts are exact at their sections.** A loft passes through every section.
+  If that needs a weight that isn't positive, it is an error, not a clamp.
+- **The caller pairs the sections up.** Each section has the same number of
+  segments, or the loft is refused by name. The kernel makes degrees and knots
+  compatible, and lines up the start of closed sections for least twist.
+  Compatibility builds new curves, and the loft's edges and p-curves come from
+  the surface, so no stored p-curve loses its parameter. Rejected: guessing
+  which segments correspond, as the only way to loft.
+  This is the strict core, not all there is. Two helpers sit in front of it:
+  one splits sections at matching points the caller gives, and one proposes
+  matching points. A proposal is returned for the caller to inspect or change,
+  and is never applied silently.
+- **A sharp section.** A section can be marked sharp. The loft is split there,
+  with the section as an edge. Otherwise it is smooth across it.
+- **Sweeps are approximations.** A swept surface in general isn't a NURBS. It
+  meets the caller's `FitTolerance`, or the sweep is an error, not a flag. The
+  stored surface, not the ideal one, is what its edges and caps are taken
+  from, so the body itself has no gaps.
+- **Sweep frames.** The default is rotation-minimising, by double reflection,
+  at sample points fixed by the input so that results repeat. Extrusion uses a
+  fixed direction. Frenet frames are available, and are not the default
+  because they flip or are undefined at inflections.
+- **Faces are split at creases.** No face the kernel builds has a crease
+  inside it, so later operations can assume that each face is smooth. Two
+  one-sided tangents that differ by less than the angular tolerance (`<`) are
+  tangent. At or above it the join is a crease, unless the caller gives a
+  larger angle.
+
+Choice for phase 5:
+
+- **Intersection curves.** A line, circle or ellipse where the intersection
+  has that closed form; otherwise a fitted NURBS. P-curves are exact where the
+  surface's parameters allow it, otherwise fitted to the edge's parameter. The
+  bound on the fitting error, measured against both surfaces, is stored as the
+  edge's tolerance. Even a plane cutting a cylinder obliquely needs this: the
+  curve is an exact ellipse, but its path in the cylinder's (angle, height) is
+  a sine curve, which no p-curve type holds. Rejected: always fitting, which
+  discards exactness; and a curve that keeps both surfaces and recomputes
+  itself at every evaluation, which brings its failures into every caller.
 
 ## Error handling and FFI constraints
 
@@ -356,9 +581,8 @@ crate, over `geometry` and `topology`, so the core never depends on a file
 format.
 
 - **Target.** AP242 Edition 4, written as a Part 21 text file, using the
-  ISO 10303-42 B-rep entities. Not AP203 or AP214. The exact schema name in
-  the file header is taken from the standard when the writer is built, not
-  from memory or another kernel's output.
+  ISO 10303-42 B-rep entities. Not AP203 or AP214. The file header carries the
+  schema's long-form name with its Edition 4 identifier.
 - **Our own reader and writer.** Part 21 is a small grammar, and the kernel
   stays near-dependency-free. A STEP crate would also bring its whole
   generated schema, far more than the entities used here.
@@ -366,18 +590,20 @@ format.
   kernel, so it can start once phase 1 is done. Import needs more: valid
   geometry only, as the Non-goals say.
 
-**Mapping.** One body is one `MANIFOLD_SOLID_BREP` when its shell is closed,
-otherwise a `SHELL_BASED_SURFACE_MODEL` holding an `OPEN_SHELL`.
+**Mapping.** A solid is one `MANIFOLD_SOLID_BREP`. A sheet is a
+`SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` when it has free halfedges and
+a `CLOSED_SHELL` when it has none. A body must have exactly one shell, until
+voids and separate pieces have a mapping.
 
 | Kernel | STEP |
 |---|---|
 | Vertex | `VERTEX_POINT` on a `CARTESIAN_POINT` |
-| Edge and its 3D curve | `EDGE_CURVE` on a `LINE` or `CIRCLE` |
+| Edge and its 3D curve | `EDGE_CURVE` on a `LINE`, `CIRCLE`, `ELLIPSE` or B-spline curve |
 | HalfEdge | `ORIENTED_EDGE`, its orientation relative to the edge's curve |
 | Loop of halfedges | `EDGE_LOOP` |
 | Lone-vertex loop | `VERTEX_LOOP` |
 | Outer and inner loops | `FACE_OUTER_BOUND` and `FACE_BOUND` |
-| Face | `ADVANCED_FACE` on a `PLANE` or `CYLINDRICAL_SURFACE` |
+| Face | `ADVANCED_FACE` on a plane, a cylindrical, spherical, conical or toroidal surface, or a B-spline surface |
 | Shell | `CLOSED_SHELL` or `OPEN_SHELL` |
 
 Around the body sit the product and context entities a reader needs to find
@@ -393,25 +619,34 @@ uncertainty for lengths.
   `SURFACE_CURVE`, is a later option if a reader needs them.
 - **P-curves on import.** Every halfedge must have a p-curve (Topology
   representation). Files often lack them, so the importer computes them. On
-  a plane or a cylinder they follow from the 3D curve in closed form. On a
-  spline surface they must be fitted, which phase 5 plans for intersection
-  curves anyway, and is why spline import waits for it.
+  a plane or a cylinder, lines and circles give them in closed form. Elsewhere
+  they may have to be fitted at the edge's parameter. One shared operation in
+  `fit` does that, for import and for intersection curves alike, so spline
+  import waits for that operation and not for booleans.
 - **Stable IDs.** Part 21 instance numbers (`#12`) are local to one file and
-  are renumbered freely. Whether stable IDs also travel in the file, in each
-  entity's name, is decided when export is built.
+  are renumbered freely. Stable IDs travel in entity names, as `rcad:<n>`.
+  Import restores them when every entity of the body has one, none repeats,
+  and the model hasn't given any of them out; otherwise every entity gets a
+  fresh ID, and the caller is told which happened.
 - **Import tolerance.** Imported geometry is checked against the import
-  tolerance (Tolerance model), not kernel precision. Imported entities keep
-  that looser value as their own per-entity tolerance (Tier 2), so a valid
-  import is not rejected for gaps its source kernel accepted.
+  tolerance (Tolerance model), not kernel precision, so a valid import is not
+  rejected for gaps its source kernel accepted. An imported vertex or edge
+  stores the gap import measured as its own tolerance (Tier 2), and none when
+  that gap is under the kernel's tolerance. The default is
+  1e-4 mm, and a gap must be strictly under it. On export, the file's
+  uncertainty is the largest tolerance in the body.
 - **Rejection, not repair.** An entity the kernel can't represent, or a body
   that fails `validate()` at the import tolerance, is an error naming the
   entity and its instance number. Nothing is skipped silently and nothing is
   healed. Healing stays a non-goal.
 - **Supported set grows with the geometry.** Import accepts what the
   geometry layer has: lines, circles, planes and cylinders now; B-spline
-  curves and surfaces after phase 3, with fitted p-curves. Spheres, cones and
-  tori wait until those surfaces exist, which needs the collapsed-boundary
-  decision.
+  curves and surfaces after phase 3, with fitted p-curves; ellipses and tori
+  once those shapes exist; spheres and cones once a loop can also mark a
+  collapsed side. Export of B-spline bodies comes first, so that what phase 4
+  builds can leave the kernel.
+  The mark itself is not written. Import adds it where a loop's path in (u, v)
+  jumps along a side that is strictly within the tolerance of one vertex.
 
 ## Feature tree
 
@@ -432,9 +667,16 @@ arrives, not a detail.
 
 Target approach: **face-face intersection + reclassification**, as used by
 Parasolid, ACIS, and OpenCascade. Compute intersection curves between face
-pairs, split faces along them, classify each resulting face/edge/vertex as
-in/out/on the other solid using exact predicates, keep what the requested
-operation calls for.
+pairs, split faces along them, classify each resulting piece as inside,
+outside, or on the other solid's boundary facing the same or the opposite
+way, and keep what the requested operation calls for.
+
+**Exact and tolerant.** Orientation and vertex coincidence are exact, on the
+stored coordinates, as in phase 2. Whether a point lies on a surface, how
+closely a curve follows two surfaces, and whether a piece lies on the other
+boundary are tolerant. An exact sign there would only report the rounding of
+the stored coordinates. Every tolerant comparison is listed in decisions.md
+with its reason.
 
 Of the three common industry approaches — this, BSP-tree CSG, and
 arrangement-based/Nef polyhedra — it's the only one that stays NURBS-native
@@ -445,11 +687,48 @@ The algorithm is **not user-customizable**, matching NX/SolidWorks/CATIA.
 Boolean robustness comes from hardening one code path against edge cases
 over years; a pluggable algorithm multiplies that surface for a
 customization users don't want. The legitimate customization axis is
-**tolerance** (how aggressively near-coincident geometry merges), exposed
-later as a parameter.
+**tolerance** (how aggressively near-coincident geometry merges), exposed as a
+parameter of the operation.
 
-Not implemented until phase 3+; recorded now so phase 1/2 types don't
-foreclose it.
+**Scope.** Union, intersection and subtraction of two solid bodies. The result
+is a body that passes `validate()` and the geometric validity check, or a typed
+error. Never a best effort: a wrong body is worse than an error.
+
+**Operands are checked.** The kernel is called over FFI and can't trust its
+caller, so both operands are validated in full, and a bad one is
+`InvalidOperand`. An option to skip this can come later, if profiling shows
+that it matters. Two limits are checked as well, each with its own
+error. An operand's extent may be at most the dynamic range (1e11) times the
+tolerance. Features the operation finds close together without being
+coincident must be more than 100x the tolerance apart, and exactly 100x is
+refused.
+
+**Assembly.** Splitting a face leaves pieces with open boundaries. The result
+is sewn together from the pieces that are kept, along the edges where they
+were cut. Which edges pair up is known from the cut, not found again by
+distance. Subtraction uses the second body inverted.
+
+**Identity.** Pieces follow the rule in Storage and identity: whole entities
+keep their IDs, and pieces get new ones with their parent recorded. The
+operation consumes its operands, so that no ID is on two live entities. A caller
+who wants one later keeps a saved copy. Operands that share an ID are
+`InvalidOperand`.
+
+**Stages.** Surfaces and contacts are added one kind at a time. Until a kind is
+supported it is a typed error that names the faces, so that a caller sees a
+refusal and not a wrong result.
+
+1. Planes and cylinders, with coincident and tangent contacts between them.
+2. Spheres, cones and tori.
+3. NURBS faces, from lofts, sweeps and imports: first where the surfaces cross
+   cleanly, then tangent and coincident ones.
+
+The first version also refuses results with a void, until nested shells are
+modelled, and sheet operands, until booleans on sheets are designed. These are
+stages too, not limits of the approach. An empty result is valid, and is a
+body with no shells. A result in separate pieces is one body with
+several shells. A result that would be non-manifold, such as two blocks that
+share only an edge, is an error for as long as the kernel is manifold only.
 
 ## Rendering boundary
 
@@ -466,21 +745,46 @@ stand-ins for a first version.
 
 ## Crate layout
 
-- `numeric` — `Tolerance` (per-entity, see Tolerance model), orientation
-  predicates and exact coincidence (phase 1: `f64`; phase 2: exact)
-- `geometry` — `Curve`/`Surface` traits; `Line`, `Plane`, `Circle`/`Arc`,
-  `Cylinder`
+- `numeric` — `Tolerance`, exact orientation predicates and exact coincidence;
+  depends on nothing
+- `geometry` — `Curve`, `Curve2` and `Surface` traits; `Line`, `Plane`,
+  `Circle`, `Cylinder` and the 2D shapes for p-curves; over `numeric`
 - `nurbs` (phase 3) — B-spline/NURBS curves and surfaces, knot machinery;
-  over `numeric` and `geometry`
+  over `geometry`
 - `records` — the saved form of every curve and surface: closed record enums,
   building shapes from records and records from shapes; over `geometry` and
   `nurbs`
 - `topology` — arenas, halfedge structure with p-curves, Euler operators,
   `validate()`; saves bodies through `records`
-- (later) `fit` — point-set interpolation and least-squares approximation
-- (later) `kernel` — geometry + topology together, boolean ops, loft/sweep,
-  feature tree
+- `fit` (phase 3) — point-set interpolation and least-squares approximation;
+  over `geometry` and `nurbs`
+- `step` — AP242 Part 21 export and import, over `numeric`, `geometry`,
+  `records` and `topology`
+- `shape-checks` — unpublished test support: the checks every curve and
+  surface must pass; over `geometry`
+- (phase 4) `construct` — surfaces from curves: ruled, extruded, revolved,
+  lofted, swept; over `numeric`, `geometry`, `nurbs` and `fit`
+- (phase 5) `intersect` — intersections of curves and surfaces; over
+  `numeric`, `geometry`, `nurbs` and `fit`
+- (phase 4) `kernel` — operations that build bodies: construction, booleans,
+  and later the feature tree; over `construct`, `intersect` and `topology`
 - (later) `tessellate` — B-rep → triangle mesh
+
+**Order.** Each crate depends only on those before it: `numeric`, `geometry`,
+`nurbs`, then `records` and `fit`, then `topology` (over `records`),
+`construct` and `intersect` (over `fit`), then `kernel`. `construct` and
+`intersect` know nothing of bodies or of each other, so both can be tested on
+bare curves and surfaces. `step` is beside `kernel`, not under it: it needs
+`topology`, `records` and, for fitted p-curves, `fit`.
+
+Operations on one spline, such as degree elevation, knot removal and reversal,
+belong in `nurbs`. Fitting a p-curve at its edge's parameter belongs in `fit`.
+Test bodies (box, cylinder, sheet, and placing them) are in an unpublished
+test-support crate, like `shape-checks`, and are not a second modelling API.
+
+Rejected: everything in `kernel`, which mixes surface mathematics with body
+building and makes neither testable alone; and skinning in `nurbs`, which would
+need `fit`, which is over `nurbs`.
 
 **Records sit above the shapes.** Each record enum is closed: one variant per
 shape the kernel can save, so saving and loading are checked exhaustively by
@@ -503,44 +807,61 @@ Rejected:
 
 `fit` stays its own crate: it only builds NURBS shapes, has no records, and
 keeps its solver out of the core.
-- `step` — AP242 Part 21 export and import, over `geometry` and `topology`
 
 ## Licensing
 
-The kernel is open source under a permissive licence. Apache-2.0 (or
-MIT/Apache-2.0 dual, the Rust ecosystem default) is the fit. Apache-2.0 also
-carries an explicit patent grant.
+The kernel is open source under Apache-2.0, which carries an explicit patent
+grant.
 
-If outside contributions ever arrive, a CLA keeps relicensing options open;
+Contributors sign the CLA in CLA.md, which keeps relicensing options open;
 without one, the licence is effectively frozen by the contributor set.
 
 ## Testing strategy
 
-- **Invariant-based.** Every Euler operator sequence ends with a
-  `validate()` assertion in tests; Euler-Poincaré is checked numerically,
-  not just structurally.
+- **Invariant-based.** In tests, every Euler operator sequence ends with a
+  `validate_structure()` assertion, and every finished body with `validate()`;
+  Euler-Poincaré is checked numerically, not just structurally.
 - **Round-trip.** Build → serialize → deserialize → `validate()` → compare,
   for every test shape.
-- **Known-hard numeric cases.** Near-collinear and near-coplanar inputs are
-  tested from phase 1, where they're expected to fail or be imprecise, so
-  phase 2's exact predicates have a concrete regression target rather than
-  being asserted to work in the abstract.
+- **Known-hard numeric cases.** A corpus of hard inputs is recorded with its
+  current answers, wrong ones included, before the algorithm that must get
+  them right is written. Phase 1 did this for near-collinear, near-coplanar
+  and near-coincident input, and phase 2's exact predicates fixed every case.
 - **Property-based testing** for Euler operator sequences — random valid
   sequences should never produce an invalid solid. Done with a small seeded
   generator in the tests rather than `proptest`, so the kernel stays
   near-dependency-free; fixed seeds make every failure repeat. What this
   gives up is `proptest`'s shrinking to a minimal failing case.
+- **Every result is checked for validity first.** Any body built by a
+  construction or a boolean must pass `validate()` and the geometric validity
+  check before a test asks whether it is the right body.
+- **Independent oracles.** Expected answers come from code that shares nothing
+  with the implementation: closed-form points and volumes, volume identities
+  between union, intersection and difference, and membership of sample points
+  worked out from the operands' own parameters. Other kernels are not used as
+  an oracle, so that nothing is copied and every result can be reproduced from
+  the repository.
+- **Corpus before algorithm.** Booleans and lofts get a corpus of hand-built
+  hard cases and seeded generated families, recorded before the algorithm is
+  written.
+- **Both sides of every limit.** Each threshold is tested at the value, just
+  under and just over, with `<` or `<=` stated.
+- **Exact conics** are compared with analytic ones as sets of points, or
+  through the map between angle and rational parameter, never at equal
+  parameters.
+- **Real models.** STEP files from other systems join the corpus once import
+  covers enough surfaces. Each file's licence is checked before it enters the
+  repository.
 
 ## Open questions (deferred)
 
-- Whether `Edge` is a distinct arena type or folded into `HalfEdge.twin`
-  (task 6)
-- Where p-curves are stored — on `HalfEdge` directly or in a side table
-  keyed by (halfedge, face)
 - Radial-edge migration trigger (see Topology representation)
 - Persistent naming scheme for the feature tree (see Feature tree)
-- Whether `Sphere`, `Cone`, `Torus` land before or after NURBS
-- Tolerance customization surface for boolean ops
+- The final growth limit for entity tolerances (provisionally 10x), settled on
+  real imported files
+- Voids, and booleans on sheet bodies (see Boolean operations)
+- The check for loops and faces that cross themselves, once intersection
+  exists
 
 ## References
 
@@ -567,11 +888,13 @@ The ideas are free; the text is not.
 - Mäntylä, *An Introduction to Solid Modeling* (1988) — canonical reference
   for halfedge/DCEL, Euler operators, and the Euler-Poincaré formula
 - Shewchuk, *Adaptive Precision Floating-Point Arithmetic and Fast Robust
-  Geometric Predicates* — the technique behind the `robust` crate
-- `robust` crate (crates.io) — Rust port of Shewchuk's predicates
-- `slotmap` crate (crates.io) — generational-index arena storage
+  Geometric Predicates* — the filter and expansion stages of our predicates
+- `robust` crate (crates.io) — Rust port of Shewchuk's predicates. Considered,
+  not used (PR #59)
+- `slotmap` crate (crates.io) — generational-index arena storage. Considered,
+  not used (PR #8)
 - Edelsbrunner & Mücke, *Simulation of Simplicity* — symbolic perturbation
-  for true-degenerate cases
+  for true-degenerate cases. Nothing uses it yet
 - Weiler, radial-edge data structure papers — non-manifold topology,
   relevant if migrating off halfedge
 - CGAL Nef polyhedra / arrangement-based booleans — the approach not

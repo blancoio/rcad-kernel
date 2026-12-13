@@ -657,8 +657,7 @@ on code that does not exist; expect to split it.
     sheet with free edges.
   - It returns the body and its account (P6-1, phase-6.md section 7): the cap at
     each end, the side face and edges for each segment and layer, and the edge and
-    vertices at each profile point. Without P6-1 (P6-Q7), it returns the same facts
-    in a type of its own, which P6-1 would later replace.
+    vertices at each profile point.
   - A ring of one closed edge gives a seam.
   - **Decision:** one routine. Rejected: one per operation, which repeats the
     part that is easiest to get wrong.
@@ -668,7 +667,7 @@ on code that does not exist; expect to split it.
     halfedges.
   - **Boundaries:** one, two and three segments; one and two layers.
   _Size uncertain._ _Depends on: S0 (the crate), 28, B4 (body kind), T1, T2 (tolerance), S1
-  (invert a body), S2 (test builders), S3 (geometric validity check), P6-1 (the account, if P6-Q7 is yes)._
+  (invert a body), S2 (test builders), S3 (geometric validity check), P6-1 (the account)._
 
 - [ ] **P4-22. Extruded bodies.**
   - A profile without holes and a vector, as a solid or a sheet. Direction may
