@@ -35,7 +35,7 @@ fn not_transitive(vertex: Handle<Vertex>) -> Result<(), ValidationError> {
 #[test]
 fn empty_body_is_valid() {
     let body = Body::new(IdSource::new());
-    assert_eq!(body.validate(Tolerance::default()), Ok(()));
+    assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
 }
 
 // Coincident means strictly closer than the tolerance. Powers of two, so that
@@ -182,7 +182,7 @@ fn random_points_agree_with_checking_every_triple() {
 // operator only has to join the right points.
 
 fn check_valid(body: &Body) {
-    assert_eq!(body.validate(Tolerance::default()), Ok(()));
+    assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
 }
 
 /// A plane through the origin, the same for every face.
@@ -404,7 +404,11 @@ fn every_step_of_building_a_cube_validates() {
     let mut body = Body::new(IdSource::new());
     let mut steps = 0;
     cube(&mut body, 0.0, &mut |state: &Body| {
-        assert_eq!(state.validate(Tolerance::default()), Ok(()), "step {steps}");
+        assert_eq!(
+            state.validate_structure(Tolerance::default()),
+            Ok(()),
+            "step {steps}"
+        );
         steps += 1;
     });
     // One vertex, seven edges, the closing edge and four chords.

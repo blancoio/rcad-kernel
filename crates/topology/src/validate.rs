@@ -98,14 +98,46 @@ impl fmt::Display for ValidationError {
 impl std::error::Error for ValidationError {}
 
 impl Body {
+    /// Checks everything [`validate_structure`](Self::validate_structure) does,
+    /// and that each loop of each face winds the right way in the face's
+    /// (u, v) space for the face's [sense](Face::same_sense): an outer loop
+    /// anticlockwise about the outward normal, and a hole clockwise. The
+    /// outward normal is `S_u × S_v` when the sense is `true`, which is
+    /// anticlockwise in (u, v); when the sense is `false` every loop must wind
+    /// the other way. Reports the first fault found.
+    ///
+    /// For finished bodies: one part-built with the Euler operators has faces
+    /// with spurs, or edges whose p-curves are for another face, and no
+    /// winding to judge; use `validate_structure` for those.
+    ///
+    /// The winding is decided exactly, from the p-curves' (u, v) positions
+    /// alone. A loop of straight p-curves that encloses no area at its lowest
+    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
+    /// kinds of loop are skipped, without a fault, because there is nothing
+    /// this can decide, so nothing else checks their winding:
+    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2) or a
+    ///   [`Circle2`](geometry::Circle2), including one that cannot be saved
+    ///   because it has no record;
+    /// - a loop of several p-curves where any is a `Circle2`, such as one with
+    ///   arcs and lines together;
+    /// - the lone vertex of a loop with no edges, which has no extent.
+    ///
+    /// A loop of one `Circle2` is judged by the way the circle turns. Does not
+    /// check curves, p-curves or surfaces against one another.
+    pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        self.validate_structure(tolerance)?;
+        self.check_winding()
+    }
+
     /// Checks every link between entities, the Euler-Poincaré formula for each
     /// shell, and that coincidence of vertices within `tolerance` is
     /// transitive. Reports the first fault found.
     ///
-    /// Does not check curves, p-curves or surfaces, or which way a loop winds
-    /// about its face's normal; for that, see
-    /// [`validate_winding`](Self::validate_winding).
-    pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+    /// Does not check curves, p-curves or surfaces, or which way a loop winds:
+    /// the Euler operators keep a body sound in this sense at every step, but
+    /// a body part-built with them has no winding to check yet. For a finished
+    /// body, use [`validate`](Self::validate).
+    pub fn validate_structure(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         // In this order because each check relies on those before it.
         self.check_handles()?;
         self.check_owners()?;
@@ -116,37 +148,6 @@ impl Body {
         self.check_shells_connected()?;
         self.check_finite()?;
         self.check_coincidence(tolerance)
-    }
-
-    /// Everything [`validate`](Self::validate) checks, and that each loop of
-    /// each face winds the right way in the face's (u, v) space for the
-    /// face's [sense](Face::same_sense): an outer loop anticlockwise about the
-    /// outward normal, and a hole clockwise. The outward normal is `S_u × S_v`
-    /// when the sense is `true`, which is anticlockwise in (u, v); when the
-    /// sense is `false` every loop must wind the other way. Reports the first
-    /// fault found.
-    ///
-    /// For finished bodies, whose every p-curve is on its own face's surface.
-    /// A face still being built can fail it, as can any body whose faces
-    /// were not given the right sense. Task 20b folds this into `validate`,
-    /// and this method goes away then.
-    ///
-    /// The winding is decided exactly, from the p-curves' (u, v) positions
-    /// alone. A loop of straight p-curves that encloses no area, such as a
-    /// spur, fails with [`Fault::DegenerateLoop`]. Three kinds of loop are
-    /// skipped, without a fault, because there is nothing this can decide, so
-    /// nothing else checks their winding:
-    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2) or a
-    ///   [`Circle2`](geometry::Circle2), including one that cannot be saved
-    ///   because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2`, such as one with
-    ///   arcs and lines together;
-    /// - the lone vertex of a loop with no edges, which has no extent.
-    ///
-    /// A loop of one `Circle2` is judged by the way the circle turns.
-    pub fn validate_winding(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
-        self.validate(tolerance)?;
-        self.check_winding()
     }
 
     fn check_handles(&self) -> Result<(), ValidationError> {
@@ -733,9 +734,9 @@ mod tests {
     fn fault_after(damage: impl FnOnce(&mut Body, &Parts)) -> Option<ValidationError> {
         let mut body = Body::new(IdSource::new());
         let parts = two_faces(&mut body);
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
         damage(&mut body, &parts);
-        body.validate(Tolerance::default()).err()
+        body.validate_structure(Tolerance::default()).err()
     }
 
     #[test]
@@ -865,7 +866,7 @@ mod tests {
                     body.faces.remove(f).unwrap();
                 }
                 body.shells.remove(gone.shell).unwrap();
-                assert_eq!(body.validate(Tolerance::default()), Ok(()));
+                assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
                 entity = Some(damage(body, parts, &gone));
             });
             let error = error.unwrap();
@@ -1091,7 +1092,7 @@ mod tests {
     fn shell_with_a_handle_is_valid() {
         let mut body = Body::new(IdSource::new());
         torus(&mut body, point(0.0));
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
     }
 
     // All of them satisfy the formula.
@@ -1145,10 +1146,10 @@ mod tests {
         let mut body = Body::new(IdSource::new());
         let first = body.make_vertex_face_shell(point(0.0), plane()).unwrap();
         let second = body.make_vertex_face_shell(point(1.0), plane()).unwrap();
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
         let (into, from) = (shell_of(&body, first), shell_of(&body, second));
         merge_shells(&mut body, into, from);
-        let error = body.validate(Tolerance::default()).unwrap_err();
+        let error = body.validate_structure(Tolerance::default()).unwrap_err();
         assert_eq!(error.fault, Fault::EulerPoincare);
         assert_eq!(error.entity, Entity::Shell(into));
     }
@@ -1220,6 +1221,6 @@ mod tests {
     fn shell_of_genus_two_is_valid() {
         let mut body = Body::new(IdSource::new());
         genus_two(&mut body, point(0.0));
-        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
     }
 }

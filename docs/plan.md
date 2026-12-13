@@ -255,7 +255,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   task.
   _Depends on: 16, 18._
 
-- [ ] **20. Check loop winding in `validate()`.** _Decision._
+- [x] **20. Check loop winding in `validate()`.** _Decision._
   design.md says `validate()` checks consistent winding. It only checks that
   an edge's two sides run opposite ways (a deviation flagged in PR #48). This
   task is the kernel's first caller of an exact orientation predicate. Outer

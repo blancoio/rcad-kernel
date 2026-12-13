@@ -1,4 +1,4 @@
-//! Task 20, part 1: `validate_winding()` checks which way each loop winds in
+//! Task 20: `validate()` checks which way each loop winds in
 //! its face's (u, v) space, given the face's sense.
 //!
 //! Bodies here are flat "pillows": a polygon in the plane `z = 0` whose
@@ -182,7 +182,7 @@ fn square(reversed: bool) -> Vec<Point2> {
 fn a_pillow_is_valid_when_its_clockwise_face_has_sense_false() {
     let (mut body, anticlockwise, clockwise) = pillow(&square(false));
     body.set_face_sense(clockwise, false).unwrap();
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
     assert!(body.faces().get(anticlockwise).unwrap().same_sense());
     assert!(!body.faces().get(clockwise).unwrap().same_sense());
 }
@@ -191,7 +191,7 @@ fn a_pillow_is_valid_when_its_clockwise_face_has_sense_false() {
 fn a_clockwise_outer_loop_with_sense_true_is_refused() {
     let (body, _, clockwise) = pillow(&square(false));
     let expected = wrong_winding(outer_of(&body, clockwise));
-    assert_eq!(body.validate_winding(tolerance()), expected);
+    assert_eq!(body.validate(tolerance()), expected);
 }
 
 // The corners the other way round: the faces swap roles.
@@ -199,9 +199,9 @@ fn a_clockwise_outer_loop_with_sense_true_is_refused() {
 fn reversing_the_corners_swaps_which_face_is_wrong() {
     let (mut body, ordered, other) = pillow(&square(true));
     let expected = wrong_winding(outer_of(&body, ordered));
-    assert_eq!(body.validate_winding(tolerance()), expected);
+    assert_eq!(body.validate(tolerance()), expected);
     body.set_face_sense(ordered, false).unwrap();
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
     assert!(body.faces().get(other).unwrap().same_sense());
 }
 
@@ -213,18 +213,18 @@ fn an_anticlockwise_outer_loop_with_sense_false_is_refused() {
     body.set_face_sense(clockwise, false).unwrap();
     body.set_face_sense(anticlockwise, false).unwrap();
     let expected = wrong_winding(outer_of(&body, anticlockwise));
-    assert_eq!(body.validate_winding(tolerance()), expected);
+    assert_eq!(body.validate(tolerance()), expected);
 }
 
 #[test]
 fn the_sense_of_a_face_can_be_set_back() {
     let (mut body, _, clockwise) = pillow(&square(false));
     body.set_face_sense(clockwise, false).unwrap();
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
     body.set_face_sense(clockwise, true).unwrap();
     assert!(body.faces().get(clockwise).unwrap().same_sense());
     let expected = wrong_winding(outer_of(&body, clockwise));
-    assert_eq!(body.validate_winding(tolerance()), expected);
+    assert_eq!(body.validate(tolerance()), expected);
 }
 
 // Not convex, so that most corners turn the way opposite to the winding. The
@@ -265,12 +265,12 @@ fn a_concave_loop_is_judged_right() {
             ordered
         };
         assert_eq!(
-            body.validate_winding(tolerance()),
+            body.validate(tolerance()),
             wrong_winding(outer_of(&body, wrong)),
             "{order:?}"
         );
         body.set_face_sense(wrong, false).unwrap();
-        assert_eq!(body.validate_winding(tolerance()), Ok(()), "{order:?}");
+        assert_eq!(body.validate(tolerance()), Ok(()), "{order:?}");
     }
 }
 
@@ -284,7 +284,7 @@ fn the_corner_a_loop_starts_at_does_not_matter() {
         corners.rotate_left(shift);
         let (mut body, _, clockwise) = pillow(&corners);
         body.set_face_sense(clockwise, false).unwrap();
-        assert_eq!(body.validate_winding(tolerance()), Ok(()), "{shift}");
+        assert_eq!(body.validate(tolerance()), Ok(()), "{shift}");
     }
 }
 
@@ -298,9 +298,9 @@ fn a_repeated_vertex_does_not_hide_the_winding() {
     corners.push(corners[0]);
     let (mut body, _, clockwise) = pillow(&corners);
     let expected = wrong_winding(outer_of(&body, clockwise));
-    assert_eq!(body.validate_winding(tolerance()), expected);
+    assert_eq!(body.validate(tolerance()), expected);
     body.set_face_sense(clockwise, false).unwrap();
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
 }
 
 // A loop that goes out and straight back encloses nothing, so it has no
@@ -309,18 +309,17 @@ fn a_repeated_vertex_does_not_hide_the_winding() {
 fn a_loop_with_no_area_is_degenerate() {
     let corners = [uv(0.0, 0.0), uv(1.0, 0.0), uv(2.0, 0.0)];
     let (body, _, _) = pillow(&corners);
-    let found = body.validate_winding(tolerance()).unwrap_err();
+    let found = body.validate(tolerance()).unwrap_err();
     assert_eq!(found.fault, Fault::DegenerateLoop);
-    // `validate` has no say about winding.
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
 }
 
-// Without the check of winding, a wrongly sensed body is valid.
+// The structure check has no say about winding.
 #[test]
-fn validate_does_not_look_at_winding() {
+fn validate_structure_does_not_look_at_winding() {
     let (body, _, _) = pillow(&square(false));
-    assert_eq!(body.validate(tolerance()), Ok(()));
-    assert!(body.validate_winding(tolerance()).is_err());
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
+    assert!(body.validate(tolerance()).is_err());
 }
 
 /// 2^-53, the gap between neighbours of 0.5.
@@ -354,12 +353,12 @@ fn a_sliver_one_ulp_off_a_line_is_judged_exactly() {
                 (other, ordered)
             };
             assert_eq!(
-                body.validate_winding(tolerance()),
+                body.validate(tolerance()),
                 wrong_winding(outer_of(&body, wrong)),
                 "{k} {j}"
             );
             body.set_face_sense(wrong, false).unwrap();
-            assert_eq!(body.validate_winding(tolerance()), Ok(()), "{k} {j}");
+            assert_eq!(body.validate(tolerance()), Ok(()), "{k} {j}");
             assert!(body.faces().get(right).unwrap().same_sense());
         }
     }
@@ -428,7 +427,7 @@ fn triangle(anticlockwise: bool) -> [Point2; 3] {
 fn a_hole_wound_clockwise_is_right() {
     let mut h = holed(false, triangle(true));
     h.body.set_face_sense(h.far, false).unwrap();
-    assert_eq!(h.body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(h.body.validate(tolerance()), Ok(()));
 }
 
 #[test]
@@ -437,7 +436,7 @@ fn a_hole_wound_anticlockwise_is_refused() {
     h.body.set_face_sense(h.far, false).unwrap();
     // The patch is clockwise here, so its sense is false.
     h.body.set_face_sense(h.patch, false).unwrap();
-    assert_eq!(h.body.validate_winding(tolerance()), wrong_winding(h.hole));
+    assert_eq!(h.body.validate(tolerance()), wrong_winding(h.hole));
 }
 
 // With sense false the roles swap: the outer loop runs clockwise and the
@@ -447,16 +446,16 @@ fn a_face_with_sense_false_wants_its_hole_anticlockwise() {
     let mut h = holed(true, triangle(false));
     h.body.set_face_sense(h.face, false).unwrap();
     h.body.set_face_sense(h.patch, false).unwrap();
-    assert_eq!(h.body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(h.body.validate(tolerance()), Ok(()));
     // The same face with its sense back to true: the outer loop is the
     // first one checked.
     h.body.set_face_sense(h.face, true).unwrap();
     let outer = outer_of(&h.body, h.face);
-    assert_eq!(h.body.validate_winding(tolerance()), wrong_winding(outer));
+    assert_eq!(h.body.validate(tolerance()), wrong_winding(outer));
     // And with only the hole the wrong way, so that it is the one reported.
     let mut h = holed(true, triangle(true));
     h.body.set_face_sense(h.face, false).unwrap();
-    assert_eq!(h.body.validate_winding(tolerance()), wrong_winding(h.hole));
+    assert_eq!(h.body.validate(tolerance()), wrong_winding(h.hole));
 }
 
 // A face made by splitting another has the sense of the one it split.
@@ -475,7 +474,7 @@ fn splitting_a_face_keeps_its_sense() {
         assert_ne!(new_face, face);
         assert_eq!(body.faces().get(new_face).unwrap().same_sense(), sense);
         assert_eq!(body.faces().get(face).unwrap().same_sense(), sense);
-        assert_eq!(body.validate_winding(tolerance()), Ok(()));
+        assert_eq!(body.validate(tolerance()), Ok(()));
     }
 }
 
@@ -508,7 +507,7 @@ fn setting_the_sense_of_a_removed_face_is_refused() {
 #[test]
 fn a_pillow_needs_its_back_face_reversed() {
     let (mut body, _, back) = pillow(&square(false));
-    assert!(body.validate_winding(tolerance()).is_err());
+    assert!(body.validate(tolerance()).is_err());
     body.set_face_sense(back, false).unwrap();
-    assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), Ok(()));
 }
