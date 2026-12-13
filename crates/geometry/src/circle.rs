@@ -106,26 +106,36 @@ impl Curve for Circle {
     }
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
-        let (start, end) = (self.domain.start(), self.domain.end());
-        let mut bounds = BoundingBox::from_corners(
-            self.point_at(start).finite()?,
-            self.point_at(end).finite()?,
-        )?;
-        let (x, y) = (self.frame.x_axis(), self.frame.y_axis());
-        // Along a model axis the circle is x * cos(u) + y * sin(u), which
-        // peaks at atan2(y, x) and bottoms out half a turn later.
-        for peak in [y.x.atan2(x.x), y.y.atan2(x.y), y.z.atan2(x.z)] {
-            for extreme in [peak, peak + PI] {
-                // Its first occurrence at or after the start. Rounding can
-                // only misplace one that is next to an end of the arc, where
-                // the curve is flat and the end itself is already included.
-                let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
-                if u <= end {
-                    let p = self.point_at(u).finite()?;
-                    bounds = bounds.union(BoundingBox::from_corners(p, p)?);
-                }
+        arc_bounding_box(self.domain, self.frame.x_axis(), self.frame.y_axis(), |u| {
+            self.point_at(u)
+        })
+    }
+}
+
+/// The box of `point_at` over `domain`, for a curve that along each model
+/// axis is a constant plus a positive multiple of `x * cos(u) + y * sin(u)`.
+/// The same multiple must apply to `x` and `y`.
+pub(crate) fn arc_bounding_box(
+    domain: ParameterRange,
+    x: Vector3,
+    y: Vector3,
+    point_at: impl Fn(f64) -> Point3,
+) -> Result<BoundingBox, GeometryError> {
+    let (start, end) = (domain.start(), domain.end());
+    let mut bounds = BoundingBox::from_corners(point_at(start).finite()?, point_at(end).finite()?)?;
+    // Along a model axis the curve is x * cos(u) + y * sin(u), which peaks at
+    // atan2(y, x) and bottoms out half a turn later.
+    for peak in [y.x.atan2(x.x), y.y.atan2(x.y), y.z.atan2(x.z)] {
+        for extreme in [peak, peak + PI] {
+            // Its first occurrence at or after the start. Rounding can only
+            // misplace one that is next to an end of the arc, where the curve
+            // is flat and the end itself is already included.
+            let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
+            if u <= end {
+                let p = point_at(u).finite()?;
+                bounds = bounds.union(BoundingBox::from_corners(p, p)?);
             }
         }
-        Ok(bounds)
     }
+    Ok(bounds)
 }
