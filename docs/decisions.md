@@ -599,3 +599,8 @@ Task 20, part 2.
   Revisit: when a task checks p-curves against their curves; `validate()` could then judge a loop only when its p-curves are known to be on the face's surface, and `validate_structure` could be dropped from tests that no longer need it.
 - A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
   Revisit: mixed line and arc loops, as in part 1.
+
+## PR #75 — 2026-12-12
+- Phase 2 stress-test fixes. The winding check chose a loop's lowest corner with `total_cmp`, which sorts -0.0 below 0.0, so a collinear corner with v = -0.0 could be taken and a valid loop reported as `DegenerateLoop`. The comparison now adds 0.0 first, which turns -0.0 into 0.0. Rejected: `partial_cmp`, which needs a fallback for NaN that `total_cmp` already gives.
+- The filter-margin tests use cases found by searching against exact rationals with the filter's own expression. Rejected: the earlier search's rearranged determinant, whose rounding differs from the code's and caught nothing.
+Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once where p-curves are evaluated instead of at each comparison.
