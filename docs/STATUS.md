@@ -11,6 +11,8 @@ stands is in [usage.md](usage.md).
   exact orientation and coincidence, then a loop-winding check
 - [ ] Phase 3, NURBS and fitting: 0 of 13 tasks done. Planned, not started:
   spline curves and surfaces, and fitting splines to points
+- [ ] STEP track, AP242 export and import: 0 of 4 tasks done. Planned,
+  not started: analytic bodies first, splines after phase 3
 - [ ] Later phases: not yet broken into tasks
 
 ## Latest numbers

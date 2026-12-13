@@ -15,8 +15,8 @@ Explicitly out of scope, so work doesn't drift into them:
 - Mesh repair, healing, or import of dirty geometry
 - Direct/synchronous modeling (push-pull on imported bodies)
 - Any UI, app shell, or rendering beyond producing tessellation output
-- File format I/O other than the debug JSON below (STEP read/write is a
-  later, separately designed effort)
+- File formats other than STEP AP242 and the debug JSON, both below. No
+  IGES, AP203 or AP214, and no mesh formats on import
 
 Free-form surfacing (NURBS, lofts, G2 continuity) *is* in scope — later
 phase, not out of scope. See NURBS and free-form surfaces below.
@@ -344,8 +344,71 @@ or app shell.
 
 This is a **debug and test format, not a persistence format** — no
 stability guarantee across versions, no migration path. Real persistence is
-STEP (later, separately designed). Keeping that explicit prevents the JSON
+STEP, below. Keeping that explicit prevents the JSON
 from accreting compatibility obligations it was never meant to carry.
+
+## STEP (ISO 10303 AP242)
+
+STEP is how bodies leave and enter the kernel. It lives in its own `step`
+crate, over `geometry` and `topology`, so the core never depends on a file
+format.
+
+- **Target.** AP242 Edition 4, written as a Part 21 text file, using the
+  ISO 10303-42 B-rep entities. Not AP203 or AP214. The exact schema name in
+  the file header is taken from the standard when the writer is built, not
+  from memory or another kernel's output.
+- **Our own reader and writer.** Part 21 is a small grammar, and the kernel
+  stays near-dependency-free. A STEP crate would also bring its whole
+  generated schema, far more than the entities used here.
+- **Export first.** Export reads finished bodies and changes nothing in the
+  kernel, so it can start once phase 1 is done. Import needs more: valid
+  geometry only, as the Non-goals say.
+
+**Mapping.** One body is one `MANIFOLD_SOLID_BREP` when its shell is closed,
+otherwise a `SHELL_BASED_SURFACE_MODEL` holding an `OPEN_SHELL`.
+
+| Kernel | STEP |
+|---|---|
+| Vertex | `VERTEX_POINT` on a `CARTESIAN_POINT` |
+| Edge and its 3D curve | `EDGE_CURVE` on a `LINE` or `CIRCLE` |
+| HalfEdge | `ORIENTED_EDGE`, its orientation relative to the edge's curve |
+| Loop of halfedges | `EDGE_LOOP` |
+| Lone-vertex loop | `VERTEX_LOOP` |
+| Outer and inner loops | `FACE_OUTER_BOUND` and `FACE_BOUND` |
+| Face | `ADVANCED_FACE` on a `PLANE` or `CYLINDRICAL_SURFACE` |
+| Shell | `CLOSED_SHELL` or `OPEN_SHELL` |
+
+Around the body sit the product and context entities a reader needs to find
+it: product, shape representation, millimetre and radian units, and an
+uncertainty for lengths.
+
+- **Face sense.** `ADVANCED_FACE`'s `same_sense` says whether the surface's
+  normal points out of the solid. It follows whichever rule phase 2's task 20
+  settles: the surface normal always points out, or a per-face flag.
+- **P-curves on export.** Left out. AP242 allows a B-rep without them, and
+  most readers compute their own. Writing them, as `PCURVE` on a
+  `SURFACE_CURVE`, is a later option if a reader needs them.
+- **P-curves on import.** Every halfedge must have a p-curve (Topology
+  representation). Files often lack them, so the importer computes them. On
+  a plane or a cylinder they follow from the 3D curve in closed form. On a
+  spline surface they must be fitted, which phase 5 plans for intersection
+  curves anyway, and is why spline import waits for it.
+- **Stable IDs.** Part 21 instance numbers (`#12`) are local to one file and
+  are renumbered freely. Whether stable IDs also travel in the file, in each
+  entity's name, is decided when export is built.
+- **Import tolerance.** Imported geometry is checked against the import
+  tolerance (Tolerance model), not kernel precision. Imported entities keep
+  that looser value as their own per-entity tolerance (Tier 2), so a valid
+  import is not rejected for gaps its source kernel accepted.
+- **Rejection, not repair.** An entity the kernel can't represent, or a body
+  that fails `validate()` at the import tolerance, is an error naming the
+  entity and its instance number. Nothing is skipped silently and nothing is
+  healed. Healing stays a non-goal.
+- **Supported set grows with the geometry.** Import accepts what the
+  geometry layer has: lines, circles, planes and cylinders now; B-spline
+  curves and surfaces after phase 3, with fitted p-curves. Spheres, cones and
+  tori wait until those surfaces exist, which needs the collapsed-boundary
+  decision.
 
 ## Feature tree
 
@@ -411,6 +474,7 @@ stand-ins for a first version.
 - (later) `kernel` — geometry + topology together, boolean ops, loft/sweep,
   feature tree
 - (later) `tessellate` — B-rep → triangle mesh
+- `step` — AP242 Part 21 export and import, over `geometry` and `topology`
 
 ## Licensing
 
