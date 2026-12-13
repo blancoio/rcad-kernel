@@ -49,6 +49,11 @@ pub enum GeometryError {
     /// tolerance, measured along the surface. `radius` is the (negative)
     /// radius at the start of the domain.
     PastApex { radius: f64 },
+    /// A torus's domain reached its own axis, or crossed it, so that the
+    /// surface would touch or cut itself. `distance` is the smallest signed
+    /// distance from the axis over the domain, which is at most the linear
+    /// tolerance: zero where it just reaches the axis, negative across it.
+    TorusReachesAxis { distance: f64 },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
     /// A result had a coordinate or length too large for an `f64`, though
@@ -122,6 +127,10 @@ impl fmt::Display for GeometryError {
             Self::PastApex { radius } => {
                 write!(f, "the domain reaches past the apex, to radius {radius} mm")
             }
+            Self::TorusReachesAxis { distance } => write!(
+                f,
+                "the torus reaches its own axis: its smallest distance from it is {distance} mm"
+            ),
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }
