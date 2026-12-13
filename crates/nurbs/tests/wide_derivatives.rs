@@ -122,3 +122,26 @@ fn a_derivative_past_the_range_is_still_an_overflow() {
     assert!(c.derivatives(1.0, 1).is_ok());
     assert_eq!(c.derivatives(1.0, 2), Err(GeometryError::Overflow));
 }
+
+// The first derivative at the start of one quadratic piece over `[0, end]` is
+// `2 (P1 - P0) / end` for equal first weights. A last weight of 1e-200 doesn't
+// act on it, and sends the work to wide numbers.
+#[test]
+fn a_derivative_at_the_top_of_the_range_is_right_and_past_it_an_overflow() {
+    let below_one = 1.0_f64.next_down();
+    for last_weight in [1.0, 1e-200] {
+        let slope = |x: f64, end: f64| {
+            let c = curve(
+                2,
+                &bezier(2, end),
+                &[0.0, x / 2.0, 0.0],
+                &[1.0, 1.0, last_weight],
+            );
+            c.derivatives(0.0, 1).map(|d| d.get(1).unwrap().x)
+        };
+        let max = f64::MAX;
+        assert_eq!(slope(max.next_down(), 1.0), Ok(max.next_down()));
+        assert_eq!(slope(max, 1.0), Ok(max));
+        assert_eq!(slope(max, below_one), Err(GeometryError::Overflow));
+    }
+}
