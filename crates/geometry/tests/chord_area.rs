@@ -1,7 +1,6 @@
 //! S8a-2: `Circle2::chord_area` and `Ellipse2::chord_area`, the signed area
 //! between an arc and its chord, in the direction of increasing parameter.
 //! Short arcs and the ends of the range are in `chord_area_boundaries.rs`.
-//! NOT COMPILED until the API exists.
 //!
 //! Closed form (spec 2.2), with `k = start x quarter` (the 2-D cross product)
 //! and `dt` the length of the domain: `k/2 * (dt - sin dt)`.

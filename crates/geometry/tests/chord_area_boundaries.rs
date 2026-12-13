@@ -1,6 +1,5 @@
 //! S8a-2 boundaries for `chord_area`: tiny arcs (the absolute bound may exceed
 //! the value), the full turn, and the ends of the dynamic range.
-//! NOT COMPILED until the API exists.
 //!
 //! Oracles: `oracle/chord_area.py` (80-digit series for `sin`, exact f64 `dt`).
 
@@ -176,6 +175,76 @@ fn an_ellipse_at_the_range_ends_never_gives_the_wrong_sign() {
         assert!(
             matches!(down.winding(), None | Some(Winding::Clockwise)),
             "k = {k}"
+        );
+    }
+}
+
+// --- underflow in `k = start x quarter` -------------------------------------
+
+/// With `start = (2^-540, 0)`, the products in `k` are `2^-1080`, below half
+/// the smallest subnormal, so `k` rounds to 0 and the value is 0. The exact
+/// area of the half disc is `pi/2 * 2^-1080 > 0`, so a sound bound must be
+/// above 0, which only the bound's `eta` term can give: the `gamma` term is
+/// `gamma(8) * 0`. The sign is refused, never guessed.
+#[test]
+fn an_underflowing_k_still_has_a_positive_bound() {
+    let r = pow2(-540);
+    let arcs = [
+        circle(p(0.0, 0.0), v(r, 0.0), Winding::CounterClockwise, 0.0, PI).chord_area(),
+        circle(p(1.0, 1.0), v(0.0, r), Winding::Clockwise, 0.0, PI).chord_area(),
+        ellipse(p(0.0, 0.0), v(r, 0.0), v(0.0, r), 0.0, PI).chord_area(),
+        ellipse(p(0.0, 0.0), v(r, 0.0), v(0.0, -r), 0.5, TAU - 0.5).chord_area(),
+    ];
+    for area in arcs {
+        assert_eq!(area.value(), 0.0, "{area:?}");
+        assert!(area.bound() > 0.0, "{area:?}");
+        assert_eq!(area.winding(), None, "{area:?}");
+    }
+}
+
+// --- the bound is the documented formula ------------------------------------
+
+const U: f64 = 1.0 / 9_007_199_254_740_992.0; // 2^-53
+const ETA: f64 = 5e-324; // 2^-1074
+
+fn gamma(n: f64) -> f64 {
+    n * U / (1.0 - n * U)
+}
+
+/// `chord_area` documents `bound = 0.5 gamma(8) Mk (|dt| + |sin dt|) + 4 eta`,
+/// `Mk = |s.u q.v| + |s.v q.u|`. Small integer vectors and dyadic domains make
+/// `Mk` and `dt` exact, so the formula is checked bit for bit, with the same
+/// `sin` the library calls: the count 8 and the `4 eta` are both pinned.
+#[test]
+fn the_bound_is_the_documented_formula() {
+    // (area, Mk worked by hand, dt)
+    let cases = [
+        // start (2, 0), anticlockwise: quarter (0, 2); Mk = |2*2| + |0*0|.
+        (
+            circle(p(5.0, -3.0), v(2.0, 0.0), Winding::CounterClockwise, 0.0, 1.5).chord_area(),
+            4.0,
+            1.5_f64,
+        ),
+        // start (3, 4), clockwise: quarter (4, -3); Mk = |3*-3| + |4*4|.
+        (
+            circle(p(0.0, 0.0), v(3.0, 4.0), Winding::Clockwise, -1.0, 2.0).chord_area(),
+            25.0,
+            3.0,
+        ),
+        // start (1, 2), quarter (-3, 1); Mk = |1*1| + |2*-3|.
+        (
+            ellipse(p(0.0, 0.0), v(1.0, 2.0), v(-3.0, 1.0), 0.25, 2.0).chord_area(),
+            7.0,
+            1.75,
+        ),
+    ];
+    for (area, mk, dt) in cases {
+        let s = dt.sin();
+        let expected = 0.5 * gamma(8.0) * mk * (dt + s.abs()) + 4.0 * ETA;
+        assert_eq!(
+            area.bound().to_bits(),
+            expected.to_bits(),
+            "{area:?}: expected bound {expected:e}"
         );
     }
 }
