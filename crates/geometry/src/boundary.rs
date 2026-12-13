@@ -178,7 +178,7 @@ pub fn curvature_mismatch(
         compared: 0,
         skipped: 0,
     };
-    for_each_sample(a, b, range, samples_per_piece, |sample| {
+    for_each_sample(a, b, range, samples_per_piece, 2, |sample| {
         let gap_vector = sample.a.point() - sample.b.point();
         if !sample.a.point().coincides_with(sample.b.point(), tolerance) {
             return Err(GeometryError::BoundaryGap {
@@ -225,14 +225,14 @@ pub fn curvature_mismatch(
     Ok(found)
 }
 
-/// One sample on the boundary: both surfaces' derivatives to order 2, and the
-/// first derivative of each path.
-struct Sample {
-    t: f64,
-    a: SurfaceDerivatives,
-    b: SurfaceDerivatives,
-    a_direction: Vector2,
-    b_direction: Vector2,
+/// One sample on the boundary: both surfaces' derivatives to the order the
+/// sampler was asked for, and the first derivative of each path.
+pub(crate) struct Sample {
+    pub(crate) t: f64,
+    pub(crate) a: SurfaceDerivatives,
+    pub(crate) b: SurfaceDerivatives,
+    pub(crate) a_direction: Vector2,
+    pub(crate) b_direction: Vector2,
 }
 
 /// The lines of one axis of a surface: its domain ends and breaks, in order.
@@ -428,6 +428,7 @@ impl<'a> Prepared<'a> {
         t: f64,
         columns: (usize, usize),
         last: bool,
+        order: usize,
     ) -> Result<(SurfaceDerivatives, Vector2), GeometryError> {
         let path = self.side.path;
         let p = path.evaluate(t)?;
@@ -441,17 +442,20 @@ impl<'a> Prepared<'a> {
         let d = self
             .side
             .surface
-            .derivatives_from(u, v, 2, u_side, v_side)?;
+            .derivatives_from(u, v, order, u_side, v_side)?;
         Ok((d, direction))
     }
 }
 
-/// Calls `each` for every sample, in ascending `t`.
-fn for_each_sample(
+/// Calls `each` for every sample, in ascending `t`. The surfaces are
+/// differentiated to `order`; [`curvature_mismatch`] needs 2, and a measure
+/// that only needs normals asks for 1.
+pub(crate) fn for_each_sample(
     a: &BoundarySide,
     b: &BoundarySide,
     range: ParameterRange,
     samples_per_piece: usize,
+    order: usize,
     mut each: impl FnMut(&Sample) -> Result<(), GeometryError>,
 ) -> Result<(), GeometryError> {
     for end in [range.start(), range.end()] {
@@ -509,8 +513,8 @@ fn for_each_sample(
                 (start + (end - start) * (i as f64 / (count - 1) as f64)).clamp(start, end)
             };
             let last = i == count - 1;
-            let (da, a_direction) = a.sample(t, a_columns, last)?;
-            let (db, b_direction) = b.sample(t, b_columns, last)?;
+            let (da, a_direction) = a.sample(t, a_columns, last, order)?;
+            let (db, b_direction) = b.sample(t, b_columns, last, order)?;
             each(&Sample {
                 t,
                 a: da,

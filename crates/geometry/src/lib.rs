@@ -8,7 +8,8 @@
 //! space. The saved form of a shape is in the `records` crate, above this one.
 //!
 //! [`NormalCurvatures`] measures how a surface bends at a point, and
-//! [`curvature_mismatch`] compares two surfaces along a shared boundary.
+//! [`curvature_mismatch`] compares two surfaces along a shared boundary, and
+//! [`tangent_mismatch`] measures their gap and the angle between their normals.
 
 mod boundary;
 mod bounding_box;
@@ -32,6 +33,7 @@ mod parameter_space;
 mod plane;
 mod side;
 mod surface;
+mod tangent_mismatch;
 mod torus;
 mod vector;
 
@@ -59,5 +61,6 @@ pub use parameter_space::{Point2, Vector2};
 pub use plane::Plane;
 pub use side::Side;
 pub use surface::Surface;
+pub use tangent_mismatch::{TangentMismatch, tangent_mismatch};
 pub use torus::Torus;
 pub use vector::{Point3, Vector3};

@@ -2,8 +2,8 @@
 //! save, load, validate, compare.
 
 use geometry::{
-    BoundingBox, Curve, Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3,
-    Surface, SurfaceDerivatives, Vector2, Vector3,
+    BoundingBox, Curve, Curve2, Curve2Derivatives, Frame, GeometryError, Line, Line2,
+    ParameterRange, Plane, Point2, Point3, Surface, SurfaceDerivatives, Vector2, Vector3,
 };
 use numeric::Tolerance;
 use records::{RecordError, SurfaceRecord};
@@ -352,6 +352,45 @@ impl Surface for Unrecorded {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         Err(GeometryError::NonFiniteBoundingBox)
     }
+}
+
+/// A p-curve this crate cannot save: it behaves as the line it wraps.
+struct UnrecordedPCurve(Line2);
+
+impl Curve2 for UnrecordedPCurve {
+    fn domain(&self) -> ParameterRange {
+        self.0.domain()
+    }
+
+    fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
+        self.0.evaluate(t)
+    }
+
+    fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {
+        self.0.derivatives(t, order)
+    }
+
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[test]
+fn a_pcurve_without_a_record_cannot_be_saved() {
+    let mut body = Body::new(IdSource::new());
+    let outer = body
+        .make_vertex_face_shell(point(0.0, 0.0), plane())
+        .unwrap();
+    let mut geometry = segment(point(0.0, 0.0), point(1.0, 0.0));
+    let line = Line2::new(
+        Point2::new(0.0, 0.0),
+        Vector2::new(1.0, 0.0),
+        geometry.curve.domain(),
+    );
+    geometry.along = Arc::new(UnrecordedPCurve(line.unwrap()));
+    body.make_edge_vertex(Corner::LoneVertex(outer), point(1.0, 0.0), geometry)
+        .unwrap();
+    assert_eq!(body.record().err(), Some(TopologyError::NoGeometryRecord));
 }
 
 #[test]
