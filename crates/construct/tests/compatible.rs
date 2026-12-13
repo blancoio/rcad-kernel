@@ -22,7 +22,7 @@ fn a_single_curve_has_its_weights_divided_by_the_first() {
         vec![p(0.0, 0.0, 0.0), p(1.0, 2.0, 0.0), p(2.0, 0.0, 0.0)],
         vec![2.0, 1.0, 2.0],
     );
-    let out = make_compatible(&[input.clone()], tolerance()).unwrap();
+    let out = make_compatible(std::slice::from_ref(&input), tolerance()).unwrap();
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].curve.weights(), &[1.0, 0.5, 1.0]);
     assert_eq!(out[0].curve.control_points(), input.control_points());
@@ -51,7 +51,7 @@ fn a_curve_whose_end_weights_are_already_one_comes_back_bit_for_bit() {
         vec![p(0.0, 0.0, 0.0), p(1.0, 2.0, 0.0), p(2.0, 0.0, 0.0)],
         vec![1.0, 0.5, 1.0],
     );
-    let out = make_compatible(&[input.clone()], tolerance()).unwrap();
+    let out = make_compatible(std::slice::from_ref(&input), tolerance()).unwrap();
     assert_eq!(out[0].curve, input);
     assert_eq!(
         out[0].map,
@@ -244,7 +244,7 @@ fn end_weights_of_three_and_three_come_back_as_one() {
         vec![p(0.0, 0.0, 0.0), p(1.0, 3.0, 0.0), p(4.0, 0.0, 1.0)],
         vec![3.0, 2.0, 3.0],
     );
-    let out = make_compatible(&[input.clone()], tolerance()).unwrap();
+    let out = make_compatible(std::slice::from_ref(&input), tolerance()).unwrap();
     let w = out[0].curve.weights();
     assert_eq!(w[0], 1.0);
     assert_eq!(w[2], 1.0);
