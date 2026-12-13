@@ -89,6 +89,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
+  `Option`, and a halfedge on a face writes the same JSON as before.
+  `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains
+  `LoopWithoutPcurve` and `PcurveWithoutLoop`. `step`: the import wraps the two
+  fields in `Some`.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.

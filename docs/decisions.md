@@ -1014,6 +1014,8 @@ Task B1.
 - `from_record` builds each halfedge `OnFace` with a stand-in loop, not `Free`, so a bad p-curve is still reported before an unknown ID.
 - Prior art: Parasolid attaches SP-curves to fins (PR #8); nothing else was consulted.
 
+Edit (2026-12-13): B2 keeps the one private `HalfEdgeSide` in memory. Only the record has two `Option`s, because the JSON of a halfedge on a face had to stay the same, and loading checks that they agree. `from_record` now builds a free halfedge `Free`, with no stand-in loop, and checks the side before it builds the p-curve. `record()` no longer refuses a free halfedge.
+
 ## PR #121 — 2026-12-13
 
 Task 27, partials, normal and `Surface` for surfaces.
