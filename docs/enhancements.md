@@ -53,8 +53,9 @@ add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
-`remove_face` makes one, and "a solid with a free edge is a fault" waits for
-B4. The rest is not done.
+`remove_face` makes one. B4 is done: a body has a kind, and `validate()`
+reports a solid with a free edge, naming the edge of the first one in storage
+order. A solid with a gap is no longer silent. The rest is not done.
 
 **Status of STEP export (B2).** Until B6, `export_body` writes an open body
 loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
@@ -160,6 +161,80 @@ meets another at a single vertex.
 2. **Keep the refusal**, and have the caller split the faces first.
 
 **Source.** B3 part 3.
+
+### A sheet's front is not checked across faces
+
+**Limit.** `validate()` has no check of its own that the faces of a sheet
+agree on which side is the front. It follows from twins running opposite ways
+and from each loop winding about the side its face's sense gives, so a loop
+whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
+its face unjudged, as it does for a solid.
+
+**When it matters.** When B5 reads open shells from STEP, whose faces may have
+mixed senses.
+
+**Options**
+
+1. Keep it so, and close the gap where the winding check grows (S8)
+   (recommended).
+2. Compare normals across each edge. That is geometry, needs a tolerance, and
+   fails at a crease.
+
+**Source.** B4.
+
+### Which free edge a solid's fault names
+
+**Limit.** `Fault::FreeEdgeOnSolid` names one edge: that of the first free
+halfedge in storage order. A solid with several gaps names one of them, and
+after a save and load of a body whose slots were reused it can name another
+edge than before.
+
+**When it matters.** For a repair tool that wants every gap, or a caller that
+compares the edge named before and after a reload.
+
+**Options**
+
+1. Keep it: a `ValidationError` is one fault at one entity, as for every other
+   check, and the free halfedges are a walk away for whoever wants all of them
+   (recommended).
+2. Name the lowest stable ID: one `min_by_key` in `check_kind` in
+   `crates/topology/src/validate.rs`. Stable across a reload, cheap.
+3. A fault that lists every free edge: a larger error type, breaking.
+
+**Source.** B4.
+
+### An open solid loads, and stays a solid when opened
+
+**Limit.** `from_record` loads the kind without checking it against the free
+halfedges, and no operator reads or changes the kind, so `remove_face` on a
+solid leaves a solid that fails `validate()` until the caller sets it to a
+sheet.
+
+**When it matters.** When import repair lands, or when an operation opens a
+body on purpose and should hand back a sheet.
+
+**Options**
+
+1. Keep it: the kind is stated by the caller, never inferred (recommended).
+2. Check the kind in `from_record` (`crates/topology/src/record.rs`). Cheap,
+   but it refuses half-built and broken solids that repair needs to load.
+3. Let an operator that opens a body set the kind it returns. A change to each
+   operator's contract.
+
+**Source.** B4.
+
+### `BodyKind` has no wire or compound
+
+**Limit.** A body is a solid or a sheet. design.md has no wire body and no
+compound, so `BodyKind` has neither.
+
+**When it matters.** When a task needs a body of edges only, or a body that is
+part solid and part sheet.
+
+**Option.** Add a variant. `BodyKind` is non-exhaustive, so that is not
+breaking.
+
+**Source.** B4.
 
 ### Winding of mixed line and arc loops
 

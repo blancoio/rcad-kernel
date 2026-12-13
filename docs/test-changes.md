@@ -432,3 +432,13 @@ No assertion was removed or weakened.
 - **`crates/topology/tests/free_halfedges.rs`**: `Table::record` gains
   `kind: BodyKind::Solid` in its `BodyRecord`, because the record has a new
   field. No assertion changed.
+- **`crates/topology/tests/remove_face.rs`**: three asserts said that an open
+  box or an open cylinder passes `validate()` (the size sweep in
+  `size_does_not_matter_and_neither_does_the_length_of_a_loop`, and the two in
+  `an_open_box_and_an_open_cylinder_still_validate`). A body made by
+  `remove_face` is a solid, and `validate()` now fails on a solid with a free
+  edge. Each now goes through a helper that asserts the body is a solid, that
+  `validate()` fails with `Fault::FreeEdgeOnSolid` on an edge of the free
+  cycle, and that after `set_kind(Sheet)` `validate()` is `Ok`. The old `Ok` is
+  still asserted, for a sheet, so nothing is weakened. The comment above the
+  second test says so too.
