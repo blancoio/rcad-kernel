@@ -87,7 +87,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1830 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1851 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -99,6 +99,8 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: `Body::invert` is new. It turns the whole body inside out and fails
+  only with `TopologyError::StaleHandle`, changing nothing. Nothing else changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains

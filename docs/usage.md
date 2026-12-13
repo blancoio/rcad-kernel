@@ -1047,7 +1047,8 @@ assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
 
 ## Building a body
 
-A body changes only through its Euler operators. Each one checks its input
+Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out)),
+a body changes only through its Euler operators. Each one checks its input
 and either succeeds or leaves the body as it was. The operators are:
 
 | Operator | Method | Does |
@@ -1208,6 +1209,51 @@ face (`Fault::WireEdge`), and at most one free halfedge starts at a vertex
 (`Fault::PinchedBoundary`). Each cycle counts as one more face in the
 Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G) = 0`, in the shell
 of the face beside it. Nothing checks where a free halfedge lies.
+
+## Turning a body inside out
+
+`body.invert()` turns the whole body inside out in one step: every face's
+sense flips and every loop, free cycles included, runs the other way. Each
+halfedge stays on its face with its p-curve, but it now starts where its twin
+started, and its `next` and `prev` are exchanged. An edge's own halfedge and a
+vertex's outgoing halfedge become their twins. Curves, surfaces and p-curves
+are not touched, and every entity keeps its handle and its ID. Inverting twice
+gives the body back, bit for bit in its record.
+
+Only a whole body can be inverted. Flipping the senses with `set_face_sense`
+alone leaves the loops as they were, and `validate()` then fails with
+`Fault::WrongLoopWinding`. An inverted solid describes the space outside it.
+It passes `validate()`, which does not say which side is outside, so it is a
+step inside an operation, not a result. `invert` fails only with
+`TopologyError::StaleHandle`, when a link it follows is not in the body, and
+then changes nothing.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::Fault;
+
+let t = Tolerance::default();
+let mut body = block([1.0, 2.0, 3.0], &world(), t)?.body;
+let before = body.record()?;
+
+body.invert()?;
+assert!(body.validate(t).is_ok());
+assert_ne!(body.record()?, before);
+
+body.invert()?;
+assert_eq!(body.record()?, before);
+
+// Flipping the senses alone is not an inversion: the loops now wind the
+// wrong way for them.
+let faces: Vec<_> = body.faces().iter().map(|(handle, _)| handle).collect();
+for face in faces {
+    let sense = body.faces().get(face)?.same_sense();
+    body.set_face_sense(face, !sense)?;
+}
+assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Saving and loading
 

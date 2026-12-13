@@ -86,6 +86,31 @@ refused.
 
 **Source.** B2 review.
 
+### Inverting one shell
+
+**Limit.** `Body::invert` turns the whole body inside out. It cannot turn one
+shell over, so a body with one wrongly oriented void shell, or one of two
+solids that must be inverted alone, cannot be repaired by it.
+
+**When it matters.** When import repair finds one shell of a body wound the
+wrong way round, for example a hollow solid whose inner void shell comes in
+facing outward.
+
+**Options**
+
+1. **`invert_shell(shell)` beside `invert`.** Recommended. It applies the same
+   rule to the faces, loops, halfedges, edges and vertices of that shell. An
+   edge or vertex touching two shells needs a decision of its own, so the
+   method refuses a shell that shares one.
+2. **Split the shell into its own body, invert that, and put it back.** No new
+   topology method, but it needs a split and a merge that do not exist and
+   would give the entities new handles and IDs.
+
+**Cost.** Option 1 is one method in `crates/topology/src/invert.rs` and is
+additive. Option 2 needs two operators that are not planned.
+
+**Source.** S1, part 1 (`Body::invert`).
+
 ### `kill_edge_vertex` on the face side of an open edge has no name of its own
 
 **Limit.** With a free twin, `kill_edge_vertex` on the face-side halfedge fails
