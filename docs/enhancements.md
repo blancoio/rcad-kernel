@@ -269,7 +269,8 @@ together if the rule ever changes.
 **Options**
 
 1. **Let `arc_bounding_box` take a signed radius,** and call it once per rim.
-   Recommended once G6 and G7 need the same for the sphere and torus.
+   Recommended once G6 and G7 need the same for the sphere and torus; see
+   "One revolved-arc box for cone, sphere and torus" below.
 2. **Leave it.** The cone's copy is tested on its own.
 
 **Cost.** Small for option 1.
@@ -299,6 +300,31 @@ there is right but not by the same rule as the rest of the pole's neighbours.
 **Cost.** Option 2 is one line in `Sphere::normal` and one boundary test.
 
 **Source.** G6 part 2.
+
+### One revolved-arc box for cone, sphere and torus
+
+**Limit.** Each surface of revolution searches for its own extremes:
+`Cone::bounding_box` for its two rims, `Sphere::bounding_box` (private, in
+`sphere.rs`) for the longitude and latitude where a coordinate peaks, and G3's
+`arc_bounding_box` for circles and ellipses. G6 kept the sphere's search local
+because G7 (torus) was built at the same time on the same base, and a shared
+helper in `circle.rs` would have moved G3's tested code inside a sphere PR.
+
+**When it matters.** A change to the rule for a peak, such as the first
+occurrence of an angle at or after the start, must be made in each copy.
+
+**Options**
+
+1. **One helper for a meridian turned about the axis,** taking the profile as
+   a function of the meridian parameter and its candidate parameters, used by
+   the cone, sphere and torus, with `arc_bounding_box` as its one-profile
+   case. Recommended once G6 and G7 are both on `gpullela/dev`.
+2. **Leave the copies.** Each is tested against a dense grid on its own.
+
+**Cost.** Option 1 is a refactor of tested code in `circle.rs` and `cone.rs`;
+the existing box tests of both are the check that nothing moved.
+
+**Source.** G6 part 3.
 
 ## Numerics
 

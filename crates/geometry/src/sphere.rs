@@ -5,7 +5,7 @@ use crate::{
 };
 use numeric::Tolerance;
 use std::any::Any;
-use std::f64::consts::FRAC_PI_2;
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// A sphere, or a patch of one,
 /// `S(u, v) = origin + radius * (cos(v) * (cos(u) * x_axis + sin(u) * y_axis) + sin(v) * z_axis)`
@@ -130,6 +130,11 @@ impl Sphere {
         let (sin, cos) = v.sin_cos();
         self.radial(u) * cos + self.frame.z_axis() * sin
     }
+
+    /// The position at `(u, v)`, whether or not it is in the domain.
+    fn point_at(&self, u: f64, v: f64) -> Point3 {
+        self.frame.origin() + self.direction_at(u, v) * self.radius
+    }
 }
 
 /// The latitude of `range` nearest the equator: 0 if it holds the equator.
@@ -160,7 +165,7 @@ impl Surface for Sphere {
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
         self.u_domain.check(u)?;
         self.v_domain.check(v)?;
-        (self.frame.origin() + self.direction_at(u, v) * self.radius).finite()
+        self.point_at(u, v).finite()
     }
 
     fn derivatives(
@@ -196,11 +201,52 @@ impl Surface for Sphere {
         Ok(self.direction_at(u, v))
     }
 
+    /// The box of the points where each coordinate is largest or smallest.
+    ///
+    /// The patch is an arc of meridian turned about the axis. Along a model
+    /// axis, whose components in the frame are `(a, b, c)`, a coordinate is
+    /// `o + R * (cos(v) * h(u) + c * sin(v))` with `h(u) = a cos(u) + b sin(u)`
+    /// and `cos(v)` at least zero on the domain. For a fixed `v` it is
+    /// extreme in `u` where `h` is, which is at the two angles half a turn
+    /// apart given by `atan2(b, a)`, or at an end of `u_domain`. For a fixed
+    /// `u` it is extreme in `v` at `atan2(c, h(u))` or half a turn from it,
+    /// or at an end of `v_domain`. Every extreme of the patch is at one of
+    /// those, so the box of those points inside the domains is exact.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
-        let (o, r) = (self.frame.origin(), self.radius);
-        BoundingBox::from_corners(
-            Point3::new(o.x - r, o.y - r, o.z - r).finite()?,
-            Point3::new(o.x + r, o.y + r, o.z + r).finite()?,
-        )
+        let (start, end) = (self.u_domain.start(), self.u_domain.end());
+        let (low, high) = (self.v_domain.start(), self.v_domain.end());
+        let first = self.point_at(start, low).finite()?;
+        let mut bounds = BoundingBox::from_corners(first, first)?;
+        let (x, y, z) = (
+            self.frame.x_axis(),
+            self.frame.y_axis(),
+            self.frame.z_axis(),
+        );
+        for (a, b, c) in [(x.x, y.x, z.x), (x.y, y.y, z.y), (x.z, y.z, z.z)] {
+            let mut longitudes = vec![start, end];
+            let peak = b.atan2(a);
+            for extreme in [peak, peak + PI] {
+                // Its first occurrence at or after the start. Rounding can
+                // only misplace one that is next to an end of the domain,
+                // where the surface is flat in `u` and the end itself is
+                // included.
+                let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
+                if u <= end {
+                    longitudes.push(u);
+                }
+            }
+            for u in longitudes {
+                let h = a * u.cos() + b * u.sin();
+                let best = c.atan2(h);
+                // The same holds in `v`: a miss next to an end is flat.
+                for v in [low, high, best, best + PI, best - PI] {
+                    if low <= v && v <= high {
+                        let p = self.point_at(u, v).finite()?;
+                        bounds = bounds.union(BoundingBox::from_corners(p, p)?);
+                    }
+                }
+            }
+        }
+        Ok(bounds)
     }
 }
