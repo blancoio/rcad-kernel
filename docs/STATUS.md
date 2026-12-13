@@ -31,8 +31,12 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
-  briefs in docs/drafts/, not approved
+- [ ] Shared tracks, before and alongside phase 4: 1 of 28 tasks done. The
+  empty `kernel` crate is in place, where operations on whole bodies will go
+- [ ] Phase 4, construction operations: groundwork started, in the shared
+  tracks and phase 3. No operation is written yet
+- [ ] Later phases: not yet broken into tasks in plan.md. They have draft
+  briefs in docs/drafts/
 
 ## Latest numbers
 
@@ -92,4 +96,5 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   that is not exactly one shell. `step` now depends on `topology` and
   `geometry`. `StableId::get()` is new, so that IDs can be written into names.
 - `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives now do too, where they gave `Overflow` or a wrong number for weights over about 250 decades apart; `Overflow` now means a derivative, or the terms it is summed from, is too large for an `f64`. `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
+- New crate `kernel`, over `topology`. It is empty. Nothing else changed.
 - `nurbs`: `NurbsCurve::insert_knot(u, times)` and `NurbsCurve2::insert_knot` are new. `NurbsError` gains `KnotNotInside` and `WeightsTooFarApart`, so a `match` that lists every variant needs two more. Nothing else changed.
