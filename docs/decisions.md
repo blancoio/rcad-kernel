@@ -1172,3 +1172,8 @@ Task 29, second PR: the mismatch along a boundary.
   Revisit: if a proven bound is needed, from Bezier pieces, for splines only.
 - Along a break, the side comes from the path's speed at the piece's midpoint, or from the step between the piece's ends where that is larger. Rejected: the speed alone, which is zero at the midpoint of `t^3` and then picks the side above whatever was asked; and the step alone, which is zero on a closed path.
 - The result is in 1/mm. Rejected: relative to the curvature, which has no meaning beside a plane.
+
+## PR #135 — 2026-12-13
+
+Task 29, third PR: tests on NURBS surfaces. Task 29 is complete.
+- They are in `nurbs`, which can see both crates. Rejected: in `geometry`, which would need a dev-dependency on a crate above it.

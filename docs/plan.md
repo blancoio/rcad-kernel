@@ -421,7 +421,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - knots, points and weights come back bit for bit.
   _Depends on: 23a, 26, 27._
 
-- [ ] **29. Measuring G2 across a boundary.**
+- [x] **29. Measuring G2 across a boundary.**
   The sampled maximum mismatch in normal curvature between two surfaces along
   a shared boundary, from one-sided second derivatives. Phase 4's lofts need
   it to prove G2.
