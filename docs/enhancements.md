@@ -281,6 +281,48 @@ by `check_normal` as a failure.
 
 **Source.** PR #167, task G5.
 
+### A curve taken to lie on its surface
+
+**Limit.** `closed_form_pcurve` does not measure how far the curve is from the
+surface. A circle tilted off its surface still gets a p-curve. Only `step`'s
+distance check (`gaps.rs`) catches such a curve today.
+
+**When it matters.** For a caller that skips that check, such as an
+intersection that builds a p-curve from a curve it only believes is on the
+surface.
+
+**Options**
+
+1. **Document it.** Recommended; done in the function's doc and in usage.md.
+2. **An optional distance check** inside `closed_form_pcurve`, with a
+   tolerance.
+3. **Classify near-square curves** by a tolerance instead of exact zero.
+
+**Cost.** None for option 1; small for option 2, which adds an argument or a
+second function.
+
+**Source.** Task G4.
+
+### Splines for a line or circle on a plane have their own path
+
+**Limit.** `NurbsCurve::from_line_on_plane` and `from_circle_on_plane`
+(`crates/nurbs/src/analytic.rs`) work out a spline p-curve themselves, from the
+control points, and do not call `closed_form_pcurve`. Two routes to one answer
+can disagree in the last bits.
+
+**When it matters.** If one edge ever has both a spline p-curve and an exact one,
+and a caller compares them.
+
+**Options**
+
+1. **Leave it.** Recommended; one makes splines and the other analytic
+   p-curves.
+2. **Derive the spline from `closed_form_pcurve`'s result.**
+
+**Cost.** Small for option 2.
+
+**Source.** Task G4.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
