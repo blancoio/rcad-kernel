@@ -1,7 +1,25 @@
-//! A writer for STEP Part 21 (ISO 10303-21) exchange files.
+//! STEP Part 21 (ISO 10303-21) exchange files: writing, reading, and AP242
+//! export and import of bodies.
 //!
-//! [`export_body`] writes a [`topology::Body`] as an AP242 file. The rest is
-//! a writer for the Part 21 text it is made of.
+//! [`export_body`] writes a [`topology::Body`] as an AP242 file, and
+//! [`import_body`] builds one from the entities it writes, which [`read`]
+//! reads from a file:
+//!
+//! ```
+//! use step::{IdOrigin, ImportOptions, import_body, read};
+//! use topology::IdSource;
+//!
+//! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/box.stp");
+//! let file = read(&std::fs::read(path)?)?;
+//! let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+//! assert_eq!(imported.body.faces().len(), 6);
+//! assert_eq!(imported.ids, IdOrigin::Restored);
+//! assert_eq!(imported.tolerance.linear(), 1e-4);
+//! assert!(imported.body.validate(imported.tolerance).is_ok());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! The rest is a writer for the Part 21 text a file is made of.
 //!
 //! The writer checks every value as it is added, so building a file can fail
 //! but turning it into text cannot.

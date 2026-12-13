@@ -123,3 +123,85 @@ allowed licence can run there.
   `context_uncertainty`.
 
 **Source.** PR #81.
+
+### Import tolerance held once per body
+
+**Limit.** design.md says imported entities keep the import tolerance as
+their own (Tier 2). Entities have no tolerance field yet, so `import_body`
+returns one tolerance for the whole body in `ImportedBody::tolerance`, and
+the caller must pass it to `validate()` and to later operations. A body
+merged with a kernel-built one has no record of which entities are looser.
+
+**When it matters.** When imported and kernel-built geometry meet, as in a
+Boolean between them (phase 5).
+
+**Options**
+
+1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
+   and by any operation that loosens geometry; `validate()` then uses each
+   entity's own. Recommended, when phase 5 needs it.
+2. **A tolerance on the body.** Cheap, but a merged body would still need
+   per-entity values.
+
+**Cost.** Option 1 changes the entity types, the records and `validate()`.
+
+**Source.** PR #TBD (task 37).
+
+### What import accepts beyond the exporter's output
+
+**Limit.** Import reads what `export_body` writes, and a few equivalent
+forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
+plain `FACE_BOUND`, integers where reals are meant. Files from other systems
+may also have:
+- `$` for a placement's axis or reference direction, meaning the default;
+- a length unit other than the millimetre (refused by name, not converted);
+- several bounds with none marked outer;
+- p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
+- shared `ORIENTED_EDGE` instances, or two bodies in one file.
+
+The file's own uncertainty is not read; the caller's tolerance is used.
+
+**When it matters.** When the corpus of real files the plan mentions is
+built.
+
+**Option.** Add each form with a file that needs it and a test for it, as
+the corpus grows. Converting units is a scale on every length read, in
+`import/model.rs`.
+
+**Source.** PR #TBD (task 37).
+
+### A cylinder face just over a full turn
+
+**Limit.** On a cylinder, each p-curve is moved by whole turns to follow on
+from the one before. A full-turn face whose rims start at angles that differ
+by rounding can span a few units in the last place more than 2π, and
+`Cylinder::new` refuses that, so the import fails with `ExceedsFullTurn`.
+The golden files and any body whose frames line up with its rims are not
+affected.
+
+**When it matters.** On cylinders whose axis is not along a coordinate axis,
+from other systems.
+
+**Option.** Snap a span within the angular equivalent of the linear
+tolerance (`tolerance / radius`) of a full turn to exactly 2π, and move the
+p-curves that end past it by the difference. Recommended over widening the
+check in `geometry`, which other callers rely on.
+
+**Source.** PR #TBD (task 37).
+
+### Faults found while linking an imported body
+
+**Limit.** `Body::from_record` runs `validate_structure()` and drops the body
+when it fails, so its `ValidationError` holds handles to nothing. The import
+then names the shell's instance for that fault, not the vertex or loop it
+was found at. Faults found by `validate()` afterwards (winding) name their
+own entity.
+
+**When it matters.** When a malformed file is non-manifold at a vertex, or
+has vertices whose coincidence is not transitive.
+
+**Option.** Have `LoadError::Invalid` carry the stable ID of the entity, as
+well as or instead of the handle. This is a change to `topology`'s public
+error type.
+
+**Source.** PR #TBD (task 37).
