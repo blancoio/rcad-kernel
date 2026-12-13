@@ -15,7 +15,7 @@
 
 use geometry::{Circle2, Ellipse2, ParameterRange, Point2, SignedArea, Vector2, Winding};
 use numeric::Tolerance;
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_3, FRAC_PI_4, PI, TAU};
 
 const EPS: f64 = f64::EPSILON;
 
@@ -76,9 +76,9 @@ fn assert_sound(got: SignedArea, oracle: f64, what: &str) {
 fn circle_rows() -> Vec<(&'static str, Vector2, f64, f64)> {
     vec![
         // oracle UNIT_HALF: the half disc, pi/2 to the dt's rounding
-        ("unit half", v(1.0, 0.0), PI, 1.5707963267948966),
+        ("unit half", v(1.0, 0.0), PI, FRAC_PI_2),
         ("unit quarter", v(1.0, 0.0), FRAC_PI_2, 0.2853981633974483),
-        ("unit full turn", v(1.0, 0.0), TAU, 3.141592653589793),
+        ("unit full turn", v(1.0, 0.0), TAU, PI),
         // k = 9
         ("r3 half", v(3.0, 0.0), PI, 14.137166941154069),
         // start (3, 4): k = 25, with a start that is not on an axis
@@ -133,7 +133,7 @@ const SWEEP: [(f64, f64, f64); 30] = [
     (1.5, 4.0, 5.35140280722142),
     (1.5, 5.0, 6.703789808996031),
     (1.5, 6.0, 7.064342435473792),
-    (1.5, 6.283185307179586, 7.0685834705770345),
+    (1.5, TAU, 7.0685834705770345),
     (4.0, 0.001, 1.3333332666666684e-09),
     (4.0, 0.1, 0.0013326668253747817),
     (4.0, 0.5, 0.16459569116637598),
@@ -143,7 +143,7 @@ const SWEEP: [(f64, f64, f64); 30] = [
     (4.0, 4.0, 38.05441996246343),
     (4.0, 5.0, 47.671394197305105),
     (4.0, 6.0, 50.23532398559141),
-    (4.0, 6.283185307179586, 50.26548245743669),
+    (4.0, TAU, 50.26548245743669),
     (0.125, 0.001, 1.3020832682291683e-12),
     (0.125, 0.1, 1.3014324466550602e-06),
     (0.125, 0.5, 0.00016073797965466405),
@@ -153,7 +153,7 @@ const SWEEP: [(f64, f64, f64); 30] = [
     (0.125, 4.0, 0.03716251949459319),
     (0.125, 5.0, 0.04655409589580577),
     (0.125, 6.0, 0.04905793357967911),
-    (0.125, 6.283185307179586, 0.04908738521234052),
+    (0.125, TAU, 0.04908738521234052),
 ];
 
 /// Soundness only (no ulp target): at dt = 0.001 the subtraction `dt - sin dt`
@@ -313,11 +313,11 @@ fn a_half_disc_is_pi_over_two_either_way() {
     let corners = [p(1.0, 0.0), p(-1.0, 0.0)];
     let up = circle(p(0.0, 0.0), v(1.0, 0.0), Winding::CounterClockwise, 0.0, PI);
     let area = SignedArea::polygon(&corners).plus(up.chord_area());
-    assert!((area.value() - 1.5707963267948966).abs() <= area.bound() + 4.0 * EPS);
+    assert!((area.value() - FRAC_PI_2).abs() <= area.bound() + 4.0 * EPS);
     assert_eq!(area.winding(), Some(Winding::CounterClockwise));
     let down = circle(p(0.0, 0.0), v(1.0, 0.0), Winding::Clockwise, 0.0, PI);
     let area = SignedArea::polygon(&corners).plus(down.chord_area());
-    assert!((area.value() + 1.5707963267948966).abs() <= area.bound() + 4.0 * EPS);
+    assert!((area.value() + FRAC_PI_2).abs() <= area.bound() + 4.0 * EPS);
     assert_eq!(area.winding(), Some(Winding::Clockwise));
 }
 
@@ -342,7 +342,7 @@ fn a_quarter_disc_is_pi_over_four() {
     );
     let area = SignedArea::polygon(&corners).plus(arc.chord_area());
     assert!(
-        (area.value() - 0.7853981633974483).abs() <= area.bound() + 4.0 * EPS,
+        (area.value() - FRAC_PI_4).abs() <= area.bound() + 4.0 * EPS,
         "{area:?}"
     );
     assert_eq!(area.winding(), Some(Winding::CounterClockwise));
@@ -483,7 +483,7 @@ fn half_an_ellipse_is_pi_times_the_cross_product_over_two() {
     let rows = [
         (v(3.0, 0.0), v(1.0, 2.0), 9.42477796076938),
         (v(0.0, 2.0), v(-2.5, 0.0), 7.853981633974483),
-        (v(1.0, 1.0), v(-0.5, 1.5), 3.141592653589793),
+        (v(1.0, 1.0), v(-0.5, 1.5), PI),
     ];
     for (i, (s, q, want)) in rows.iter().enumerate() {
         let got = ellipse(p(0.0, 0.0), *s, *q, 0.0, PI).chord_area();
@@ -633,7 +633,7 @@ fn a_half_disc_has_the_right_area_and_sign_either_way_round() {
         arc(p(2., 0.), p(-2., 0.), ccw(p(0., 0.), v(2., 0.), PI)),
         line(p(-2., 0.), p(2., 0.)),
     ];
-    assert_loop(&sides, 6.283185307179586, 8.0 * EPS * 4.0, "half disc");
+    assert_loop(&sides, TAU, 8.0 * EPS * 4.0, "half disc");
 }
 
 /// Lens: radius 5, centres (-3,0) and (3,0), corners (0, +-4). Each arc runs
