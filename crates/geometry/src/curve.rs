@@ -1,4 +1,4 @@
-use crate::{BoundingBox, CurveDerivatives, GeometryError, ParameterRange, Point3};
+use crate::{BoundingBox, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3};
 
 /// A parametric curve `C(u)` in model space.
 ///
@@ -29,4 +29,11 @@ pub trait Curve {
     ///
     /// Fails if computing the extent overflows to non-finite coordinates.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
+
+    /// What to save to rebuild this curve, or `None` for a curve this crate
+    /// cannot rebuild. Saving geometry that has none fails rather than
+    /// guessing.
+    fn record(&self) -> Option<CurveRecord> {
+        None
+    }
 }

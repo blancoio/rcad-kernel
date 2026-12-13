@@ -1,9 +1,12 @@
 use crate::circle::unit_circle_derivative;
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::{
+    Curve2, Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Vector2,
+};
 
 /// Which way a curve turns in parameter space, seen with `u` to the right and
 /// `v` up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Winding {
     CounterClockwise,
     Clockwise,
@@ -62,6 +65,21 @@ impl Circle2 {
 }
 
 impl Curve2 for Circle2 {
+    fn record(&self) -> Option<Curve2Record> {
+        // `new` turned the winding into `quarter`; this reads it back.
+        let winding = if self.quarter == Vector2::new(-self.start.v, self.start.u) {
+            Winding::CounterClockwise
+        } else {
+            Winding::Clockwise
+        };
+        Some(Curve2Record::Circle2 {
+            centre: self.centre,
+            start: self.start,
+            winding,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }

@@ -45,7 +45,10 @@ fn assert_same_surface(a: &dyn Surface, b: &dyn Surface) {
     for u in samples(a.u_domain()) {
         for v in samples(a.v_domain()) {
             let gap = (a.evaluate(u, v).unwrap() - b.evaluate(u, v).unwrap()).length();
-            assert!(tolerance().is_zero(gap), "(u, v) = ({u}, {v}), gap = {gap:e}");
+            assert!(
+                tolerance().is_zero(gap),
+                "(u, v) = ({u}, {v}), gap = {gap:e}"
+            );
         }
     }
 }
@@ -99,7 +102,11 @@ fn a_parameter_space_circle_rebuilds_exactly_either_way_round() {
         let start = Vector2::new(0.3, -0.4);
         let circle = Circle2::new(Point2::new(1.0, 2.0), start, winding, range(1.0, 4.0));
         let record = circle.unwrap().record().unwrap();
-        assert_eq!(record.build().unwrap().record(), Some(record), "{winding:?}");
+        assert_eq!(
+            record.build().unwrap().record(),
+            Some(record),
+            "{winding:?}"
+        );
     }
 }
 
