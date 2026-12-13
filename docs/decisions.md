@@ -474,6 +474,8 @@ STEP is AP242 Edition 4, read and written by our own Part 21 code in a `step` cr
 P-curves stay mandatory, as PR #8 made them. The importer computes them: in closed form on planes and cylinders, and fitted on splines, which waits for phase 5. Rejected: making p-curves optional so that files without them load, which would undo the reason PR #8 made them structural. Export leaves p-curves out, since AP242 allows that and most readers compute their own.
 Imported entities keep the import tolerance as their own per-entity tolerance. Rejected: tightening them to kernel precision, which rejects gaps their source kernel accepted. Unsupported entities fail by name. Rejected: skipping them silently.
 
+Edit (2026-12-12): Revisit: if a reader rejects our files or our importer meets a schema we can't parse by hand; switching to a generated schema crate would replace only the `step` crate's lower layer, not its API. If imported tolerances prove too loose to boolean, tighten per entity on import, which needs per-entity tolerance (phase 5 draft, task 78).
+
 ## PR #58 — 2026-12-12
 
 The README's Rust example runs as a doctest, and docs/readme-guide.md makes that a rule. Rejected: an untested snippet, which drifts silently from the API. Test counts and task tallies stay in STATUS.md, not the README, so the front page has nothing to go stale.
@@ -482,9 +484,13 @@ The README's Rust example runs as a doctest, and docs/readme-guide.md makes that
 
 Task 16: exact orientation is our own code. First an `f64` filter with Shewchuk's error bounds, then an exact integer determinant. Rejected: the `robust` crate, a new dependency that is exact only without overflow or underflow; and Shewchuk's expansion arithmetic as the exact stage, which has the same limit. The integer stage is exact for every finite input. An expansion middle stage is to be measured before it is adopted or rejected. The filter applies only when nonzero differences lie within 2^±300, since underflowing products can otherwise fool its bound.
 
+Edit (2026-12-12): Revisit: if the integer stage shows up in profiles or a predicate bug is found; everything sits behind `numeric::orient2d`/`orient3d`, so swapping in another implementation (the `robust` crate included) is a change to one module, checked by the existing corpus and `examples/orient_bench.rs`.
+
 ## PR #62 — 2026-12-12
 
 After measuring, Shewchuk's expansion arithmetic sits between the filter and the integers, used when every coordinate is within 2^±300. On exactly degenerate input (points on box faces) it was 4–6× faster than going straight to integers; elsewhere no slower. Rejected: integers alone after the filter, too slow on the degeneracies CAD input is full of. Integers stay as the fallback outside the range and as the check on the expansion stage.
+
+Edit (2026-12-12): Revisit: if benchmarks on real models show the expansion stage rarely runs; removing it falls back to integers with no API change.
 
 ## PR #63 — 2026-12-12
 
@@ -495,6 +501,8 @@ Task 23, the owner's decision: the record enums move to a new `records` crate ab
 - PR #33's open registry: shapes found by name at run time.
 The JSON format is unchanged: record tags are shape names, not paths.
 
+Edit (2026-12-12): Revisit: if third-party shapes must serialize without a `records` change, add an open variant or a registry inside `records`; the JSON tags stay shape names, so saved files keep loading.
+
 ## PR #64 — 2026-12-12
 
 Task 21:
@@ -503,14 +511,20 @@ Task 21:
 - The undefined-normal rule is a magnitude test, |S_u × S_v|·L ≤ tol·max|S_u|·max|S_v| with `<=`. It is a free function over a caller-supplied `NormalScale`, because a surface does not know its face's size. Rejected: an angle test between S_u and S_v, which stays at 90° all the way into a sphere's pole.
 - A tangent where C' vanishes comes from the first non-vanishing higher derivative, as a one-sided limit. Rejected: reporting it as missing.
 
+Edit (2026-12-12): Revisit: if the undefined-normal threshold misfires on real faces, the rule is one free function, `normal_is_undefined`, and `NormalScale` is where a different measure of face size would go.
+
 ## PR #66 — 2026-12-12
 Chose the AP242 Edition 4 schema name with its long-form identifier `{ 1 0 10303 442 7 1 4 }` in `FILE_SCHEMA`. Rejected the bare name without an identifier: the owner picked name plus Edition 4, and readers that ignore the identifier still accept it.
 Chose the largest of the body's tolerances as the file's length uncertainty. Rejected the smallest and a fixed default: a reader that merges within the stated uncertainty must not see two of our vertices as apart when we treated them as one.
 Chose a writer that refuses a reference to an id it hasn't written. Rejected allowing forward references: Part 21 permits them, but our writers always know their targets first, so a forward reference is a bug.
 
+Edit (2026-12-12): Revisit: if a reader rejects the Edition 4 identifier, drop it from `AP242_FILE_SCHEMA` (one constant). If readers merge vertices we keep apart, change `context_uncertainty` to a different choice; it is one function.
+
 ## PR #67 — 2026-12-12
 - Coincidence is |a − b| < tol decided exactly: an `f64` filter with a 16ε margin, used only within 2^±300, then bigint. Rejected: keeping the `f64` distance and documenting the error band, which lets `validate()` reject valid bodies.
 - `Point3::coincides_with` is the single decision point; `Line::between` builds the line directly instead of through `Line::new`. Rejected: going through `new`, which re-checks the rounded length and can refuse points that are exactly apart.
+
+Edit (2026-12-12): Revisit: if coincidence is ever wanted tolerant again, or faster, `Point3::coincides_with` is the single place it is decided; the filter margin is one constant in `numeric`.
 
 ## PR #68 — 2026-12-12
 - Phases 4 and 5 are planned early, as drafts in docs/drafts/ and not as plan.md tasks, at the owner's request. Rejected: adding the tasks to plan.md now, which plan.md's own rule (decompose a phase only once the one before is done) and its protected status both rule out without approval.
@@ -552,3 +566,10 @@ Task 19, the audit of `f64` comparisons in `geometry` and `topology`. Task 15's 
 **Not `f64`.** Handle, index and count comparisons in topology (euler.rs, handle.rs, arena.rs, validate.rs, including the Euler-Poincare integer check at validate.rs:286) decide structure, not geometry.
 
 Totals: 3 exact predicate, 4 tolerant rules (8 sites), 9 exact by construction, about 30 guards and bookkeeping sites. Fixes made: none, so no new tests.
+
+Edit (2026-12-12): Revisit: if extent checks should be exact too, add a 1-D "difference below tolerance" predicate in `numeric` and call it from `check_extent`; #51 and #54 kept them tolerant on purpose.
+
+## PR #70 — 2026-12-12
+- Before a phase PR into `main`, the development branch freezes and the frozen commit is stress-tested; other work waits on side branches. Rejected: branch protection on the development branch, which the owner judged unnecessary for a rule agents follow, and leaving dev open, where the `main` PR's contents would shift under review.
+- AGENTS.md only points to CLAUDE.md. Rejected: duplicating the rules, which would drift.
+Revisit: if a freeze is broken by accident, add branch protection on the development branch (a repo setting the owner controls).
