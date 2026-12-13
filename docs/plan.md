@@ -1033,8 +1033,8 @@ Rules for every shape in this track:
   - The code that shifts a face's loops by whole turns until they lie in one
     `u` range, now in `cylinder_domain` and `fit_turn` in STEP import, handles
     any surface periodic in `u`, and the torus's second direction.
-  - No stress test reached its branch that moves a hole by a whole turn. This
-    task tests it, on a cylinder first.
+  - On a cylinder, `crates/step/tests/import_holes.rs` tests that a hole is moved
+    by a whole turn (PR #100). This task tests the same for the other surfaces.
   - **Oracle:** a patch across the seam, rotated by hand so that it isn't
     across the seam, gives the same model-space points.
   - **Boundaries:** a face of exactly a full turn, just under and just over.
