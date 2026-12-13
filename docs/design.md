@@ -27,13 +27,18 @@ phase, not out of scope. See NURBS and free-form surfaces below.
   storage, geometry primitives, halfedge topology, Euler operators, basic
   solid construction, JSON round-trip for test shapes. Invariant checks use
   tolerance-based `f64` comparisons as a known-temporary placeholder.
-- **Phase 2 — exact arithmetic.** Replace placeholder comparisons with
-  exact predicates (`robust` crate). No change to the topology structure's
-  shape — only the comparison implementations behind `Tolerance` and
-  `validate()` change.
-- **Phase 3+ — booleans, NURBS, feature tree, tessellation/rendering.** Not
-  decomposed yet. Boolean ops depend on phase 2; NURBS and feature tree can
-  likely start in parallel once phase 1 primitives exist.
+- **Phase 2 — exact arithmetic.** Make the decisions that build topology
+  exact: which side of a line or plane a point lies on, and whether two
+  vertices coincide. Both are computed from coordinates with adaptive-precision
+  arithmetic (Shewchuk). Comparisons that model geometry within a tolerance
+  stay `f64`: whether an extent is zero, whether axes are parallel, whether an
+  angular range exceeds a turn. No change to the topology structure's shape.
+  Callers of the exact decisions change, because an exact answer needs the
+  coordinates, not a value already rounded from them.
+- **Phase 3 — NURBS and fitting**, decomposed in [plan.md](plan.md).
+- **Phase 4+ — construction operations, booleans, feature tree,
+  tessellation/rendering.** Not decomposed yet. Boolean ops depend on
+  phase 2; the feature tree can likely start in parallel.
 
 This split exists so "is the structure right" and "is the structure exact"
 are reviewed as separate efforts, rather than one task trying to be both.
@@ -185,12 +190,21 @@ Two different notions of "exact" apply, and they must not be conflated:
 
 - **Topological predicates** — orientation tests (`orient2d`, `orient3d`):
   which side of a line/plane a point falls on. These are exactly decidable
-  with adaptive-precision arithmetic. Phase 1 uses tolerance-based `f64`
-  comparisons; phase 2 replaces them with the `robust` crate (Shewchuk's
-  algorithms, the same technique used inside Parasolid/ACIS/OpenCascade).
-  No `f64` epsilon comparison survives phase 2 for anything deciding
-  topology. (`incircle`/`insphere` are Delaunay predicates — they belong to
-  tessellation, not B-rep classification.)
+  with adaptive-precision arithmetic. Phase 1 computes their sign in plain
+  `f64`; phase 2 makes it exact with Shewchuk's algorithms, the same technique
+  used inside Parasolid/ACIS/OpenCascade. Whether through the `robust` crate
+  or our own implementation from the paper is decided in phase 2.
+  (`incircle`/`insphere` are Delaunay predicates — they belong to
+  tessellation, not B-rep classification.) After phase 2, no `f64`
+  comparison decides topology:
+  - orientation and vertex coincidence are exact;
+  - every other comparison is listed in decisions.md as tolerant modeling,
+    with its reason.
+- **Vertex coincidence** — whether two points are closer than the linear
+  tolerance. This is a distance against a tolerance, not a sign, but it can
+  still be decided exactly from the coordinates: the sum of squared
+  differences against the tolerance squared, without rounding. It stays
+  non-transitive, so `validate()` keeps checking transitivity.
 - **Curve/surface intersections** — not exactly solvable in general;
   they're transcendental. These use tolerant modeling: every geometric
   entity carries an explicit tolerance, and topology is built to be
@@ -200,9 +214,12 @@ Two different notions of "exact" apply, and they must not be conflated:
   symbolic perturbation — applies; not needed until intersection-curve
   construction, noted so it isn't rediscovered from scratch.
 
-`Tolerance` is introduced in phase 1 even though it wraps plain `f64`
-comparisons at first, so it's threaded through from the start. Swapping its
-internals in phase 2 must not require changing call sites.
+`Tolerance` is introduced in phase 1 and threaded through from the start. Its
+helpers take values already computed in `f64` (a length, an angle). They stay
+as they are, for tolerant modeling. The exact decisions are separate functions
+in `numeric` that take coordinates, so their callers change in phase 2.
+Rejected: making `Tolerance` the only seam, which cannot be exact, because
+rounding has already happened before its helpers see the value.
 
 ## Geometry layer
 
@@ -384,7 +401,7 @@ stand-ins for a first version.
 ## Crate layout
 
 - `numeric` — `Tolerance` (per-entity, see Tolerance model), orientation
-  predicates (phase 1: `f64`-backed; phase 2: `robust`)
+  predicates and exact coincidence (phase 1: `f64`; phase 2: exact)
 - `geometry` — `Curve`/`Surface` traits; `Line`, `Plane`, `Circle`/`Arc`,
   `Cylinder`
 - `topology` — arenas, halfedge structure with p-curves, Euler operators,

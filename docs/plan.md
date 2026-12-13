@@ -199,7 +199,7 @@ Coincidence, unlike orientation, is a distance against a tolerance. It can be
 decided exactly from the coordinates, but it stays non-transitive, so
 `validate()` still has to check transitivity.
 
-- [ ] **15. Settle phase 2's scope in design.md.** _Decision; docs only._
+- [x] **15. Settle phase 2's scope in design.md.** _Decision; docs only._
   design.md says phase 2 changes only the comparisons behind `Tolerance` and
   `validate()`, with no call-site changes. It also says no `f64` epsilon
   comparison that decides topology survives phase 2. Given the findings
