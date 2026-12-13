@@ -341,6 +341,34 @@ which do not read it. The placeholders are in
 
 **Source.** Task G4.
 
+### Seam placement: spline p-curves, spheres and tori
+
+**Limit.** `place_loops` (`crates/geometry/src/seam/mod.rs`) moves `Line2`
+p-curves only, and knows the cylinder and the cone. A spline p-curve
+(`NurbsCurve2`, from S7) cannot be moved by a whole turn, so a face with one,
+such as G9's cut cylinder, cannot be placed. The sphere (G6) and torus (G7) are
+not rows yet, since they are not on the branch.
+
+**When it matters.** At G9 for splines; at G6 and G7 for the rows.
+
+**Options**
+
+1. **A translate step for splines in `crates/geometry/src/seam/`,** shifting the
+   control points in `u`. Recommended.
+2. **Take a closure** that moves a p-curve, so `place_loops` knows no p-curve
+   type. More general; more to call.
+
+For the rows, `slack = linear / (largest radius on the face)`: a sphere's `u`
+has radius `R cos v`; a torus's `u` has `R + r cos v` and its `v` has `r`.
+Both radii have their largest value inside a p-curve (at `v` = 0), so the end
+points do not give it; the maximum is found along each p-curve. The torus's `v`
+direction needs only that slack: the private `place` core already places each
+direction on its own coordinate, and its inline tests cover `v`.
+
+**Cost.** Small for each row; moderate for splines.
+
+**Source.** Task G8.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

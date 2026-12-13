@@ -13,7 +13,7 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). Also `closed_form_pcurve`, the exact p-curve of a line, circle or ellipse on a plane, or of a line or circle on a cylinder or cone. See [The p-curve of a curve on a surface](#the-p-curve-of-a-curve-on-a-surface). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). Also `closed_form_pcurve`, the exact p-curve of a line, circle or ellipse on a plane, or of a line or circle on a cylinder or cone. See [The p-curve of a curve on a surface](#the-p-curve-of-a-curve-on-a-surface). Also `place_loops`, which puts a face's p-curves in the right turn round a cylinder or cone. See [Where a face lies round a periodic surface](#where-a-face-lies-round-a-periodic-surface). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -294,6 +294,74 @@ match closed_form_pcurve(&circle, &cylinder, t) {
 - **`PcurveError`** tells `NoClosedForm` (fit it instead) from `CannotLie` (the
   curve cannot be on this surface, such as a line across a plane's normal).
   An ellipse on a cylinder or cone is `NoClosedForm`.
+
+### Where a face lies round a periodic surface
+
+On a cylinder or cone, `u` is an angle, so a p-curve's `u` is known only to a
+whole number of turns. `place_loops` takes a face's loops, outer loop first,
+and its lone vertices, moves them in place by whole turns, and returns the
+range of `u` and of `v` the face covers. Each loop comes out continuous, each
+hole lies beside the outer loop, and a face that goes right round gets exactly
+one turn.
+
+```rust
+use geometry::{
+    Cylinder, Frame, Line2, LoopPcurve, ParameterRange, Point2, Point3, Vector2, Vector3,
+    place_loops,
+};
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let cylinder = Cylinder::new(
+    frame,
+    2.0,
+    ParameterRange::new(0.0, TAU)?,
+    ParameterRange::new(0.0, 5.0)?,
+    t,
+)?;
+let side = |u, v, du, dv, length, forwards| -> Result<LoopPcurve, geometry::GeometryError> {
+    Ok(LoopPcurve {
+        pcurve: Line2::new(
+            Point2::new(u, v),
+            Vector2::new(du, dv),
+            ParameterRange::new(0.0, length)?,
+        )?,
+        forwards,
+    })
+};
+// A patch from `u` = 7 to 8 and `v` = 0 to 1: seven radians is more than a
+// turn, so it is moved down by one.
+let mut loops = vec![vec![
+    side(7.0, 0.0, 1.0, 0.0, 1.0, true)?,
+    side(8.0, 0.0, 0.0, 1.0, 1.0, true)?,
+    side(7.0, 1.0, 1.0, 0.0, 1.0, false)?,
+    side(7.0, 0.0, 0.0, 1.0, 1.0, false)?,
+]];
+let ((u0, u1), (v0, v1)) = place_loops(&cylinder, &mut loops, &mut [], t)?;
+assert_eq!((v0, v1), (0.0, 1.0));
+assert!((u0 - (7.0 - TAU)).abs() < 1e-12 && (u1 - (8.0 - TAU)).abs() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- **The surface decides what is periodic.** A cylinder and a cone are periodic
+  in `u`; any other surface is `SeamError::NotPeriodic`. The range is not
+  widened, and the surface's domains are not read.
+- **Only `Line2` p-curves.** Every closed form on a cylinder or cone is one. A
+  spline p-curve has no way in yet.
+- **A face of a full turn** comes out as exactly `(start, start + TAU)`, with
+  `start` a multiple of `ANGLE_GRID`, if its ends are within the linear
+  tolerance of a turn (strictly, on either side).
+- **`SeamError`** says `NotPeriodic`, `NoEdges` (every loop empty; lone points
+  do not say where the face is), or a `GeometryError`, such as a cone face
+  whose largest radius is within the linear tolerance. On an error nothing has
+  been moved.
 
 ## NURBS curves and p-curves
 
