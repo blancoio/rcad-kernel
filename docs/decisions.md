@@ -969,6 +969,8 @@ Task S2, with PR #114.
   Revisit: when P4-20 adds the genus operator.
 - `topology` uses the crate in its tests, and the crate depends on `topology`. Cargo allows this cycle, as it does for `shape-checks`.
 
+Edit (2026-12-13): task G1 kept the `Frame` as the placement and did not replace it. `RigidTransform::new(frame)` converts a placement into a transform when G2 needs one; `test-bodies::Place` still takes a `Frame`.
+
 ## PR #117 — 2026-12-13
 
 Task 31, first half.
