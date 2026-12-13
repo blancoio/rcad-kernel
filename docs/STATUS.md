@@ -17,7 +17,8 @@ stands is in [usage.md](usage.md).
 - [ ] STEP track, AP242 export and import: 1 of 4 tasks done. The `step`
   crate writes Part 21 files with an AP242 header and units context; next:
   exporting analytic bodies
-- [ ] Later phases: not yet broken into tasks
+- [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
+  briefs in docs/drafts/, not approved
 
 ## Latest numbers
 
