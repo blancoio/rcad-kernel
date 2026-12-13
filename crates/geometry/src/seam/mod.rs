@@ -35,6 +35,8 @@ pub enum SeamError {
     /// No loop has a p-curve, so where the face lies round the surface is
     /// unknown. Lone points do not say.
     NoEdges,
+    /// [`NonFinitePoint`](GeometryError::NonFinitePoint) for a lone point
+    /// that is not finite,
     /// [`ExtentBelowTolerance`](GeometryError::ExtentBelowTolerance) for a
     /// cone face whose largest radius is at most the linear tolerance, or a
     /// [`Line2`] that could not be rebuilt.
@@ -104,8 +106,10 @@ impl std::error::Error for SeamError {
 ///
 /// A coordinate that is not periodic is only bounded.
 ///
-/// Errors, in this order: `NotPeriodic`, `NoEdges`, the cone's extent, then a
-/// `Line2` that could not be rebuilt. On an error nothing is moved.
+/// Errors, in this order: `NotPeriodic`, `NoEdges`,
+/// [`NonFinitePoint`](GeometryError::NonFinitePoint) for a lone point with a
+/// NaN or infinite coordinate, the cone's extent, then a `Line2` that could
+/// not be rebuilt. On an error nothing is moved.
 ///
 /// The p-curves are moved in place, rather than their offsets returned,
 /// since setting a line of constant `u` exactly to its target is not a
@@ -129,6 +133,11 @@ pub fn place_loops(
     }
     if loops.iter().all(Vec::is_empty) {
         return Err(SeamError::NoEdges);
+    }
+    // A `Line2` is finite by construction; a lone point need not be, and
+    // `min`, `max` and `ceil` would pass a NaN or an infinity over.
+    if points.iter().any(|p| !(p.u.is_finite() && p.v.is_finite())) {
+        return Err(GeometryError::NonFinitePoint.into());
     }
     let slack = if let Some(cylinder) = cylinder {
         tolerance.linear() / cylinder.radius()
