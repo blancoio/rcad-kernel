@@ -32,6 +32,7 @@
 mod context;
 mod error;
 mod export;
+mod reader;
 mod shapes;
 mod text;
 mod value;
@@ -43,6 +44,10 @@ pub use context::{
 };
 pub use error::{ExportError, ShapeKind, StepError};
 pub use export::{ExportOptions, export_body};
+pub use reader::{
+    Part21File, RawEntity, RawInstance, ReadError, ReadErrorKind, ReadLimits, read,
+    read_with_limits,
+};
 pub use text::{encode_real, encode_string};
 pub use value::{InstanceId, Value};
 pub use writer::{Header, Part21Writer};
