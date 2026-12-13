@@ -462,3 +462,30 @@ that large.
 **Cost.** Small for option 1.
 
 **Source.** Stress test of aa7f2c2.
+
+### Cylinder faces near the import tolerance
+
+**Limit.** Import checks each gap alone, and places p-curves by rounding, so on
+a cylinder:
+- gaps that are each under the tolerance can add up: a circle centre and a seam
+  vertex both off left p-curves up to 1.6 tolerances from their edge curves;
+- seam vertices off to opposite sides, more than a tolerance apart in all, are
+  refused as "longer than a full turn", which is a misleading message;
+- a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
+  face is refused;
+- a band bounded by two circles with no seam edge is refused;
+- from a radius of about 3e10 mm, far outside the model range, the 2^-47 rad
+  grid makes valid circles fail, and a few pass with p-curves over tolerance.
+
+**When it matters.** Files from systems that write periodic faces without a
+seam edge, and parts with several loose gaps on one face.
+
+**Options**
+
+1. **Add the missing seam** to a band with two rims on import. Recommended
+   first, since such files are valid STEP.
+2. **Check each p-curve against its edge curve** after import, with the
+   geometric validity check once there is one, which bounds the total gap.
+3. **Refuse a radius past the model range** by name.
+
+**Source.** Stress test of c8c4d0b.
