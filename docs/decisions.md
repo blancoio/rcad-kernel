@@ -440,3 +440,22 @@ A shape's bounding box that overflows reports `Overflow`, as its `evaluate`
 does. `NonFiniteBoundingBox` is left for corners passed in non-finite.
 Rejected: keeping `NonFiniteBoundingBox` for shapes, which blamed the input
 for an overflow the shape caused, and was not what line and plane boxes did.
+
+## PR #51 — 2026-12-12
+
+Phase 2 makes orientation and vertex coincidence exact from coordinates, and
+leaves extent, parallel and full-turn checks as tolerant `f64` comparisons.
+Rejected: exactness behind `Tolerance` alone, as the old task 16 had it, since
+its helpers receive values already rounded. Each exact predicate lands with the
+corpus update it causes. Rejected: separate predicate and corpus tasks, which
+cannot both pass CI.
+
+## PR #52 — 2026-12-12
+
+Phase 3 is decomposed early into 13 larger tasks, under the owner's waiver of
+the 20-30 minute review limit during the alpha push. Rejected: the brief's 23
+smaller candidate tasks. Degree elevation moves to phase 4. Rejected: phase 3,
+since fitting takes its degree from the caller and only lofts need matching
+degrees. Work runs in parallel bundles, each followed by a breaker pass before
+its dependants start. Rejected: strictly serial tasks with review as the only
+check.

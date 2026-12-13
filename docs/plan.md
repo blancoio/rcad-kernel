@@ -143,26 +143,334 @@ orientation predicate for the corpus to exercise:
 
 ---
 
+## How phases 2 and 3 run
+
+At the owner's direction, for the alpha push:
+
+- **In parallel.** A task can start as soon as every task it depends on is
+  merged into the development branch with CI passing. Independent tasks run
+  at the same time, each in its own worktree and PR. The three-open-PR limit
+  still applies.
+- **Bundled.** Closely related tasks may go in one PR, as listed below. A
+  bundle checks each of its tasks' boxes.
+- **Broken on purpose.** After a bundle merges, a breaker pass attacks it
+  before anything that depends on it starts. The breaker works like a manual
+  QA tester trying to break the kernel through its public API:
+  - hostile and malformed input: NaN, infinities, subnormals, `f64::MAX`;
+  - empty, duplicate and coincident data;
+  - extreme scales, and values exactly at every documented threshold;
+  - degenerate geometry;
+  - long random sequences;
+  - records edited by hand;
+  - using the API in orders it doesn't expect.
+  It reports only what it can reproduce. Each finding becomes a fix with a
+  test, or a recorded limit, before dependent work starts. (This is about
+  kernel correctness, not security.)
+
+Bundles and the order they can start in. Bundles in the same wave can run in
+parallel:
+
+| Wave | Bundles | Needs |
+|---|---|---|
+| 1 | Phase 2: 15. Phase 3: 21 + 22, and 23 (owner input) | Phase 1 |
+| 2 | Phase 2: 16, then 17 + 18. Phase 3: 24 | 15; 21 |
+| 3 | Phase 2: 19, 20. Phase 3: 25 + 26, and 30 | 16, 18; 22, 24 |
+| 4 | Phase 3: 27 + 29, and 31 | 25; 25, 30 |
+| 5 | Phase 3: 28, and 32 | 23, 26, 27; 31 |
+| 6 | Phase 3: 33 | 27, 32 |
+
+Phase 3's waves can run alongside phase 2's only if the owner allows phase 3
+to start early.
+
+---
+
 ## Phase 2 — exact arithmetic
 
-- [ ] **15. `numeric`: exact orientation predicates.**
-  Add the `robust` crate. Implement `orient2d` and `orient3d` over it.
-  (`incircle`/`insphere` are Delaunay predicates and belong with
-  tessellation — not this task.) Unit tests against the hard cases from
-  task 14.
+Expanded at the end of phase 1 from design.md and what phase 1 found:
+
+- Nothing in the kernel calls `orient2d` or `orient3d` yet.
+- `Tolerance`'s helpers are handed values already computed in `f64`, such as
+  a length or an angle. Swapping their internals cannot make those exact,
+  because exactness needs the coordinates the value came from.
+- The corpus in task 14b asserts phase 1's answers. So each exact predicate
+  must land in the same PR as the corpus update it causes.
+
+Coincidence, unlike orientation, is a distance against a tolerance. It can be
+decided exactly from the coordinates, but it stays non-transitive, so
+`validate()` still has to check transitivity.
+
+- [ ] **15. Settle phase 2's scope in design.md.** _Decision; docs only._
+  design.md says phase 2 changes only the comparisons behind `Tolerance` and
+  `validate()`, with no call-site changes. It also says no `f64` epsilon
+  comparison that decides topology survives phase 2. Given the findings
+  above, both cannot hold. Propose wording that says:
+  - orientation signs and vertex coincidence become exact, computed from
+    coordinates;
+  - extent, parallelism and full-turn checks stay tolerant `f64` comparisons,
+    as tolerant modeling of geometry.
+  The decision entry records the rejected alternative: `Tolerance` as the only
+  seam. design.md is protected, so the wording needs approval before the PR.
   _Depends on: 14b._
 
-- [ ] **16. Swap `Tolerance` internals to exact predicates.**
-  Replace the `f64` comparisons behind `Tolerance` and `validate()` with
-  calls into task 15. No call-site changes — if this task needs to touch
-  call sites, task 2 got the abstraction wrong and that's worth saying in
-  the PR.
+- [ ] **16. `numeric`: exact orientation predicates.** _Decision._
+  Make `orient2d` and `orient3d` exact. Choose between:
+  - the `robust` crate (MIT OR Apache-2.0, a port of Shewchuk's adaptive
+    predicates), which design.md names; and
+  - our own implementation from Shewchuk's paper, given the near-dependency-free
+    rule.
+  Record the one rejected. Keep the signature; `None` remains only for
+  non-finite input. Keep the tests at every scale from task 14a.
+  In the same PR, update `crates/numeric/tests/degenerate.rs`: every recorded
+  phase 1 answer becomes the exact one, and any that doesn't is a finding to
+  document, not a test to adjust. (`incircle`/`insphere` belong with
+  tessellation, not here.)
   _Depends on: 15._
 
-- [ ] **17. Re-run and update the degenerate corpus.**
-  The cases documented as failing in task 14 should now pass. Any that
-  don't are a real finding — document why rather than adjusting the test.
+- [ ] **17. `numeric`: exact coincidence.**
+  A predicate that decides from coordinates, exactly, whether two points are
+  closer than the linear tolerance: the sum of squared differences against
+  the tolerance squared, without rounding. It is strict `<`, as now. `numeric`
+  does not know `Point3`, so it takes coordinates. Test at the tolerance,
+  one ulp either side, and across the model range, using the exact checker in
+  `crates/topology/tests/degenerate.rs` as the oracle. If task 16 builds its
+  own expansion arithmetic, reuse it.
+  _Depends on: 15._
+
+- [ ] **18. Use exact coincidence in `validate()` and `Line::between`.**
+  Both decide whether two points coincide, and they must agree. In the same
+  PR, update `crates/topology/tests/degenerate.rs` to the exact answers. The
+  3-4-5 body, recorded as wrongly rejected, should now validate. The
+  transitivity check stays.
+  _Depends on: 17._
+
+- [ ] **19. Audit the remaining `f64` comparisons.**
+  List every comparison in `geometry` and `topology` that decides something,
+  and record in decisions.md which side of task 15's line each falls on:
+  exact predicate, or tolerant modeling and why. Fix any that should have
+  moved. Docs plus small fixes; if a fix is large, split it out as its own
+  task.
+  _Depends on: 16, 18._
+
+- [ ] **20. Check loop winding in `validate()`.** _Decision._
+  design.md says `validate()` checks consistent winding. It only checks that
+  an edge's two sides run opposite ways (a deviation flagged in PR #48). This
+  task is the kernel's first caller of an exact orientation predicate. Outer
+  loops should run counter-clockwise about the face's outward normal, and
+  holes clockwise, judged in the face's (u, v) space.
+  - **Decision first:** how a face knows its outward side. Either the
+    surface's normal always points out of the solid, as the box and cylinder
+    tests build it, or a face carries a sense flag, as Parasolid's do. Record
+    the rejected one.
+  - **Split** if checking curved p-curves (`Circle2`) makes it more than one
+    review.
   _Depends on: 16._
+
+Not phase 2, noted so they aren't lost:
+- KFMRH, the Euler operator that makes a through-hole, belongs with the first
+  construction that needs a genus above zero.
+- Checking that p-curves match their 3D curves within tolerance is tolerant
+  modeling, not exact arithmetic.
+- Simulation of Simplicity waits for intersection curves, as design.md says.
+
+---
+
+## Phase 3 — NURBS and fitting
+
+Decomposed at the end of phase 1, at the owner's request, from
+[drafts/phase-3.md](drafts/phase-3.md) and eight research reports. Two notes
+on that:
+- This is earlier than the rule below allows, so re-check sizes and
+  dependencies against the code once phase 2 is done.
+- For the push to a working alpha, the owner has waived the 20-30 minute
+  review limit for now. These tasks are larger than phase 1's: each is still
+  one coherent change with its own tests.
+
+Every task names an oracle that shares no code with the implementation. Papers
+and books cited by the research were recalled from memory, not opened, so check
+each against the text before it is cited in decisions.md.
+
+Neither `nurbs` nor `fit` depends on `topology` or on phase 2. Whether phase 3
+may start before phase 2 finishes is the owner's call; by default it waits.
+
+### Groundwork in `geometry`
+
+- [ ] **21. Breaks and undefined normals.** _Decision._
+  - **Breaks.** Shapes are continuous, but splines may have breaks in a
+    derivative at knots. Add default trait methods for:
+    - derivatives from a chosen side;
+    - listing parameters where a shape is not twice differentiable.
+  - **Undefined normals.** One shared rule for when a surface normal is
+    undefined rather than poorly conditioned. Research showed that the angle
+    between `S_u` and `S_v` is useless for this: it stays 90° all the way into
+    a sphere's pole. So the rule is a magnitude test,
+    `|S_u × S_v| ≤ (tol / L) · max|S_u| · max|S_v|` over the face. On a 1 m
+    sphere it marks the pole region at `sin v ≤ 1e-8` and not at `1e-6`.
+  - **Curve tangents.** Where the derivative passes through zero, use
+    one-sided limits rather than reporting a missing tangent.
+  - Record the rejected alternative: an angle-based test.
+  _Depends on: phase 1._
+
+- [ ] **22. Shared shape checks that work for splines.**
+  The contract checks use a fixed finite-difference step (`1e-5`) and limit
+  (`1e-6`), which fail a correct spline at a knot where `C'''` jumps.
+  - Scale the step and the limit to the shape.
+  - Check each smooth piece separately, using task 21's break list.
+  - Move the checks to an unpublished test-support crate, so `nurbs` can use
+    them.
+  This changes existing tests: log it in test-changes.md and flag it.
+  _Depends on: 21._
+
+- [ ] **23. Where NURBS records live.** _Decision; owner input._
+  Records are a closed enum per trait in `geometry` (PR #33). A downstream
+  `nurbs` crate can't add a variant. The options:
+  - put the NURBS types in `geometry`, as a module rather than a crate;
+  - move the record enums to a crate above both;
+  - reopen PR #33's rejected open registry.
+  Expensive to reverse: saved data depends on it.
+  _Depends on: phase 1._
+
+### `nurbs`: curves
+
+- [ ] **24. Knot vectors, curves and evaluation.** _Decisions._
+  - **Crate and `KnotVector`:** validation, span lookup, multiplicity.
+  - **`NurbsCurve`:** construction, and de Boor evaluation of a point.
+  - **Basis-function values,** which fitting needs.
+  - **Decisions,** each recorded with the rejected alternative:
+    - control points and weights stored as a pair, not pre-multiplied;
+    - weights strictly positive; a negative weight takes a curve outside its
+      control points, which breaks bounding boxes;
+    - knots a flat list, compared exactly, never rescaled (a p-curve shares
+      its edge's parameter), with interior multiplicity at most the degree;
+    - clamped ends only, with other forms converted on input;
+    - degree at most 25, as OpenCascade allows;
+    - a bound on knot magnitude, since `MAX_ANGLE` covers angles only.
+  - **Oracles:**
+    - polynomials in closed form;
+    - the exact rational arc in drafts/phase-3.md. Its control points are
+      `(1,0)`, `(1, tan φ/2)`, `(cos φ, sin φ)` with weights `1, cos φ/2, 1`;
+      state them in the test.
+    - Basis functions sum to 1, and agree with de Boor.
+    - Each span lookup is tested at, just below and just above every knot.
+  _Depends on: 21._
+
+- [ ] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
+  - **Rational derivatives** by the quotient-rule recurrence, to the existing
+    cap of 16. Research measured order-2 errors of about 1e-13 or better with
+    weight ratios up to 1:1e4, and orders up to 16 stay near 1e-15 on the
+    arc. So no degree-based cap: rational derivatives never vanish.
+  - **`NurbsCurve2` for p-curves:** a separate public type over a private
+    shared core. Rejected: one generic public type, which would let a
+    parameter-space curve pass for a model-space one.
+  - **Oracles:** the closed-form arc derivatives to order 16, and the shared
+    checks from task 22.
+  _Depends on: 22, 24._
+
+- [ ] **26. Knot insertion, splitting and restriction.**
+  - Insert knots, with shape and derivatives unchanged.
+  - Split a curve, and restrict it to a sub-range by inserting knots:
+    trimming never adds a separate domain field.
+  - Convert unclamped input to clamped.
+  - **Oracle:** the pieces match the original at equal parameters.
+  _Depends on: 25._
+
+### `nurbs`: surfaces
+
+- [ ] **27. Surfaces: construction, evaluation, derivatives, normal.**
+  - `NurbsSurface` with separate degrees and knots in u and v, and
+    non-square control nets.
+  - Partial derivatives to the cap.
+  - The normal under task 21's rule, and `impl Surface`.
+  - **Oracles:**
+    - the product of two exact arcs, a rational biquadratic patch of a sphere
+      whose partials are products of closed forms;
+    - on that sphere, `S·S_u = 0` and `S_u·S_u + S·S_uu = 0`;
+    - a collapsed side, at the pole;
+    - the shared checks.
+  _Depends on: 25._
+
+- [ ] **28. Surface operations and records.**
+  - Curves at constant u or v.
+  - Surface knot insertion.
+  - Records and JSON for curves, p-curves and surfaces, as task 23 decides.
+  - **Oracles:**
+    - an isoparametric curve equals the surface along its line;
+    - shape is unchanged by insertion;
+    - knots, points and weights come back bit for bit.
+  _Depends on: 23, 26, 27._
+
+- [ ] **29. Measuring G2 across a boundary.**
+  The sampled maximum mismatch in normal curvature between two surfaces along
+  a shared boundary, from one-sided second derivatives. Phase 4's lofts need
+  it to prove G2.
+  - **Oracles:** two halves of one sphere match; a sphere against a cylinder
+    of the same radius mismatches by a known amount.
+  _Depends on: 27._
+
+### `fit`
+
+- [ ] **30. Crate, parameters and solver.** _Decisions._
+  - **`FitTolerance`,** its own type. Rejected: reusing `Tolerance`, since fit
+    error and coincidence are different concerns.
+  - **Parameterization:** a caller-chosen exponent `a` in `[0, 1]`, with
+    presets uniform (0), centripetal (½) and chord length (1). Default:
+    centripetal. In research on uneven spacing, chord length overshot the
+    data's extent by 424% and centripetal by 6%.
+  - **Banded least squares by Givens QR.** Rejected: normal equations. On
+    nearly singular data they gave 27% coefficient error without any flag;
+    QR gave about 1e-8.
+  - **Rank check:** `min|Rᵢᵢ| / max|Rᵢᵢ|`, an error below `1e-12`. Test just
+    above and below it, on matrices with known singular values.
+  - **Schoenberg-Whitney check,** by greedy earliest match, reporting the
+    failing basis function. Research found that "every span has data" is
+    neither necessary nor sufficient, while the greedy check matched a rank
+    test in every case.
+  _Depends on: 24._
+
+- [ ] **31. Curves through and near points.**
+  - A least-squares curve for given knots and parameters, in 2D and 3D.
+  - Interpolation.
+  - Prescribed end derivatives as vector constraints, reusable on control-point
+    rows for lofts.
+  - **Oracles:**
+    - a known spline is recovered from its own samples;
+    - interpolation passes through every point;
+    - end tangents and curvatures are exact.
+  _Depends on: 25, 30._
+
+- [ ] **32. Curve approximation to a tolerance, and shared knots.** _Decision._
+  - **Approximation:** insert a knot at the worst residual and solve again.
+    Stop at:
+    - the tolerance (success);
+    - a knot budget;
+    - when progress stalls;
+    - or a Schoenberg-Whitney failure.
+    A tolerance not met is an error, not a flag.
+  - **The error claim:** exact at data points, with a Bézier flatness bound
+    between them. Rejected: Dierckx's smoothing factor, a sum-of-squares
+    budget that can't promise a maximum error.
+  - **Several curves on shared knots,** for lofts.
+  - **Oracle:** the error is checked densely between points, in tests only.
+  _Depends on: 31._
+
+- [ ] **33. Surfaces from point grids, and the hard-input corpus.**
+  - A least-squares surface for given knots.
+  - Surface approximation to a tolerance.
+  - A corpus of hard inputs: uneven spacing, near-duplicates, near-cusps.
+    Each is recorded with its current answer, as in task 14b.
+  - **Oracle:** a known surface is recovered from its own samples.
+  _Depends on: 27, 32._
+
+### Deferred, with reasons
+- **To phase 4.** Degree elevation, knot removal, reversal, making loft
+  sections compatible, exact `Line`/`Circle` to NURBS, and corresponding
+  points across sections. Fitting takes its degree from the caller, so only
+  lofts need elevation. Research recommends elevation by Bézier
+  decomposition, then knot removal, which is easiest to review now that ends
+  are clamped.
+- **To phase 4, as owner decisions:**
+  - how a collapsed boundary is represented (drafts/phase-3.md Q2);
+  - whether faces are always split at creases (Q4).
+- **To phase 5.** Fitting a p-curve at its edge's parameter.
 
 ---
 
@@ -171,11 +479,6 @@ orientation predicate for the corpus to exercise:
 Decompose only when the phase before it is done — sizing tasks accurately
 needs the code that precedes them to exist.
 
-- **Phase 3 — NURBS.** B-spline/NURBS curves and surfaces, knot machinery,
-  de Boor evaluation, `fit` crate for point-set approximation.
-  Planning brief: [drafts/phase-3.md](drafts/phase-3.md), a draft to be
-  expanded into tasks by a capable model (Opus-equivalent or better). Its
-  tasks are not approved until they are listed here.
 - **Phase 4 — construction operations.** Loft/skin, sweep, ruled surfaces.
   Lofted free-form surfaces as the validation case.
 - **Phase 5 — boolean operations.** Face-face intersection and

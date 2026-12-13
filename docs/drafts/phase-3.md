@@ -1,5 +1,9 @@
 # Planning brief: phase 3 (NURBS and fitting)
 
+> **Decomposed on 2026-12-12** into tasks 21-33 in [plan.md](../plan.md). Kept
+> for its research and owner questions. Where they differ, plan.md and
+> design.md hold. Its task numbers below are the old candidate numbering.
+
 Written for a capable model (Opus-equivalent or better) that will research and
 decompose phase 3 without having seen the discussions behind this file. It holds
 the goal, the constraints, what is already known, what to find out, and a
