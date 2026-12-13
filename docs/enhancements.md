@@ -707,15 +707,17 @@ the exact partials are parallel and the rounded ones are not quite.
 
 **Source.** PR #124.
 
-### Surfaces cannot be split or restricted
+### Surfaces cannot be restricted
 
-**Limit.** A surface takes knots and gives its curves at a constant parameter, but cannot be split, restricted to a range, or made from unclamped knots. A curve can do all three.
+**Limit.** A surface takes knots, gives its curves at a constant parameter and
+can be split in two at a `u` or `v` (PR #159), but cannot be restricted to a
+range or made from unclamped knots. A curve can do both.
 
 **When it matters.** When an operation wants a smaller surface for a trimmed face, or a file has a surface with unclamped knots.
 
-**Option.** The curve operations of task 26, in each direction. The weights must be scaled over the whole net, as for insertion.
+**Option.** The curve operations of task 26, in each direction. Restriction can be two splits; the weights must be scaled over the whole net, as for insertion.
 
-**Source.** PR #128.
+**Source.** PR #128; splitting added by PR #159.
 
 ### A surface crease between samples
 
@@ -740,6 +742,27 @@ as a fillet that blends into a crease over a small part of a long span.
 **Cost.** Option 1 is one line; option 2 a day, with its tests.
 
 **Source.** PR #158.
+
+### A crease on part of a line cuts the whole line
+
+**Limit.** `NurbsSurface::split_at_creases` cuts along the whole of each
+crease line, even where the crease covers only part of it, so every piece
+stays a rectangle in `(u, v)`. Smooth parts of the line are cut too.
+
+**When it matters.** When faces want the fewest pieces, or a fold that dies
+out leaves a cut through smooth surface that later operations must sew.
+
+**Options**
+
+1. **Leave it** until faces can be trimmed. Recommended: a rectangle is all a
+   `NurbsSurface` can be.
+2. **Report the covered range** of each crease, so that a face can cut only
+   there with a trimming curve. Changes `SurfaceCrease` and the return of
+   `split_at_creases`.
+
+**Cost.** Option 2 is a day, once faces can be trimmed.
+
+**Source.** PR #159.
 
 ### A cusp inside one polynomial piece
 
