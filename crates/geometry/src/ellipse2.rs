@@ -1,5 +1,8 @@
 use crate::circle::unit_circle_derivative;
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::signed_area::arc_chord_area;
+use crate::{
+    Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, SignedArea, Vector2,
+};
 use numeric::Tolerance;
 use std::any::Any;
 
@@ -85,6 +88,19 @@ impl Ellipse2 {
 }
 
 impl Ellipse2 {
+    /// The signed area between the arc, over the whole domain, and its chord,
+    /// in the direction of increasing `t`: positive if the ellipse turns
+    /// anticlockwise, negative if clockwise.
+    ///
+    /// It is `k/2 * (dt - sin dt)`, with `k = start x quarter` and `dt` the
+    /// length of the domain, as for
+    /// [`Circle2::chord_area`](crate::Circle2::chord_area), whose bound and
+    /// assumption about `sin` apply unchanged. It depends neither on the
+    /// centre nor on where the domain starts.
+    pub fn chord_area(&self) -> SignedArea {
+        arc_chord_area(self.start, self.quarter, self.domain)
+    }
+
     /// The `k`-th derivative at `t` of the vector from the centre.
     fn radius_derivative(&self, t: f64, k: usize) -> Vector2 {
         let (c, s) = unit_circle_derivative(t, k);

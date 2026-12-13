@@ -1,4 +1,4 @@
-use crate::{Point2, Winding};
+use crate::{ParameterRange, Point2, Vector2, Winding};
 
 /// Half the unit roundoff of `f64`, `2^-53`: the largest relative error of one
 /// correctly rounded operation.
@@ -157,4 +157,37 @@ impl SignedArea {
             bound,
         }
     }
+}
+/// The area between an arc `centre + cos t * start + sin t * quarter` over
+/// `domain` and its chord, in the direction of increasing `t`.
+///
+/// Green's theorem on the arc and the chord back to its start gives the area
+/// swept about the arc's own start, `1/2 integral (p - p(a)) x p' dt`. Writing
+/// `p - centre = cos t * s + sin t * q`, the area swept about the centre is
+/// `k/2 * dt`, `k = s x q`, `dt = b - a`, and the triangle centre, `p(a)`,
+/// `p(b)` has area `k/2 * sin dt`, so the segment is `k/2 * (dt - sin dt)`. It
+/// depends on neither the centre nor where the domain starts.
+///
+/// Bound: `0.5 * gamma(8) * Mk * (|dt| + |sin dt|) + 4 eta`, with
+/// `Mk = |s.u q.v| + |s.v q.u|`. Rounding in `dt` (one `u`), in `sin` (at
+/// most one ulp, so `2u`: libm gives no such promise in Rust, and a target
+/// with a worse `sin` must widen this constant), in the subtraction (`u`), in
+/// `k` (two products and a difference, `3u`) and in the final product (`u`) is
+/// `7u` of `Mk (|dt| + |sin dt|)`, which `gamma(8)` covers with room for the
+/// rounding of the bound itself. `4 eta` covers an underflowing `k`: its error
+/// of up to `eta` is multiplied by `|dt - sin dt| <= 2 pi` and halved, and the
+/// final product adds half of `eta` more.
+pub(crate) fn arc_chord_area(
+    start: Vector2,
+    quarter: Vector2,
+    domain: ParameterRange,
+) -> SignedArea {
+    let dt = domain.end() - domain.start();
+    let sin = dt.sin();
+    let (p, q) = (start.u * quarter.v, start.v * quarter.u);
+    let k = p - q;
+    let mk = p.abs() + q.abs();
+    let value = 0.5 * k * (dt - sin);
+    let bound = 0.5 * gamma(8.0) * mk * (dt.abs() + sin.abs()) + 4.0 * ETA;
+    SignedArea { value, bound }
 }
