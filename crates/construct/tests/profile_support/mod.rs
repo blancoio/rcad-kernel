@@ -80,11 +80,7 @@ pub fn place_flipped(k: f64) -> Place {
 
 /// A tilted plane whose normal is mostly along x.
 pub fn place_x(k: f64) -> Place {
-    place(
-        [3.0 * k, 2.0 * k, -1.0 * k],
-        [4.0, -1.0, 1.0],
-        [0.0, 0.0, 1.0],
-    )
+    place([3.0 * k, 2.0 * k, -k], [4.0, -1.0, 1.0], [0.0, 0.0, 1.0])
 }
 
 /// The sign rule: the component of largest magnitude positive, the first of
@@ -179,7 +175,7 @@ pub fn spline_loop(place: &Place, k: f64, ccw: bool) -> Vec<ProfileCurve> {
 /// A degree-1 closed spline square of side `s` from `(0,0)`, one caller curve
 /// with knots at the corners. Counterclockwise unless `ccw` is false.
 pub fn spline_square(place: &Place, s: f64, ccw: bool) -> Vec<ProfileCurve> {
-    let mut pts = vec![(0.0, 0.0), (s, 0.0), (s, s), (0.0, s), (0.0, 0.0)];
+    let mut pts = [(0.0, 0.0), (s, 0.0), (s, s), (0.0, s), (0.0, 0.0)];
     if !ccw {
         pts.reverse();
     }

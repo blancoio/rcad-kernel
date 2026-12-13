@@ -506,12 +506,9 @@ fn closed_square_spline_is_cut_at_its_four_corners() {
             ProfileCurve::Spline(s) => s.clone(),
             _ => unreachable!(),
         };
-        for i in 0..4 {
-            assert_eq!(
-                curves[i].control_points()[0],
-                input.control_points()[i],
-                "{pn}"
-            );
+        assert_eq!(curves.len(), 4, "{pn}");
+        for (curve, corner) in curves.iter().zip(&input.control_points()[..4]) {
+            assert_eq!(curve.control_points()[0], *corner, "{pn}");
         }
         check_pcurves(&profile, 1e2);
     }

@@ -742,7 +742,7 @@ fn holes_do_not_give_a_plane() {
 // (8) Error order: one case per adjacent pair, each input breaking both rules
 // ---------------------------------------------------------------------------
 
-/// 1. The crease angle before an empty loop.
+/// Stage order 1: the crease angle before an empty loop.
 #[test]
 fn the_crease_angle_is_checked_before_empty_loops() {
     let tol = dyadic();
@@ -752,7 +752,7 @@ fn the_crease_angle_is_checked_before_empty_loops() {
     );
 }
 
-/// 2. Empty loops before gaps: a gap in the outer, an empty hole.
+/// Stage order 2: empty loops before gaps: a gap in the outer, an empty hole.
 #[test]
 fn empty_loops_come_before_gaps() {
     let tol = dyadic();
@@ -768,7 +768,7 @@ fn empty_loops_come_before_gaps() {
     );
 }
 
-/// 3. Gaps before creases: the outer's first spline cannot be cut, and the
+/// Stage order 3: gaps before creases: the outer's first spline cannot be cut, and the
 /// outer has a gap too (the line's end is a unit from the spline's start).
 /// The gap is reported.
 #[test]
@@ -806,7 +806,7 @@ fn a_gap_in_a_hole_comes_before_a_crease_error_in_the_outer() {
     assert_gap(e, LoopIndex::Hole(0), 1, 0.5);
 }
 
-/// 4. Creases before the plane: a closed spline out and back with a vanishing
+/// Stage order 4: creases before the plane: a closed spline out and back with a vanishing
 /// derivative has no plane (collinear) and cannot be cut: the cut is reported.
 #[test]
 fn crease_errors_come_before_no_plane() {
@@ -820,7 +820,7 @@ fn crease_errors_come_before_no_plane() {
     assert!(is_crease_error(&e, LoopIndex::Outer, 0), "{e:?}");
 }
 
-/// 5. The plane before planarity: the outer is out and back (no plane) and a
+/// Stage order 5: the plane before planarity: the outer is out and back (no plane) and a
 /// hole is a unit off any plane.
 #[test]
 fn no_plane_comes_before_not_planar() {
@@ -835,7 +835,7 @@ fn no_plane_comes_before_not_planar() {
     );
 }
 
-/// 6. The outer loop before a hole, within each stage.
+/// Stage order 6: the outer loop before a hole, within each stage.
 #[test]
 fn the_outer_comes_before_holes_in_every_stage() {
     let tol = dyadic();
@@ -958,7 +958,7 @@ fn the_lower_crease_error_in_a_loop_comes_first() {
     assert!(is_crease_error(&e, LoopIndex::Outer, 1), "{e:?}");
 }
 
-/// 7. A gap in a hole, a non-planar outer: stage-major, so the gap wins.
+/// Stage order 7: a gap in a hole, a non-planar outer: stage-major, so the gap wins.
 #[test]
 fn a_gap_in_a_hole_comes_before_not_planar_in_the_outer() {
     let tol = dyadic();
