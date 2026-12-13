@@ -895,4 +895,27 @@ pub(crate) mod tests {
             assert_eq!(state(&fixture.body), before, "{name}");
         }
     }
+
+    #[test]
+    fn kill_edge_vertex_checks_for_a_free_halfedge_before_a_closed_edge() {
+        let mut body = Body::new(IdSource::new());
+        let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+        let ab = body
+            .make_edge_vertex(Corner::LoneVertex(outer), END, segment())
+            .unwrap();
+        let closed = body
+            .make_edge_face(Corner::Before(ab), Corner::Before(ab), segment(), None)
+            .unwrap();
+        assert_eq!(
+            body.kill_edge_vertex(closed),
+            Err(TopologyError::ClosedEdge)
+        );
+        body.halfedges.get_mut(closed).unwrap().side = HalfEdgeSide::Free;
+        let before = state(&body);
+        assert_eq!(
+            body.kill_edge_vertex(closed),
+            Err(TopologyError::FreeHalfEdge)
+        );
+        assert_eq!(state(&body), before);
+    }
 }

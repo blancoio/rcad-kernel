@@ -449,4 +449,20 @@ mod tests {
         body.halfedges.get_mut(made).unwrap().side = HalfEdgeSide::Free;
         assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
     }
+
+    #[test]
+    fn a_free_halfedge_is_reported_before_other_faults_on_it() {
+        let mut body = Body::new(IdSource::new());
+        let start = Point3::new(0.0, 0.0, 0.0);
+        let end = Point3::new(1.0, 0.0, 0.0);
+        let outer = body.make_vertex_face_shell(start, plane()).unwrap();
+        let made = body
+            .make_edge_vertex(Corner::LoneVertex(outer), end, segment())
+            .unwrap();
+        let halfedge = body.halfedges.get_mut(made).unwrap();
+        halfedge.side = HalfEdgeSide::Free;
+        let edge = halfedge.edge;
+        body.edges.remove(edge).unwrap();
+        assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
+    }
 }

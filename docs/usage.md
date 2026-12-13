@@ -452,7 +452,7 @@ let front = body.make_edge_face(
 // The other is the back: it winds the other way, so its normal points into
 // the solid, which is what a sense of `false` says.
 let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
-let back = body.loops().get(back)?.face();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
 body.set_face_sense(back, false)?;
 
 assert_eq!(body.vertices().len(), 4);
@@ -473,7 +473,8 @@ Entities refer to each other by `Handle`, which is valid only within the body
 that made it. `body.vertices()`, `halfedges()`, `edges()`, `loops()`,
 `faces()` and `shells()` look them up, and each entity's methods follow the
 links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
-`parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
+`parent_loop()` (and `pcurve()`), which are `None` for a halfedge with no
+face on its side, though nothing makes one yet; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
 `inner_loops()` and `surface()`.
 
 For anything that must outlive a rebuild, use the `StableId` from
