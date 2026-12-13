@@ -26,6 +26,19 @@
   phase is done. For a large phase I may decide that 30-50% of it is enough:
   that call is mine, so ask, and wait until I say so. Until then, work lands on
   the development branch through its own PRs.
+- Before opening that PR into `main`, freeze the development branch: merge
+  nothing more into it until I have merged the `main` PR. Then stress-test
+  the frozen commit (breaker agents on the phase's new code, the full suite
+  in release, mutation checks) and open the PR from it. The freeze is a rule
+  you keep, not a branch protection.
+  - Other work continues on side branches cut from the frozen commit. Their
+    PRs into the development branch may open but stay unmerged; the `main`
+    PR counts toward the three-PR limit.
+  - The one exception is a fix for something the stress test or my review
+    finds. It lands through its own PR, and the stress test reruns on the
+    new commit.
+  - Once I merge into `main`, the freeze ends: update each waiting PR from
+    the development branch, recheck CI, and merge oldest first.
 
 ## Status
 
