@@ -1,8 +1,10 @@
 use crate::{CollapsedSides, ConstructError, Revolution, RevolutionMap, RevolvedSurface};
-use geometry::{Circle, Frame, GeometryError, ParameterRange, Point3, Vector3};
+use geometry::{
+    Circle, Curve, Cylinder, Frame, GeometryError, Line, ParameterRange, Plane, Point3, Vector3,
+};
 use numeric::Tolerance;
-use nurbs::{AngleMap, KnotVector, NurbsCurve, NurbsError, NurbsSurface};
-use std::f64::consts::TAU;
+use nurbs::{AngleMap, NurbsCurve, NurbsError, NurbsSurface};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// The axis: a point on it and its unit direction.
 struct Axis {
@@ -43,11 +45,15 @@ struct Radial {
 
 impl Radial {
     fn new(point: Point3, axis: &Axis) -> Result<Self, ConstructError> {
-        let height = (point - axis.origin).dot(axis.z);
+        let offset = point - axis.origin;
+        let height = offset.dot(axis.z);
         let foot = axis.origin + axis.z * height;
         let arm = point - foot;
         let radius = arm.length();
-        if !(foot.is_finite() && radius.is_finite()) {
+        // A point further from the axis's origin than an `f64` holds, as the
+        // corner of a quarter turn of a circle near the limit is, is refused
+        // although its coordinates fit, as `Line::between` refuses such a length.
+        if !(foot.is_finite() && radius.is_finite() && offset.length().is_finite()) {
             return Err(NurbsError::Overflow.into());
         }
         Ok(Self { foot, arm, radius })
@@ -57,6 +63,9 @@ impl Radial {
 /// What the checks on the profile's control points found out.
 struct Profile {
     radials: Vec<Radial>,
+    /// The unit radial vector of the control point farthest from the axis: the
+    /// profile plane's `x` axis. Its `y` axis is the axis's `z` cross `x`.
+    x: Vector3,
     /// The signed distance of each control point from the axis along `x`.
     rho: Vec<f64>,
     /// The largest distance of a control point from the axis.
@@ -91,6 +100,7 @@ impl Profile {
         Ok(Self {
             r_max: far.radius,
             radials,
+            x,
             rho,
         })
     }
@@ -167,14 +177,14 @@ impl Turn {
 /// `i`, and `foot_j`, `a_j` are those of the profile's control point `j`. Row 0
 /// is the profile's, bit for bit.
 fn spline_core(
-    knots: &KnotVector,
-    points: &[Point3],
-    weights: &[f64],
+    curve: &NurbsCurve,
+    along: Option<AngleMap>,
     profile: &Profile,
     axis: &Axis,
     turn: ParameterRange,
     tolerance: Tolerance,
 ) -> Result<Revolution, ConstructError> {
+    let (points, weights) = (curve.control_points(), curve.weights());
     let rim = Turn::new(turn, tolerance)?;
     let rows = rim.spline.control_points().len();
     let mut net = Vec::with_capacity(rows * points.len());
@@ -204,11 +214,16 @@ fn spline_core(
             net_weights.push(wc * w);
         }
     }
-    let surface = NurbsSurface::new(rim.spline.knots().clone(), knots.clone(), net, net_weights)?;
+    let surface = NurbsSurface::new(
+        rim.spline.knots().clone(),
+        curve.knots().clone(),
+        net,
+        net_weights,
+    )?;
     let (first, last) = (profile.radials[0], profile.radials[points.len() - 1]);
     Ok(Revolution {
         surface: RevolvedSurface::Spline(surface),
-        map: RevolutionMap::spline(turn, rim.angles),
+        map: RevolutionMap::spline(turn, rim.angles, along),
         collapsed: CollapsedSides {
             v_start: tolerance.is_zero(first.radius),
             v_end: tolerance.is_zero(last.radius),
@@ -266,10 +281,232 @@ pub fn revolve_spline(
     let profile = Profile::new(curve.control_points(), &axis, tolerance)?;
     profile.check_crossing(tolerance)?;
     profile.check_extent(angle, tolerance)?;
+    spline_core(curve, None, &profile, &axis, turn, tolerance)
+}
+
+/// `revolve_spline`'s core for the profile `line`, as a cone or a conical band.
+fn cone(
+    line: &Line,
+    profile: &Profile,
+    axis: &Axis,
+    turn: ParameterRange,
+    tolerance: Tolerance,
+) -> Result<Revolution, ConstructError> {
+    let curve = NurbsCurve::from_line(line)?;
+    spline_core(&curve, None, profile, axis, turn, tolerance)
+}
+
+/// The range from `0` to `end`, whichever way round.
+fn between_zero_and(end: f64) -> Result<ParameterRange, ConstructError> {
+    Ok(ParameterRange::new(end.min(0.0), end.max(0.0))?)
+}
+
+/// A cylinder of the line's start's radius, with `v` along the axis from the
+/// start's foot.
+fn cylinder(
+    line: &Line,
+    profile: &Profile,
+    axis: &Axis,
+    turn: ParameterRange,
+    tolerance: Tolerance,
+) -> Result<Revolution, ConstructError> {
+    let start = profile.radials[0];
+    let rise = line.direction().dot(axis.z);
+    let length = line.domain().length();
+    // A start on the axis has no radial direction; the cylinder is then refused
+    // for its radius, as for any other that thin.
+    let hint = if start.radius > 0.0 {
+        start.arm
+    } else {
+        profile.x
+    };
+    let frame = Frame::new(start.foot, axis.z, hint, tolerance)?;
+    let cylinder = Cylinder::new(
+        frame,
+        start.radius,
+        turn,
+        between_zero_and(rise * length)?,
+        tolerance,
+    )?;
+    Ok(Revolution {
+        surface: RevolvedSurface::Cylinder(cylinder),
+        map: RevolutionMap::cylinder(turn, line.domain().start(), rise),
+        collapsed: CollapsedSides {
+            v_start: false,
+            v_end: false,
+        },
+        deviation: length * line.direction().cross(axis.z).length(),
+    })
+}
+
+/// The bounding box of the annular sector between the signed radii `rho_start`
+/// and `rho_end` and the angles `0` to `angle`, as `(u range, v range)`: the
+/// four corners, and each multiple of a quarter turn strictly inside the turn
+/// at the outer radius. The origin is not added.
+fn sector_box(rho_start: f64, rho_end: f64, angle: f64) -> ([f64; 2], [f64; 2]) {
+    let mut corners = Vec::with_capacity(8);
+    for rho in [rho_start, rho_end] {
+        let (sin, cos) = angle.sin_cos();
+        corners.extend([(rho, 0.0), (rho * cos, rho * sin)]);
+    }
+    let outer = rho_start.max(rho_end);
+    let mut quarter = 1;
+    while f64::from(quarter) * FRAC_PI_2 < angle {
+        let (x, y) = [(0.0, 1.0), (-1.0, 0.0), (0.0, -1.0), (1.0, 0.0)][(quarter as usize - 1) % 4];
+        corners.push((outer * x, outer * y));
+        quarter += 1;
+    }
+    let reach = |pick: fn(&(f64, f64)) -> f64| {
+        corners
+            .iter()
+            .map(pick)
+            .fold([f64::INFINITY, f64::NEG_INFINITY], |[lo, hi], c| {
+                [lo.min(c), hi.max(c)]
+            })
+    };
+    (reach(|c| c.0), reach(|c| c.1))
+}
+
+/// A plane in the profile's frame, with the sector box widened by the linear
+/// tolerance on each side, so that p-curves on its rim stay in its domain.
+fn plane(
+    line: &Line,
+    profile: &Profile,
+    axis: &Axis,
+    turn: ParameterRange,
+    tolerance: Tolerance,
+) -> Result<Revolution, ConstructError> {
+    let (rho_start, rho_end) = (profile.rho[0], profile.rho[1]);
+    let frame = Frame::new(profile.radials[0].foot, axis.z, profile.x, tolerance)?;
+    let (u, v) = sector_box(rho_start, rho_end, turn.end());
+    let widen =
+        |[lo, hi]: [f64; 2]| ParameterRange::new(lo - tolerance.linear(), hi + tolerance.linear());
+    let plane = Plane::new(frame, widen(u)?, widen(v)?, tolerance)?;
+    let length = line.domain().length();
+    Ok(Revolution {
+        surface: RevolvedSurface::Plane(plane),
+        map: RevolutionMap::plane(
+            turn,
+            line.domain().start(),
+            rho_start,
+            (rho_end - rho_start) / length,
+        ),
+        collapsed: CollapsedSides {
+            v_start: false,
+            v_end: false,
+        },
+        deviation: length * line.direction().dot(axis.z).abs(),
+    })
+}
+
+/// Turns `line` by `angle` radians about the line through `axis_origin` along
+/// `axis_direction`, whose own length is ignored.
+///
+/// The turn is counter-clockwise about the direction, from the line at angle 0;
+/// a clockwise turn is a turn about the reversed direction. `alpha` is the line's
+/// angle to the axis, `atan2(|d x z|, d . z)`. For `alpha` within the angular
+/// tolerance of 0 or pi (`<`) the surface is a [`Cylinder`] of the start's
+/// radius: its frame has the axis as `z`, never flipped, and the start's foot
+/// as origin; `u` is the angle and `v` runs from 0 to `(d . z) L`, below 0 for a
+/// line against the axis. For `alpha` within the angular tolerance of a right
+/// angle (`<`) it is a [`Plane`] in the profile's frame with the start's foot as
+/// origin, `x` along the farther end, and a domain that holds the swept sector
+/// widened by the linear tolerance on each side; the map is polar. The
+/// `deviation` is then the sideways error of taking the line as exactly parallel
+/// or perpendicular: `L |d x z|`, or `L |d . z|`. Any other line is a cone, a
+/// spline surface as for [`revolve_spline`] with `v` the line's own parameter.
+///
+/// A side is collapsed when its end of a cone is less than the linear tolerance
+/// from the axis (the apex). A cylinder and a plane have no collapsed sides; the
+/// centre of a disc is an inside point.
+///
+/// # Errors
+///
+/// As [`revolve_spline`] for a profile of the line's two ends (the crossing is
+/// tested at the ends, which is exact for a line); then, for a cylinder or a
+/// plane, whatever building it refuses, such as a radius under the linear
+/// tolerance; for a cone, `Nurbs(KnotOutOfRange)` for a domain end further from
+/// zero than `nurbs::MAX_KNOT`, then as for a spline.
+pub fn revolve_line(
+    line: &Line,
+    axis_origin: Point3,
+    axis_direction: Vector3,
+    angle: f64,
+    tolerance: Tolerance,
+) -> Result<Revolution, ConstructError> {
+    let axis = check_axis(axis_origin, axis_direction)?;
+    let turn = check_angle(angle)?;
+    let ends = [
+        line.evaluate(line.domain().start())?,
+        line.evaluate(line.domain().end())?,
+    ];
+    let profile = Profile::new(&ends, &axis, tolerance)?;
+    profile.check_crossing(tolerance)?;
+    profile.check_extent(angle, tolerance)?;
+    let d = line.direction();
+    let alpha = d.cross(axis.z).length().atan2(d.dot(axis.z));
+    if tolerance.is_parallel(alpha) {
+        cylinder(line, &profile, &axis, turn, tolerance)
+    } else if (alpha - FRAC_PI_2).abs() < tolerance.angular() {
+        plane(line, &profile, &axis, turn, tolerance)
+    } else {
+        cone(line, &profile, &axis, turn, tolerance)
+    }
+}
+
+/// The least signed distance from the axis, along `x`, of the points of the
+/// arc: at its ends and, if it is inside the arc, where the circle's radial
+/// direction is `-x`. Exact where the control points' bound is not.
+fn least_signed_radius(circle: &Circle, axis: &Axis, x: Vector3) -> Result<f64, ConstructError> {
+    let rho_at = |angle: f64| -> Result<f64, ConstructError> {
+        Ok(Radial::new(circle.evaluate(angle)?, axis)?.arm.dot(x))
+    };
+    let domain = circle.domain();
+    let mut least = rho_at(domain.start())?.min(rho_at(domain.end())?);
+    // The signed radius is `c + R m cos(angle - delta)`, least at `delta + pi`.
+    let frame = circle.frame();
+    let delta = frame.y_axis().dot(x).atan2(frame.x_axis().dot(x));
+    let base = delta + PI;
+    let angle = base + ((domain.start() - base) / TAU).ceil() * TAU;
+    if angle > domain.start() && angle < domain.end() {
+        least = least.min(rho_at(angle)?);
+    }
+    Ok(least)
+}
+
+/// Turns `circle` by `angle` radians about the line through `axis_origin` along
+/// `axis_direction`, whose own length is ignored, and gives the spline surface it
+/// sweeps: the torus, or the sphere for a half circle about a centre on the axis.
+///
+/// The surface is [`revolve_spline`]'s for the circle's spline
+/// ([`NurbsCurve::from_circle`]), so `v` is that spline's parameter, not the
+/// circle's angle: `nurbs::AngleMap::from_circle(circle)` gives one from the
+/// other. There is no `Sphere` or `Torus` shape yet.
+///
+/// # Errors
+///
+/// As [`revolve_spline`], after the angle and with `Nurbs(Overflow)` first for a
+/// circle too large to be a spline. The test for the far side of the axis is
+/// exact on the arc, not on the control points, whose corners reach further: the
+/// least signed distance of the arc, at its ends and where its radial direction
+/// is away from the profile's side, must be above minus the linear tolerance
+/// (`<=` crosses).
+pub fn revolve_circle(
+    circle: &Circle,
+    axis_origin: Point3,
+    axis_direction: Vector3,
+    angle: f64,
+    tolerance: Tolerance,
+) -> Result<Revolution, ConstructError> {
+    let axis = check_axis(axis_origin, axis_direction)?;
+    let turn = check_angle(angle)?;
+    let curve = NurbsCurve::from_circle(circle)?;
+    let profile = Profile::new(curve.control_points(), &axis, tolerance)?;
+    check_least(least_signed_radius(circle, &axis, profile.x)?, tolerance)?;
+    profile.check_extent(angle, tolerance)?;
     spline_core(
-        curve.knots(),
-        curve.control_points(),
-        curve.weights(),
+        &curve,
+        Some(AngleMap::from_circle(circle)),
         &profile,
         &axis,
         turn,

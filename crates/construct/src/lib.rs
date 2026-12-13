@@ -15,6 +15,15 @@
 //! control point must be strictly within [`PLANARITY_FRACTION`] of the linear
 //! tolerance of the plane.
 //!
+//! [`revolve_line`], [`revolve_circle`] and [`revolve_spline`] turn a profile
+//! about an axis. A line parallel to the axis gives a
+//! [`Cylinder`](geometry::Cylinder), a perpendicular one a
+//! [`Plane`](geometry::Plane) widened by the linear tolerance, and anything
+//! else a [`NurbsSurface`](nurbs::NurbsSurface) with `u` round the axis, the
+//! turn spline's own parameter (see `nurbs::AngleMap`), and `v` along the
+//! profile. A [`RevolutionMap`] says where the turned profile lies, and
+//! [`CollapsedSides`] which ends of the profile are on the axis.
+//!
 //! # Frames along a path
 //!
 //! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
@@ -120,4 +129,4 @@ pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_fr
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
-pub use revolve::revolve_spline;
+pub use revolve::{revolve_circle, revolve_line, revolve_spline};
