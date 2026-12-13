@@ -216,3 +216,15 @@ New tests in the same file: `a_surface_or_p_curve_without_a_record_has_none`, `a
 **F. Test shapes in `nurbs`, `shape-checks` and `step`.** `Spline` and `Extrusion` in `shape-checks/tests/splines.rs`, and `Anonymous` and `AnonymousPlane` in `step/tests/export.rs`, add the same `as_any` as in B. `Wrong` and `WrongSurface` in `shape-checks/tests/splines.rs`, and `Flat` and `Unbroken` in `nurbs/tests/contract.rs`, borrow the shape they wrap, so they cannot return `self` and return `&()`, which `records` does not know. None of these tests reads a record from them. No test body changed.
 
 **G. Imports in `step`'s tests.** `import.rs`, `import_holes.rs`, `import_placement.rs` and `import_seam.rs` import the record types from `records`. Same checks.
+
+## One-sided partials at a domain start — 2026-12-13
+
+`check_surface_breaks` in `crates/shape-checks` asked for the side before a point
+in both parameters, also where one of them was at the start of its domain. The
+`Surface` trait refuses that side there, so every correct surface with breaks
+failed the check. It now asks for the side after in that case.
+
+The bug went unnoticed because the one test surface with breaks, `Extrusion` in
+`crates/shape-checks/tests/splines.rs`, ignored its `v` side. It now refuses a side
+that leaves the domain in either parameter, as the trait requires, and fails with
+the old check. No assertion changed.

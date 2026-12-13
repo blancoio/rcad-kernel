@@ -1,7 +1,7 @@
 use crate::NurbsError;
 use crate::shared::EvalError;
 use crate::wide::Real;
-use geometry::{ParameterRange, Side};
+use geometry::{GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Side};
 
 /// The highest degree accepted, as OpenCascade allows.
 pub const MAX_DEGREE: usize = 25;
@@ -183,6 +183,40 @@ impl KnotVector {
         Ok(above - 1)
     }
 
+    /// The distinct interior knots, ascending: where a derivative may jump.
+    pub(crate) fn interior(&self) -> Vec<f64> {
+        let p = self.degree;
+        let mut out: Vec<f64> = Vec::new();
+        for &k in &self.knots[p + 1..self.knots.len() - p - 1] {
+            if out.last() != Some(&k) {
+                out.push(k);
+            }
+        }
+        out
+    }
+
+    /// The side a derivative at `u` is taken from: `side` if it is given, and
+    /// otherwise `After`, or `Before` at the end of the domain. Fails if `u`
+    /// is outside the domain, and then if `side` leaves it.
+    pub(crate) fn side_at(&self, u: f64, side: Option<Side>) -> Result<Side, GeometryError> {
+        let domain = self.domain;
+        domain.check(u)?;
+        match side {
+            Some(side) => {
+                let leaves = match side {
+                    Side::After => u == domain.end(),
+                    Side::Before => u == domain.start(),
+                };
+                if leaves {
+                    return Err(GeometryError::SideOutOfDomain { parameter: u, side });
+                }
+                Ok(side)
+            }
+            None if u == domain.end() => Ok(Side::Before),
+            None => Ok(Side::After),
+        }
+    }
+
     /// The span whose polynomial piece gives the limit at `u` from `side`.
     ///
     /// `After` is [`span`](Self::span). `Before` is the span `i` with
@@ -246,6 +280,55 @@ impl KnotVector {
             rows[j] = n;
         }
         rows
+    }
+
+    /// The derivatives of order `0..=top` of the polynomial spline with the
+    /// local control points `a`, which have `M` components each, at a
+    /// parameter in `span`. Those of a higher order are left at 0.
+    ///
+    /// `rows` is [`basis_rows`](Self::basis_rows) at that parameter. `top` is
+    /// at most the degree and [`MAX_DERIVATIVE_ORDER`].
+    ///
+    /// The control points of each derivative are differences of those of the
+    /// one before (The NURBS Book, ch. 3), summed with the basis functions of
+    /// the lower degree.
+    pub(crate) fn differentiate<R: Real, const M: usize>(
+        &self,
+        span: usize,
+        rows: &[[R; MAX_DEGREE + 1]; MAX_DEGREE + 1],
+        mut a: [[R; M]; MAX_DEGREE + 1],
+        top: usize,
+    ) -> [[R; M]; MAX_DERIVATIVE_ORDER + 1] {
+        let t = &self.knots;
+        let p = self.degree;
+        let first = span - p;
+        let mut out = [[R::ZERO; M]; MAX_DERIVATIVE_ORDER + 1];
+        for k in 0..=top {
+            if k > 0 {
+                // The control points of the `k`-th derivative, from those of
+                // the one before: `(p - k + 1) / (t[g + p + 1] - t[g + k])`
+                // times the difference of neighbours. `first + i + k <= span` and
+                // `first + i + p + 1 >= span + 1`, so the knot interval
+                // holds the non-empty span and the divisor is positive.
+                let q = R::of((p - k + 1) as f64);
+                for i in 0..=p - k {
+                    let g = first + i;
+                    let scale = q.div(R::of(t[g + p + 1] - t[g + k]));
+                    for c in 0..M {
+                        a[i][c] = scale.mul(a[i + 1][c].sub(a[i][c]));
+                    }
+                }
+            }
+            // `rows[p - k][i]` is `N[first + k + i, p - k](u)`, the basis
+            // function the `i`-th differenced point goes with.
+            let basis = &rows[p - k];
+            for i in 0..=p - k {
+                for c in 0..M {
+                    out[k][c] = out[k][c].add(basis[i].mul(a[i][c]));
+                }
+            }
+        }
+        out
     }
 }
 
