@@ -84,6 +84,24 @@ or add an option for a strict load.
 
 **Source.** PR #73.
 
+### Coincidence check on a dense cluster of distinct vertices
+
+**Limit.** `validate_structure()` decides coincidence pair by pair, so k
+distinct vertices all within the tolerance of each other cost about k^2 exact
+comparisons: 16000 take about 2 s in release. Vertices at the same position
+cost one, and spread-out vertices a constant each.
+
+**When it matters.** A crafted or degenerate record with tens of thousands of
+distinct vertices packed inside one tolerance, which no modelling operation
+produces; `from_record` pays the same cost.
+
+**Option.** Accept a cluster as one clique without comparing its pairs when a
+bound proves its diameter under the tolerance, decided exactly (for example
+the exact distance between opposite corners of its bounding box). Otherwise,
+cap the vertices per grid cell in `from_record` and refuse the record.
+
+**Source.** Stress test of the topology freeze (coincidence speed fix).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
