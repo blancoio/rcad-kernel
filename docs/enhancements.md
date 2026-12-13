@@ -1344,3 +1344,46 @@ complete report.
 its own.
 
 **Source.** PR 164.
+
+### Joined reports cannot merge what the first step made
+
+**Limit.** `Report::join` fails with `JoinError::MergedFromMade` when the
+second step merges an entity that the first step made, because it cannot know
+the role of the merged one.
+
+**When it matters.** When an operation made of several steps merges its own
+new faces at the end, for example two caps on one plane.
+
+**Options**
+
+1. **The second step says `Made`**, with a role, and marks the sources
+   removed. Recommended; it works today.
+2. **A function passed to `join`** that picks the role from those of the
+   sources.
+
+**Cost.** Option 1 is nothing here. Option 2 is one more argument, and a rule
+for a merge of a made entity with one of an operand.
+
+**Source.** PR #171.
+
+### Joining reports takes time cubic in the worst case
+
+**Limit.** `Report::join` copies, for each entity the second step made, the
+sources and request indices of every made entity it names. With `n` made
+entities in each step, each naming all `n` of the other step and `n` request
+indices, that is `n^3` work: about half a second at `n = 400` in release.
+
+**When it matters.** Only for a step that makes hundreds of entities, each
+from hundreds of others. Real operations name a few sources and a few request
+indices per entity, which makes the join close to linear.
+
+**Options**
+
+1. **Leave it** until a profile shows the join. Recommended.
+2. **Work out each first-step entity's sources and request indices once** per
+   join and share them, which makes the copy the only cost left.
+
+**Cost.** Option 2 is a cache inside `join` in `crates/kernel/src/join.rs`,
+with no change to the API.
+
+**Source.** PR #171.
