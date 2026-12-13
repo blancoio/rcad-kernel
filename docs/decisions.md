@@ -1178,3 +1178,18 @@ Task 29, second PR: the mismatch along a boundary.
 
 Task 29, third PR: tests on NURBS surfaces. Task 29 is complete.
 - They are in `nurbs`, which can see both crates. Rejected: in `geometry`, which would need a dev-dependency on a crate above it.
+
+## PR #137 — 2026-12-13
+
+Task 33, first part: parameters for a grid.
+- A step between two lines of a grid counts as its length to the exponent, summed over all lines, and the sums are divided by the total. Rejected: the mean of each line's own parameters, as in The NURBS Book, ch. 9 (cited from memory), which gives a short line the weight of a long one, so that a pole spread by rounding adds noise or fails; the first line's parameters for all, which is wrong where lines differ; and leaving out lines that are exactly one point, which does nothing for those that nearly are.
+- A step that moves no point in any line is an error at every exponent. Rejected: accepting it at exponent 0, where its parameter would differ, since the grid then has one line twice.
+- A fault in the parameters of a grid is one error, `GridParameters { direction, fault }`. Rejected: the curve's variants, which do not name a direction; each of them twice; and a boxed error inside, since `FitError` is `Copy`.
+
+## PR #138 — 2026-12-13
+
+Task 33, second part: the least-squares surface on given knots.
+- The fit is every line along `v`, then every column of the result along `u`, which is the exact minimiser of the whole problem, since its matrix is a Kronecker product. Rejected: one system over all control points, which needs a new solver for the same answer.
+- All boundaries are free. Rejected: fixed corners or boundary curves, since the minimiser with them does not split into two directions, and plan.md asks for none.
+  Revisit: if phase 4 needs a fitted surface to meet its neighbours at an edge.
+- No separate function to interpolate a grid. Rejected: one that chooses the knots too. This function with as many parameters as control points interpolates.
