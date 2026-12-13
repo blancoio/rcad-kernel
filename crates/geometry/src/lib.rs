@@ -14,6 +14,7 @@ mod boundary;
 mod bounding_box;
 mod circle;
 mod circle2;
+mod cone;
 mod curve;
 mod curve2;
 mod cylinder;
@@ -37,6 +38,7 @@ pub use boundary::{BoundarySide, CurvatureMismatch, PathSide, WorstSample, curva
 pub use bounding_box::BoundingBox;
 pub use circle::Circle;
 pub use circle2::{Circle2, Winding};
+pub use cone::Cone;
 pub use curve::Curve;
 pub use curve2::Curve2;
 pub use cylinder::Cylinder;
