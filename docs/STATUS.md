@@ -66,10 +66,11 @@ stands is in [usage.md](usage.md).
   free edge and names it; a sheet may be open or closed, and
   `validate_structure()` does not read the kind. Until B6, an open body is
   exported to STEP as a closed solid. T1 lets a vertex or an edge store a
-  linear tolerance of its own, saved in the record; `Tolerance::with_linear_at_least`
-  combines it with the session's, and nothing reads it yet (T2 does). The arc box code of `Circle` is now
-  shared with `Ellipse`, a curve with a frame, two radii and the ellipse's own
-  angle as its parameter, with its record. STEP export refuses it by name
+  linear tolerance of its own, saved in the record;
+  `Tolerance::with_linear_at_least` combines it with the session's, and nothing
+  reads it yet (T2 does). The arc box code of `Circle` is now shared with
+  `Ellipse`, a curve with a frame, two radii and the ellipse's own angle as its
+  parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
   and `validate()` now judges the winding of a loop of one `Ellipse2` edge,
   exactly. `Curve2Record::build` now
@@ -122,10 +123,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   out. `LoadError` (non-exhaustive) gains `InvalidTolerance(StableId)`.
   No operator changes a value it keeps, and nothing reads the values yet.
   `step`: the import sets `None` on every vertex and edge.
-- `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear value to a
-  given one if that is larger, keeps the angular value, and refuses a value that is
-  not positive and finite with `ToleranceError::NotPositiveFinite`. Nothing else
-  changed.
+- `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear
+  value to a given one if that is larger, keeps the angular value, and refuses
+  a value that is not positive and finite with
+  `ToleranceError::NotPositiveFinite`. Nothing else changed.
 - `topology`: `BodyKind` (`Solid` or `Sheet`, non-exhaustive) is new, with
   `Body::kind` and `Body::set_kind`. A new body is a solid. Breaking:
   `BodyRecord` has a `kind` field, so a struct literal needs it. JSON is
