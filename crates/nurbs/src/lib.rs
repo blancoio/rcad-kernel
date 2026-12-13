@@ -1,5 +1,5 @@
-//! B-spline and NURBS curves: knot vectors, de Boor evaluation, rational
-//! derivatives, and the basis-function values that fitting needs.
+//! B-spline and NURBS curves and surfaces: knot vectors, de Boor evaluation,
+//! rational derivatives, and the basis-function values that fitting needs.
 //!
 //! [`KnotVector`] checks and indexes a clamped knot list. [`NurbsCurve`] is a
 //! rational curve in model space and implements [`geometry::Curve`];
@@ -16,7 +16,11 @@
 //! that are not clamped, such as uniform and periodic ones, and returns the
 //! clamped curve with the same shape.
 //!
-//! Through the traits, every distinct interior knot is a break, with
+//! [`NurbsSurface`] is a rational tensor-product surface in model space, with
+//! its own degree and knots in each parameter. It gives points, by de Boor's
+//! algorithm in `v` and then in `u`.
+//!
+//! Through the curve traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
 //! [`NurbsError`] from the inherent methods and as
@@ -51,9 +55,11 @@ mod insert;
 mod knots;
 mod restrict;
 mod shared;
+mod surface;
 mod wide;
 
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};
+pub use surface::NurbsSurface;

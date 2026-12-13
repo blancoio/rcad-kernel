@@ -552,6 +552,73 @@ impl Surface for WrongSurface<'_> {
     }
 }
 
+/// A surface that lists a break in each direction, with its points just before
+/// one of them moved by `gap`.
+struct Torn<'a> {
+    inner: &'a Extrusion,
+    in_v: bool,
+    gap: f64,
+}
+
+impl Surface for Torn<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        self.inner.u_domain()
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        self.inner.v_domain()
+    }
+
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        self.inner.evaluate(u, v)
+    }
+
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.inner.derivatives(u, v, order)
+    }
+
+    fn derivatives_from(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        let d = self.inner.derivatives_from(u, v, order, u_side, v_side)?;
+        let (t, side) = if self.in_v { (v, v_side) } else { (u, u_side) };
+        let torn = t == self.inner.spline.param && side == Side::Before;
+        let gap = Vector3::new(0.0, 0.0, if torn { self.gap } else { 0.0 });
+        SurfaceDerivatives::from_fn(d.point() + gap, order, |i, j| d.get(i, j).unwrap())
+    }
+
+    fn u_breaks(&self) -> Vec<f64> {
+        vec![self.inner.spline.param]
+    }
+
+    fn v_breaks(&self) -> Vec<f64> {
+        vec![self.inner.spline.param]
+    }
+
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        self.inner.normal(u, v)
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.inner.bounding_box()
+    }
+}
+
 const SURFACE_SIZES: [(f64, f64); 4] = [(1.0, 1.0), (1e-3, 1.0), (1e4, 1.0), (1.0, 1e-3)];
 
 #[test]
@@ -598,6 +665,20 @@ fn a_wrong_partial_is_rejected_in_each_direction_at_every_size() {
                 surface_fault(&wrong, 3, 0.1 * size).is_some(),
                 "partial {partial:?}, size {size}, parameter scale {param}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_gap_just_before_a_break_is_rejected_in_each_direction() {
+    for (size, param) in SURFACE_SIZES {
+        let inner = &Extrusion {
+            spline: Spline::new(size, param),
+        };
+        for in_v in [false, true] {
+            let fault = |gap| surface_fault(&Torn { inner, in_v, gap }, 3, 0.1 * size);
+            assert_eq!(fault(0.0), None, "size {size}, in v: {in_v}");
+            assert!(fault(1e-6 * size).is_some(), "size {size}, in v: {in_v}");
         }
     }
 }
