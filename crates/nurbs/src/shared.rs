@@ -151,15 +151,7 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
 
     /// The distinct interior knots, ascending: where a derivative may jump.
     pub(crate) fn breaks(&self) -> Vec<f64> {
-        let p = self.knots.degree();
-        let t = self.knots.as_slice();
-        let mut out: Vec<f64> = Vec::new();
-        for &k in &t[p + 1..t.len() - p - 1] {
-            if out.last() != Some(&k) {
-                out.push(k);
-            }
-        }
-        out
+        self.knots.interior()
     }
 
     /// The point at `u` and its derivatives up to `order`, as the limit from
@@ -174,22 +166,7 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
         order: usize,
         side: Option<Side>,
     ) -> Result<(P, Derivatives<N>), GeometryError> {
-        let domain = self.knots.domain();
-        domain.check(u)?;
-        let side = match side {
-            Some(side) => {
-                let leaves = match side {
-                    Side::After => u == domain.end(),
-                    Side::Before => u == domain.start(),
-                };
-                if leaves {
-                    return Err(GeometryError::SideOutOfDomain { parameter: u, side });
-                }
-                side
-            }
-            None if u == domain.end() => Side::Before,
-            None => Side::After,
-        };
+        let side = self.knots.side_at(u, side)?;
         if order > MAX_DERIVATIVE_ORDER {
             return Err(GeometryError::UnsupportedDerivativeOrder {
                 requested: order,
@@ -256,54 +233,26 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
         w: &[f64; MAX_DEGREE + 1],
         largest: f64,
     ) -> Derivatives<N> {
-        let t = self.knots.as_slice();
         let p = self.knots.degree();
-        let first = span - p;
 
         // Homogeneous local control points, scaled and moved as above.
         let mut a = [[R::ZERO; N]; MAX_DEGREE + 1];
-        let mut b = [R::ZERO; MAX_DEGREE + 1];
+        let mut b = [[R::ZERO; 1]; MAX_DEGREE + 1];
         for j in 0..=p {
-            b[j] = R::of(w[j]).div(R::of(largest));
+            let w = R::of(w[j]).div(R::of(largest));
+            b[j] = [w];
             for c in 0..N {
-                a[j][c] = b[j].mul(R::of(d[j][c]).sub(R::of(d[0][c])));
+                a[j][c] = w.mul(R::of(d[j][c]).sub(R::of(d[0][c])));
             }
         }
 
         let rows = self.knots.basis_rows::<R>(span, u);
         let top = order.min(p);
         // `A^(k)` and `W^(k)` for `k <= top`; above the degree both are 0.
-        let mut ak = [[R::ZERO; N]; MAX_DERIVATIVE_ORDER + 1];
-        let mut wk = [R::ZERO; MAX_DERIVATIVE_ORDER + 1];
-        for k in 0..=top {
-            if k > 0 {
-                // The control points of the `k`-th derivative, from those of
-                // the one before: `(p - k + 1) / (t[g + p + 1] - t[g + k])`
-                // times the difference of neighbours. `first + i + k <= span` and
-                // `first + i + p + 1 >= span + 1`, so the knot interval
-                // holds the non-empty span and the divisor is positive.
-                let q = R::of((p - k + 1) as f64);
-                for i in 0..=p - k {
-                    let g = first + i;
-                    let scale = q.div(R::of(t[g + p + 1] - t[g + k]));
-                    for c in 0..N {
-                        a[i][c] = scale.mul(a[i + 1][c].sub(a[i][c]));
-                    }
-                    b[i] = scale.mul(b[i + 1].sub(b[i]));
-                }
-            }
-            // `rows[p - k][i]` is `N[first + k + i, p - k](u)`, the basis
-            // function the `i`-th differenced point goes with.
-            let basis = &rows[p - k];
-            for i in 0..=p - k {
-                for c in 0..N {
-                    ak[k][c] = ak[k][c].add(basis[i].mul(a[i][c]));
-                }
-                wk[k] = wk[k].add(basis[i].mul(b[i]));
-            }
-        }
+        let ak = self.knots.differentiate(span, &rows, a, top);
+        let wk = self.knots.differentiate(span, &rows, b, top);
 
-        let w0 = wk[0];
+        let w0 = wk[0][0];
         // `C`'s derivatives, with the moved point itself at 0.
         let mut ck = [[R::ZERO; N]; MAX_DERIVATIVE_ORDER + 1];
         for c in 0..N {
@@ -317,9 +266,9 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
             for i in (1..=k).rev() {
                 binom[i] += binom[i - 1];
             }
-            let mut v = if k <= top { ak[k] } else { [R::ZERO; N] };
+            let mut v = ak[k];
             for i in 1..=k.min(top) {
-                let f = R::of(binom[i]).mul(wk[i]);
+                let f = R::of(binom[i]).mul(wk[i][0]);
                 for c in 0..N {
                     v[c] = v[c].sub(f.mul(ck[k - i][c]));
                 }
