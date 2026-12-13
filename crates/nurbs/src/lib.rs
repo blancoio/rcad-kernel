@@ -38,6 +38,8 @@
 //!
 //! `find_creases` finds the breaks of a curve where the two sides meet at a
 //! sharp angle, and `split_at_creases` cuts the curve there.
+//! `find_surface_creases` does the same for the `u` and `v` breaks of a
+//! surface, by the angle between the normals on the two sides.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -85,7 +87,10 @@ mod wide;
 mod with_start;
 
 pub use angle_map::AngleMap;
-pub use crease::{Crease, CreaseError, angle_between, break_angle, find_creases};
+pub use crease::{
+    CREASE_SAMPLES_PER_SPAN, Crease, CreaseError, SurfaceCrease, SurfaceCreases, SurfaceDirection,
+    angle_between, break_angle, find_creases, find_surface_creases,
+};
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;

@@ -63,7 +63,8 @@ stands is in [usage.md](usage.md).
   curve or p-curve can be reversed on its own domain, two curves that meet end
   to start can be joined into one, and a closed curve can be made to start at
   another point. P4-3 is done: a knot can be removed from a curve within a
-  bound on the change. P4-5 so far finds the creases of a curve and cuts it there.
+  bound on the change. P4-5 so far finds the creases of a curve and cuts it there,
+  and finds those of a surface.
   No operation on bodies is written yet. P4-7 is done:
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
@@ -77,7 +78,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1652 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1666 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
