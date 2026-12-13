@@ -252,3 +252,39 @@ fn rmax_is_the_largest_over_all_the_ends() {
         assert_eq!(loops[0][1] != before[1], snapped, "r {r:e}");
     }
 }
+
+// The widest rim is at the far end of a p-curve, and nowhere else: `A` lies
+// at `v = 0` (radius 1), and `B` climbs from `v = 0` to `v = 1` with its
+// parameter, so only `B`'s end gives `rmax = 1 + tan(half_angle)`. The slack
+// is `linear / rmax`: one step under it snaps, at it and one step over do
+// not. With the end left out, `rmax` would be 1 and all three would snap.
+#[test]
+fn rmax_counts_the_far_end_of_a_p_curve() {
+    let linear = pow2(-20);
+    let t = tol(linear);
+    let c = cone(t);
+    let slack = linear / radius_at(&c, 1.0);
+    for r in [slack.next_down(), slack, slack.next_up()] {
+        for constant in [false, true] {
+            let a = arc(-1.0, 0.0, 1.0);
+            let s0 = -r;
+            let b = if constant {
+                pc((s0, 0.0), (0.0, 1.0), 1.0)
+            } else {
+                pc((s0, 0.0), (0.25, 1.0), 1.0)
+            };
+            let before = vec![a, b];
+            let mut loops = vec![before.clone()];
+            let (u, _) = place(&c, &mut loops, &mut vec![], t).unwrap();
+            let what = format!("r {r:e} slack {slack:e} constant {constant}");
+            assert_eq!(loops[0][0], before[0], "A is not moved: {what}");
+            assert_eq!(u.0, -1.0, "{what}");
+            if r < slack {
+                let expected = if constant { 0.0 } else { s0 + on_angle_grid(r) };
+                assert_eq!(origin_u(&loops[0][1]), expected, "snapped: {what}");
+            } else {
+                assert_eq!(loops[0][1], before[1], "not snapped: {what}");
+            }
+        }
+    }
+}
