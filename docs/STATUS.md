@@ -44,8 +44,9 @@ stands is in [usage.md](usage.md).
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
   operator can make one yet
-- [ ] Phase 4, construction operations: groundwork started, in the shared
-  tracks and phase 3. No operation is written yet
+- [ ] Phase 4, construction operations: task P4-1 is half in. A line or a circle
+  can be made a spline, and the map between its parameter and the circle's
+  angle is public. No operation is written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -54,7 +55,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1112 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1139 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -131,3 +132,4 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `Body::record` return it for a free halfedge. Records and JSON are unchanged.
 - `nurbs`: `NurbsSurface` implements `Surface`. Partials to order 16 for any degrees, a break at each distinct interior knot, `normal` along `S_u x S_v` (`UndefinedNormal` at a zero partial or a sine of 16 EPSILON or less), and the control points' box. `checked_normal` is the trait's own. Until the next PR, `derivatives` and `normal` return `Overflow` where the weights that act are more than 2^100 apart. `SurfaceRecord::of` still gives `None` for it. Nothing else changed.
 - `nurbs`: `NurbsSurface` derivatives and normals now handle any positive finite weights, including subnormal and near-`MAX` ones and weights further apart than an `f64` ratio can hold; ordinary weights give the same bits as before. They returned `Overflow` for weights over 2^100 apart; now `Overflow` means a partial, or the terms it is summed from, is too large for an `f64`. Nothing else changed.
+- `nurbs`: `NurbsCurve::from_line` and `NurbsCurve::from_circle` are new, and so is `AngleMap` (`from_circle`, `domain`, `joins`, `angle_at`, `parameter_at`). A circle's spline has the circle's domain but not its angle as parameter; `AngleMap` converts. `nurbs` uses `numeric` in its tests. Nothing else changed.

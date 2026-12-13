@@ -435,6 +435,19 @@ the exact partials are parallel and the rounded ones are not quite.
 
 **Source.** PR #121.
 
+### Strict order of the angle map at neighbouring values
+
+**Limit.** `AngleMap` increases, but only to rounding. Between two adjacent `f64` values the computed map sometimes steps back: 0.2% of 2.3 million pairs tried. The error against the exact map stays under 1.3 EPSILON of the angle's size (at least 1).
+
+**When it matters.** Only to a caller that relies on strict order between adjacent values, for example a root finder bracketing at the last digit.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Clamp each result to its neighbour's,** which costs a second evaluation per call.
+
+**Source.** PR #123.
+
 ## STEP
 
 ### Checking against a real reader

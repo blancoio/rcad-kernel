@@ -9,4 +9,5 @@ publish.workspace = true
 geometry.workspace = true
 
 [dev-dependencies]
+numeric.workspace = true
 shape-checks.workspace = true

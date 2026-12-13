@@ -21,6 +21,10 @@
 //! [`geometry::Surface`]: points by de Boor's algorithm in `v` and then in
 //! `u`, every mixed partial, and the unit normal.
 //!
+//! [`NurbsCurve::from_line`] and [`NurbsCurve::from_circle`] turn the analytic
+//! shapes into splines. A circle's spline has the circle's points and domain,
+//! but its parameter is not the angle: [`AngleMap`] gives one from the other.
+//!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
@@ -48,6 +52,8 @@
 //! # Ok::<(), nurbs::NurbsError>(())
 //! ```
 
+mod analytic;
+mod angle_map;
 mod curve;
 mod curve2;
 mod deboor;
@@ -59,6 +65,7 @@ mod shared;
 mod surface;
 mod wide;
 
+pub use angle_map::AngleMap;
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
