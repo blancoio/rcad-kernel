@@ -4,18 +4,17 @@
 //! (`tests/free_halfedges.rs`): moving them to a shared module would edit that
 //! file (decisions.md; revisit when B3's `tests/support` lands).
 //!
-//! The expected links are in `oracle/tables.py` (output `oracle/tables.out`),
-//! worked out twice (by the rule `origin' = origin of twin, next' = prev,
-//! prev' = next`, and by reversing each cycle list) and checked for
-//! consistency there; the constants below are its output, pasted. Conventions
-//! as B2's: an edge is numbered by and owned by its lower halfedge; a vertex's
-//! outgoing halfedge is its first halfedge by index. The free-cycle counts are
-//! counted by hand: square 1, annulus 2, tube 2, open box 1, closed box 0,
+//! The expected links were worked out twice, by the rule `origin' = origin
+//! of twin, next' = prev, prev' = next` and by reversing each cycle list, and
+//! the two agree; the constants below are the result. Conventions as B2's:
+//! an edge is numbered by and owned by its lower halfedge; a vertex's outgoing
+//! halfedge is its first halfedge by index. The free-cycle counts are counted
+//! by hand: square 1, annulus 2, tube 2, open box 1, closed box 0,
 //! punctured torus 1; cycle lengths: square 4, annulus 2 and 2, tube 1 and 1,
 //! open box 4, closed box none, punctured torus 4. Free halfedges per vertex
 //! are at most 1 (the pinch rule).
 //!
-//! Written before the implementation, against the spec (sections 2, 4.3, 5).
+//! Written before the implementation, against a stub.
 
 use geometry::{Point2, Point3, Vector2, Vector3};
 use numeric::Tolerance;
@@ -275,7 +274,7 @@ fn punctured_torus() -> Table {
     )
 }
 
-// Worked out in `oracle/tables.py` (output in `oracle/tables.out`). For each table: the origin, `next`
+// Worked out by both rules above. For each table: the origin, `next`
 // and `prev` of every halfedge after inversion; the halfedge of each edge, in
 // the order of the edges' lower halfedge; the outgoing halfedge of each vertex.
 const SQUARE_ORIGINS: [usize; 8] = [1, 2, 3, 0, 0, 1, 2, 3];

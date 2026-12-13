@@ -4,12 +4,12 @@
 //! halfedges; a loop of four), and one with a hole.
 //!
 //! The expected links of `one_edge_swaps_its_ends` and `a_path_...` are worked
-//! out by hand in `oracle/small.py` and `oracle/path.py` (by the rule
-//! `origin' = origin of twin, next' = prev, prev' = next`, and by reversing the
-//! cycle), and are repeated in the comments here. The hole case compares each
+//! out by hand, by the rule `origin' = origin of twin, next' = prev,
+//! prev' = next` and by reversing the cycle, and are repeated in the comments
+//! here. The hole case compares each
 //! cycle with itself reversed from the same start.
 //!
-//! Written before the implementation, against the spec (sections 2, 4.3, 5).
+//! Written before the implementation, against a stub.
 
 use geometry::{
     Curve, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3,
@@ -116,7 +116,7 @@ fn a_lone_vertex_face_changes_only_its_sense() {
 
 // Two halfedges, one loop: `a` from A to B and `b` back. Each is the other's
 // `next` and `prev` already, so only the origins and the two edge and vertex
-// links change. From `oracle/small.py`: origin(a) = B, origin(b) = A;
+// links change. By hand: origin(a) = B, origin(b) = A;
 // next and prev of each are the other one; the edge's own halfedge is b;
 // A's outgoing is b and B's is a.
 #[test]
@@ -249,8 +249,8 @@ fn path() -> (Body, [Handle<HalfEdge>; 4]) {
     (body, [ab, bc, cb, ba])
 }
 
-// Four halfedges in the loop (the boundary after 0 and 2). Worked by hand in
-// `oracle/path.py`. Before: loop ab, bc, cb, ba; vertices A, B, C. After:
+// Four halfedges in the loop (the boundary after 0 and 2). Worked by hand.
+// Before: loop ab, bc, cb, ba; vertices A, B, C. After:
 //   origin: ab B, bc C, cb B, ba A
 //   next:   ab ba, bc ab, cb bc, ba cb     prev: ab bc, bc cb, cb ba, ba ab
 //   edge halfedges: ab/ba edge -> ba, bc/cb edge -> cb
