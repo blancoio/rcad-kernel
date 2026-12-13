@@ -60,6 +60,10 @@
   commit after opening the PR, so you can include the PR number.
 - Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
   what was rejected, why. Conclusions only — don't write out your reasoning.
+- Where a choice could reasonably go the other way later, add a line
+  `Revisit: <what would make us change it>; <where and how the change would
+  be made>`. A decision that is cheap to reverse says so; one that is not
+  names what it would cost.
 - To add to or correct the entry of an earlier PR, leave its text as it is and
   append a paragraph to that entry: `Edit (YYYY-MM-DD): ...`.
 - Several tasks in docs/plan.md carry an explicit decision, not just code —
