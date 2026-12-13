@@ -279,7 +279,7 @@ by `check_normal` as a failure.
 
 **Cost.** Small for option 1; G6 owns option 3.
 
-**Source.** PR #N, task G5.
+**Source.** PR #PRNUM, task G5.
 
 ## Numerics
 
