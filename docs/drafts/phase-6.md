@@ -3,7 +3,8 @@
 > **Draft. Not approved.** docs/plan.md and docs/design.md change only when the
 > owner approves the text (section 13 has the exact wording). Every task is
 > provisional: plan.md says to decompose a phase only once the one before it is
-> done, and phases 4, 5 and the features phase are still drafts.
+> done. Phase 4's first-version tasks are in plan.md (PR #107), and so is P6-1 from
+> this file, where plan.md holds. The features phase is still a draft.
 
 Written on 2026-12-12. Claims about today's code were checked against `main` at
 `86ab0bf`.

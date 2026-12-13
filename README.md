@@ -46,10 +46,12 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
+| 🚧 | NURBS curves with knot insertion, and the solver for fitting. Surfaces and fitting itself come next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Extruded, revolved, lofted and swept bodies (groundwork started) | Phase 4 |
-| 💤 | Booleans, a feature tree, tessellation | Phases 5–7 |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (first task done) | Shared tracks |
+| 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
+| 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
+| 💤 | A feature tree, tessellation | Phases 6–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
 progress lands on `gpullela/dev` first; its
@@ -149,15 +151,20 @@ flowchart LR
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
-    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
+    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>knot insertion<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
+    checks["<b>shape-checks</b><br/>test support, never published"]
     numeric --> geometry --> records --> topology
     geometry --> nurbs --> fit
     geometry --> fit
+    records --> step
     topology --> step
     topology --> kernel
+    geometry --> checks
+    checks -.->|tests only| nurbs
+    checks -.->|tests only| geometry
 ```
 
 | Crate | Holds |
@@ -165,13 +172,14 @@ flowchart LR
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve |
-| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation and derivatives |
-| [`fit`](crates/fit) 🚧 | Fitting splines to points: parameters, the least-squares solver and its checks |
+| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives and knot insertion |
+| [`fit`](crates/fit) 🚧 | Groundwork for fitting splines to points: parameters, the least-squares solver and its checks. No fitting function yet |
+| [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 | [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
 
-Planned crates: `construct`, `intersect` and `tessellate`.
+Every crate sets `publish = false`; none is released. Planned crates: `construct`, `intersect` and `tessellate`.
 
 ## Roadmap
 
@@ -179,16 +187,20 @@ Planned crates: `construct`, `intersect` and `tessellate`.
 flowchart LR
     p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates ✅"]
     p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
+    p1 --> shared["Shared tracks<br/>tolerance, topology, geometry 🚧"]
+    shared --> p4
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
-    p2 --> p5["Phase 5<br/>Booleans"]
+    p2 --> p5["Phase 5<br/>Booleans 🔜"]
     p3 --> p4["Phase 4<br/>lofts, sweeps 🚧"]
     p4 --> p5
     p5 --> p6["Phase 6<br/>feature tree"]
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phase 2 and the STEP track are done (✅). Phases 3 and 4 are in
-progress (🚧); phase 4 has only its groundwork so far.
+Phases 1 and 2 and the STEP track are done (✅). Phases 3 and 4 and the shared
+tracks are in progress (🚧): phase 3 and the shared tracks run side by side,
+and phase 4 has all its tasks planned but only groundwork started. Phase 5 is
+planned (🔜) and not started.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
@@ -208,8 +220,9 @@ cargo test --all-features --workspace
 ```
 
 Plain `cargo test` skips the tests that need the `serde` feature. CI also runs
-the tests on macOS, Windows and 32-bit Linux (i686), and builds for
-`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`.
+the tests on macOS, Windows and 32-bit Linux (i686), builds for
+`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`,
+and runs `cargo deny` on licences, bans and sources.
 
 ## Contributing and licence
 

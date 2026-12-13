@@ -5,8 +5,9 @@
 > agreed to a phase for five operations: fillets, chamfers, offsets, shelling
 > and draft. Everything in section 9 is a proposal beyond that.
 
-Written on 2026-12-12 against `c8c4d0b`. Phases 4 and 5 and the tracks are still
-drafts, so this plans on top of text, not code.
+Written on 2026-12-12 against `c8c4d0b`. Phase 4's
+first-version tasks and part of the tracks are in plan.md (PRs #105 and #107), but
+only S0 is built. So this plans on top of text, not code.
 
 > **Every task here is provisional.** plan.md says to decompose a phase only
 > once the one before it is done. Section 11 says what to recheck then.

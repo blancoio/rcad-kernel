@@ -3,7 +3,12 @@
 //! This crate sits above `geometry`, so a shape cannot name its own record.
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
-//! know has no record.
+//! know has no record. It knows `geometry`'s lines, circles, planes and
+//! cylinders, and the p-curves `Line2` and `Circle2`; a `nurbs` curve has no
+//! record yet.
+//!
+//! With the `serde` feature the records can be saved and loaded. It is off by
+//! default, so the crate has no third-party dependency unless it is asked for.
 //!
 //! A record holds what the shape's constructor takes, not what the shape
 //! stores, so building one goes through that constructor and its checks.
