@@ -440,19 +440,19 @@ impl Surface for Extrusion {
         v: f64,
         order: usize,
         u_side: Side,
-        _v_side: Side,
+        v_side: Side,
     ) -> Result<SurfaceDerivatives, GeometryError> {
-        self.u_domain().check(u)?;
-        self.v_domain().check(v)?;
-        let leaves = match u_side {
-            Side::After => u == self.u_domain().end(),
-            Side::Before => u == 0.0,
-        };
-        if leaves {
-            return Err(GeometryError::SideOutOfDomain {
-                parameter: u,
-                side: u_side,
-            });
+        for (domain, parameter, side) in
+            [(self.u_domain(), u, u_side), (self.v_domain(), v, v_side)]
+        {
+            domain.check(parameter)?;
+            let leaves = match side {
+                Side::After => parameter == domain.end(),
+                Side::Before => parameter == domain.start(),
+            };
+            if leaves {
+                return Err(GeometryError::SideOutOfDomain { parameter, side });
+            }
         }
         self.at((u, v), order, u_side == Side::After)
     }

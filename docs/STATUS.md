@@ -22,7 +22,8 @@ stands is in [usage.md](usage.md).
   parameterization, a banded Givens QR solver with a rank check, and the
   Schoenberg-Whitney check. The records live in their own `records` crate.
   A curve can have knots inserted, be split, be restricted to a range, and be
-  made from unclamped knots. Next: surfaces, and fitting curves
+  made from unclamped knots. The shape checks accept a correct surface with
+  breaks, which NURBS surfaces need. Next: surfaces, and fitting curves
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
