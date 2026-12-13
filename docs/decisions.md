@@ -896,3 +896,12 @@ design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.
 - Every operation returns one shared kind of change report, with one entry for each entity of the result and one fate for each entity of the operands. The owner's choice. Rejected: a report type for each operation, which the feature tree would have to know one by one; and adding the shared one after phase 4 starts, which reopens every operation.
   Revisit: cheap until P4-21 is merged; after that it changes every operation's return type.
 - Groups 4 and 5 (import repair, file formats, rendering) are left for their own PR. Rejected: one PR for all five, which is too long to review and mixes in questions still open.
+
+## PR #105 — 2026-12-12
+
+plan.md takes the shared tasks that phase 4's first version waits for, from docs/drafts/tracks.md.
+- The tasks keep their draft labels (B1, T1, S3). Rejected: continuing plan.md's numbers, since the drafts refer to these tasks hundreds of times and every reader would need a table to match them.
+  Revisit: cheap until tasks are done and cited in merged PRs.
+- B7, which replaces the two-sided sheets, goes in although phase 4 doesn't wait for it, so that the body-kind work ends without two ways to store a sheet. Rejected: leaving it in the drafts.
+- S6 reads only patches bounded by constant-parameter edges, and fits the p-curve of an edge that runs along one with another parameter, such as a circle shared with a cylinder. Rejected: an exact line there, which is the right path at the wrong parameter; and trimmed patches now, which need phase 5's nearest-point search.
+  Revisit: when phase 5 has that search; trimmed patches become a task of their own.
