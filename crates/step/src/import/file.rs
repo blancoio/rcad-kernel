@@ -64,7 +64,7 @@ impl<'a> Inst<'a> {
     }
 
     /// Fails as unsupported unless the keyword is one of `allowed`.
-    pub fn expect(self, allowed: &[&str]) -> Result<Self, ImportError> {
+    pub fn one_of(self, allowed: &[&str]) -> Result<Self, ImportError> {
         if allowed.contains(&self.keyword) {
             Ok(self)
         } else {
@@ -160,14 +160,14 @@ fn as_real(v: &Value) -> Option<f64> {
 
 /// A `CARTESIAN_POINT` in three dimensions.
 pub(crate) fn point(file: &Part21File, id: InstanceId) -> Result<Point3, ImportError> {
-    let p = instance(file, id)?.expect(&["CARTESIAN_POINT"])?.arity(2)?;
+    let p = instance(file, id)?.one_of(&["CARTESIAN_POINT"])?.arity(2)?;
     let [x, y, z] = p.triple(1)?;
     Ok(Point3::new(x, y, z))
 }
 
 /// A `DIRECTION` in three dimensions, not yet normalized.
 pub(crate) fn direction(file: &Part21File, id: InstanceId) -> Result<Vector3, ImportError> {
-    let d = instance(file, id)?.expect(&["DIRECTION"])?.arity(2)?;
+    let d = instance(file, id)?.one_of(&["DIRECTION"])?.arity(2)?;
     let [x, y, z] = d.triple(1)?;
     Ok(Vector3::new(x, y, z))
 }

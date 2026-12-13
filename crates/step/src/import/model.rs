@@ -263,11 +263,11 @@ fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, Import
         if shell.keyword == "OPEN_SHELL" {
             return Err(root.malformed("a solid's shell must be closed"));
         }
-        shell.expect(&["CLOSED_SHELL"])?
+        shell.one_of(&["CLOSED_SHELL"])?
     } else {
         match root.references(1)?.as_slice() {
             [] => return Err(root.malformed("has no shell")),
-            [only] => instance(file, *only)?.expect(&["OPEN_SHELL", "CLOSED_SHELL"])?,
+            [only] => instance(file, *only)?.one_of(&["OPEN_SHELL", "CLOSED_SHELL"])?,
             _ => return Err(ImportError::MultipleShells { instance: root.id }),
         }
     };
@@ -277,7 +277,7 @@ fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, Import
 /// A placement's origin and axes, as the file gives them.
 pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, ImportError> {
     let p = instance(file, id)?
-        .expect(&["AXIS2_PLACEMENT_3D"])?
+        .one_of(&["AXIS2_PLACEMENT_3D"])?
         .arity(4)?;
     Ok(Placement {
         origin: file::point(file, p.reference(1)?)?,
@@ -289,10 +289,10 @@ pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, 
 impl Reader<'_> {
     fn face(&mut self, id: InstanceId) -> Result<(), ImportError> {
         let face = instance(self.file, id)?
-            .expect(&["ADVANCED_FACE"])?
+            .one_of(&["ADVANCED_FACE"])?
             .arity(4)?;
         let surface_inst =
-            instance(self.file, face.reference(2)?)?.expect(&["PLANE", "CYLINDRICAL_SURFACE"])?;
+            instance(self.file, face.reference(2)?)?.one_of(&["PLANE", "CYLINDRICAL_SURFACE"])?;
         let surface = match surface_inst.keyword {
             "PLANE" => {
                 SurfaceShape::Plane(placement(self.file, surface_inst.arity(2)?.reference(1)?)?)
@@ -312,7 +312,7 @@ impl Reader<'_> {
         let mut holes = Vec::new();
         for bound in face.references(1)? {
             let bound = instance(self.file, bound)?
-                .expect(&["FACE_OUTER_BOUND", "FACE_BOUND"])?
+                .one_of(&["FACE_OUTER_BOUND", "FACE_BOUND"])?
                 .arity(3)?;
             if bound.keyword == "FACE_OUTER_BOUND" {
                 outer.push(bound);
@@ -347,7 +347,7 @@ impl Reader<'_> {
     fn bound(&mut self, bound: Inst<'_>, face: usize) -> Result<usize, ImportError> {
         let along_loop = bound.boolean(2)?;
         let inst = instance(self.file, bound.reference(1)?)?
-            .expect(&["EDGE_LOOP", "VERTEX_LOOP"])?
+            .one_of(&["EDGE_LOOP", "VERTEX_LOOP"])?
             .arity(2)?;
         let index = self.loops.len();
         let boundary = if inst.keyword == "VERTEX_LOOP" {
@@ -413,7 +413,7 @@ impl Reader<'_> {
 
     fn oriented_edge(&mut self, id: InstanceId) -> Result<Use, ImportError> {
         let oriented = instance(self.file, id)?
-            .expect(&["ORIENTED_EDGE"])?
+            .one_of(&["ORIENTED_EDGE"])?
             .arity(5)?;
         Ok(Use {
             tag: Tag::of(&oriented)?,
@@ -426,15 +426,15 @@ impl Reader<'_> {
         if let Some(&index) = self.edge_index.get(&id.get()) {
             return Ok(index);
         }
-        let edge = instance(self.file, id)?.expect(&["EDGE_CURVE"])?.arity(5)?;
+        let edge = instance(self.file, id)?.one_of(&["EDGE_CURVE"])?.arity(5)?;
         let first = self.vertex(edge.reference(1)?)?;
         let second = self.vertex(edge.reference(2)?)?;
         let same_sense = edge.boolean(4)?;
-        let curve_inst = instance(self.file, edge.reference(3)?)?.expect(&["LINE", "CIRCLE"])?;
+        let curve_inst = instance(self.file, edge.reference(3)?)?.one_of(&["LINE", "CIRCLE"])?;
         let curve = if curve_inst.keyword == "LINE" {
             let line = curve_inst.arity(3)?;
             let vector = instance(self.file, line.reference(2)?)?
-                .expect(&["VECTOR"])?
+                .one_of(&["VECTOR"])?
                 .arity(3)?;
             let magnitude = vector.real(2)?;
             if !(magnitude.is_finite() && magnitude > 0.0) {
@@ -476,7 +476,7 @@ impl Reader<'_> {
             return Ok(index);
         }
         let vertex = instance(self.file, id)?
-            .expect(&["VERTEX_POINT"])?
+            .one_of(&["VERTEX_POINT"])?
             .arity(2)?;
         let index = self.vertices.len();
         self.vertices.push(Vertex {
