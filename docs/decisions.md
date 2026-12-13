@@ -605,6 +605,11 @@ Task 20, part 2.
 - The filter-margin tests use cases found by searching against exact rationals with the filter's own expression. Rejected: the earlier search's rearranged determinant, whose rounding differs from the code's and caught nothing.
 Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once where p-curves are evaluated instead of at each comparison.
 
+## PR #74 — 2026-12-12
+- CI tests on Linux, macOS, Windows and 32-bit Linux, and builds the libraries for wasm32, aarch64 Linux and iOS/iPadOS (aarch64-apple-ios). Rejected: waiting until an FFI crate exists, since platform bugs (64-bit `usize` assumptions, software `mul_add` without FMA, CRLF checkouts) are cheaper to catch while the code is small.
+- `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.
+Revisit: if a platform's runner time becomes a burden, drop it to a nightly schedule; if an FFI crate needs a target that hosted runners can't build, add `cross` there.
+
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.

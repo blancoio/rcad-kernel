@@ -1,0 +1,4 @@
+# Check out every text file with LF endings on every platform. Golden files
+# (STEP output, JSON fixtures) are compared byte for byte, so a CRLF checkout
+# on Windows would fail them.
+* text=auto eol=lf
