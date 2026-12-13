@@ -610,3 +610,27 @@ fn a_common_factor_on_the_weights_changes_no_partial() {
         }
     }
 }
+
+// Even weights, but the two sides are further apart than an `f64` reaches, so
+// their difference overflows before it is divided by the span.
+#[test]
+fn a_difference_past_the_range_does_not_overflow_on_the_way() {
+    let points = [
+        (-f64::MAX, 0.0),
+        (-f64::MAX, 1.0),
+        (f64::MAX, 0.0),
+        (f64::MAX, 1.0),
+    ]
+    .map(|(x, y)| Point3::new(x, y, 0.0));
+    let one = || piece(1, (0.0, 1e3));
+    let s = NurbsSurface::new(one(), one(), points.to_vec(), vec![1.0; 4]).unwrap();
+    let d = s.derivatives(500.0, 500.0, 1).unwrap();
+    let (su, sv) = (get(&d, 1, 0), get(&d, 0, 1));
+    let want = 2.0 * (f64::MAX / 1e3);
+    assert!((su.x - want).abs() <= 1e-15 * want, "{su:?}");
+    assert_eq!((su.y, su.z), (0.0, 0.0));
+    assert!(
+        (sv - Vector3::new(0.0, 1e-3, 0.0)).length() <= 1e-18,
+        "{sv:?}"
+    );
+}
