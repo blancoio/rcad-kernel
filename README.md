@@ -153,7 +153,7 @@ flowchart LR
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>interpolation, least squares<br/>approximation to a tolerance<br/>bound between points<br/>shared knots for lofts<br/>surfaces from point grids<br/>Parameterization"]
-    construct["<b>construct</b> 🚧<br/>extruded lines"]
+    construct["<b>construct</b> 🚧<br/>extruded lines, circles, splines"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
     checks["<b>shape-checks</b><br/>test support, never published"]
@@ -187,7 +187,7 @@ joins two crates, a direct one is left out.
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve, spline curves included |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation, derivatives and knot insertion. Splitting of curves, and the curves of a surface at constant `u` or `v`. Lines and circles as splines, with the map to the circle's angle |
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts. Surfaces from a grid of points, on given knots or to a tolerance |
-| [`construct`](crates/construct) 🚧 | Surfaces from curves. A line pushed along a direction gives a plane, with the map from the profile's parameter and distance to the plane's `(u, v)` |
+| [`construct`](crates/construct) 🚧 | Surfaces from curves. A line, circle or spline pushed along a direction gives a plane, a cylinder or a spline surface, with the map from the profile's parameter and distance to the surface's `(u, v)` |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |

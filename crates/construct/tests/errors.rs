@@ -1,12 +1,13 @@
-//! The order of the checks: direction first, then length, then what is
-//! particular to the profile. The circle and spline rows come with their
-//! functions.
+//! The order of the checks, and that the three functions agree on the ones they
+//! share: direction first, then length, then what is particular to the profile.
 
 mod common;
 
 use common::*;
-use construct::{ConstructError, Extrusion, extrude_line};
+use construct::{ConstructError, Extrusion, extrude_circle, extrude_line, extrude_spline};
 use geometry::{GeometryError, Vector3};
+use nurbs::{KnotVector, NurbsCurve};
+use std::f64::consts::FRAC_PI_2;
 
 type Extruder = fn(Vector3, f64) -> Result<Extrusion, ConstructError>;
 
@@ -15,9 +16,33 @@ fn along_x_line(direction: Vector3, length: f64) -> Result<Extrusion, ConstructE
     extrude_line(&line, direction, length, tolerance())
 }
 
-const ALL: [(&str, Extruder); 1] = [("line", along_x_line)];
+fn unit_circle(direction: Vector3, length: f64) -> Result<Extrusion, ConstructError> {
+    let circle = circle(
+        frame(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+        1.0,
+        range(0.0, FRAC_PI_2),
+    );
+    extrude_circle(&circle, direction, length, tolerance())
+}
 
-/// A direction the line is happy with: not along it.
+fn straight_spline(direction: Vector3, length: f64) -> Result<Extrusion, ConstructError> {
+    let curve = NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 4.0, 4.0]).unwrap(),
+        vec![p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0)],
+        vec![1.0, 1.0],
+    )
+    .unwrap();
+    extrude_spline(&curve, direction, length, tolerance())
+}
+
+const ALL: [(&str, Extruder); 3] = [
+    ("line", along_x_line),
+    ("circle", unit_circle),
+    ("spline", straight_spline),
+];
+
+/// A direction every profile above is happy with: along neither its line nor
+/// its plane.
 fn good() -> Vector3 {
     v(0.0, 0.5, 1.0)
 }
@@ -66,9 +91,14 @@ fn a_length_that_is_not_a_positive_finite_number_is_refused_second() {
 
 #[test]
 fn a_length_under_the_linear_tolerance_is_refused_before_the_direction_is_judged() {
-    // Along the line, with a length too short: the length is what is reported.
+    // Along the line, along the plane and along the spline's own line, with a
+    // length too short: the length is what is reported.
     let tiny = 1e-6;
-    let along = [("line", along_x_line as Extruder, v(1.0, 0.0, 0.0))];
+    let along = [
+        ("line", along_x_line as Extruder, v(1.0, 0.0, 0.0)),
+        ("circle", unit_circle as Extruder, v(1.0, 0.0, 0.0)),
+        ("spline", straight_spline as Extruder, v(1.0, 0.0, 0.0)),
+    ];
     for (name, extrude, direction) in along {
         assert_eq!(
             extrude(direction, tiny),
@@ -82,7 +112,11 @@ fn a_length_under_the_linear_tolerance_is_refused_before_the_direction_is_judged
 
 #[test]
 fn an_unusable_direction_is_what_is_reported_once_the_length_is_good() {
-    let along = [("line", along_x_line as Extruder, v(1.0, 0.0, 0.0))];
+    let along = [
+        ("line", along_x_line as Extruder, v(1.0, 0.0, 0.0)),
+        ("circle", unit_circle as Extruder, v(0.3, -0.2, 0.0)),
+        ("spline", straight_spline as Extruder, v(-1.0, 0.0, 0.0)),
+    ];
     for (name, extrude, direction) in along {
         assert_eq!(
             extrude(direction, 2.0),
@@ -93,7 +127,7 @@ fn an_unusable_direction_is_what_is_reported_once_the_length_is_good() {
 }
 
 #[test]
-fn the_good_direction_works() {
+fn the_good_direction_works_for_all_three() {
     for (name, extrude) in ALL {
         assert!(extrude(good(), 2.0).is_ok(), "{name}");
     }

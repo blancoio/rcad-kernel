@@ -17,7 +17,7 @@ here and runs as a doctest of `step` instead.
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line` pushes a line along a direction and gives a `Plane`, with the `ParameterMap` from the profile's parameter and the distance to the plane's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -837,10 +837,15 @@ distance that was left and the knots in each direction.
 
 ## Extruding a curve
 
-`extrude_line(&line, direction, length, tolerance)` pushes a line `length`
-millimetres along `direction` (its own length is ignored) and gives the
-`Extrusion`: the surface, the `ParameterMap`, and a `deviation`, which is 0 for
-a line. A line gives a `Plane` whose origin is the line's, whose `x` axis is the
+`extrude_line`, `extrude_circle` and `extrude_spline` take the profile, a
+`direction` (its own length is ignored), a `length` in millimetres and the
+tolerance. Each gives an `Extrusion`: the surface, the `ParameterMap`, and a
+`deviation`. The kind of surface follows the profile's type: a line gives a
+`Plane`, a circle pushed along its own axis a `Cylinder`, and anything else a
+`NurbsSurface` with `S(u, v) = C(u) + v e`, degree 1 in `v`. A spline that is
+straight or circular stays a spline.
+
+A line gives a `Plane` whose origin is the line's, whose `x` axis is the
 line's direction and whose normal is the line's direction crossed with the
 push.
 
@@ -851,13 +856,25 @@ is the plane's point at `map.apply(t, s)`, which is `(t + shear * s, scale * s)`
 `scale` is the perpendicular share of the direction, so the plane's `v` is not
 the distance pushed unless the push is perpendicular.
 
-A direction along or against the line, to within the angular tolerance, gives
-`ConstructError::DirectionInProfilePlane`. A bad direction is refused first,
-then a bad length, then this.
+A circle whose axis is within the angular tolerance of the direction, either
+way, gives a `Cylinder` with the circle's own frame, radius and domain. Its `v`
+runs from 0 to `scale * length`, so it is below 0 when the push is against the
+axis, and `deviation` is the most a point can be sideways of the true
+extrusion because the direction was taken as the axis. Any other direction
+gives a spline surface from `NurbsCurve::from_circle`, whose `u` is the
+spline's parameter, not the angle (see `AngleMap`), and whose map is
+`shear` 0 and `scale` 1.
+
+A direction along or against a line, within the angular tolerance of a
+circle's plane, or along a spline's control points seen along the direction,
+gives `ConstructError::DirectionInProfilePlane`: the surface would have no
+area. A straight spline pushed across the direction is a strip, not an error.
+A bad direction is refused first, then a bad length, then this. A spline
+surface is refused for a length over `nurbs::MAX_KNOT`, 2^20 mm.
 
 ```rust
-use construct::extrude_line;
-use geometry::{Line, Point3, Surface, Vector3};
+use construct::{ExtrudedSurface, extrude_circle, extrude_line};
+use geometry::{Circle, Frame, Line, ParameterRange, Point3, Surface, Vector3};
 use numeric::Tolerance;
 
 let tolerance = Tolerance::default();
@@ -872,6 +889,22 @@ let slanted = extrude_line(&line, Vector3::new(0.6, 0.8, 0.0), 3.0, tolerance)?;
 let (u, v) = slanted.map.apply(4.0, 3.0);
 let corner = slanted.surface.as_surface().evaluate(u, v)?;
 assert!((corner - Point3::new(5.8, 2.4, 0.0)).length() < 1e-12);
+
+// A circle pushed along its own axis is a cylinder, and `v` is the distance.
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let circle = Circle::new(frame, 2.0, ParameterRange::new(0.0, 1.5)?, tolerance)?;
+let tube = extrude_circle(&circle, Vector3::new(0.0, 0.0, 1.0), 4.0, tolerance)?;
+assert!(matches!(tube.surface, ExtrudedSurface::Cylinder(_)));
+assert_eq!(tube.map.apply(1.5, 4.0), (1.5, 4.0));
+
+// Tilted, the same circle gives a spline surface.
+let tilted = extrude_circle(&circle, Vector3::new(0.0, 0.6, 0.8), 4.0, tolerance)?;
+assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

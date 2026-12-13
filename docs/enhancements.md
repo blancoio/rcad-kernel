@@ -232,6 +232,29 @@ in parameter space has.
 
 **Source.** The checker's review of G3.
 
+### Extrusions: thin results and the plane's `v`
+
+**Limit.** `construct` refuses a spline whose control points, seen along the
+direction, lie within the linear tolerance of a line, but a profile flat to a
+width just above the tolerance is accepted and gives a thin surface. A line
+pushed obliquely gives a plane whose `v` is the perpendicular share of the
+push, not the distance, so callers use the returned `ParameterMap`. A
+cylinder with a direction within the angular tolerance of its axis is a
+cylinder, with the sideways error returned as `deviation`.
+
+**When it matters.** A thin surface reaches `validate()`, which sees it. Code
+that assumes `v` is the distance for a plane is wrong for oblique pushes.
+
+**Options**
+
+1. **Leave it.** Recommended: the map and `deviation` carry what is needed.
+2. **Refuse a thin surface at construction.** Needs the curve's own plane,
+   which P4-9 finds, with its tenth-of-tolerance limit.
+
+**Cost.** Small for option 2 once P4-9 has the plane.
+
+**Source.** P4-7 design, 2026-12-13.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
