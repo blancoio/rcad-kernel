@@ -365,6 +365,30 @@ composed with the one before.
 
 **Source.** G1, rigid transforms (part 1).
 
+### Rotation and translation constructors for RigidTransform
+
+**Limit.** `RigidTransform::new` takes a `Frame`, so a caller who wants "turn
+30 degrees about this axis" or "move by this vector" builds the frame first.
+The plan names no convenience constructor, so G1 adds none.
+
+**When it matters.** G2 (`Body::transform`) and the first callers that move
+shapes by an angle or a distance. usage.md spells out a `Frame::new` for a
+quarter turn.
+
+**Options**
+
+1. **A translation constructor taking a `Vector3`, and a rotation
+   constructor taking a point on the axis, the axis and an angle,** each
+   built through `Frame::new`. Recommended: small. The names are for the
+   owner to choose.
+2. **Leave it to callers.** No cost now; each caller repeats the frame
+   construction.
+
+**Cost.** A few lines in `crates/geometry/src/rigid.rs` and their tests; no
+change to `moved` or to any implementor.
+
+**Source.** G1, rigid transforms (part 1).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
