@@ -7,6 +7,11 @@
 //! - [`Parameterization`] gives data points their parameters, by a
 //!   caller-chosen exponent between uniform and chord length, defaulting to
 //!   centripetal.
+//! - [`BandedLeastSquares`] solves the banded least-squares systems a fit
+//!   makes, by Givens QR, and refuses a nearly singular one.
+//! - [`check_schoenberg_whitney`] says whether a set of parameters can
+//!   determine a spline on given knots, and if not, which basis function
+//!   has no data.
 //!
 //! ```
 //! use fit::Parameterization;
@@ -25,8 +30,12 @@
 
 mod error;
 mod parameters;
+mod schoenberg_whitney;
+mod solver;
 mod tolerance;
 
 pub use error::FitError;
 pub use parameters::Parameterization;
+pub use schoenberg_whitney::check_schoenberg_whitney;
+pub use solver::{BandedLeastSquares, RANK_RATIO_MIN, Solution};
 pub use tolerance::FitTolerance;

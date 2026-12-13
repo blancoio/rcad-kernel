@@ -7,3 +7,4 @@ publish.workspace = true
 
 [dependencies]
 geometry.workspace = true
+nurbs.workspace = true
