@@ -367,6 +367,44 @@ join the other way round, so the old start stays as a knot of multiplicity
 `tolerance.angular()` (`Crease`), since that corner would then be inside the
 curve. A `start` at either end of the domain gives an exact copy.
 
+### Removing knots
+
+`remove_knot(u, times, max_error)` takes the knot `u` out up to `times` times,
+as many as keep the curve within `max_error` of the original at every
+parameter. It returns the new curve and a `KnotRemoval`: how many copies came
+out, and a bound on the change, which is a distance for weighted curves too.
+The bound includes a small allowance for rounding, so a limit of 0 removes
+nothing. `f64::INFINITY` removes every copy that can come out. Nothing coming
+out is not an error. Only a `u` outside the domain, or a negative or NaN limit,
+is. Many copies at a high degree lose digits, and the bound says so.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let pcurve = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 2.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+// A knot that was just inserted comes out again, with a tiny bound.
+let finer = pcurve.insert_knot(0.25, 1)?;
+let (back, removal) = finer.remove_knot(0.25, 1, 1e-9)?;
+assert_eq!(removal.removed, 1);
+assert!(removal.bound < 1e-9);
+assert_eq!(back.control_points().len(), 3);
+// A knot that is a real feature stays unless the limit allows it.
+let bent = NurbsCurve2::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+assert_eq!(bent.remove_knot(1.0, 1, 0.5)?.1.removed, 0);
+assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,
