@@ -703,4 +703,4 @@ not written.
 
 **Plan.** Tasks S4 to S6 in plan.md, not done yet.
 
-**Source.** PR #PRNUM.
+**Source.** PR #126.
