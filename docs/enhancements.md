@@ -255,6 +255,32 @@ that assumes `v` is the distance for a plane is wrong for oblique pushes.
 
 **Source.** P4-7 design, 2026-12-13.
 
+### Cone: bounding box, and the normal near the apex
+
+**Limit.** `Cone::bounding_box` works out its own rim extremes, though G3's
+shared `arc_bounding_box` now exists. That routine needs one positive
+multiple of `x * cos(u) + y * sin(u)` for the whole curve, and a cone rim can
+have radius zero (at the apex) or a small negative radius (up to the linear
+tolerance past it). The normal is `UndefinedNormal` where the radius is within
+the linear tolerance of the apex, and G6's `check_normal` in shape-checks does
+not yet accept that error.
+
+**When it matters.** The two copies of the extreme search must be changed
+together if the rule ever changes. A face reaching the apex would be reported
+by `check_normal` as a failure.
+
+**Options**
+
+1. **Let `arc_bounding_box` take a signed radius,** and call it once per rim.
+   Recommended once G6 and G7 need the same for the sphere and torus.
+2. **Leave it.** The cone's copy is tested on its own.
+3. **For the normal,** G6 makes `check_normal` accept `UndefinedNormal` up to
+   the tolerance. Recommended; no trait change.
+
+**Cost.** Small for option 1; G6 owns option 3.
+
+**Source.** PR #167, task G5.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

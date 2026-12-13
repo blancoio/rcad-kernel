@@ -6,15 +6,25 @@
 use crate::{
     assert_turn_limit, custom_tolerance_cases, invalid_radii, range, tilted_frame, world_frame,
 };
-use geometry::{Cone, Frame, GeometryError, ParameterRange};
+use geometry::{
+    Circle, Cone, Curve, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives,
+    Vector3,
+};
 use numeric::Tolerance;
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+use shape_checks::{ROUNDING, assert_near, assert_points_near, check_surface};
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+use std::sync::Arc;
 
 const FULL: ParameterRange = ParameterRange::FULL_TURN;
 
 /// Half-angle with `tan = 3/4`, `sin = 3/5`, `cos = 4/5`.
 fn three_four() -> f64 {
     0.75_f64.atan()
+}
+
+/// Half-angle with `tan = 5/12`, `sin = 5/13`, `cos = 12/13`.
+fn five_twelve() -> f64 {
+    (5.0_f64 / 12.0).atan()
 }
 
 fn cone(frame: Frame, radius: f64, half_angle: f64, u: ParameterRange, v: ParameterRange) -> Cone {
@@ -42,6 +52,420 @@ fn tolerance_with_linear(linear: f64) -> Tolerance {
     Tolerance::new(linear, Tolerance::default().angular()).unwrap()
 }
 
+/// `p` in the frame's own coordinates.
+fn local(frame: &Frame, p: Point3) -> Vector3 {
+    let d = p - frame.origin();
+    Vector3::new(
+        d.dot(frame.x_axis()),
+        d.dot(frame.y_axis()),
+        d.dot(frame.z_axis()),
+    )
+}
+
+/// `n` in the frame's own coordinates.
+fn local_direction(frame: &Frame, n: Vector3) -> Vector3 {
+    Vector3::new(
+        n.dot(frame.x_axis()),
+        n.dot(frame.y_axis()),
+        n.dot(frame.z_axis()),
+    )
+}
+
+/// Nine parameters over `domain`, both ends included.
+fn grid(domain: ParameterRange) -> Vec<f64> {
+    (0..=8)
+        .map(|i| (domain.start() + domain.length() * f64::from(i) / 8.0).min(domain.end()))
+        .collect()
+}
+
+// The contract every surface meets.
+
+#[test]
+fn meets_the_surface_contract() {
+    // Samples of a full turn miss an extreme by at most
+    // `r * (1 - cos(pi / 32)) = 0.0048 r`, and `r` reaches 2 + 0.75 * 6 = 6.5.
+    for frame in [tilted_frame(), world_frame()] {
+        let full = cone(frame, 2.0, three_four(), FULL, range(-1.0, 6.0));
+        check_surface(&full, 3, 0.04);
+        let part = cone(frame, 2.0, three_four(), range(-4.0, -1.0), range(1.0, 3.0));
+        check_surface(&part, 3, 0.04);
+    }
+}
+
+#[test]
+fn meets_the_surface_contract_at_other_slopes() {
+    for half_angle in [five_twelve(), FRAC_PI_4, 0.05, FRAC_PI_2 - 0.05] {
+        let k = half_angle.tan();
+        // The radius at the low end is 1 and at the high end 1 + 2 k.
+        let c = cone(tilted_frame(), 1.0, half_angle, FULL, range(0.0, 2.0));
+        check_surface(&c, 3, 0.0048 * (1.0 + 2.0 * k) * 1.01);
+    }
+}
+
+#[test]
+fn meets_the_surface_contract_at_any_size() {
+    // The radius runs from size / 4 to 2.5 size, so a miss is at most
+    // 0.0048 * 2.5 size = 0.012 size.
+    for size in [1e-3, 1e4] {
+        for frame in [tilted_frame(), world_frame()] {
+            let c = cone(frame, size, three_four(), FULL, range(-size, 2.0 * size));
+            check_surface(&c, 3, 0.02 * size);
+        }
+    }
+}
+
+#[test]
+fn meets_the_surface_contract_with_a_domain_that_ends_at_the_apex() {
+    // R = 0: the apex is at v = 0, and the radius there is exactly 0.
+    for frame in [tilted_frame(), world_frame()] {
+        let c = cone(frame, 0.0, three_four(), FULL, range(0.0, 3.0));
+        check_surface(&c, 3, 0.02);
+    }
+    // R = 2: the apex is at v = -2 / 0.75, which `f64` only approximates, so
+    // the radius there is zero up to rounding.
+    let apex = -2.0 / 0.75;
+    let c = cone(world_frame(), 2.0, three_four(), FULL, range(apex, 4.0));
+    check_surface(&c, 3, 0.04);
+}
+
+// What the parameters mean.
+
+#[test]
+fn parameters_are_angle_and_height_and_the_normal_points_away_from_the_axis() {
+    // R = 2, tan = 3/4: r(v) = 2 + 0.75 v, so r(4) = 5.
+    let c = cone(world_frame(), 2.0, three_four(), FULL, range(-1.0, 5.0));
+    assert_near(
+        c.evaluate(0.0, 4.0).unwrap() - Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(5.0, 0.0, 4.0),
+        ROUNDING,
+        "point",
+    );
+    assert_near(
+        c.evaluate(FRAC_PI_2, 0.0).unwrap() - Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(0.0, 2.0, 0.0),
+        ROUNDING,
+        "section at v = 0",
+    );
+    // S_u = r (-sin u, cos u, 0) = (0, 5, 0), S_v = (0.75 cos u, 0.75 sin u, 1)
+    // = (0.75, 0, 1), S_uu = (-5, 0, 0), S_uv = (0, 0.75, 0), S_vv = 0.
+    let d = c.derivatives(0.0, 4.0, 2).unwrap();
+    let at = |i, j| d.get(i, j).unwrap();
+    assert_near(at(1, 0), Vector3::new(0.0, 5.0, 0.0), ROUNDING, "S_u");
+    assert_near(at(0, 1), Vector3::new(0.75, 0.0, 1.0), ROUNDING, "S_v");
+    assert_near(at(2, 0), Vector3::new(-5.0, 0.0, 0.0), ROUNDING, "S_uu");
+    assert_near(at(1, 1), Vector3::new(0.0, 0.75, 0.0), ROUNDING, "S_uv");
+    assert_near(at(0, 2), Vector3::ZERO, ROUNDING, "S_vv");
+    // S_u x S_v = (5 * 1 - 0, 0 - 0, 0 - 5 * 0.75) = (5, 0, -3.75), of length
+    // 6.25, so the normal is (0.8, 0, -0.6).
+    assert_near(
+        c.normal(0.0, 4.0).unwrap(),
+        Vector3::new(0.8, 0.0, -0.6),
+        ROUNDING,
+        "normal",
+    );
+}
+
+#[test]
+fn the_cone_widens_with_v_and_its_apex_is_below_the_origin() {
+    // r(v) = 0.75 v for R = 0, and the radius at v = -R / tan for any R is 0.
+    let c = cone(world_frame(), 0.0, three_four(), FULL, range(0.0, 8.0));
+    assert_near(
+        c.evaluate(0.0, 0.0).unwrap() - Point3::new(0.0, 0.0, 0.0),
+        Vector3::ZERO,
+        ROUNDING,
+        "apex",
+    );
+    assert_near(
+        c.evaluate(0.0, 8.0).unwrap() - Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(6.0, 0.0, 8.0),
+        ROUNDING,
+        "far end",
+    );
+}
+
+#[test]
+fn points_follow_the_closed_form_for_any_frame() {
+    // tan = 5/12: r(v) = 1.5 + (5/12) v. The point is
+    // O + r (cos u X + sin u Y) + v Z.
+    let (radius, k) = (1.5, 5.0 / 12.0);
+    let f = tilted_frame();
+    let c = cone(f, radius, five_twelve(), range(-1.0, 4.0), range(-3.0, 7.0));
+    for u in grid(c.u_domain()) {
+        for v in grid(c.v_domain()) {
+            let r = radius + k * v;
+            let expected =
+                f.origin() + (f.x_axis() * u.cos() + f.y_axis() * u.sin()) * r + f.z_axis() * v;
+            assert_points_near(c.evaluate(u, v).unwrap(), expected, "point");
+        }
+    }
+}
+
+#[test]
+fn every_point_satisfies_the_implicit_equation() {
+    // In the frame's own coordinates: x^2 + y^2 = (R + k z)^2, with
+    // R + k z >= 0, and z = v.
+    for (half_angle, k) in [(three_four(), 0.75), (five_twelve(), 5.0 / 12.0)] {
+        let f = tilted_frame();
+        let c = cone(f, 2.0, half_angle, FULL, range(-1.0, 6.0));
+        for u in grid(c.u_domain()) {
+            for v in grid(c.v_domain()) {
+                let p = local(&f, c.evaluate(u, v).unwrap());
+                let r = 2.0 + k * p.z;
+                assert!(r >= 0.0);
+                assert!(
+                    (p.x.hypot(p.y) - r).abs() <= 1e-12 * (1.0 + r),
+                    "({u}, {v}): {p:?}"
+                );
+                assert!((p.z - v).abs() <= 1e-12, "({u}, {v}): z = {}", p.z);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_normal_makes_the_same_angle_with_the_axis_everywhere() {
+    // n = cos(a) radial - sin(a) z, so n . z = -sin(a): -3/5 and -5/13. Its
+    // part across the axis is cos(a): 4/5 and 12/13, along the radial.
+    for (half_angle, sin, cos) in [
+        (three_four(), 3.0 / 5.0, 4.0 / 5.0),
+        (five_twelve(), 5.0 / 13.0, 12.0 / 13.0),
+    ] {
+        let f = tilted_frame();
+        let c = cone(f, 2.0, half_angle, FULL, range(-1.0, 6.0));
+        for u in grid(c.u_domain()) {
+            for v in grid(c.v_domain()) {
+                let n = c.normal(u, v).unwrap();
+                assert!((n.length() - 1.0).abs() <= 1e-12, "({u}, {v})");
+                let n = local_direction(&f, n);
+                assert_near(
+                    n,
+                    Vector3::new(cos * u.cos(), cos * u.sin(), -sin),
+                    ROUNDING,
+                    "normal",
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn derivatives_follow_the_closed_form_to_any_order() {
+    // S_{i,0} = r radial^(i), S_{i,1} = k radial^(i) for i >= 1, S_{0,1} =
+    // k radial + z, and every partial with j >= 2 is zero. radial^(i)(u) is
+    // (cos(u + i pi / 2), sin(u + i pi / 2)).
+    let (radius, k) = (1.5, 5.0 / 12.0);
+    let c = cone(world_frame(), radius, five_twelve(), FULL, range(-2.0, 6.0));
+    let (u, v) = (0.9, 2.5);
+    let d: SurfaceDerivatives = c.derivatives(u, v, 6).unwrap();
+    let r = radius + k * v;
+    let radial = |i: usize| {
+        let a = u + i as f64 * FRAC_PI_2;
+        Vector3::new(a.cos(), a.sin(), 0.0)
+    };
+    for i in 0..=6usize {
+        for j in 0..=(6 - i) {
+            let expected = match (i, j) {
+                (0, 0) => continue,
+                (0, 1) => radial(0) * k + Vector3::new(0.0, 0.0, 1.0),
+                (i, 0) => radial(i) * r,
+                (i, 1) => radial(i) * k,
+                _ => Vector3::ZERO,
+            };
+            assert_near(
+                d.get(i, j).unwrap(),
+                expected,
+                1e-11,
+                &format!("({i}, {j})"),
+            );
+        }
+    }
+    assert_eq!(d.get(4, 3), None);
+}
+
+#[test]
+fn the_apex_has_a_point_and_derivatives_but_no_normal() {
+    // R = 0, v = 0: r = 0, so S_u is zero and the point is the origin.
+    let c = cone(world_frame(), 0.0, three_four(), FULL, range(0.0, 3.0));
+    assert_eq!(c.evaluate(1.0, 0.0), Ok(Point3::new(0.0, 0.0, 0.0)));
+    let d = c.derivatives(1.0, 0.0, 2).unwrap();
+    assert_eq!(d.get(1, 0), Some(Vector3::ZERO));
+    assert_eq!(
+        c.normal(1.0, 0.0),
+        Err(GeometryError::UndefinedNormal { u: 1.0, v: 0.0 })
+    );
+    // The default rule over the same surface agrees at this exact apex: the
+    // cross product is zero.
+    let scale = geometry::NormalScale::new(2.25, 2.25, 1.25).unwrap();
+    assert_eq!(
+        c.checked_normal(1.0, 0.0, &scale, 1e-5),
+        Err(GeometryError::UndefinedNormal { u: 1.0, v: 0.0 })
+    );
+}
+
+// Lateral area.
+
+/// The area by Simpson's rule with eight intervals each way, of
+/// `|S_u x S_v|`. That is `r(v) / cos(a)`: linear in `v` and constant in `u`,
+/// so the rule is exact up to rounding.
+fn area(c: &Cone) -> f64 {
+    let (ud, vd) = (c.u_domain(), c.v_domain());
+    let n = 8;
+    let weight = |i: usize| match i {
+        0 | 8 => 1.0,
+        i if i % 2 == 1 => 4.0,
+        _ => 2.0,
+    };
+    let mut sum = 0.0;
+    for i in 0..=n {
+        let u = (ud.start() + ud.length() * i as f64 / n as f64).min(ud.end());
+        for j in 0..=n {
+            let v = (vd.start() + vd.length() * j as f64 / n as f64).min(vd.end());
+            let d = c.derivatives(u, v, 1).unwrap();
+            let cross = d.get(1, 0).unwrap().cross(d.get(0, 1).unwrap());
+            sum += weight(i) * weight(j) * cross.length();
+        }
+    }
+    sum * (ud.length() / n as f64 / 3.0) * (vd.length() / n as f64 / 3.0)
+}
+
+#[test]
+fn the_area_of_a_frustum_is_pi_times_the_radii_times_the_slant() {
+    // tan = 3/4, cos = 4/5, R = 2, v in [-1, 3]: r = 1.25 and 4.25, the slant
+    // is 4 / 0.8 = 5, so a full turn is pi * (1.25 + 4.25) * 5 = 27.5 pi.
+    // A turn fraction du / (2 pi) of it is (du / 2) * 5.5 * 5 = 13.75 du: for
+    // u in [0.5, 2] it is 1.5 * 13.75 = 20.625.
+    let full = cone(world_frame(), 2.0, three_four(), FULL, range(-1.0, 3.0));
+    let expected = 27.5 * PI;
+    assert!((area(&full) - expected).abs() <= 1e-12 * expected);
+    let part = cone(
+        world_frame(),
+        2.0,
+        three_four(),
+        range(0.5, 2.0),
+        range(-1.0, 3.0),
+    );
+    assert!((area(&part) - 20.625).abs() <= 1e-12 * 20.625);
+}
+
+#[test]
+fn the_area_of_a_cone_from_its_apex_is_pi_times_the_radius_times_the_slant() {
+    // 45 degrees, R = 0, v in [0, 2]: r = 2 at the end and the slant is
+    // 2 sqrt 2, so a full turn is pi * 2 * 2 sqrt 2 = 4 sqrt 2 pi.
+    let c = cone(world_frame(), 0.0, FRAC_PI_4, FULL, range(0.0, 2.0));
+    let expected = 4.0 * 2.0_f64.sqrt() * PI;
+    assert!((area(&c) - expected).abs() <= 1e-12 * expected);
+}
+
+// The box.
+
+#[test]
+fn box_is_exact() {
+    let assert_box = |c: &Cone, min, max| {
+        let b = c.bounding_box().unwrap();
+        assert_points_near(b.min(), min, "min");
+        assert_points_near(b.max(), max, "max");
+    };
+    let p = Point3::new;
+    // R = 2, tan = 3/4, v in [-1, 5]: the rims have radius 1.25 and 5.75.
+    let v = range(-1.0, 5.0);
+    let full = cone(world_frame(), 2.0, three_four(), FULL, v);
+    assert_box(&full, p(-5.75, -5.75, -1.0), p(5.75, 5.75, 5.0));
+    // u in [pi/4, 3 pi/4]: x = r cos u peaks at +-r / sqrt 2 of the larger
+    // rim, y = r sin u is at least 1.25 / sqrt 2 (smaller rim, either end of
+    // the arc) and at most 5.75 (larger rim, u = pi/2).
+    let part = cone(
+        world_frame(),
+        2.0,
+        three_four(),
+        range(FRAC_PI_4, 3.0 * FRAC_PI_4),
+        v,
+    );
+    let s = std::f64::consts::SQRT_2;
+    assert_box(&part, p(-5.75 / s, 1.25 / s, -1.0), p(5.75 / s, 5.75, 5.0));
+
+    // Tilted: each rim is a circle in a plane with normal n, reaching
+    // r * sqrt(1 - n_i^2) along model axis i from its centre O + v n.
+    let f = tilted_frame();
+    let n = f.z_axis();
+    let rims = [(-1.0, 1.25), (5.0, 5.75)];
+    let bound = |i: usize, sign: f64| {
+        let get = |w: Vector3| [w.x, w.y, w.z][i];
+        let o = [f.origin().x, f.origin().y, f.origin().z][i];
+        rims.iter()
+            .map(|&(v, r)| o + get(n) * v + sign * r * (1.0 - get(n) * get(n)).sqrt())
+            .reduce(|a, b| if sign > 0.0 { a.max(b) } else { a.min(b) })
+            .unwrap()
+    };
+    let tilted = cone(f, 2.0, three_four(), FULL, v);
+    assert_box(
+        &tilted,
+        p(bound(0, -1.0), bound(1, -1.0), bound(2, -1.0)),
+        p(bound(0, 1.0), bound(1, 1.0), bound(2, 1.0)),
+    );
+}
+
+#[test]
+fn box_of_a_cone_from_its_apex() {
+    // R = 0, v in [0, 3]: the end rim has radius 2.25 and the other is a point.
+    let c = cone(world_frame(), 0.0, three_four(), FULL, range(0.0, 3.0));
+    let b = c.bounding_box().unwrap();
+    assert_points_near(b.min(), Point3::new(-2.25, -2.25, 0.0), "min");
+    assert_points_near(b.max(), Point3::new(2.25, 2.25, 3.0), "max");
+}
+
+#[test]
+fn the_box_is_that_of_the_two_end_circles() {
+    // Arcs that start and end at, before and after every extreme, against
+    // `Circle`, which has its own tests.
+    let t = Tolerance::default();
+    let f = tilted_frame();
+    let starts = (-20..20).map(|i| f64::from(i) * 0.37);
+    let quarters = (-20..20).map(|i| f64::from(i) * FRAC_PI_2);
+    for start in starts.chain(quarters) {
+        for length in [0.3, FRAC_PI_2, PI, TAU] {
+            let u = range(start, start + length);
+            for frame in [f, world_frame()] {
+                // r(-1) = 1.25 and r(5) = 5.75.
+                let c = cone(frame, 2.0, three_four(), u, range(-1.0, 5.0));
+                let rim = |v: f64, r: f64| {
+                    let centre = frame.origin() + frame.z_axis() * v;
+                    let at = Frame::new(centre, frame.z_axis(), frame.x_axis(), t).unwrap();
+                    Circle::new(at, r, u, t).unwrap().bounding_box().unwrap()
+                };
+                let expected = rim(-1.0, 1.25).union(rim(5.0, 5.75));
+                let b = c.bounding_box().unwrap();
+                assert_points_near(b.min(), expected.min(), "min");
+                assert_points_near(b.max(), expected.max(), "max");
+            }
+        }
+    }
+}
+
+#[test]
+fn just_past_the_apex_points_and_box_are_on_the_other_side_of_the_axis() {
+    // A tolerance of 1 allows R = 0, v in [-0.5, 4], whose start is
+    // 0.375 / 0.6 = 0.625 past the apex. The radii at the ends are -0.375 and
+    // 3, so over a quarter turn the start's arc is in x, y <= 0.
+    let c = Cone::new(
+        world_frame(),
+        0.0,
+        three_four(),
+        range(0.0, FRAC_PI_2),
+        range(-0.5, 4.0),
+        tolerance_with_linear(1.0),
+    )
+    .unwrap();
+    let start = c.evaluate(0.0, -0.5).unwrap();
+    assert_points_near(start, Point3::new(-0.375, 0.0, -0.5), "start");
+    assert_eq!(
+        c.normal(0.0, -0.5),
+        Err(GeometryError::UndefinedNormal { u: 0.0, v: -0.5 })
+    );
+    let b = c.bounding_box().unwrap();
+    assert_points_near(b.min(), Point3::new(-0.375, -0.375, -0.5), "min");
+    assert_points_near(b.max(), Point3::new(3.0, 3.0, 4.0), "max");
+}
+
 // Accessors.
 
 #[test]
@@ -51,6 +475,8 @@ fn accessors_return_what_was_given() {
     assert_eq!(*c.frame(), f);
     assert_eq!(c.radius(), 2.5);
     assert_eq!(c.half_angle(), 0.3);
+    assert_eq!(c.u_domain(), range(-1.0, 1.0));
+    assert_eq!(c.v_domain(), range(0.5, 2.0));
 }
 
 #[test]
@@ -99,6 +525,14 @@ fn the_radius_at_v_is_refused_outside_the_domain() {
     }
     assert!(c.radius_at(1.0).is_ok());
     assert!(c.radius_at(2.0).is_ok());
+}
+
+#[test]
+fn is_a_shared_trait_object() {
+    let c = cone(world_frame(), 2.0, three_four(), FULL, range(0.0, 1.0));
+    let surface: Arc<dyn Surface + Send + Sync> = Arc::new(c);
+    assert_eq!(surface.v_domain(), range(0.0, 1.0));
+    assert_eq!(surface.as_any().downcast_ref::<Cone>(), Some(&c));
 }
 
 // Constructor: what is refused.
@@ -279,6 +713,15 @@ fn the_default_angular_tolerance_decides_the_plane_boundary() {
 }
 
 #[test]
+fn a_cone_near_a_cylinder_or_a_plane_is_still_a_cone() {
+    // tan(1e-6) is about 1e-6, and tan(pi/2 - 1e-6) about 1e6.
+    for half_angle in [1e-6, FRAC_PI_2 - 1e-6] {
+        let c = cone(world_frame(), 1.0, half_angle, FULL, range(0.0, 1.0));
+        check_surface(&c, 3, 0.0048 * (1.0 + half_angle.tan()) * 1.01);
+    }
+}
+
+#[test]
 fn rejects_ends_within_tolerance_of_each_other_along_the_surface() {
     // v in [0, 2] at cos = 4/5: the ends are 2 / 0.8 = 2.5 apart along the
     // surface. R = 100, so no radius or arc is near the tolerance. The
@@ -304,6 +747,7 @@ fn a_cone_close_to_a_plane_may_be_lower_than_the_tolerance() {
     let half_angle = FRAC_PI_2 - 1e-6;
     let c = cone(world_frame(), 1.0, half_angle, FULL, range(0.0, 2e-6));
     assert!((c.radius_at(2e-6).unwrap() - 3.0).abs() < 1e-9);
+    check_surface(&c, 3, 0.0048 * 3.01);
     // The ring is refused once it is narrower than the tolerance: 5e-12 high
     // is 5e-6 mm wide.
     let narrow = Cone::new(
@@ -560,7 +1004,119 @@ fn a_radius_too_large_for_f64_overflows() {
     // A circumference too large for an `f64` is no reason to refuse the cone,
     // as for a cylinder: every point on it is finite.
     let c = cone(world_frame(), 1e308, three_four(), FULL, range(0.0, 1.0));
-    assert_eq!(c.radius_at(0.0), Ok(1e308));
+    assert_eq!(c.evaluate(0.0, 0.0), Ok(Point3::new(1e308, 0.0, 0.0)));
+}
+
+#[test]
+fn a_point_too_large_for_f64_overflows() {
+    // The frame is at x = 1.7e308 and the radius at the end is about 1e308:
+    // their sum is too large.
+    let origin = Point3::new(1.7e308, 0.0, 0.0);
+    let frame = Frame::new(
+        origin,
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        Tolerance::default(),
+    )
+    .unwrap();
+    let c = cone(frame, 0.0, FRAC_PI_4, range(0.0, 1.0), range(0.0, 1e308));
+    assert_eq!(c.evaluate(0.0, 1e308), Err(GeometryError::Overflow));
+    assert_eq!(c.bounding_box(), Err(GeometryError::Overflow));
+    // The near end is fine.
+    assert!(c.evaluate(0.0, 0.0).is_ok());
+}
+
+// The normal at the apex, to the tolerance.
+
+#[test]
+fn the_normal_is_undefined_where_the_radius_is_at_most_the_tolerance() {
+    // R = tolerance, at v = 0: `radius_at(R, a, 0) = R + 0 * tan = R`, exact.
+    // The rule is `<=`. Both a short domain and a long one, since the rule
+    // does not depend on the size of the face.
+    let linear = Tolerance::default().linear();
+    for top in [1.0, 100.0] {
+        let normal_at_start = |radius: f64| {
+            let c = cone(world_frame(), radius, three_four(), FULL, range(0.0, top));
+            c.normal(0.0, 0.0)
+        };
+        let undefined = Err(GeometryError::UndefinedNormal { u: 0.0, v: 0.0 });
+        assert_eq!(normal_at_start(linear), undefined, "at, top {top}");
+        assert_eq!(
+            normal_at_start(linear.next_down()),
+            undefined,
+            "under, top {top}"
+        );
+        // Over it: the cone's normal (0.8, 0, -0.6) at u = 0.
+        assert_near(
+            normal_at_start(linear.next_up()).unwrap(),
+            Vector3::new(0.8, 0.0, -0.6),
+            ROUNDING,
+            "over",
+        );
+    }
+}
+
+#[test]
+fn the_normal_threshold_is_the_radius_at_v_not_the_radius_at_the_origin() {
+    // R = 0, so r(2) = `2 * tan` exactly. The tolerance is that value, a step
+    // above and a step below. The domain's other end is far over it.
+    let r = radius_at(0.0, three_four(), 2.0);
+    for top in [10.0, 100.0] {
+        let normal_at = |linear: f64| {
+            let c = Cone::new(
+                world_frame(),
+                0.0,
+                three_four(),
+                FULL,
+                range(0.0, top),
+                tolerance_with_linear(linear),
+            )
+            .unwrap();
+            c.normal(0.3, 2.0)
+        };
+        let undefined = Err(GeometryError::UndefinedNormal { u: 0.3, v: 2.0 });
+        assert_eq!(normal_at(r), undefined, "at, top {top}");
+        assert_eq!(normal_at(r.next_up()), undefined, "under, top {top}");
+        let n = normal_at(r.next_down()).unwrap();
+        // (0.8 cos 0.3, 0.8 sin 0.3, -0.6)
+        let expected = Vector3::new(0.8 * 0.3_f64.cos(), 0.8 * 0.3_f64.sin(), -0.6);
+        assert_near(n, expected, ROUNDING, "over");
+    }
+}
+
+#[test]
+fn the_normal_is_refused_outside_the_domain_before_the_apex_is_looked_at() {
+    let c = cone(
+        world_frame(),
+        0.0,
+        three_four(),
+        range(0.0, 1.0),
+        range(0.0, 3.0),
+    );
+    let past: f64 = 3.0_f64.next_up();
+    // `(-1e-9, past)` has both out of the domain: `u` is reported, as `u` is
+    // checked first.
+    for (u, v, bad) in [
+        (-1e-9, 0.0, -1e-9),
+        (0.5, -1e-9, -1e-9),
+        (0.5, past, past),
+        (-1e-9, past, -1e-9),
+    ] {
+        assert!(
+            matches!(
+                c.normal(u, v),
+                Err(GeometryError::ParameterOutOfDomain { parameter, .. }) if parameter == bad
+            ),
+            "normal ({u}, {v})"
+        );
+        assert!(
+            matches!(
+                c.evaluate(u, v),
+                Err(GeometryError::ParameterOutOfDomain { parameter, .. }) if parameter == bad
+            ),
+            "evaluate ({u}, {v})"
+        );
+    }
 }
 
 // Messages.
