@@ -1,4 +1,6 @@
+use geometry::GeometryError;
 use std::fmt;
+use topology::{Fault, StableId, TopologyError};
 
 /// Error returned by fallible operations in the `step` crate.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,3 +59,190 @@ impl fmt::Display for StepError {
 }
 
 impl std::error::Error for StepError {}
+
+/// What kind of shape [`ExportError::NoRecord`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShapeKind {
+    /// An edge's 3D curve.
+    Curve,
+    /// A face's surface.
+    Surface,
+}
+
+/// Error returned by [`export_body`](crate::export_body).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExportError {
+    /// The file could not be written: a bad option, or a value Part 21
+    /// cannot hold.
+    Step(StepError),
+    /// The body has no shell, so there is nothing to write.
+    NoShell,
+    /// The body has more than one shell. A body with voids has no mapping
+    /// yet.
+    MultipleShells { count: usize },
+    /// The body's shell has no faces.
+    EmptyShell,
+    /// A shape has no record, so it is not a line, circle, plane or cylinder
+    /// and the file has no entity for it. `id` is that of the edge (for a
+    /// curve) or face (for a surface) that holds it.
+    NoRecord { kind: ShapeKind, id: StableId },
+    /// A loop's halfedges do not make a cycle, so the body is malformed.
+    /// `id` is the loop's. [`Body::validate`](topology::Body::validate) says
+    /// more.
+    BrokenLoop { id: StableId },
+    /// A handle in the body does not refer to a live entity. Likewise a
+    /// malformed body.
+    Topology(TopologyError),
+}
+
+impl From<StepError> for ExportError {
+    fn from(e: StepError) -> Self {
+        Self::Step(e)
+    }
+}
+
+impl From<TopologyError> for ExportError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}
+
+impl fmt::Display for ExportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Step(e) => write!(f, "cannot write the file: {e}"),
+            Self::NoShell => write!(f, "the body has no shell"),
+            Self::MultipleShells { count } => {
+                write!(
+                    f,
+                    "the body has {count} shells, and only one can be written"
+                )
+            }
+            Self::EmptyShell => write!(f, "the body's shell has no faces"),
+            Self::NoRecord { kind, id } => {
+                let (what, holder) = match kind {
+                    ShapeKind::Curve => ("curve", "edge"),
+                    ShapeKind::Surface => ("surface", "face"),
+                };
+                write!(
+                    f,
+                    "the {what} of {holder} {} has no record, so it is not a shape the file can hold",
+                    id.get()
+                )
+            }
+            Self::BrokenLoop { id } => write!(f, "loop {} is not a cycle of halfedges", id.get()),
+            Self::Topology(e) => write!(f, "malformed body: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ExportError {}
+
+/// Error returned by [`import_body`](crate::import_body).
+///
+/// Every error about one entity of the file names it by keyword and instance
+/// number, as in `#21`.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum ImportError {
+    /// The file has no `MANIFOLD_SOLID_BREP` or `SHELL_BASED_SURFACE_MODEL`.
+    NoBody,
+    /// The file has more than one body, at these instances. One import makes
+    /// one body.
+    MultipleBodies { instances: Vec<u32> },
+    /// The surface model at `instance` has more than one shell. A body is
+    /// imported with one shell, as it is exported.
+    MultipleShells { instance: u32 },
+    /// An entity the kernel cannot represent. A complex instance is named by
+    /// all its parts, separated by spaces.
+    Unsupported { keyword: String, instance: u32 },
+    /// An entity whose parameters are not what its type requires, or that
+    /// does not fit with the entities it refers to.
+    Malformed {
+        keyword: String,
+        instance: u32,
+        detail: String,
+    },
+    /// The `EDGE_CURVE` at `instance` is not used exactly once each way, so
+    /// its two sides cannot be paired.
+    EdgeNotPaired { instance: u32 },
+    /// The vertex at `vertex` is not within the import tolerance of the
+    /// curve of the edge at `edge`, which it bounds.
+    VertexOffCurve { vertex: u32, edge: u32 },
+    /// The edge curve at `edge` is not within the import tolerance of the
+    /// surface of the face at `face`, or cannot lie on it at all.
+    CurveOffSurface { edge: u32, face: u32 },
+    /// A curve or surface built from the entity at `instance` was refused by
+    /// its constructor.
+    Geometry {
+        keyword: String,
+        instance: u32,
+        error: GeometryError,
+    },
+    /// The body fails [`Body::validate`](topology::Body::validate) at the
+    /// import tolerance. The fault was noticed at the entity at `instance`.
+    Invalid {
+        fault: Fault,
+        keyword: String,
+        instance: u32,
+    },
+    /// The body could not be built: it ran out of IDs or slots.
+    Topology(TopologyError),
+}
+
+impl fmt::Display for ImportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoBody => write!(f, "the file has no solid or surface model"),
+            Self::MultipleBodies { instances } => {
+                let list: Vec<String> = instances.iter().map(|n| format!("#{n}")).collect();
+                write!(f, "the file has several bodies: {}", list.join(", "))
+            }
+            Self::MultipleShells { instance } => {
+                write!(f, "#{instance} has several shells, and a body has one")
+            }
+            Self::Unsupported { keyword, instance } => {
+                write!(
+                    f,
+                    "#{instance} is an {keyword}, which the kernel cannot represent"
+                )
+            }
+            Self::Malformed {
+                keyword,
+                instance,
+                detail,
+            } => write!(f, "#{instance} ({keyword}) is malformed: {detail}"),
+            Self::EdgeNotPaired { instance } => write!(
+                f,
+                "#{instance} (EDGE_CURVE) is not used exactly once each way"
+            ),
+            Self::VertexOffCurve { vertex, edge } => write!(
+                f,
+                "#{vertex} (VERTEX_POINT) is off the curve of #{edge} (EDGE_CURVE)"
+            ),
+            Self::CurveOffSurface { edge, face } => write!(
+                f,
+                "the curve of #{edge} (EDGE_CURVE) is off the surface of #{face} (ADVANCED_FACE)"
+            ),
+            Self::Geometry {
+                keyword,
+                instance,
+                error,
+            } => write!(f, "#{instance} ({keyword}): {error}"),
+            Self::Invalid {
+                fault,
+                keyword,
+                instance,
+            } => write!(f, "#{instance} ({keyword}) fails validation: {fault:?}"),
+            Self::Topology(e) => write!(f, "cannot build the body: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ImportError {}
+
+impl From<TopologyError> for ImportError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}

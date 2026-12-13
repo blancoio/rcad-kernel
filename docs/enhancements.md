@@ -1,0 +1,555 @@
+# Possible enhancements
+
+Things that work today but could be better, and limits we know about. None of
+these is a task yet. An item becomes a task only when the owner adds it to
+[plan.md](plan.md), and one that changes the design needs a
+[design.md](design.md) change first.
+
+The [decisions log](decisions.md) records why each choice was made, and its
+`Revisit:` lines say what would change it. This file collects the
+improvements in one place, with the options weighed against each other.
+
+Each entry gives what the limit is, when it would matter, the options with
+the recommended one first, what it would cost, and where it came from.
+
+## Topology
+
+### Open boundaries and open meshes
+
+**Limit.** Every edge has two halfedges, and each belongs to a face, so the
+kernel cannot store a surface with a real boundary edge. An open surface is
+built as a two-sided sheet instead. A mesh with a gap or a hole cannot be
+stored at all.
+
+**When it matters.** When importing meshes or STEP open shells, and whenever
+a body meant to be a solid has a gap.
+
+**Options**
+
+1. **Free halfedges plus a boundary test.** Recommended.
+   - Allow a halfedge with no face, to mark a boundary edge.
+   - A shell is closed exactly when it has no free halfedges. This is
+     topological and exact, with no geometry and no tolerance.
+   - `validate()` names the free edges, so a gap in a body meant to be a
+     solid is reported where it is.
+   - This would also replace the STEP export rule below.
+2. **Body kind flag (solid or sheet)**, set when the body is built, as
+   Parasolid and ACIS do. It records intent, not fact: it cannot find a gap
+   by itself. It is best combined with option 1, so that "solid with a free
+   edge" is a fault.
+3. **Paired faces.** A shell is open if every face has a twin with the same
+   edges, the same surface and the opposite sense. It handles bent two-sided
+   sheets, but not a mesh with a gap.
+4. **Signed volume** of zero means a sheet. It needs a volume integral for
+   every surface kind, plus a tolerance on "zero".
+
+**Cost.** Option 1 changes the core rule that every halfedge has a face. That
+means changes to design.md, the Euler operators, `validate()` and the record
+format.
+
+**Source.** PR #81: the STEP export rule calls a shell open when all its faces
+lie on one plane or one cylinder. That is correct for every body the kernel
+can build today. It would write an open mesh as a closed solid.
+
+### Winding of mixed line and arc loops
+
+**Limit.** `validate()` skips the winding check on loops that mix straight
+and circular p-curves. It also skips p-curves with no record, and lone
+vertices.
+
+**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+
+**Option.** Signed area by Green's theorem: exact for line segments, closed
+form for arcs. The sign needs care where arcs nearly cancel.
+
+**Source.** PRs #72 and #73.
+
+### Self-intersecting loops
+
+**Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer
+for a bow-tie loop, but the answer means nothing.
+
+**Option.** A separate check that a loop does not cross itself. That needs
+segment intersection, which phase 3 brings.
+
+**Source.** Stress test of the phase 2 freeze, against PR #75.
+
+### Checking loaded records in full
+
+**Limit.** `from_record` runs only `validate_structure()`, not the winding
+check, so a loaded file with wrong winding loads without error.
+
+**Option.** Run `validate()` once every shape kind in a record can be checked,
+or add an option for a strict load.
+
+**Source.** PR #73.
+
+### Coincidence check on a dense cluster of distinct vertices
+
+**Limit.** `validate_structure()` decides coincidence pair by pair, so k
+distinct vertices all within the tolerance of each other cost about k^2 exact
+comparisons: 16000 take about 2 s in release. Vertices at the same position
+cost one, and spread-out vertices a constant each, unless a coordinate over
+twice the tolerance overflows an `f64` (about 1e303 mm at the default): those
+share one grid cell, and 2000 take about 5 s.
+
+**When it matters.** A crafted or degenerate record with tens of thousands of
+distinct vertices packed inside one tolerance, which no modelling operation
+produces; `from_record` pays the same cost.
+
+**Option.** Accept a cluster as one clique without comparing its pairs when a
+bound proves its diameter under the tolerance, decided exactly (for example
+the exact distance between opposite corners of its bounding box). Otherwise,
+cap the vertices per grid cell in `from_record` and refuse the record.
+
+**Source.** Stress test of the topology freeze (coincidence speed fix).
+
+## Numerics
+
+### Scaled limits in the remaining shape checks
+
+**Limit.** The shared shape checks (`shape-checks` crate) scale their
+derivative limits to each shape, but the normal check still uses the fixed
+`ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
+accepted" branch. For a small shape far from the origin, rounding of the
+position dominates the derivative limit, so the check is only about 1e-6
+relative there.
+
+**When it matters.** For very small features, or small features far from the
+origin, in shape tests.
+
+**Option.** Scale the normal check's limit to the shape, as the derivative
+check does. For offset shapes, also test them centred at the origin, as the
+wrong-derivative tests already do.
+
+**Source.** PR #85.
+
+### An exact extent predicate
+
+**Limit.** Bounding-box and extent comparisons stay in plain `f64`. The audit
+in PR #69 found none that decides topology.
+
+**Option.** Add one when a comparison of that kind first appears, built the
+same way as `coincident`: a filter, then exact arithmetic.
+
+**Source.** PR #69.
+
+### Exactly coplanar `orient3d` is slow
+
+**Limit.** `orient3d` on exactly coplanar points, which is common for points
+on a plane face, takes about 90 times as long as a call the filter decides,
+because the filter cannot decide and the exact expansion runs.
+
+**When it matters.** When many predicates run on planar data.
+
+**Option.** A cheaper exact path for the zero case, such as a staged
+adaptive evaluation that stops early.
+
+**Source.** Stress test of aa7f2c2.
+
+## Fitting
+
+### A rank check that can miss ill-conditioning
+
+**Limit.** The solver's rank check compares the smallest `|R_ii|` with the
+largest. That ratio is never below `1 / cond(A)`, but it can be far above
+it: some triangular matrices have a ratio near 1 and a condition number
+that grows exponentially with their size. So a system can pass the check
+and still be solved inaccurately.
+
+**When it matters.** When a fit passes the check but its coefficients are
+wrong, most likely with many columns and data that barely meets the
+Schoenberg-Whitney condition. B-spline matrices built from well-spread data
+have not shown it.
+
+**Options**
+
+1. **An incremental condition estimate** on `R` (Bischof, 1990), at
+   `O(columns * bandwidth)`, checked against the same threshold.
+   Recommended: it keeps the band and the row-by-row solver.
+2. **Column pivoting**, which makes the diagonal ratio a reliable estimate
+   but breaks the band and the row-by-row scheme.
+3. **Singular values of `R`**: exact, but dense and `O(columns^3)`.
+
+**Source.** Task 30.
+
+**Evidence (stress test of aa7f2c2).** The check also passes some exactly
+rank-deficient systems: about 13 in 160k random cases, with ratios from
+1.3e-12 to 8.9e-10, all just above the 1e-12 threshold.
+
+### Input the solver and parameters refuse
+
+- **Rows in order.** `BandedLeastSquares` takes rows in order of their first
+  column, which is how a B-spline fit with sorted parameters produces them.
+  Unsorted rows would have to be sorted by the caller.
+- **Repeated points.** A point equal to the one before it is an error for
+  every parameterization. An option to drop repeats would need to say which
+  of the caller's indices survive.
+- **No minimum-norm solution.** A rank-deficient system is an error. A fit
+  that wants to carry on (for example, by fixing a free control point)
+  would need column pivoting or regularisation.
+- **Fit tolerance and model tolerance.** `FitTolerance` is not compared with
+  the model's `Tolerance`. A fit tolerance tighter than the model's linear
+  tolerance cannot be told apart from coincidence and might be refused once
+  fits build edges.
+
+**Source.** Task 30.
+
+## NURBS
+
+### A tighter box for NURBS curves
+
+**Limit.** `NurbsCurve::bounding_box` is the box of the control points. It
+always holds the curve, since weights are positive, but can be much larger
+than the curve: a control point pulled far out by a small weight (an arc
+near half a turn) stretches it. `NurbsCurve2` has no box at all, as `Curve2`
+asks for none.
+
+**When it matters.** When boxes start to prune intersection or proximity
+searches, which phase 3 does not yet do.
+
+**Options**
+
+1. **Split at the knots into Bezier pieces** and take the union of their
+   control boxes. Recommended once knot insertion exists (task 26).
+2. **Subdivide** each piece until its box is within a tolerance of the curve.
+3. **Solve for the extremes** of each coordinate, the roots of a polynomial
+   per span: exact, but needs a polynomial root finder.
+
+**Cost.** Option 1 is a few lines over task 26's knot insertion.
+
+**Source.** PR #88 (task 25).
+
+### Breaks at removable knots
+
+**Limit.** Every distinct interior knot is listed as a break, even where the
+control points make the curve smooth across it (a knot that could be
+removed). The shape checks and tangents then treat it as a place where
+derivatives may jump, which is safe but splits work needlessly.
+
+**When it matters.** When a fitted or imported curve has many removable knots
+and something iterates over its breaks.
+
+**Option.** Knot removal (The NURBS Book, ch. 5) at import or after fitting,
+within a tolerance, rather than a smoothness test inside `breaks()`, which
+would make the break list depend on a tolerance.
+
+**Source.** PR #88 (task 25).
+
+### Shape-check false positives near piece ends of rational splines
+
+**Limit.** The shared shape checks report a fault on about 10% of random
+smooth rational splines, at samples at the very end of a smooth piece. The
+curve's derivative matches exact arithmetic to 1e-12 there; the check's
+finite-difference error model underestimates the truncation error near piece
+ends for rational curves.
+
+**When it matters.** When the checks are run on arbitrary rational splines
+rather than chosen ones.
+
+**Option.** Widen the error model near piece ends, or use a one-sided
+stencil there.
+
+**Source.** Stress test of aa7f2c2.
+
+### Finite-difference checks of high-order rational derivatives
+
+**Limit.** The shared shape checks confirm NURBS derivatives against finite
+differences to order 6 only. From order 8, on short pieces of a rational
+cubic, the finite difference is less accurate than the derivative it checks
+(1.8e-7 off where 1.6e-7 is allowed, while the derivative is within 1.5e-15
+of exact rational arithmetic). Orders up to 16 are checked against closed
+forms instead: the rational arc, and polynomial splines.
+
+**When it matters.** If a curve family has no closed form to test against.
+
+**Option.** A higher-order difference stencil in `shape-checks` for orders
+above some threshold, or a check against a derivative computed in
+double-double arithmetic.
+
+**Source.** PR #88 (task 25).
+
+### Points at extreme weights, parameters and coordinates
+
+**Limit.** `point_at` can be wrong, without an error, in three corners:
+- **Beside a knot, with uneven weights.** The place of `u` in its span is
+  rounded, as if `u` moved by under an ulp. With weights in a ratio R that shows
+  as an error of about R * 4e-17 of the control points' spread, in the last
+  1e-12 or so of a span: 4e-14 for a ratio of 1e3, 4e-5 for 1e12.
+- **At a subnormal distance from a knot.** The place can round to 0, so with
+  weights such as 1e-100 and 1e300 the curve jumps from one control point to
+  the next at `u` = 5e-324.
+- **Control points about 2^970 times apart,** with weights near the bottom and
+  top of the range: the larger point's small share is dropped.
+
+**When it matters.** Not for modelling: the first is an ulp of the parameter,
+and the others need coordinates, weights or parameters far outside the model
+range.
+
+**Options**
+
+1. **Leave them.** Recommended.
+2. **Form both shares of a span from their own differences** on the fast path
+   too, which fixes the first for spans that don't start at 0, but changes the
+   bits of ordinary results.
+3. **Keep the place in the span, and the blend, as wide numbers** on the slow
+   path, which fixes the other two there.
+
+**Source.** Stress test of 28f4e6a.
+
+### Derivatives where the weights that count are negligible
+
+**Limit.** `NurbsCurve` and `NurbsCurve2` return `Overflow` for derivatives at a
+parameter where the weighted sum of basis functions is under 2^-969 (about
+2e-292) of the largest weight acting on the span, though the exact derivative
+may be an ordinary number. Near that limit and past it:
+- **High orders can be wrong, without an error.** Each order divides by the
+  span's length, so over a long span the small weights' part can underflow while
+  the weight sum does not. Degree 8, a span of 1e6 and weights of 1 and 3e-292
+  give 0 for an order 7 derivative of about 1e-33, and an error of 5e-6 in order
+  6. At degrees 12 to 25 and a span of 1e6 it starts at weights about 250
+  decades apart; a span of 100 showed none.
+- **A very short span can overflow.** With knots 1e-198 apart, orders 2 and up
+  return `Overflow`, and order 1 can come back as 0, though the exact values are
+  finite.
+- **The limit is an ulp wide.** A sum of exactly 2^-969 can round to just under
+  it, and is then refused.
+
+**When it matters.** Only for weights more than about 250 decades apart in one
+span, or knots about 1e-198 apart, which no modelling operation makes. A hostile
+or broken file could.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Carry the sums with a wide exponent,** as de Boor's step now does, which
+   fixes all three. The recurrence subtracts, so it also needs care with
+   cancellation.
+3. **Refuse earlier,** by checking each order for underflow. Cheaper, but it
+   refuses some derivatives that are right today.
+
+**Source.** Stress tests of c8c4d0b and 28f4e6a.
+
+## STEP
+
+### Checking against a real reader
+
+**Limit.** The exported files have been checked only by our own tests. Some
+details have never been checked against a real STEP reader:
+- the AP242 protocol year;
+- `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for open bodies;
+- two coincident faces with opposite sense in one `OPEN_SHELL`.
+
+**Option.** Read the golden files in one or more independent STEP readers,
+and record which ones accept them. This could run in CI if a reader under an
+allowed licence can run there.
+
+**Source.** PRs #66 and #81.
+
+### Voids, shared surfaces, per-entity tolerance
+
+- **Voids.** A body with more than one shell is refused. With voids it would
+  become `BREP_WITH_VOIDS`.
+- **Shared surfaces.** One surface entity is written per face. Sharing them
+  would make files with many faces on one surface smaller.
+- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
+  Once entities carry tolerances, it would be the largest of them, using
+  `context_uncertainty`.
+
+**Source.** PR #81.
+
+### Import tolerance held once per body
+
+**Limit.** design.md says imported entities keep the import tolerance as
+their own (Tier 2). Entities have no tolerance field yet, so `import_body`
+returns one tolerance for the whole body in `ImportedBody::tolerance`, and
+the caller must pass it to `validate()` and to later operations. A body
+merged with a kernel-built one has no record of which entities are looser.
+
+**When it matters.** When imported and kernel-built geometry meet, as in a
+Boolean between them (phase 5).
+
+**Options**
+
+1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
+   and by any operation that loosens geometry; `validate()` then uses each
+   entity's own. Recommended, when phase 5 needs it.
+2. **A tolerance on the body.** Cheap, but a merged body would still need
+   per-entity values.
+
+**Cost.** Option 1 changes the entity types, the records and `validate()`.
+
+**Source.** PR #89 (task 37).
+
+### What import accepts beyond the exporter's output
+
+**Limit.** Import reads what `export_body` writes, and a few equivalent
+forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
+plain `FACE_BOUND`, integers where reals are meant. Files from other systems
+may also have:
+- a length unit other than the millimetre (refused by name, not converted);
+- several bounds with none marked outer;
+- p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
+- shared `ORIENTED_EDGE` instances, or two bodies in one file.
+
+The file's own uncertainty is not read; the caller's tolerance is used.
+
+**When it matters.** When the corpus of real files the plan mentions is
+built.
+
+**Option.** Add each form with a file that needs it and a test for it, as
+the corpus grows. Converting units is a scale on every length read, in
+`import/model.rs`.
+
+**Source.** PR #89 (task 37).
+
+### Faults found while linking an imported body
+
+**Limit.** `Body::from_record` runs `validate_structure()` and drops the body
+when it fails, so its `ValidationError` holds handles to nothing. The import
+then names the shell's instance for that fault, not the vertex or loop it
+was found at. Faults found by `validate()` afterwards (winding) name their
+own entity.
+
+**When it matters.** When a malformed file is non-manifold at a vertex, or
+has vertices whose coincidence is not transitive.
+
+**Option.** Have `LoadError::Invalid` carry the stable ID of the entity, as
+well as or instead of the handle. This is a change to `topology`'s public
+error type.
+
+**Source.** PR #89 (task 37).
+
+### Values the writer accepts and the reader refuses
+
+**Limit.** `Part21Writer` accepts a value nested deeper than the reader's
+default limit of 64 levels, and writes it; `step::read` then refuses the
+file with `NestingTooDeep`. The writer's documentation says what it accepts
+is validated as it goes in. Nothing the exporter writes nests that deep, so
+only hand-built values are affected.
+
+**When it matters.** When a caller builds deeply nested values by hand and
+expects any file the writer produces to read back.
+
+**Options**
+
+1. **Have the writer refuse values deeper than the reader's default limit.**
+   Recommended: one depth check where values are validated, and the writer
+   and reader then agree.
+2. **Document the mismatch** on the writer and leave it.
+
+**Cost.** Small: a recursive depth count in the writer and a test at the
+limit and one past it.
+
+**Source.** Stress test of aa7f2c2.
+
+### Reals that underflow read as zero
+
+**Limit.** A real too small for `f64`, such as `1.E-400`, is read as `0.0`,
+while one too large is `RealOutOfRange` (PR #82 chose this). A non-zero value
+in the file silently becomes zero.
+
+**When it matters.** Only for hand-written or corrupted files; the writer
+never produces such a value.
+
+**Options**
+
+1. **Refuse a non-zero literal that reads as zero**, as overflow is refused.
+   Recommended if any file in the wild is found to rely on it.
+2. **Keep it** and document it at the reader.
+
+**Cost.** Small: check the mantissa's digits for a non-zero one when the
+parsed value is zero, and a test each way.
+
+**Source.** Stress test of aa7f2c2.
+
+### A body the exporter writes that import refuses
+
+**Limit.** A face on a cylinder bounded only by a lone vertex validates and
+exports, but import refuses it ("a face on a cylinder must have edges"),
+because without edges its extent round the cylinder is unknown. The same
+body on a plane round-trips. design.md expects import to accept what the
+exporter writes.
+
+**When it matters.** For bodies built with a lone-vertex face on a cylinder,
+which no current operation makes on purpose.
+
+**Options**
+
+1. **Import such a face as covering the full turn**, with the `v` range from
+   the vertex widened by the tolerance. Recommended if such bodies are made.
+2. **Refuse it at export** so the asymmetry is caught earlier.
+3. **Document it** as a known limit.
+
+**Cost.** Small for any option; option 1 needs a decision on the `v` range.
+
+**Source.** Stress test of aa7f2c2.
+
+### Plane origins far from the face
+
+**Limit.** A plane whose placement origin is very far along the plane (about
+1e15 mm) from its face imports and validates, but its p-curves, computed
+relative to that origin, lose precision: they evaluate through the surface
+about 0.06 mm from the edges' curves. Origins up to 1e6 mm were fine.
+
+**When it matters.** Only for files with absurd placements; no real model is
+that large.
+
+**Options**
+
+1. **Refuse a placement origin beyond a sanity limit** (for example the
+   model-size bound design.md assumes), naming the instance. Recommended if
+   this is ever met.
+2. **Re-centre the plane's origin** near the face before computing p-curves;
+   this changes the surface's stored frame, so a round trip would not keep
+   it.
+
+**Cost.** Small for option 1.
+
+**Source.** Stress test of aa7f2c2.
+
+### Cylinder faces near the import tolerance
+
+**Limit.** Import checks each gap alone, and places p-curves by rounding, so on
+a cylinder:
+- gaps that are each under the tolerance can add up: a circle centre and a seam
+  vertex both off left p-curves up to 1.6 tolerances from their edge curves;
+- seam vertices off to opposite sides, more than a tolerance apart in all, are
+  refused as "longer than a full turn", which is a misleading message. Whether
+  such a face is refused can depend on the edge its loop starts at; one that
+  is accepted is sound;
+- a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
+  face is refused;
+- a band bounded by two circles with no seam edge is refused;
+- from a radius of about 3e10 mm, far outside the model range, the 2^-47 rad
+  grid makes valid circles fail, and a few pass with p-curves over tolerance.
+
+**When it matters.** Files from systems that write periodic faces without a
+seam edge, and parts with several loose gaps on one face.
+
+**Options**
+
+1. **Add the missing seam** to a band with two rims on import. Recommended
+   first, since such files are valid STEP.
+2. **Check each p-curve against its edge curve** after import, with the
+   geometric validity check once there is one, which bounds the total gap.
+3. **Refuse a radius past the model range** by name.
+
+**Source.** Stress test of c8c4d0b.
+
+### The default reference direction is the kernel's own
+
+**Limit.** A placement that leaves out its reference direction gets one that
+the kernel picks. That is right for planes, cylinders and circles, whose shape
+does not depend on it. It would be wrong for an ellipse, or anything else that
+is not round about its axis.
+
+**When it matters.** When import gains ellipses or other such shapes.
+
+**Options**
+
+1. **Refuse an ellipse that leaves it out,** by name. Recommended until the
+   format's own default can be taken from a source whose terms allow it.
+2. **Use the format's default** once there is such a source.
+
+**Source.** PR #94.

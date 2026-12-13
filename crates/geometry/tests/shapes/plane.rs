@@ -1,7 +1,7 @@
-use crate::contract::check_surface;
 use crate::{custom_tolerance_cases, range, tilted_frame, world_frame};
 use geometry::{BoundingBox, Frame, GeometryError, Plane, Point3, Surface, Vector3};
 use numeric::Tolerance;
+use shape_checks::check_surface;
 
 #[test]
 fn meets_the_surface_contract() {
@@ -9,6 +9,21 @@ fn meets_the_surface_contract() {
     for frame in [tilted_frame(), world_frame()] {
         let p = Plane::new(frame, range(-4.0, 9.0), range(1.0, 3.0), t).unwrap();
         check_surface(&p, 3, 1e-12);
+    }
+}
+
+#[test]
+fn meets_the_surface_contract_at_any_size() {
+    let t = Tolerance::default();
+    for size in [1e-3, 1e4] {
+        let p = Plane::new(
+            tilted_frame(),
+            range(-size, 2.0 * size),
+            range(0.0, size),
+            t,
+        )
+        .unwrap();
+        check_surface(&p, 3, 1e-12 * size.max(1.0));
     }
 }
 

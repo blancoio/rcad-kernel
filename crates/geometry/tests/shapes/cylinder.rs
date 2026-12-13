@@ -1,4 +1,3 @@
-use crate::contract::{assert_near, assert_points_near, check_surface};
 use crate::{
     assert_turn_limit, custom_tolerance_cases, invalid_radii, range, tilted_frame, world_frame,
 };
@@ -6,6 +5,7 @@ use geometry::{
     Circle, Curve, Cylinder, Frame, GeometryError, ParameterRange, Point3, Surface, Vector3,
 };
 use numeric::Tolerance;
+use shape_checks::{assert_near, assert_points_near, check_surface};
 use std::f64::consts::{FRAC_PI_4, SQRT_2, TAU};
 
 const FULL: ParameterRange = ParameterRange::FULL_TURN;
@@ -20,6 +20,16 @@ fn meets_the_surface_contract() {
         check_surface(&cylinder(frame, 2.0, FULL, range(-4.0, 9.0)), 3, 0.02);
         let part = cylinder(frame, 2.0, range(-4.0, -1.0), range(1.0, 3.0));
         check_surface(&part, 3, 0.02);
+    }
+}
+
+#[test]
+fn meets_the_surface_contract_at_any_size() {
+    for size in [1e-3, 1e4] {
+        for frame in [tilted_frame(), world_frame()] {
+            let c = cylinder(frame, size, FULL, range(-2.0 * size, 3.0 * size));
+            check_surface(&c, 3, 0.01 * size);
+        }
     }
 }
 

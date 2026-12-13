@@ -599,3 +599,160 @@ fn a_circle_walked_against_its_edge_winds_the_other_way() {
         assert_eq!(valid, 1, "{winding:?}: exactly one face is reversed");
     }
 }
+
+/// The disk above, with the face named: the one whose loop runs along an
+/// anticlockwise circle, or against a clockwise one, winds anticlockwise.
+#[test]
+fn a_circle_says_which_of_its_faces_is_reversed() {
+    for winding in [Winding::CounterClockwise, Winding::Clockwise] {
+        let turn = ParameterRange::FULL_TURN;
+        let circle = arc(winding, turn);
+        let mut body = Body::new(IdSource::new());
+        let lone = body
+            .make_vertex_face_shell(Point3::new(2.0, 0.0, 0.0), plane())
+            .unwrap();
+        let lone = Corner::LoneVertex(lone);
+        let along = body.make_edge_face(lone, lone, circle, None).unwrap();
+        let against = twin(&body, along);
+        let clockwise = match winding {
+            Winding::CounterClockwise => face_of(&body, against),
+            Winding::Clockwise => face_of(&body, along),
+        };
+        assert_eq!(
+            body.validate(tolerance()),
+            wrong_winding(outer_of(&body, clockwise)),
+            "{winding:?}"
+        );
+        body.set_face_sense(clockwise, false).unwrap();
+        assert_eq!(body.validate(tolerance()), Ok(()), "{winding:?}");
+    }
+}
+
+/// An arc of radius 2 about the origin, from angle 0, over `domain`.
+fn arc(winding: Winding, domain: ParameterRange) -> EdgeGeometry {
+    let up = match winding {
+        Winding::CounterClockwise => 1.0,
+        Winding::Clockwise => -1.0,
+    };
+    let frame = Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(0.0, 0.0, up),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance(),
+    )
+    .unwrap();
+    let pcurve =
+        Arc::new(Circle2::new(uv(0.0, 0.0), Vector2::new(2.0, 0.0), winding, domain).unwrap());
+    EdgeGeometry {
+        curve: Arc::new(Circle::new(frame, 2.0, domain, tolerance()).unwrap()),
+        along: pcurve.clone(),
+        against: pcurve,
+    }
+}
+
+// A loop of lines and arcs is not judged (see enhancements.md): an arc's
+// own turning does not say how the loop winds. So a half disk passes whatever
+// its faces' senses are.
+#[test]
+fn a_loop_of_an_arc_and_a_line_is_not_judged() {
+    for winding in [Winding::CounterClockwise, Winding::Clockwise] {
+        let half = ParameterRange::new(0.0, std::f64::consts::PI).unwrap();
+        let (start, end) = (uv(2.0, 0.0), uv(-2.0, 0.0));
+        let mut body = Body::new(IdSource::new());
+        let lone = body.make_vertex_face_shell(point3(start), plane()).unwrap();
+        let lone = Corner::LoneVertex(lone);
+        let curved = body
+            .make_edge_vertex(lone, point3(end), arc(winding, half))
+            .unwrap();
+        let (from, to) = (Corner::Before(twin(&body, curved)), Corner::Before(curved));
+        let made = body
+            .make_edge_face(from, to, segment(end, start), None)
+            .unwrap();
+        let faces = [face_of(&body, made), face_of(&body, twin(&body, made))];
+        for senses in [[true, true], [true, false], [false, true], [false, false]] {
+            for (face, sense) in faces.into_iter().zip(senses) {
+                body.set_face_sense(face, sense).unwrap();
+            }
+            assert_eq!(body.validate(tolerance()), Ok(()), "{winding:?} {senses:?}");
+        }
+    }
+}
+
+// The closing edge runs against the loop that the other three run along. The
+// corner between the first and last edges is the one that decides: without
+// it, the other three turn the other way.
+#[test]
+fn a_loop_of_edges_in_both_directions_is_judged_right() {
+    let corners = [uv(0.0, 0.0), uv(4.0, 1.0), uv(1.0, 1.0), uv(1.0, 4.0)];
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(point3(corners[0]), plane())
+        .unwrap();
+    let mut last = Corner::LoneVertex(lone);
+    let mut sides = Vec::new();
+    for pair in corners.windows(2) {
+        let made = body
+            .make_edge_vertex(last, point3(pair[1]), segment(pair[0], pair[1]))
+            .unwrap();
+        last = Corner::Before(twin(&body, made));
+        sides.push(made);
+    }
+    let closing = segment(corners[0], corners[3]);
+    let first = Corner::Before(sides[0]);
+    let made = body.make_edge_face(first, last, closing, None).unwrap();
+    let clockwise = face_of(&body, made);
+    let anticlockwise = face_of(&body, twin(&body, made));
+    assert_eq!(face_of(&body, sides[0]), anticlockwise);
+    assert_eq!(
+        body.validate(tolerance()),
+        wrong_winding(outer_of(&body, clockwise))
+    );
+    body.set_face_sense(clockwise, false).unwrap();
+    assert_eq!(body.validate(tolerance()), Ok(()));
+}
+
+/// Cuts a second triangular hole in the face of `h`, as [`holed`] cut the
+/// first. Returns it and the face inside it.
+fn second_hole(h: &mut Holed, ring: [Point2; 3]) -> (Handle<Loop>, Handle<Face>) {
+    let body = &mut h.body;
+    let corner = first_halfedge(body, outer_of(body, h.face));
+    let bridge = segment(start_of(body, corner), ring[0]);
+    let bridge = body
+        .make_edge_vertex(Corner::Before(corner), point3(ring[0]), bridge)
+        .unwrap();
+    let at = Corner::Before(twin(body, bridge));
+    let first = body
+        .make_edge_vertex(at, point3(ring[1]), segment(ring[0], ring[1]))
+        .unwrap();
+    let at = Corner::Before(twin(body, first));
+    let second = body
+        .make_edge_vertex(at, point3(ring[2]), segment(ring[1], ring[2]))
+        .unwrap();
+    let (from, to) = (Corner::Before(twin(body, second)), Corner::Before(first));
+    let closing = body
+        .make_edge_face(from, to, segment(ring[2], ring[0]), None)
+        .unwrap();
+    let patch = face_of(body, closing);
+    let hole = body.kill_edge_make_hole(bridge).unwrap();
+    assert_eq!(
+        body.faces().get(h.face).unwrap().inner_loops(),
+        &[h.hole, hole]
+    );
+    (hole, patch)
+}
+
+// Every hole is judged as a hole, not only the first.
+#[test]
+fn a_second_hole_is_judged_like_the_first() {
+    let shifted = |anticlockwise| triangle(anticlockwise).map(|p| uv(p.u + 1.5, p.v + 1.0));
+    let mut h = holed(false, triangle(true));
+    h.body.set_face_sense(h.far, false).unwrap();
+    second_hole(&mut h, shifted(true));
+    assert_eq!(h.body.validate(tolerance()), Ok(()));
+
+    let mut h = holed(false, triangle(true));
+    h.body.set_face_sense(h.far, false).unwrap();
+    let (hole, patch) = second_hole(&mut h, shifted(false));
+    h.body.set_face_sense(patch, false).unwrap();
+    assert_eq!(h.body.validate(tolerance()), wrong_winding(hole));
+}

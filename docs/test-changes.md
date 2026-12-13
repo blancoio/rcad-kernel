@@ -122,3 +122,64 @@ Phase 1 decided coincidence by computing the distance in `f64`. Tasks 17 and 18 
 - the README example, a body of one edge (a doctest).
 
 **C. Loading checks structure only.** `Body::from_record` now calls `validate_structure`, so that a record from before faces had a sense (every sense `true`) still loads, and a record may hold a part-built body. Behaviour for every existing record and fixture is the same.
+
+## Shape checks — 2026-12-12
+
+The contract checks moved from `crates/geometry/tests/shapes/contract.rs` to
+the unpublished `crates/shape-checks` crate, and now scale their step and limit
+to the shape and check each smooth piece on its own. Every test that called
+them (`circle`, `cylinder`, `line`, `plane`, `curve2`, `fixtures`, `frame`
+modules of `tests/shapes`) now imports from `shape_checks`; no test body
+changed and none was removed. What changed is how strict the shared checks are:
+
+- **Finite-difference limit.** Was a fixed `1e-6` (step `1e-5`) for every
+  shape. Now each sample has its own limit, 16 times a bound on rounding plus
+  measured truncation, with the step `1e-5` of the piece's parameter length.
+  For the shapes in these tests (size 1 to 30 mm) that is roughly `1e-9` or
+  less, a hundred or more times below the old `1e-6`, so every existing check
+  is stricter, not weaker. For a shape
+  much smaller than a millimetre the old limit was looser than the shape; for
+  one of 1e4 mm it was tighter than rounding allows.
+- **Denormals.** The `Cone` fixture failed at `v = 5e-324`, where the old
+  absolute limit hid that `-0.0` and `5e-324` differ. The limit now includes
+  `f64::MIN_POSITIVE / step`, an absolute floor for values that underflow.
+- **Bounding-box padding.** Was a fixed `1e-12`. Now `max(1e-12, 8 eps * the
+  largest coordinate)`: identical for every shape in these tests (the largest
+  coordinate is under 5e2), larger only for shapes beyond ~5e2 mm, which only the new
+  size tests have, where rounding of one ulp already exceeds `1e-12`.
+- **Orders compared.** Each derivative was compared against a difference of
+  the maximum-order call's lower derivative; it is now compared, at every order
+  that returns it, against a difference of the derivative one order below,
+  asked for at exactly that order. Same set of comparisons, with each
+  difference computed once per sample instead of once per order.
+- **Added checks.** Breaks must be ascending and inside the domain; the shape
+  must be continuous at each break; `derivatives` at a break must equal the
+  `After` limit. All shapes in these tests are smooth, so these are vacuous for
+  them and are exercised by the spline tests in `crates/shape-checks`.
+
+New tests: `meets_the_curve_contract_at_any_size` (circle, line),
+`meets_the_surface_contract_at_any_size` (cylinder, plane) in the geometry
+shape tests, and `crates/shape-checks/tests/splines.rs`.
+
+## Subnormal weights in point evaluation — 2026-12-12
+
+Two tests asserted the fault that is now fixed, `point_at` giving `Overflow`
+for weights of 5e-324. `weights_so_small_their_sum_underflows_give_an_error`
+in `crates/nurbs/tests/curve.rs` is renamed
+`the_smallest_weights_give_the_same_curve_as_any_equal_weights` and expects
+the line's points (equal weights are a uniform scale) and the exact ends.
+`a_weight_sum_that_underflows_is_a_geometry_overflow` in
+`crates/nurbs/tests/derivatives.rs` is renamed
+`a_weight_sum_that_would_underflow_still_gives_the_point_and_derivatives` and
+expects the point and derivatives of the same line. Its `derivatives` call
+returned `Overflow` only because the point failed first. No other assertion
+changed.
+
+## The kernel's own default reference direction — 2026-12-12
+
+`a_downward_axis_with_no_reference_direction_takes_x` in
+`crates/step/tests/import_placement.rs` is renamed `..._takes_minus_x` and
+expects -x, not +x, since the default is now the kernel's own rule (PR #94). The
+plane is the same; only its parameters turn. The other cases keep their
+expected frames, and only their comments change. A new test covers the point
+where the choice changes.

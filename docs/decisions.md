@@ -613,3 +613,216 @@ Revisit: if a platform's runner time becomes a burden, drop it to a nightly sche
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
+
+## PR #79 — 2026-12-12
+- A PR that completes a phase or track updates the README's markers in the same PR. Rejected: leaving it to the PR into `main`, which is how phase 2 reached main still marked 🚧.
+Revisit: if markers keep drifting, check them in CI against STATUS.md's milestones.
+
+## PR #81 — 2026-12-12
+
+Task 35.
+- Stable IDs travel in entity names, as `rcad:<n>`, on every entity made from a kernel entity: `VERTEX_POINT`, `EDGE_CURVE`, `ORIENTED_EDGE`, `EDGE_LOOP`/`VERTEX_LOOP`, `ADVANCED_FACE`, the shell. Geometry, bounds and the product entities stay unnamed. Rejected: empty names, which make STEP useless as persistence for anything that refers to entities by ID, since a re-import would give every entity a new one. IDs are unique across entity kinds, so the number alone is enough; the prefix keeps them apart from names a foreign tool wrote.
+  Revisit: if foreign readers show the names as clutter, or import meets files whose IDs collide with a model's own, make the names an export option and have import fall back to fresh IDs.
+- Output order: faces by stable ID; each loop from its halfedge with the lowest ID; vertices, edges and curves where a face first uses them (the writer allows backward references only). Rejected: arena order, which changes when slots are reused, and a file-wide sort by ID, which would put every vertex first and make a face's entities far from the face.
+  Revisit: if two bodies with equal IDs and links must give equal files whatever their creation order, canonicalise by traversal from the lowest face ID instead of using IDs at all.
+- A shell is open when all its faces lie on one surface that cannot enclose a volume alone (a plane or a cylinder), and is then a `SHELL_BASED_SURFACE_MODEL` on an `OPEN_SHELL`; otherwise a `MANIFOLD_SOLID_BREP`. Rejected: a boundary test, since every edge has two halfedges so no shell here has a boundary; and a signed-volume test, which needs integrals over every surface. The rule is a match with no catch-all, so adding a sphere or torus stops compilation until its case is decided. design.md says "closed" without saying how the halfedge structure shows it; this is the reading taken.
+  Revisit: when a one-sided open shell can be built, or a surface that closes on itself exists (sphere, torus): use a real boundary test, then.
+- Both faces of a two-sided sheet are written, each with its own `same_sense`. Rejected: writing only the front face, which is what most readers expect of an open shell, but loses the back face and would import as a different body.
+  Revisit: if readers reject coincident faces in an `OPEN_SHELL`.
+- An open body is a `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` and a closed one an `ADVANCED_BREP_SHAPE_REPRESENTATION`, since the latter's items are limited to solids. Not checked against a reader.
+  Revisit: if a reader wants `SHAPE_REPRESENTATION` for surface models.
+- Shapes are read through their records, only in `step/src/shapes.rs`, so task 23a moves one module. A shape with no record is `ExportError::NoRecord`, naming the edge or face that holds it. Rejected: skipping it, which would write a file with a hole in it. A body with no shell, or several, is refused too; voids have no mapping yet.
+  Revisit: when voids matter, `MANIFOLD_SOLID_BREP` becomes `BREP_WITH_VOIDS` for extra shells.
+- `ExportOptions` carries the time stamp and the uncertainty, so output is reproducible and the exporter reads no clock. Entities have no per-entity tolerance yet, so there is nothing to take the largest of (task 34's rule).
+  Revisit: when per-entity tolerances exist, pass them through `context_uncertainty`.
+- `StableId::get()` is added to `topology`. Rejected: reading the number out of `Debug` output.
+- One `PLANE` or `CYLINDRICAL_SURFACE` entity per face, even where faces share a surface. Rejected for now: sharing by pointer, which saves a few lines and adds an identity rule.
+  Revisit: if files with many faces on one surface grow large.
+- Negative zero is written as `0.0` in points and directions. It is a rounding artefact of frames, and made golden files differ for no reason.
+
+## PR #82 — 2026-12-12
+
+Task 36, the Part 21 reader. Written from the Part 21 grammar and this crate's writer; no other parser was read.
+- The reader reuses `Value`. A `Reference` holds an `InstanceId`, which the reader builds with the crate-private constructor; the public API still has no way to make one, so ids from a file and from a writer are the same type. Rejected: a separate reader value type with a plain `u32` reference, which would need a conversion to feed task 37's output back through the writer and duplicates every other variant.
+  Revisit: if task 37 needs references that survive a rename of instance numbers; give `RawInstance` a map then.
+- Result is untyped: `Part21File { header: Vec<RawEntity>, instances: Vec<RawInstance> }`, with `RawInstance` carrying `parts`, a `complex` flag, and the `#`'s line and column. Header entities are kept untyped too, found by `header_entity(keyword)`. Rejected: typed `FILE_NAME` and friends, which is AP242 meaning the task says to leave out, and would reject files whose headers are slightly off before an importer can say what it wants. A complex instance of one part keeps `complex: true`, since the writer can write one.
+  Revisit: task 37 may want typed header accessors; add them on top of `header_entity` there.
+- Strings decode the inverse of `encode_string`: `''`, `\\`, `\X\hh`, `\X2\...\X0\`, `\X4\...\X0\`. Also accepted: `\S\c` (read as ISO 8859-1 shifted up 128), `\PA\` (the default page, no effect), a UTF-16 surrogate pair inside `\X2\`, lower-case hex digits and raw UTF-8. Rejected by name with `UnsupportedDirective`: `\PB\` to `\PI\`, which switch code pages. Everything else after a backslash, a lone surrogate, a value above U+10FFFF and a control character are errors. A line end inside a string is `UnterminatedString`, at the opening quote. Rejected: guessing code pages (wrong text, silently), and rejecting `\S\` (other writers use it for Latin-1).
+  Revisit: if a real file needs another code page, add the table for that page then.
+- Reals follow the Part 21 grammar exactly: a digit, a `.`, optional digits, an optional upper-case `E` with sign and digits. `1E5`, `.5` and `1.5e3` are errors. The text goes to `f64::from_str`, which rounds correctly, so `encode_real` output reads back bit-exact (the property test covers -0.0, subnormals, `f64::MAX`, every power of two and ten). A real that overflows is `RealOutOfRange`; one that underflows reads as zero. Integers outside `i64` are `IntegerOverflow`. Rejected: accepting the looser forms other writers emit, which would make the reader's grammar differ from the writer's.
+  Revisit: if a file in the wild uses `.5` or `1e5`, loosen the grammar with a test per form.
+- Keywords and enumeration names are upper case only, with an optional `!` on keywords, as the writer checks. Instance numbers must fit `u32`; `#0` is accepted. Only `DATA;` is read: `DATA(...)`, a second `DATA`, `ANCHOR`, `REFERENCE` and `SIGNATURE` are `UnsupportedSection`. A reference in the header is an error. Forward references are fine; a reference to an undefined instance is `DanglingReference` at the reference, checked after the syntax, so a syntax error later in the file is reported first.
+  Revisit: edition 3 sections when a file needs them.
+- Robustness: values nest at most `ReadLimits::max_nesting_depth` (default 64), with a hard cap of 128 that applies whatever the caller passes, because a debug build overflowed a 2 MiB stack between 500 and 750 levels. The whole input is held in memory and must be at most `max_input_bytes` (default 256 MiB) bytes. Rejected: streaming, since references may point forward and the result is an in-memory model anyway, so a stream would still hold everything; and unbounded recursion with a bigger stack.
+  Revisit: if files over the limit matter, a first pass could index instances and parse them lazily.
+- `ReadError { kind, line, column, offset }`. Lines end at `\n` (so CRLF files count the same) and columns count bytes, from 1; columns in characters would make every instance's position a scan of its line. Instance positions are tracked in one pass, and an error's line is found by counting once, on the failure path.
+  Revisit: if editors need character columns, convert from `offset` and the text on demand.
+- The malformed corpus, the golden file and the round trip are tests. Task 35's golden files do not exist on this branch, so the round trip reads `context_only.stp` and anything the writer writes. Follow-up for task 37: read task 35's golden files back with this reader once they land.
+
+## PR #84 — 2026-12-12
+
+Task 24, `nurbs`: knot vectors, curve points, basis values.
+- Control points and weights are stored as a pair. Rejected: pre-multiplied points, whose positions cannot be read back exactly. De Boor runs in affine form (convex blends of points, weights tracked beside them), so an end parameter returns its control point bit for bit and no weighted sum overflows.
+  Revisit: if profiling shows the affine step is slower than the homogeneous one; benchmark before changing, since exact ends would be lost.
+- Weights are strictly positive and finite. Rejected: any sign, since a negative weight takes the curve outside its control points and breaks bounding boxes. Weights are not bounded above or below otherwise; if their sum underflows at evaluation, `point_at` returns `Overflow`.
+  Revisit: if fitting or STEP import needs a weight-ratio limit.
+- Knots are a flat `Vec<f64>`, kept as given, compared exactly, never rescaled. Rejected: rescaling to [0, 1], which breaks a p-curve sharing its edge's parameter. Interior multiplicity is at most the degree, so a curve is always continuous. A knot at the last parameter belongs to the last non-empty span; every other knot to the span on its right.
+  Revisit: if a task needs a discontinuous curve, which would be modelled as two curves.
+- Clamped ends only, and unclamped input is refused with `NotClamped`, not converted. Rejected: converting in `KnotVector::new`, which needs knot insertion and the control points, so it is not a knot-vector operation. Conversion is already task 26.
+  Revisit: task 26 adds a `NurbsCurve` constructor that takes unclamped knots and inserts into them.
+- Degree is 1 to 25. Rejected: degree 0, a piecewise-constant curve that is not continuous; and a higher limit, since 25 is what OpenCascade allows and de Boor keeps its scratch arrays on the stack at that size.
+  Revisit: if a caller needs more than 25.
+- Knot magnitude is at most 2^20 (about 1.05e6), inclusive. `MAX_ANGLE` covers angles only, and a spline parameter is often a length: this fits arc length over a model of 1 km in millimetres, and a knot is then resolved to better than 3e-10. Rejected: no bound, which lets a parameter be stored too coarsely for a p-curve to follow its edge.
+  Revisit: if models larger than a kilometre need arc-length parameters.
+- `NurbsError` is the crate's own enum. Rejected: reusing `GeometryError`, whose variants (radius, angle, direction) do not describe knots and which would grow a variant per spline fault. Task 25 converts to `GeometryError` where it implements `Curve`.
+  Revisit: task 25, if the conversion turns out lossy.
+- Dimension: this PR has the 3D `NurbsCurve` on `Point3` only; de Boor itself is a private function generic over the dimension, so task 25's `NurbsCurve2` shares it. Rejected: a public generic curve (design.md), and a 2D type now, which would be unused code.
+  Revisit: task 25.
+- Basis functions are returned as `BasisValues { span, values }`, the `degree + 1` non-zero ones, by the recurrence in The NURBS Book (A2.2). Rejected: a full-length vector with zeros, which costs memory proportional to the control points for every parameter. They are not used to evaluate points.
+  Revisit: if fitting wants the full row; build it from `first()` and `values`.
+- The test uses a looser bound (1e-13, not 1e-14) for the rational arc at 3.13 rad, where the middle weight is cos(1.565), about 1/1000. De Boor in affine form measured about 1e-14 near 3.14; an arc closer to pi is worse conditioned by construction.
+  Revisit: if task 25 finds the arc's derivatives need a tighter evaluation near pi.
+- `KnotVector` stores its domain when it is built, where an empty domain is refused as `NotClamped`. Rejected: building it on each `domain()` call with a fallback range, which would return a wrong domain silently if the clamping check ever changed.
+
+## PR #85 — 2026-12-12
+
+Task 22.
+- The step is `1e-5` of the length of each smooth piece's parameter range, and the limit is 16 times (rounding bound + truncation), both from the error model written at the top of `crates/shape-checks/src/lib.rs`: truncation `h^2 |f'''| / 6`, rounding `eps (|f| + |x| |f'|) / h`. Rejected: a fixed absolute step and limit (`1e-5`, `1e-6`), which at 1e-3 mm accept an error of a thousandth of the derivative and at 1e4 mm reject a correct shape.
+  Revisit: if a shape with many turns on one piece fails for truncation; split it at its turns by listing breaks, or lower `STEP_REL`.
+- Truncation is measured, as a third of the difference between the same difference at steps `h` and `2h`, and capped at `1e-8` of the largest difference on the piece. Rejected: using the measure uncapped, which let a missing break widen the limit enough to hide the jump it was meant to catch (tests show an unlisted `C'''` jump is rejected at every size). Also rejected: estimating `|f'''|` from the shape's next derivative, which a shape stopping at the minimum order 2 does not have.
+  Revisit: if the cap makes a legitimate sharply curved piece fail; raise it only with a test that an unlisted jump of that size is still caught.
+- Each piece is checked with one-sided stencils inside it, taking every value from the side that stays in the piece (`derivatives_from`). Rejected: skipping samples near a knot, which would leave exactly the points where splines go wrong unchecked.
+  Revisit: if a shape's `derivatives_from` is wrong only near a knot in a way a sample at the knot and its neighbouring floats cannot see; add samples at fractions of `h` from the knot.
+- The checks live in the unpublished crate `shape-checks`, which depends on `geometry`, while `geometry`'s tests depend on it back as a dev-dependency. Cargo allows this cycle, and the tests link the one `geometry` library. Rejected: a module copied into each crate's tests, which `nurbs` would have to copy again.
+  Revisit: if the cycle breaks a build tool (cargo-deny, a publish step); put the shapes' `Curve` and `Surface` traits in their own crate and have both depend on it.
+- Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
+  Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
+
+## PR #87 — 2026-12-12
+
+Task 30, the `fit` crate: tolerance, parameters, solver and checks. Written from Lee (1989), Golub and Van Loan, Lawson and Hanson, and de Boor; no other kernel's code was read.
+- `fit` depends on `geometry` and `nurbs` only, as design.md's crate layout has it. Rejected: the solver as a module of `nurbs`, which design.md keeps out of the evaluation core.
+- `FitTolerance` is its own type: a distance, finite and strictly positive (zero refused, the smallest subnormal accepted), with no default. Rejected: reusing `Tolerance`, since how closely a fit follows its data and when two points coincide are different concerns; and a default value, which no caller has asked for yet.
+  Revisit: when fits build edges, whether a fit tolerance below the model's linear tolerance should be refused.
+- Parameterization is one exponent `a`, `0 <= a <= 1` with both ends included and `-0.0` read as 0, with presets uniform, centripetal and chord length; the default is centripetal. Rejected: chord length as the default, which overshot uneven data by 424% in the phase 3 research against 6% for centripetal; and an enum of the three presets, which would shut out the exponents between them. The presets use `1`, `sqrt` and the length itself rather than `powf`, so they are exact or correctly rounded.
+  Revisit: if a caller needs an exponent above 1.
+- Parameters run from exactly 0 to exactly 1 and increase strictly. A point equal to the one before it is `RepeatedPoint` for every exponent, uniform included; a step lost to rounding beside the total (steps 1 and 1e-20 by chord length) is `CoincidentParameters`. Rejected: skipping repeats, which would change which caller index each parameter belongs to; allowing them under uniform, which puts a corner in the curve where the data has none; and returning equal parameters, which make interpolation singular later instead of failing here. Non-consecutive repeats (a closed loop) are fine.
+  Revisit: if real data needs repeats dropped; return the kept indices with the parameters then.
+- 2D and 3D are two methods, `parameters` and `parameters_2d`, over one private function. Rejected: a public point trait over both, which is more API for two callers.
+- The solver rotates each row into a banded `R` as it is added, by Givens rotations, so memory is `columns * bandwidth` and a row costs `O(bandwidth^2)`. Rows must arrive in order of their first column, which a B-spline fit with sorted parameters gives; then no row reaches past the band and each is absorbed in `bandwidth` steps. Rejected: normal equations, which on rows `S V^T` with singular values 1 and 1e-8 gave 20% coefficient error against 4e-16 for QR (measured; the plan's research had 27% against 1e-8); Householder QR on the stored matrix, whose memory grows with the data; and unsorted rows, which fill `R` beyond the band.
+  Revisit: if a caller cannot produce rows in order; sort them in the solver then.
+- `K` right-hand sides, one per coordinate, solved together as `[f64; K]`. Rejected: one solve per coordinate, which repeats every rotation.
+- Rank check: `min |R_ii| / max |R_ii|` strictly below `1e-12` is `RankDeficient`, naming the column with the smallest `|R_ii|`; exactly `1e-12` passes. It is tested exactly at, one ulp under and one ulp over the threshold on diagonal matrices, and 1e-6 relative either side on rotated ones, all with known singular values. Rejected: a condition estimate, which this ratio only bounds from one side (it is never below `1 / cond`, but can be far above it).
+  Revisit: if a fit passes the check with wrong coefficients; add an incremental condition estimate (enhancements.md).
+- Schoenberg-Whitney: basis `j` is non-zero strictly inside `(knots[j], knots[j+p+1])`, plus the first function at the start and the last at the end. Each function takes the earliest unused parameter in its support, strictly greater than the previous match, since equal parameters give equal rows. The first function without one is reported. Rejected: "every span has data", which tests show is neither necessary nor sufficient; and the rank test itself, which costs a solve and cannot name the function. The greedy check agreed with the solver's rank check on all 8192 subsets of a 13-point grid, for three knot vectors.
+  Revisit: if the two ever disagree on real data.
+- Measured accuracy: rows `Q S` with singular values 1 and 1e-8, relative coefficient error 5e-9 (tested below 2.2e-6); rows `S V^T`, 4e-16 (tested below 2.2e-8). On a cubic fit whose last functions see data only in `[1 - g, 1]`, QR's error was 6e-11 at `g = 1e-6` and 1.3e-7 at `g = 1e-9` (ratio 1.4e-8), with normal equations 1 to 13 times worse; that consistent data did not show the large gap.
+
+## PR #88 — 2026-12-12
+
+Task 25, `nurbs`: rational derivatives, `impl Curve` and `impl Curve2`, `NurbsCurve2`.
+- `NurbsCurve2` is a separate public type; it and `NurbsCurve` each wrap a private `Core<P, N>` holding knots, points and weights, so checks, de Boor and derivatives exist once. Rejected: one generic public type, which would let a parameter-space curve pass for a model-space one; a doctest that fails to compile shows a `NurbsCurve2` is not a `Curve`.
+  Revisit: if a third dimension is wanted (a 4D homogeneous form for export, say); it is another `Coords` impl, still private.
+- Rational derivatives use the quotient-rule recurrence on the homogeneous curve, to `MAX_DERIVATIVE_ORDER` (16) for every degree. The homogeneous derivatives come from differenced control points, evaluated with lower-degree basis values. Rejected: a degree-based cap, since rational derivatives do not vanish above the degree. Measured against exact rational arithmetic on the same data, every order to 16 on the arc is within 8e-15; at a weight ratio of 1:1e4, order 2 is within 7.4e-16 of the closed form.
+  Revisit: if a caller needs a derivative of a high-degree curve faster than O(p^2 + order^2) per call.
+- Before forming the homogeneous points, the local weights are divided by their largest and the local points are taken relative to the first. Neither changes a derivative. Rejected: the stored weights and points as they are, whose products can overflow or underflow where the curve itself is fine.
+  Revisit: if a test finds a curve whose derivatives differ measurably between the two.
+- The point reported with derivatives is always de Boor's, from the span `find_span` picks, so it matches `evaluate` bit for bit from either side; only the derivatives use the requested side's span. Rejected: the point from the homogeneous form or from the sided span, which differ from `evaluate` by rounding and fail the contract's exact check.
+  Revisit: none expected; the curve is continuous.
+- Every distinct interior knot is a break, whatever its multiplicity. `Before` at a knot uses the span ending there. Rejected: testing whether a knot is removable and leaving it out, which makes the break list depend on a tolerance.
+  Revisit: if many removable knots make break-driven work slow; remove them at import (enhancements.md).
+- `NurbsError` reaches `GeometryError` through a private `EvalError` with two variants, out of domain and overflow, the only failures evaluation has; it converts losslessly into both public errors. Rejected: `impl From<NurbsError> for GeometryError`, which would have to map construction faults (knots, weights, counts) to variants that do not describe them, or add spline variants to `GeometryError`.
+  Revisit: if a trait method ever needs to report a construction fault, add a `GeometryError` variant then.
+- `NurbsCurve::bounding_box` is the box of the control points, which holds the curve because weights are positive. Rejected: sampling, which can miss an extreme; and an exact box from Bezier pieces, which needs task 26's knot insertion.
+  Revisit: task 26 (enhancements.md).
+- The shape checks run to order 6 on NURBS curves. Rejected: order 8 or more, where on short rational pieces the finite difference is less accurate (1.8e-7) than the derivative it checks (1.5e-15 from exact). Higher orders are tested against closed forms.
+  Revisit: if `shape-checks` gains a higher-order stencil.
+
+## PR #89 — 2026-12-12
+
+Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitions and this crate's exporter; no other reader was read.
+- **Import tolerance value:** 1e-4 mm linear (`IMPORT_LINEAR_TOLERANCE_MM`), ten times the kernel's, with the kernel's angular tolerance; the caller may pass another in `ImportOptions`. Rejected: the file's `UNCERTAINTY_MEASURE_WITH_UNIT`, which is the writer's claim, not a margin for dirty input (our own files say 1e-5, the kernel's precision, so reading it would remove the looser door design.md asks for); and the larger of the two, which makes the boundary depend on each file. 1e-4 is the default design.md cites from OpenCascade's reader.
+  Revisit: if real files need it, take the larger of the option and the file's uncertainty, in `import_body`; cheap.
+- **How it is stored:** once for the whole body, returned as `ImportedBody::tolerance`; every curve and surface is built with it and the body is validated at it. Entities get no tolerance field. Rejected: a per-entity tolerance on vertices and edges (Tier 2 as design.md describes), since nothing reads one yet (`validate()` takes a single tolerance) and it changes topology's entity types and records. This deviates from design.md's "imported entities keep that looser value as their own".
+  Revisit: when imported and kernel-built geometry meet (Booleans), add Tier 2 per-entity tolerances; that changes the entity types, records and `validate()`. See enhancements.md.
+- **Gaps** are accepted strictly under the tolerance (`<`), as coincidence is. A vertex is compared with the point where its edge's curve is trimmed for it, exactly (`coincides_with`); the curve is trimmed where its vertex projects, and the vertex is kept where the file puts it. A curve against a surface is compared in `f64`, as tolerant modelling: the farthest its trimmed part can be, in closed form (exact for a line on a plane, a bound otherwise). Rejected: snapping vertices onto curves, which is repair.
+  Revisit: if a bound proves too loose on a cylinder, replace it with the exact distance in `import/gaps.rs`.
+- **Stable IDs** are restored from `rcad:<n>` names when every entity of the body has one, no two are the same, and the given `IdSource` has given out none of them (all above `IdSource::last()`); otherwise every entity gets a fresh ID, and `ImportedBody::ids` says which. Rejected: always fresh IDs, which would make STEP useless as persistence (PR #81's reason for writing them); restoring a mix of named and fresh, which gives a partly edited file an identity rule nobody asked for; and restoring into a source that may have given those IDs out, which can give two entities of one model one ID.
+  Revisit: if foreign tools keep some of our names, restore those and give fresh IDs above them; in `import/assemble.rs`.
+- The body is built as a `BodyRecord` passed to `Body::from_record`. Rejected: Euler operators, which would need the order of construction recovered from the file; and a new building API in topology. Topology gains only `StableId::new`, `IdSource::last` and a public `IdSource::next_id`.
+  Revisit: if `from_record`'s faults must name their entity, have `LoadError::Invalid` carry stable IDs.
+- Records are touched in `import/assemble.rs` only (and `shapes.rs` for export), so task 23a moves those two.
+- P-curves share their edge's parameter. On a plane, a line maps to a `Line2` and a circle to a `Circle2`, anticlockwise when its axis faces the plane's normal. On a cylinder, a line along the axis maps to `u` fixed and a circle about it to `v` fixed, running with `u` when its axis faces the cylinder's; each p-curve of a loop is moved by whole turns to start where the one before it ended, the first starting at its vertex's angle in (-π, π], so a seam's two sides come out a turn apart without being found as a seam. Rejected: finding seams explicitly, which needs the same walk and more cases.
+  Revisit: if a face just over a full turn fails `Cylinder::new` (enhancements.md).
+- Surface domains are the smallest rectangle round the face's p-curves (a circle bounded as a whole circle), widened by the linear tolerance in millimetres; a cylinder's angle is not widened, so a full turn stays one. Rejected: unbounded or very large domains, which `Plane` cannot hold and would make `u` range checks meaningless.
+  Revisit: if a later operation needs the surface to reach past the face; widen at that operation.
+- Root: the one `MANIFOLD_SOLID_BREP` (on a `CLOSED_SHELL`) or `SHELL_BASED_SURFACE_MODEL` (on one `OPEN_SHELL` or `CLOSED_SHELL`), so both forms PR #81 writes import. Other bodies (`BREP_WITH_VOIDS`, `FACETED_BREP`, ...) are refused by name. The length unit of the representation holding the body must be the millimetre; other units are refused, not converted.
+  Revisit: convert lengths when a real file in another unit arrives, in `import/model.rs`.
+- Also accepted, since they write the same body: `EDGE_CURVE` with `same_sense` false, a bound with orientation false, one plain `FACE_BOUND` as a face's outer bound, integers where reals are meant.
+- "Equal body" in the round-trip test: under the same stable IDs, the same entities of each kind; every link the same (outgoing halfedges and loops' first halfedges compared by what they must satisfy, since any of several is right); vertex positions bit for bit; curves, p-curves and surface frames and radii within 1e-12; surface domains not compared, since the file has none, but every p-curve end lies in its surface's domain.
+- usage.md's Reading STEP example cannot run as a `topology` doctest, so it is a `text` block there and runs from the `step` crate docs; `tests/usage.rs` keeps the copies equal. Rejected: an `ignore` block, which shows as a skipped test.
+
+Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
+
+## PR #90 — 2026-12-12
+
+Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solver shapes, two mutation-test gaps.
+- De Boor keeps its step as written while the smallest local weight is at least 2^-500; below that, local weights are divided by their largest and each step is formed from its two weights divided by the larger (a step with both at 0 takes `beta = alpha`). Rejected: always scaling, which changed bits for ordinary weights (the hybrid matched the old code bit for bit on 814k points, weights 1e-100 to 1e100); and rejecting small weights at construction, since the curve is well defined.
+  Revisit: if weights below 2^-500 matter for speed, or a test finds a curve where the two paths differ visibly at the threshold.
+- `BandedLeastSquares::new` returns a new `FitError::ShapeTooLarge` when `columns * bandwidth` overflows or `try_reserve_exact` refuses either buffer. Rejected: reusing `InvalidShape`, which says zero and would hide a different fault; and a fixed size cap, which would be arbitrary.
+  Revisit: if memory is over-committed so that a huge request is granted and then fails on first touch.
+- The `Side::Before` first-knot guard in `span_from` cannot be reached through the public API, since `checked_derivatives` refuses that side with `SideOutOfDomain` first; it is tested inline in `knots.rs`, and the public refusal is tested in `first_knot.rs`. Rejected: removing the guard, which would leave `span_from` wrong for any later caller.
+  Revisit: if `span_from` gains a caller that does not check the side.
+- `RankDeficient` names the first column among tied smallest diagonals (`<`, not `<=`); documented and pinned.
+  Revisit: none expected.
+
+Edit (2026-12-12): dividing the local weights by their largest was wrong: a weight that divides to 0 can still decide the point where the largest one's basis function is 0 or tiny. PR #93 replaces it; the 2^-500 threshold and the arithmetic above it stay.
+
+## PR #91 — 2026-12-12
+- Coincidence transitivity is checked once per distinct position (equal positions have equal neighbours, so the first vertex there is the one named), and a neighbour of a position already found transitive passes exactly when it has as many neighbours, which needs no pairwise check. Positions checked pair by pair are pairwise at least the tolerance apart, so at most 27 cover any point and the cost is O(n + candidate pairs), plus one quadratic check at the fault. Every decision is still `coincides_with`; no candidate list is kept, so memory is O(n).
+- Rejected: union-find components with an edge count per component, which still stores every coincident pair and needs this search anyway to name the same vertex; comparing against one representative per component, which is unsound because coincidence is not transitive; an `f64` diameter test that accepts a cluster without pairwise checks, which could change an answer near the tolerance.
+- Revisit: if dense clusters of distinct vertices matter (still quadratic, see enhancements.md), with an exactly decided diameter bound per cluster.
+
+## PR #92 — 2026-12-12
+
+Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from ISO 10303-42's `build_axes`/`first_proj_axis` and this crate's code; no other reader was read.
+- **"Full turn within tolerance" as an angle:** the linear tolerance over the cylinder's radius, so a face accepted is one that overlaps itself by an arc strictly under the linear tolerance (`<`, as gaps are); a span of a turn plus that angle or more is refused by `Cylinder::new` as before. Rejected: the angular tolerance (1e-11 rad), which is for directions, and would refuse a seam vertex 1e-6 mm off at radius 1 that the gap check accepts. A span within it of a full turn gets a domain of exactly one turn, and p-curves ending past it are moved back.
+  Revisit: if a cylinder of radius near the tolerance needs this, cap the angle (it grows as the radius shrinks).
+- **Seam and rim parameters agree:** in the walk round each loop, a p-curve starting within that angle of where the one before ended is moved to start there, a seam line exactly. Rejected: only clamping the span at the end, which leaves the seam and rims meeting up to the tolerance apart in `u`.
+  Revisit: if loops with junctions under the tolerance but drift over it in total appear; they are refused today.
+- **Circle angles on a 2^-47 rad grid** (trim angles and the rim p-curve's `u` origin): a full circle's p-curve then spans exactly `TAU` in `f64`, and a one-turn domain starting on the grid holds it. Rejected: nudging p-curves by units in the last place, tried and found to fail in the moved-cylinder sweep where a circle's computed span is half a unit over `TAU`; and loosening `Cylinder::new`'s exact full-turn check, already rejected in PRs #4 and #44. The rounding moves a point by under 4e-15 rad times the radius.
+  Revisit: if an angle past 32 rad must be exact, since sums on the grid stop being exact there.
+- **Omitted placement axes:** `$` axis means +z; `$` reference direction means +x, or +y when the normalized axis is exactly ±x, with its part along the axis removed and normalized, as ISO 10303-42's `first_proj_axis` does (read on the STEP Tools AIM pages). A given reference direction is used as before, not projected. Rejected: refusing `$`, which turns valid files away, and taking +x for every axis, which fails when the axis is along x.
+  Revisit: if a file gives a reference direction not square to its axis, project it as the standard does.
+- The moved-cylinder round trip compares frames within 1e-12, not re-exported text, since the exporter writes each frame's axes as the kernel normalized them, which can differ from the file in the last place.
+
+Edit (2026-12-12): the default for an omitted reference direction is replaced in PR #94 by the kernel's own rule. The code described here followed the steps of a function in ISO 10303-42, and no licence for that use had been checked.
+
+## PR #93 — 2026-12-12
+
+NURBS weights further apart than an `f64` ratio can hold, from a stress test of c8c4d0b.
+- Below the 2^-500 threshold, de Boor's step carries weights as a mantissa and an integer exponent. Rejected: dividing by the largest (PR #90), which loses weights that decide the point; scaling by a power of two, which still can't hold a subnormal and a near-`MAX` weight at once; and refusing uneven weights at construction, since the curve is well defined.
+  Revisit: if such weights matter for speed; the change stays inside `deboor.rs`.
+- Derivatives return `Overflow` when the weight sum is under 2^-969 of the largest local weight (`<`), where subnormal rounding could reach the answer. Rejected: leaving it to a non-finite result, which let wrong numbers through; and the wide exponent for derivatives too, for weights no operation makes.
+  Revisit: if a real curve hits the limit (see enhancements.md); the change would be in `Core::derivatives`.
+
+Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High orders over a long parameter span can still be wrong without an error for weights over about 250 decades apart (PR #96, enhancements.md).
+
+## PR #94 — 2026-12-12
+
+- A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
+  Revisit: when import gains ellipses or another shape that is not round about its axis, which needs the format's own default from a source whose terms allow it (see enhancements.md). The change is one function in `import/model.rs`.
+
+## PR #95 — 2026-12-12
+
+- The three corners where `point_at` is still off at extreme weights, parameters or coordinates are recorded as limits (see enhancements.md). Rejected: forming both shares of a span from their own differences on the fast path, which changes the bits of ordinary results for an error of an ulp of the parameter; and carrying the place in the span as a wide number, for inputs far outside the model range.
+  Revisit: if a real curve has weights over about 1e6 apart and is evaluated right beside a knot.
+- `shape-checks` probes the end of a range as `end()` itself and clamps the fractions before it. Rejected: letting shapes accept a parameter an ulp past their domain, which would loosen an exact contract to suit a test helper.
+  Revisit: if a shape's domain stops being exact at its ends.
+
+## PR #96 — 2026-12-12
+
+- Wrong high-order derivatives for weights over about 250 decades apart are recorded as a limit. Rejected: carrying the derivative sums with a wide exponent, for weights no operation makes; and refusing each order that underflows, which also refuses some that are right today.
+  Revisit: if a real curve has such weights, or derivatives of order 5 and up are used on imported curves.
+- The whole-turn shift of a hole in a cylinder face stays untested. Rejected: building a holed cylinder for it now, which no operation makes yet.
+  Revisit: when an operation or an imported file gives a cylinder face a hole.

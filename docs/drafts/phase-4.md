@@ -1,3 +1,5 @@
+> Note (2026-12-12): phase 1 and phase 2 are done, phase 3 has tasks 21 and 23 done, and the STEP track has task 34 done. Statements below about open phase 2 tasks, or the face-sense choice being pending, are out of date: task 20 chose a per-face `same_sense` flag (`Face::same_sense`, `Body::set_face_sense`). See docs/STATUS.md.
+
 # Planning brief: phase 4 (construction operations)
 
 **Nothing here is approved.** docs/plan.md and docs/design.md are protected and
@@ -6,7 +8,7 @@ only when the phase before is done, because sizes need the code that precedes
 them. The owner asked for early planning, so this is a draft written against
 phase 3's *task specs*, not its code. Snapshot: `gpullela/dev` at `5e2db7c`.
 Phase 3 has tasks 21 and 23 done; `nurbs`, `fit` and `records` do not exist.
-Phase 2 has 15 and 16 done; 17-20 are open. Task numbers 38-62 below are
+Phase 2 is done (tasks 15-20). Task numbers 38-62 below are
 candidates; 1-37 exist.
 
 Evidence marking: "code" means read in the tree; "spec" means read in plan.md;
@@ -59,7 +61,7 @@ Gaps in phase 3's plan that would block or bend phase 4:
 | G5 | G1 (tangent-plane) mismatch measure is absent; 29 measures normal curvature only | 29 | Task 44 |
 | G6 | Closed-ness of a NURBS curve or surface (ends coincide within tolerance, and G1/G2 at the seam) is not specified. Parameters never wrap, so a closed loft has a seam | 24, 27 | Task 46/49 need a closure test. Put it on 27 or add to 44 |
 | G7 | Rational skinning interpolates weights with a spline, which can go zero or negative, but task 24 forbids non-positive weights | 24, 31 | Task 49 must detect and error. Not a phase 3 defect, but the weight rule must be a hard error in construction |
-| G8 | Phase 2 task 20 (how a face knows its outward side) is open. Every cap and every reversed lateral face depends on it | 20 | Bodies (57-62) wait for 20 |
+| G8 | Phase 2 task 20 (how a face knows its outward side) is done: a per-face `same_sense` flag. Every cap and every reversed lateral face depends on it | 20 | Bodies (57-62) wait for 20 |
 | G9 | No Euler operator changes genus (decisions.md PR #22 entry); KFMRH is parked "until the first construction needing genus above zero" (plan.md). A closed sweep of a closed profile is a torus | phase 1 | Task 56, only for closed sweeps |
 | G10 | Degree elevation can pass the degree 25 cap | 24 | Elevation must fail at the cap; a boundary test |
 
@@ -219,8 +221,7 @@ the same); the owner must say whether a sheet body is allowed before 59-61
 can produce one. Recommend allowing it, since STEP export already handles
 open shells (task 35).
 
-Not asked, but depends on the owner's pending phase 2 answer: task 20's
-face-sense choice (G8).
+Not asked: task 20's face-sense choice (G8) is made, a per-face flag.
 
 ## 5. Candidate tasks
 

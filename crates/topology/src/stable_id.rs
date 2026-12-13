@@ -16,6 +16,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct StableId(pub(crate) NonZeroU64);
 
+impl StableId {
+    /// The number behind the ID, for writing it into a file. The first ID a
+    /// source gives out is 1. Two IDs from one source compare as their
+    /// numbers do.
+    pub fn get(self) -> u64 {
+        self.0.get()
+    }
+
+    /// The ID with the number `n`, as [`get`](Self::get) gives it, or `None`
+    /// for 0. For reading IDs back from a file: an ID made this way is only
+    /// unique if the caller makes sure of it, as
+    /// [`Body::from_record`](crate::Body::from_record) does.
+    pub fn new(n: u64) -> Option<Self> {
+        NonZeroU64::new(n).map(Self)
+    }
+}
+
 /// Where new [`StableId`]s come from.
 ///
 /// Clones share one sequence. Every body of a model must be given a clone of
@@ -40,8 +57,9 @@ impl IdSource {
         }
     }
 
-    /// The last ID given out, if any.
-    pub(crate) fn last(&self) -> Option<StableId> {
+    /// The last ID given out, if any. Every ID this source has given out is at
+    /// most this one, so an ID above it cannot clash with them.
+    pub fn last(&self) -> Option<StableId> {
         NonZeroU64::new(self.last.load(Ordering::Relaxed)).map(StableId)
     }
 
@@ -50,8 +68,10 @@ impl IdSource {
         self.last.fetch_max(id.0.get(), Ordering::Relaxed);
     }
 
+    /// A new ID, after every one this source has given out.
+    ///
     /// Fails with [`TopologyError::IdsExhausted`] rather than start again.
-    pub(crate) fn next_id(&self) -> Result<StableId, TopologyError> {
+    pub fn next_id(&self) -> Result<StableId, TopologyError> {
         // Relaxed, because only the uniqueness of the number matters, not its
         // order relative to other memory.
         let mut last = self.last.load(Ordering::Relaxed);

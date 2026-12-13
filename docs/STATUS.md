@@ -1,7 +1,8 @@
 # Status
 
 Every pull request into `main` updates this file. Keep one short line per item.
-The task checklist is [plan.md](plan.md). How to use the kernel as it
+The task checklist is [plan.md](plan.md). Known limits and possible
+improvements are in [enhancements.md](enhancements.md). How to use the kernel as it
 stands is in [usage.md](usage.md).
 
 ## Milestones
@@ -11,18 +12,32 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
-  breaks and one-sided derivatives, and an undefined normal is decided by
-  one rule; next: scaled shape checks, the records crate
-- [ ] STEP track, AP242 export and import: 1 of 4 tasks done. The `step`
-  crate writes Part 21 files with an AP242 header and units context; next:
-  exporting analytic bodies
+- [ ] Phase 3, NURBS and fitting: 6 of 14 tasks done. Shapes can report
+  breaks and one-sided derivatives, an undefined normal is decided by one
+  rule, the shape checks scale to the shape and test each smooth piece in a
+  shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
+  points (de Boor) with basis values, and rational derivatives to order 16
+  (`NurbsCurve` is a `Curve` and the p-curve `NurbsCurve2` a `Curve2`, with a
+  break at each interior knot), and the `fit` crate has its tolerance,
+  parameterization, a banded Givens QR solver with a rank check, and the
+  Schoenberg-Whitney check; next: the records crate
+- [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
+  crate writes Part 21 files, exports analytic bodies (lines, circles,
+  planes, cylinders) as AP242, reads any Part 21 file into untyped
+  instances, and imports the bodies it exports, with p-curves worked out
+  and gaps checked at a 1e-4 mm import tolerance. Import now accepts
+  full-turn cylinders whose seam is off by rounding or a gap under the
+  tolerance, and placements with an omitted (`$`) axis or reference direction,
+  which gets the kernel's own default
 - [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
   briefs in docs/drafts/, not approved
 
 ## Latest numbers
 
-- 560 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 893 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- The coincidence check in `validate_structure()` is no longer cubic in a
+  cluster of coincident vertices: 16000 at one point take 4 ms (release), not
+  hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
 
 ## In progress
 
@@ -30,6 +45,25 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- New crate `fit`: `FitTolerance`, `Parameterization` (`UNIFORM`,
+  `CENTRIPETAL`, `CHORD_LENGTH`, `parameters`, `parameters_2d`),
+  `BandedLeastSquares`, `Solution`, `RANK_RATIO_MIN`,
+  `check_schoenberg_whitney`, `FitError`. Nothing else changed.
+- `step::import_body(&Part21File, &ImportOptions, IdSource)` is new: it builds
+  the body in a file and returns an `ImportedBody` (the body, its tolerance,
+  and an `IdOrigin` saying whether its stable IDs were restored from the file
+  or fresh), or an `ImportError` naming an entity's keyword and instance. Also
+  new: `ImportOptions`, `IMPORT_LINEAR_TOLERANCE_MM`. `step` now depends on
+  `numeric` directly.
+- `topology`: `StableId::new(u64)`, `IdSource::last()` and
+  `IdSource::next_id()` are new or newly public, so that import can restore
+  IDs and give fresh ones. Nothing else changed.
+- New crate `nurbs`: `KnotVector`, `NurbsCurve` (`point_at`), `BasisValues`, `NurbsError`, `MAX_DEGREE`, `MAX_KNOT`. Nothing else changed.
+- `nurbs`: `NurbsCurve` implements `Curve` (derivatives to order 16, a break at
+  each distinct interior knot, the control points' box). New `NurbsCurve2`, the
+  p-curve, with the same constructor and accessors, implements `Curve2` only.
+  Evaluation errors become `GeometryError` through the traits. Nothing else
+  changed.
 - `Face::same_sense()` and `Body::set_face_sense()` are new, and `FaceRecord`
   has a new `same_sense` field, left out of JSON when `true` and read as `true`
   when absent (`#[serde(default, skip_serializing_if)]`), so existing JSON is
@@ -38,3 +72,8 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `step::export_body(&Body, &ExportOptions)` is new: it writes a body as an
+  AP242 file, and fails with `ExportError` on a shape with no record, or a body
+  that is not exactly one shell. `step` now depends on `topology` and
+  `geometry`. `StableId::get()` is new, so that IDs can be written into names.
+- `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives give `Overflow` where the weights that count are under 2^-969 of the span's largest; high orders can still be wrong without an error for weights over about 250 decades apart (see enhancements.md). `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
