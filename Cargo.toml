@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/numeric",
     "crates/geometry",
+    "crates/nurbs",
     "crates/topology",
     "crates/step",
 ]
