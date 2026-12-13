@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the empty `kernel` crate and test bodies | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the change report in the `kernel` crate and test bodies | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
@@ -155,7 +155,7 @@ flowchart LR
     fit["<b>fit</b> 🚧<br/>interpolation, least squares<br/>approximation to a tolerance<br/>bound between points<br/>shared knots for lofts<br/>surfaces from point grids<br/>Parameterization"]
     construct["<b>construct</b> 🚧<br/>extruded lines, circles, splines"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
-    kernel["<b>kernel</b> 🚧<br/>empty for now"]
+    kernel["<b>kernel</b> 🚧<br/>change report"]
     checks["<b>shape-checks</b><br/>test support, never published"]
     bodies["<b>test-bodies</b><br/>test support, never published"]
     numeric --> geometry --> records --> topology
@@ -192,7 +192,7 @@ joins two crates, a direct one is left out.
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
-| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, and its checker |
 
 Every crate sets `publish = false`; none is released. Planned crates: `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 
