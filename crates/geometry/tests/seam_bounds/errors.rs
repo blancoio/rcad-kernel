@@ -2,9 +2,11 @@
 //!
 //! 1. `NotPeriodic`, before anything is read (even with no loops);
 //! 2. `NoEdges`: every loop empty (lone points alone do not count);
-//! 3. a cone: `Geometry(ExtentBelowTolerance { extent: rmax })` when
+//! 3. `Geometry(NonFinitePoint)`: a lone point with a NaN or infinite
+//!    coordinate (before the cone's extent, which reads the points);
+//! 4. a cone: `Geometry(ExtentBelowTolerance { extent: rmax })` when
 //!    `rmax <= linear` (`<=`: equal is an error);
-//! 4. `Geometry(_)` from rebuilding a `Line2` (not reachable from finite
+//! 5. `Geometry(_)` from rebuilding a `Line2` (not reachable from finite
 //!    inputs through the public API, so not tested here).
 //!
 //! On every error, `loops` and `points` compare equal to what they were.
@@ -110,6 +112,77 @@ fn a_cone_with_no_edges_has_no_edges_before_the_extent_error() {
         SeamError::NoEdges,
     );
     refuses(&c, vec![], vec![], tol(2.0), SeamError::NoEdges);
+}
+
+// ---- A lone point that is not finite --------------------------------------------
+
+/// Places, expects `NonFinitePoint`, and checks that nothing changed, bit for
+/// bit (a NaN is not equal to itself).
+fn refuses_point(
+    surface: &dyn Surface,
+    loops: Vec<Vec<LoopPcurve>>,
+    bad: geometry::Point2,
+    tolerance: Tolerance,
+) {
+    let points = vec![pt(0.5, 0.25), bad];
+    let (mut after_loops, mut after_points) = (loops.clone(), points.clone());
+    let result = place(surface, &mut after_loops, &mut after_points, tolerance);
+    assert_eq!(
+        result,
+        Err(SeamError::Geometry(GeometryError::NonFinitePoint)),
+        "{bad:?}"
+    );
+    assert_eq!(after_loops, loops, "loops changed on an error");
+    let bits = |ps: &[geometry::Point2]| -> Vec<(u64, u64)> {
+        ps.iter().map(|p| (p.u.to_bits(), p.v.to_bits())).collect()
+    };
+    assert_eq!(
+        bits(&after_points),
+        bits(&points),
+        "points changed on an error"
+    );
+}
+
+fn not_finite() -> Vec<geometry::Point2> {
+    let mut bad = Vec::new();
+    for x in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        bad.push(pt(x, 0.0));
+        bad.push(pt(0.0, x));
+    }
+    bad
+}
+
+// A NaN or infinite lone point is refused on the cylinder and on the cone,
+// in `u` and in `v`. Before, it was accepted and left out of the range, and
+// an infinite `u` came back as NaN.
+#[test]
+fn a_lone_point_that_is_not_finite_is_refused() {
+    let t = tol(1e-5);
+    for kind in KINDS {
+        let s = surface(kind, t);
+        for bad in not_finite() {
+            refuses_point(&*s, vec![vec![arc(0.0, 0.0, 1.0)]], bad, t);
+        }
+    }
+}
+
+// It comes after `NotPeriodic` and `NoEdges`, and before a cone's extent:
+// with a tolerance that refuses the cone's extent, the point is named.
+#[test]
+fn a_point_that_is_not_finite_comes_after_no_edges_and_before_the_extent() {
+    let c = cone(Tolerance::default());
+    for bad in not_finite() {
+        let result = place(
+            &plane(),
+            &mut vec![vec![arc(0.0, 0.0, 1.0)]],
+            &mut vec![bad],
+            tol(1e-5),
+        );
+        assert_eq!(result, Err(SeamError::NotPeriodic), "{bad:?}");
+        let result = place(&c, &mut vec![vec![]], &mut vec![bad], tol(1e-5));
+        assert_eq!(result, Err(SeamError::NoEdges), "{bad:?}");
+        refuses_point(&c, cone_face(0.0), bad, tol(2.0));
+    }
 }
 
 // ---- A cone's extent ---------------------------------------------------------
