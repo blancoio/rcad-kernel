@@ -1,4 +1,5 @@
 use std::fmt;
+use topology::{StableId, TopologyError};
 
 /// Error returned by fallible operations in the `step` crate.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,3 +58,81 @@ impl fmt::Display for StepError {
 }
 
 impl std::error::Error for StepError {}
+
+/// What kind of shape [`ExportError::NoRecord`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShapeKind {
+    /// An edge's 3D curve.
+    Curve,
+    /// A face's surface.
+    Surface,
+}
+
+/// Error returned by [`export_body`](crate::export_body).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ExportError {
+    /// The file could not be written: a bad option, or a value Part 21
+    /// cannot hold.
+    Step(StepError),
+    /// The body has no shell, so there is nothing to write.
+    NoShell,
+    /// The body has more than one shell. A body with voids has no mapping
+    /// yet.
+    MultipleShells { count: usize },
+    /// The body's shell has no faces.
+    EmptyShell,
+    /// A shape has no record, so it is not a line, circle, plane or cylinder
+    /// and the file has no entity for it. `id` is that of the edge (for a
+    /// curve) or face (for a surface) that holds it.
+    NoRecord { kind: ShapeKind, id: StableId },
+    /// A loop's halfedges do not make a cycle, so the body is malformed.
+    /// `id` is the loop's. [`Body::validate`](topology::Body::validate) says
+    /// more.
+    BrokenLoop { id: StableId },
+    /// A handle in the body does not refer to a live entity. Likewise a
+    /// malformed body.
+    Topology(TopologyError),
+}
+
+impl From<StepError> for ExportError {
+    fn from(e: StepError) -> Self {
+        Self::Step(e)
+    }
+}
+
+impl From<TopologyError> for ExportError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}
+
+impl fmt::Display for ExportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Step(e) => write!(f, "cannot write the file: {e}"),
+            Self::NoShell => write!(f, "the body has no shell"),
+            Self::MultipleShells { count } => {
+                write!(
+                    f,
+                    "the body has {count} shells, and only one can be written"
+                )
+            }
+            Self::EmptyShell => write!(f, "the body's shell has no faces"),
+            Self::NoRecord { kind, id } => {
+                let (what, holder) = match kind {
+                    ShapeKind::Curve => ("curve", "edge"),
+                    ShapeKind::Surface => ("surface", "face"),
+                };
+                write!(
+                    f,
+                    "the {what} of {holder} {} has no record, so it is not a shape the file can hold",
+                    id.get()
+                )
+            }
+            Self::BrokenLoop { id } => write!(f, "loop {} is not a cycle of halfedges", id.get()),
+            Self::Topology(e) => write!(f, "malformed body: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ExportError {}

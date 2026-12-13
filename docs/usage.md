@@ -14,7 +14,7 @@ fails if this guide stops matching the API.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
-| `step` | A writer for STEP Part 21 files: `Part21Writer`, and the AP242 header and context. It does not use the other crates yet, and writes no shapes yet. See [Writing STEP](#writing-step). |
+| `step` | A writer for STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles. See [Writing STEP](#writing-step). |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
@@ -290,8 +290,17 @@ added.
 described by a `ProductSpec`, and millimetre, radian and steradian units with
 a 3D representation context whose uncertainty is the length you pass in
 (`context_uncertainty` takes the largest of a set of tolerances). It returns
-the writer and the `ContextIds` that shapes will refer to. Writing bodies is
-not there yet; the doctest in the crate's `//!` docs shows a complete call.
+the writer and the `ContextIds` that shapes will refer to; the doctest in the
+crate's `//!` docs shows a complete call.
+
+`export_body(&body, &options)` writes a whole body as an AP242 file. The body
+must have exactly one shell, and every edge and face must have a shape record
+(lines, circles, planes and cylinders). `ExportOptions` carries the product,
+the time stamp and the uncertainty, so the same body always gives the same
+file. A shell whose faces all lie on one plane or one cylinder, such as the
+two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
+shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
+kernel entity is named `rcad:<n>` after its stable ID.
 
 ## Examples
 

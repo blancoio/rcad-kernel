@@ -132,3 +132,14 @@ fn len_iter_and_next_handle_follow_insertions_and_removals() {
     assert!(!entities.is_empty());
     assert_eq!(entities.iter().collect::<Vec<_>>(), [(b, &"b")]);
 }
+
+// STEP export writes IDs into entity names, so the number must be readable.
+#[test]
+fn an_id_gives_its_number_and_numbers_count_up_from_one() {
+    let mut entities = Entities::new(IdSource::new());
+    let a = entities.insert("a").unwrap();
+    let b = entities.insert("b").unwrap();
+    let (id_a, id_b) = (entities.id(a).unwrap(), entities.id(b).unwrap());
+    assert_eq!((id_a.get(), id_b.get()), (1, 2));
+    assert!(id_a < id_b);
+}

@@ -513,7 +513,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
   - **Decision:** which uncertainty to write when a body's entities carry
     different tolerances. Record the rejected one.
   _Depends on: phase 1._
-- [ ] **35. Export analytic bodies.** _Decision._
+- [x] **35. Export analytic bodies.** _Decision._
   Write a body using design.md's mapping. Golden `.stp` files for the sheet,
   box and cylinder in the corpus, and an `examples/to_step`. Tests: each
   halfedge's orientation and each face's sense; an open shell; a lone-vertex
