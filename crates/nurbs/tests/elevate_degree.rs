@@ -993,3 +993,107 @@ fn a_curve_whose_added_copies_will_not_all_come_out_is_refused_by_name() {
     // The curve is only borrowed, so nothing of it can have changed.
     assert_eq!(c, before);
 }
+
+// -- The order of the checks, the allowance and the weight threshold -------
+
+#[test]
+fn the_degree_is_refused_before_weights_that_would_also_be_refused() {
+    // On their own these weights are refused: 5/3 of the smallest weight is
+    // subnormal and scaling by 2^52 would overflow the largest (see
+    // `weights_that_cannot_be_scaled_into_range_are_refused_by_name`). At
+    // degree 25 the degree is named first.
+    let degree = MAX_DEGREE;
+    let weights_for = |n: usize| {
+        let mut w = vec![1.0; n];
+        w[..3].copy_from_slice(&[SUB, 2.0 * SUB, f64::MAX]);
+        w
+    };
+    let points = |n: usize| -> Vec<[f64; 3]> { (0..n).map(|i| [i as f64, 0.0, 0.0]).collect() };
+
+    let mut bezier = vec![0.0; degree + 1];
+    bezier.extend(vec![1.0; degree + 1]);
+    let n = degree + 1;
+    let c = curve(degree, &bezier, &points(n), &weights_for(n));
+    assert_eq!(
+        c.elevate_degree().err(),
+        Some(NurbsError::InvalidDegree { degree: 26 })
+    );
+
+    let mut one_knot = vec![0.0; degree + 1];
+    one_knot.push(1.0);
+    one_knot.extend(vec![2.0; degree + 1]);
+    let n = degree + 2;
+    let c = curve(degree, &one_knot, &points(n), &weights_for(n));
+    assert_eq!(
+        c.elevate_degree().err(),
+        Some(NurbsError::InvalidDegree { degree: 26 })
+    );
+}
+
+#[test]
+fn with_no_knot_to_take_out_the_bound_is_exactly_the_allowance() {
+    // Allowance: 32 (p + 1) EPS size, with p the old degree.
+    let mut random = Random(25);
+    let c = bezier_of_degree(&mut random, MAX_DEGREE - 1);
+    let (_, elevation) = c.elevate_degree().unwrap();
+    assert_eq!(elevation.bound, 32.0 * 25.0 * (EPS * size_of(&c)));
+
+    // A double knot of a quadratic: the pieces are already Bezier, so no
+    // copy comes out. Size 5.
+    let c = curve(
+        2,
+        &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+        &[
+            [0.0, 0.0, 0.0],
+            [1.0, 3.0, 0.0],
+            [3.0, 3.0, 0.0],
+            [4.0, 0.0, 0.0],
+            [5.0, 2.0, 0.0],
+        ],
+        &[1.0; 5],
+    );
+    let (_, elevation) = c.elevate_degree().unwrap();
+    assert_eq!(elevation.bound, 32.0 * 3.0 * (EPS * 5.0));
+}
+
+#[test]
+fn a_curve_at_the_origin_still_gets_a_bound_above_zero() {
+    // Size 0: the allowance falls back to 32 (p + 1) times the smallest
+    // subnormal, so the bound is above 0 as documented.
+    let c = curve(
+        3,
+        &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        &[[0.0; 3]; 4],
+        &[1.0; 4],
+    );
+    let (e, elevation) = c.elevate_degree().unwrap();
+    assert_eq!(elevation.bound, 32.0 * 4.0 * SUB);
+    assert!(elevation.bound > 0.0);
+    assert!(coords(&e).iter().flatten().all(|&x| x == 0.0));
+
+    // Coordinates so small that EPS times the size is 0.
+    let c = curve(
+        3,
+        &[0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        &[[SUB; 3]; 4],
+        &[1.0; 4],
+    );
+    let (_, elevation) = c.elevate_degree().unwrap();
+    assert_eq!(elevation.bound, 32.0 * 4.0 * SUB);
+}
+
+#[test]
+fn a_blended_weight_of_exactly_the_smallest_normal_is_kept() {
+    // The middle weight is (w0 + w1) / 2, a tie that rounds to the smallest
+    // normal weight. The rule refuses a weight strictly below it (`<`), so
+    // this one is kept and nothing is scaled.
+    let (lo, hi) = (f64::MIN_POSITIVE, f64::MIN_POSITIVE.next_up());
+    let c = curve(
+        1,
+        &[0.0, 0.0, 1.0, 1.0],
+        &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        &[lo, hi],
+    );
+    let (e, _) = c.elevate_degree().unwrap();
+    assert_eq!(e.weights(), &[lo, lo, hi][..]);
+}
