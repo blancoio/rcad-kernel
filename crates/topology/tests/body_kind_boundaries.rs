@@ -1,27 +1,54 @@
-//! `BodyKind` at its boundaries in a record: an open solid loads, setting the
-//! kind a body has changes nothing, and the edges of the JSON form. Written
-//! before the code, through the public API only. The tables were worked out by
-//! hand (docs/plan.md B4); every expected value is written down there, not
-//! read back from the body.
+//! `BodyKind` at its boundaries: the free-edge threshold of `validate()`, which
+//! edge it names, the order of its checks, toggling, the transitions of a
+//! removal and a cap, and the edges of the JSON form. Written before the code,
+//! through the public API only. The tables were worked out by hand
+//! (docs/plan.md B4); every count and every named edge below is a number
+//! written down there, not one read back from the body.
+//! Nothing here needed a computer algebra: the Euler sum
+//! `V - E + F + B - (L - F) - 2S` of each table is an integer worked out on
+//! paper and asserted through `euler`, and each p-curve is a unit step on the
+//! plane `z = 0`, whose (u, v) are (x, y).
+//!
+//! The rule under test: a solid with no free halfedge passes (0), a solid with
+//! one or more free halfedges fails (>= 1) with `FreeEdgeOnSolid` on the edge
+//! of the first free halfedge in storage order. A sheet always passes. The
+//! check runs after `validate_structure` and before the winding check, and
+//! `validate_structure` never reads the kind.
 //!
 //! Mutations these tests must catch, and the test that catches each:
+//! - no check: `the_threshold_is_one_free_edge_for_a_solid`.
+//! - checking sheets too: the same test (the sheet rows), and
+//!   `toggling_the_kind_flips_the_answer_each_time`.
+//! - the check inside `validate_structure`: `validate_structure_never_reports_a_free_edge`,
+//!   and `structure_is_reported_before_the_kind` (load would name the kind).
+//! - winding checked before kind: `the_kind_is_reported_before_the_winding`.
+//! - the last free halfedge named instead of the first:
+//!   `the_first_free_halfedge_in_storage_order_names_the_edge` (both orders).
+//! - the halfedge named instead of the edge: the same test and the threshold
+//!   test, which compare the whole `Entity`.
 //! - kind not loaded: `an_open_solid_loads_and_a_sheet_keeps_its_kind`,
 //!   `json_sheet_round_trips_and_sits_second`.
 //! - kind not saved: the same two tests.
-//! - kind always written: `json_a_solid_leaves_the_kind_out` (no "kind" key).
+//! - kind always written: `json_a_solid_leaves_the_kind_out` (no "kind" text).
 //! - the field required in JSON: `json_a_missing_kind_is_a_solid`.
 //! - `is_solid` inverted: `json_a_solid_leaves_the_kind_out` and
 //!   `json_sheet_round_trips_and_sits_second`.
 //!
-//! The `Table` helper is this file's own copy of the one in
+//! Loading cannot produce a body with a structural fault, so the order
+//! "structure before kind" is tested on what a load reports for a record with
+//! a fault and free halfedges, which is `validate_structure`'s answer for
+//! either kind. The `Table` helper is this file's own copy of the one in
 //! `free_halfedges.rs`, with real geometry.
 
-use geometry::{Point2, Point3, Vector2, Vector3};
+use geometry::{Point2, Point3, Vector2, Vector3, Winding};
 use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
+use std::collections::HashSet;
+use test_bodies::{block, world};
 use topology::{
-    Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, IdSource,
-    LoadError, LoopRecord, ShellRecord, StableId, VertexRecord,
+    Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceGeometry, FaceRecord,
+    Fault, HalfEdgeRecord, IdSource, LoadError, LoopRecord, ShellRecord, StableId, ValidationError,
+    VertexRecord,
 };
 
 fn tolerance() -> Tolerance {
@@ -50,6 +77,8 @@ fn f(i: usize) -> StableId {
 fn s(i: usize) -> StableId {
     id(600 + i as u64)
 }
+
+const TAU: f64 = std::f64::consts::TAU;
 
 /// A body written down halfedge by halfedge. Every edge is a unit step on the
 /// plane `z = 0` between the positions of its two vertices, and every face is
@@ -257,6 +286,62 @@ fn closed_square_record() -> BodyRecord {
     record
 }
 
+/// One vertex at (1, 0, 0), one edge on the unit circle in `z = 0`, one face
+/// on the plane with sense true and halfedge 0 on its loop; halfedge 1 is the
+/// only free halfedge, its own next and prev. 1-1+1+1-0-2 = 0. The p-curve is
+/// the circle about the origin of (u, v), `winding` round.
+fn disc_record(winding: Winding) -> BodyRecord {
+    let table = Table::new(1, &[0, 0], &[1, 0], &[&[0]], &[&[1]], &[&[0]]).at(&[(1.0, 0.0)]);
+    let mut record = table.record();
+    record.edges[0].curve = CurveRecord::Circle {
+        frame: FrameRecord {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            z_axis: Vector3::new(0.0, 0.0, 1.0),
+            x_axis: Vector3::new(1.0, 0.0, 0.0),
+        },
+        radius: 1.0,
+        domain: RangeRecord {
+            start: 0.0,
+            end: TAU,
+        },
+    };
+    record.halfedges[0].pcurve = Some(Curve2Record::Circle2 {
+        centre: Point2::new(0.0, 0.0),
+        start: Vector2::new(1.0, 0.0),
+        winding,
+        domain: RangeRecord {
+            start: 0.0,
+            end: TAU,
+        },
+    });
+    record
+}
+
+/// Two triangles in two shells sharing vertex 0, where two free halfedges
+/// start: a pinched boundary (the table `triangles(true)` of `free_halfedges.rs`).
+fn pinched() -> Table {
+    Table::new(
+        5,
+        &[0, 1, 2, 0, 3, 4, 1, 2, 0, 3, 4, 0],
+        &[6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5],
+        &[&[0, 1, 2], &[3, 4, 5]],
+        &[&[6, 8, 7], &[9, 11, 10]],
+        &[&[0], &[1]],
+    )
+    .at(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)])
+}
+
+/// The square with a lone free edge added, two vertices and halfedges 8, 9.
+fn wired() -> Table {
+    let mut table = open_square();
+    table.positions.push(Point3::new(5.0, 0.0, 0.0));
+    table.positions.push(Point3::new(6.0, 0.0, 0.0));
+    table.origins.extend([4, 5]);
+    table.twins.extend([9, 8]);
+    table.free.push(vec![8, 9]);
+    table
+}
+
 fn load(record: &BodyRecord) -> Result<Body, LoadError> {
     Body::from_record(record, IdSource::new(), tolerance())
 }
@@ -275,6 +360,253 @@ fn of_kind(mut record: BodyRecord, kind: BodyKind) -> Body {
     body
 }
 
+fn refused(record: &BodyRecord) -> ValidationError {
+    match load(record) {
+        Err(LoadError::Invalid(error)) => error,
+        Err(error) => panic!("expected an invalid body, got {error}"),
+        Ok(_) => panic!("expected an invalid body, got a body"),
+    }
+}
+
+fn edge_entity(body: &Body, i: usize) -> Entity {
+    Entity::Edge(body.edges().handle(e(i)).unwrap())
+}
+
+fn free_on_solid(body: &Body, i: usize) -> Result<(), ValidationError> {
+    Err(ValidationError {
+        fault: Fault::FreeEdgeOnSolid,
+        entity: edge_entity(body, i),
+    })
+}
+
+fn euler(v: i64, e: i64, f: i64, b: i64, l: i64) -> i64 {
+    v - e + f + b - (l - f) - 2
+}
+
+/// Both kinds of one record, loaded: (solid, sheet).
+fn both(record: &BodyRecord) -> (Body, Body) {
+    (
+        of_kind(record.clone(), BodyKind::Solid),
+        of_kind(record.clone(), BodyKind::Sheet),
+    )
+}
+
+// ---------------------------------------------------------------- threshold
+
+// Free halfedges: 0 passes, 1 fails, 4 fails. The disc is the only way to
+// have exactly one free edge. A sheet passes at all three. Each count is
+// written down in the tables above; the Euler sums are asserted here so a
+// wrong table fails first.
+#[test]
+fn the_threshold_is_one_free_edge_for_a_solid() {
+    assert_eq!(euler(4, 4, 2, 0, 2), 0);
+    assert_eq!(euler(1, 1, 1, 1, 1), 0);
+    assert_eq!(euler(4, 4, 1, 1, 1), 0);
+
+    let (solid, sheet) = both(&closed_square_record());
+    assert_eq!(solid.validate(tolerance()), Ok(()));
+    assert_eq!(sheet.validate(tolerance()), Ok(()));
+
+    let (solid, sheet) = both(&disc_record(Winding::CounterClockwise));
+    // The only edge is edge 0, whose halfedge 1 is the free one.
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+    assert_eq!(sheet.validate(tolerance()), Ok(()));
+
+    let (solid, sheet) = both(&open_square().record());
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+    assert_eq!(sheet.validate(tolerance()), Ok(()));
+}
+
+// ------------------------------------------------------------ which edge
+
+// The first free halfedge in storage order names the edge. Record order is
+// storage order. Forward: halfedge 4 first, edge 0. Reversed list: halfedge 7
+// is stored first among the free ones, edge 3 (the edge of a pair is numbered
+// by its lower halfedge: 7 and 3, so e(3)).
+#[test]
+fn the_first_free_halfedge_in_storage_order_names_the_edge() {
+    let record = open_square().record();
+    let solid = of_kind(record.clone(), BodyKind::Solid);
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+
+    let mut reversed = record.clone();
+    reversed.halfedges.reverse();
+    let solid = of_kind(reversed.clone(), BodyKind::Solid);
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 3));
+    // Storage order is the record's: the first halfedge stored is 7.
+    let (first, _) = solid.halfedges().iter().next().unwrap();
+    assert_eq!(solid.halfedges().id(first), Ok(h(7)));
+    // Only the kind changes the answer, not the order.
+    assert_eq!(
+        of_kind(reversed, BodyKind::Sheet).validate(tolerance()),
+        Ok(())
+    );
+}
+
+// The disc with its two halfedge records swapped stores the free one first;
+// there is one free edge, so the same one is named.
+#[test]
+fn a_single_free_halfedge_is_named_wherever_it_is_stored() {
+    let mut record = disc_record(Winding::CounterClockwise);
+    record.halfedges.swap(0, 1);
+    let solid = of_kind(record, BodyKind::Solid);
+    let (first, _) = solid.halfedges().iter().next().unwrap();
+    assert_eq!(solid.halfedges().id(first), Ok(h(1)));
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+}
+
+// ------------------------------------------------------------ error order
+
+// (i) Structure comes first. A record with two free halfedges at a vertex, or
+// a wire edge, does not load, and the error is the same for both kinds; it is
+// never the kind's. (A body with such a fault cannot be built, so a load is
+// the one place validate_structure's answer is visible beside a free
+// halfedge.)
+#[test]
+fn structure_is_reported_before_the_kind() {
+    let sound = body(&pinched_sound().record());
+    let at = Entity::Vertex(sound.vertices().handle(v(0)).unwrap());
+    let pinch = ValidationError {
+        fault: Fault::PinchedBoundary,
+        entity: at,
+    };
+    for kind in [BodyKind::Solid, BodyKind::Sheet] {
+        let mut record = pinched().record();
+        record.kind = kind;
+        assert_eq!(refused(&record), pinch, "{kind:?}");
+    }
+
+    let two = Table::new(
+        8,
+        &[0, 1, 2, 3, 1, 2, 3, 0, 4, 5, 6, 7, 5, 6, 7, 4],
+        &[4, 5, 6, 7, 0, 1, 2, 3, 12, 13, 14, 15, 8, 9, 10, 11],
+        &[&[0, 1, 2, 3], &[8, 9, 10, 11]],
+        &[&[4, 7, 6, 5], &[12, 15, 14, 13]],
+        &[&[0], &[1]],
+    );
+    let wire = ValidationError {
+        fault: Fault::WireEdge,
+        entity: Entity::HalfEdge(body(&two.record()).halfedges().handle(h(8)).unwrap()),
+    };
+    for kind in [BodyKind::Solid, BodyKind::Sheet] {
+        let mut record = wired().record();
+        record.kind = kind;
+        assert_eq!(refused(&record), wire, "{kind:?}");
+    }
+}
+
+/// The two triangles apart, which load: their vertex 0 is at the same index,
+/// for taking the handle.
+fn pinched_sound() -> Table {
+    Table::new(
+        6,
+        &[0, 1, 2, 5, 3, 4, 1, 2, 0, 3, 4, 5],
+        &[6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5],
+        &[&[0, 1, 2], &[3, 4, 5]],
+        &[&[6, 8, 7], &[9, 11, 10]],
+        &[&[0], &[1]],
+    )
+    .at(&[
+        (0.0, 0.0),
+        (1.0, 0.0),
+        (0.0, 1.0),
+        (-1.0, 0.0),
+        (0.0, -1.0),
+        (-3.0, -3.0),
+    ])
+}
+
+// (ii) The kind is reported before the winding. The disc with a clockwise
+// circle winds the wrong way: as a solid its free edge is named first, as a
+// sheet the loop is. The open square with sense false winds the wrong way too
+// (a false sense wants clockwise).
+#[test]
+fn the_kind_is_reported_before_the_winding() {
+    let (solid, sheet) = both(&disc_record(Winding::Clockwise));
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+    assert_eq!(
+        sheet.validate(tolerance()),
+        Err(ValidationError {
+            fault: Fault::WrongLoopWinding,
+            entity: Entity::Loop(sheet.loops().handle(l(0)).unwrap()),
+        })
+    );
+
+    let mut record = open_square().record();
+    record.faces[0].same_sense = false;
+    let (solid, sheet) = both(&record);
+    assert_eq!(solid.validate(tolerance()), free_on_solid(&solid, 0));
+    assert_eq!(
+        sheet.validate(tolerance()),
+        Err(ValidationError {
+            fault: Fault::WrongLoopWinding,
+            entity: Entity::Loop(sheet.loops().handle(l(0)).unwrap()),
+        })
+    );
+}
+
+// (iii) validate_structure never reads the kind: Ok for the open square, the
+// disc and an open box, as solids and as sheets, with an identical result.
+#[test]
+fn validate_structure_never_reports_a_free_edge() {
+    let mut records = vec![
+        open_square().record(),
+        disc_record(Winding::CounterClockwise),
+        disc_record(Winding::Clockwise),
+        closed_square_record(),
+    ];
+    for record in &mut records {
+        for kind in [BodyKind::Solid, BodyKind::Sheet] {
+            record.kind = kind;
+            let body = body(record);
+            assert_eq!(body.validate_structure(tolerance()), Ok(()), "{kind:?}");
+        }
+    }
+    let mut open_box = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap().body;
+    let top = top_face(&open_box);
+    open_box.remove_face(top).unwrap();
+    for kind in [BodyKind::Solid, BodyKind::Sheet] {
+        open_box.set_kind(kind);
+        assert_eq!(open_box.validate_structure(tolerance()), Ok(()), "{kind:?}");
+    }
+}
+
+// ------------------------------------------------- kind and closedness
+
+// A closed sheet passes: plan decision 2. So does an empty body, of either
+// kind: no halfedge is free.
+#[test]
+fn a_closed_sheet_and_an_empty_body_pass_as_either_kind() {
+    let mut cube = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap().body;
+    assert_eq!(cube.kind(), BodyKind::Solid);
+    assert_eq!(cube.validate(tolerance()), Ok(()));
+    cube.set_kind(BodyKind::Sheet);
+    assert_eq!(cube.validate(tolerance()), Ok(()));
+
+    let mut empty = Body::new(IdSource::new());
+    assert_eq!(empty.kind(), BodyKind::Solid);
+    assert_eq!(empty.validate(tolerance()), Ok(()));
+    empty.set_kind(BodyKind::Sheet);
+    assert_eq!(empty.validate(tolerance()), Ok(()));
+    assert_eq!(empty.validate_structure(tolerance()), Ok(()));
+}
+
+// ---------------------------------------------------------------- toggling
+
+#[test]
+fn toggling_the_kind_flips_the_answer_each_time() {
+    let mut body = body(&open_square().record());
+    let err = free_on_solid(&body, 0);
+    assert_eq!(body.kind(), BodyKind::Solid);
+    assert_eq!(body.validate(tolerance()), err);
+    body.set_kind(BodyKind::Sheet);
+    assert_eq!(body.validate(tolerance()), Ok(()));
+    body.set_kind(BodyKind::Solid);
+    assert_eq!(body.validate(tolerance()), err);
+    body.set_kind(BodyKind::Sheet);
+    assert_eq!(body.validate(tolerance()), Ok(()));
+}
+
 #[test]
 fn setting_the_current_kind_changes_nothing() {
     for kind in [BodyKind::Solid, BodyKind::Sheet] {
@@ -284,6 +616,124 @@ fn setting_the_current_kind_changes_nothing() {
         assert_eq!(body.kind(), kind);
         assert_eq!(body.record().unwrap(), before);
     }
+}
+
+// ----------------------------------------- transitions of a removal
+
+/// The top face of a block: every vertex of its outer loop at the highest z.
+fn top_face(body: &Body) -> topology::Handle<topology::Face> {
+    let high = body
+        .vertices()
+        .iter()
+        .map(|(_, v)| v.position().z)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let found: Vec<_> = body
+        .faces()
+        .iter()
+        .map(|(face, _)| face)
+        .filter(|&face| {
+            let cycle = outer_cycle(body, face);
+            cycle.iter().all(|&he| {
+                let origin = body.halfedges().get(he).unwrap().origin();
+                body.vertices().get(origin).unwrap().position().z == high
+            })
+        })
+        .collect();
+    assert_eq!(found.len(), 1);
+    found[0]
+}
+
+fn outer_cycle(
+    body: &Body,
+    face: topology::Handle<topology::Face>,
+) -> Vec<topology::Handle<topology::HalfEdge>> {
+    let outer = body.faces().get(face).unwrap().outer_loop();
+    let topology::LoopBoundary::HalfEdges(first) = body.loops().get(outer).unwrap().boundary()
+    else {
+        panic!("a loop without edges");
+    };
+    let mut all = vec![first];
+    loop {
+        let after = body.halfedges().get(all[all.len() - 1]).unwrap().next();
+        if after == first {
+            return all;
+        }
+        assert!(all.len() <= body.halfedges().len());
+        all.push(after);
+    }
+}
+
+// Before, at and after opening. The block passes. With its top removed it
+// has four free halfedges and fails on the edge of the first in storage
+// order, which is one of the four edges the removal freed; as a sheet it
+// passes. Capping with the geometry and sense the top had gives a solid that
+// passes again. (B3's counts for the open block: 8 12 5 5 1 1 20 4.)
+#[test]
+fn a_removal_opens_a_solid_and_a_cap_closes_it() {
+    let mut body = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap().body;
+    assert_eq!(body.validate(tolerance()), Ok(()));
+
+    let top = top_face(&body);
+    let (surface, sense) = {
+        let face = body.faces().get(top).unwrap();
+        (
+            SurfaceRecord::of(face.surface()).unwrap(),
+            face.same_sense(),
+        )
+    };
+    let pcurves: Vec<Curve2Record> = outer_cycle(&body, top)
+        .iter()
+        .map(|&he| Curve2Record::of(body.halfedges().get(he).unwrap().pcurve().unwrap()).unwrap())
+        .collect();
+
+    let boundary = body.remove_face(top).unwrap();
+    assert_eq!(body.validate_structure(tolerance()), Ok(()));
+
+    // The first free halfedge in storage order, and the four the removal freed.
+    let first_free = body
+        .halfedges()
+        .iter()
+        .find(|(_, he)| he.parent_loop().is_none())
+        .map(|(_, he)| he.edge())
+        .unwrap();
+    let mut freed = HashSet::new();
+    let mut he = boundary;
+    loop {
+        assert!(body.halfedges().get(he).unwrap().parent_loop().is_none());
+        freed.insert(body.halfedges().get(he).unwrap().edge());
+        he = body.halfedges().get(he).unwrap().next();
+        if he == boundary {
+            break;
+        }
+    }
+    assert_eq!(freed.len(), 4);
+    assert!(freed.contains(&first_free));
+    assert_eq!(
+        body.validate(tolerance()),
+        Err(ValidationError {
+            fault: Fault::FreeEdgeOnSolid,
+            entity: Entity::Edge(first_free),
+        })
+    );
+    body.set_kind(BodyKind::Sheet);
+    assert_eq!(body.validate(tolerance()), Ok(()));
+    body.set_kind(BodyKind::Solid);
+
+    let cap = body
+        .cap_boundary(
+            boundary,
+            FaceGeometry {
+                surface: surface.build(tolerance()).unwrap(),
+                pcurves: pcurves
+                    .iter()
+                    .map(|p| p.build(tolerance()).unwrap())
+                    .collect(),
+            },
+        )
+        .unwrap();
+    body.set_face_sense(cap, sense).unwrap();
+    assert_eq!(body.kind(), BodyKind::Solid);
+    assert_eq!(body.validate(tolerance()), Ok(()));
 }
 
 // ---------------------------------------------- loading and the kind

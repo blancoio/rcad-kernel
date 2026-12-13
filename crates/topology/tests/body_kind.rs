@@ -1,6 +1,6 @@
 //! Behaviour of the body kind (B4): `Body::kind`, `Body::set_kind`,
-//! `BodyRecord::kind` and JSON, through the public API only. Written before
-//! the code.
+//! `BodyRecord::kind`, JSON, and `validate` against the free halfedges of a
+//! solid, through the public API only. Written before the code.
 //!
 //! The tables below were worked out by hand, and every expected value is a
 //! number or an ID written down there, never read back from the body under
@@ -31,11 +31,11 @@ use geometry::{Curve, Curve2, Line, Line2, Point2, Point3, Vector2, Vector3, Win
 use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
 use std::sync::Arc;
-use test_bodies::{TestBody, block, cylinder, half_cylinder, world};
+use test_bodies::{MAX_MM, TestBody, block, cylinder, half_cylinder, world};
 use topology::{
-    Body, BodyKind, BodyRecord, BoundaryRecord, Corner, EdgeGeometry, EdgeRecord, FaceGeometry,
-    FaceRecord, HalfEdge, HalfEdgeRecord, Handle, IdSource, LoopBoundary, LoopRecord, ShellRecord,
-    StableId, TopologyError, VertexRecord,
+    Body, BodyKind, BodyRecord, BoundaryRecord, Corner, EdgeGeometry, EdgeRecord, Entity,
+    FaceGeometry, FaceRecord, Fault, HalfEdge, HalfEdgeRecord, Handle, IdSource, LoopBoundary,
+    LoopRecord, ShellRecord, StableId, TopologyError, ValidationError, VertexRecord,
 };
 
 fn tol() -> Tolerance {
@@ -375,6 +375,18 @@ fn empty() -> Body {
     Body::new(IdSource::new())
 }
 
+/// The edge with this ID, as an entity.
+fn edge(body: &Body, n: usize) -> Entity {
+    Entity::Edge(body.edges().handle(e(n)).unwrap())
+}
+
+fn free_edge_fault(entity: Entity) -> ValidationError {
+    ValidationError {
+        fault: Fault::FreeEdgeOnSolid,
+        entity,
+    }
+}
+
 // ---------------------------------------------------------------- test_bodies
 
 fn checked(made: TestBody) -> Body {
@@ -390,6 +402,10 @@ fn small_block() -> Body {
 
 fn small_cylinder() -> Body {
     checked(cylinder(1.0, 2.0, &world(), tol()).unwrap())
+}
+
+fn sized_block(size: f64) -> Body {
+    checked(block([size; 3], &world(), tol()).unwrap())
 }
 
 /// The halfedges of the outer loop of the face, from the one the loop names.
@@ -440,6 +456,15 @@ fn free_count(body: &Body) -> usize {
         .iter()
         .filter(|(_, he)| he.parent_loop().is_none())
         .count()
+}
+
+/// The first free halfedge in storage order.
+fn first_free(body: &Body) -> Handle<HalfEdge> {
+    body.halfedges()
+        .iter()
+        .find(|(_, he)| he.parent_loop().is_none())
+        .map(|(handle, _)| handle)
+        .unwrap()
 }
 
 /// A face's surface, sense and the p-curves of its outer loop from the
@@ -574,6 +599,101 @@ fn a_body_made_by_a_builder_or_loaded_from_a_default_record_is_a_solid() {
     assert_eq!(body(&closed_square().record()).kind(), BodyKind::Solid);
 }
 
+// ---------------------------------------------------------------- 2. the truth table
+
+#[test]
+fn the_truth_table_kind_by_boundary() {
+    // Solid, no free halfedge: Ok.
+    let closed = closed_square();
+    let solid = body(&closed.of_kind(BodyKind::Solid).record());
+    assert_eq!(solid.validate_structure(tol()), Ok(()));
+    assert_eq!(solid.validate(tol()), Ok(()));
+
+    // Solid, open: the edge numbered 0, which the free halfedge 4 is on.
+    let open = open_square();
+    let solid = body(&open.of_kind(BodyKind::Solid).record());
+    assert_eq!(solid.validate_structure(tol()), Ok(()));
+    assert_eq!(solid.validate(tol()), Err(free_edge_fault(edge(&solid, 0))));
+
+    // Sheet, closed: Ok.
+    let sheet = body(&closed.of_kind(BodyKind::Sheet).record());
+    assert_eq!(sheet.validate_structure(tol()), Ok(()));
+    assert_eq!(sheet.validate(tol()), Ok(()));
+
+    // Sheet, open: Ok.
+    let sheet = body(&open.of_kind(BodyKind::Sheet).record());
+    assert_eq!(sheet.validate_structure(tol()), Ok(()));
+    assert_eq!(sheet.validate(tol()), Ok(()));
+}
+
+#[test]
+fn a_disc_has_one_free_edge_and_is_refused_as_a_solid_only() {
+    let mut record = disc();
+    let solid = body(&record);
+    assert_eq!(solid.validate_structure(tol()), Ok(()));
+    assert_eq!(solid.validate(tol()), Err(free_edge_fault(edge(&solid, 0))));
+    record.kind = BodyKind::Sheet;
+    let sheet = body(&record);
+    assert_eq!(sheet.validate_structure(tol()), Ok(()));
+    assert_eq!(sheet.validate(tol()), Ok(()));
+}
+
+#[test]
+fn the_fault_names_an_edge_not_a_halfedge_or_a_face() {
+    let solid = body(&open_square().record());
+    let error = solid.validate(tol()).unwrap_err();
+    assert_eq!(error.fault, Fault::FreeEdgeOnSolid);
+    assert!(matches!(error.entity, Entity::Edge(_)));
+}
+
+// ---------------------------------------------------------------- 3. independence
+
+#[test]
+fn validate_structure_does_not_read_the_kind() {
+    for (name, mut body, _) in bodies() {
+        body.set_kind(BodyKind::Solid);
+        let as_solid = body.validate_structure(tol());
+        body.set_kind(BodyKind::Sheet);
+        let as_sheet = body.validate_structure(tol());
+        assert_eq!(as_solid, as_sheet, "{name}");
+        assert_eq!(as_solid, Ok(()), "{name}");
+    }
+}
+
+#[test]
+fn without_a_free_halfedge_validate_gives_one_answer_for_both_kinds() {
+    for (name, mut body, free) in bodies() {
+        if free != 0 {
+            continue;
+        }
+        body.set_kind(BodyKind::Solid);
+        let as_solid = body.validate(tol());
+        body.set_kind(BodyKind::Sheet);
+        let as_sheet = body.validate(tol());
+        assert_eq!(as_solid, as_sheet, "{name}");
+        assert_eq!(as_solid, Ok(()), "{name}");
+    }
+}
+
+#[test]
+fn with_a_free_halfedge_a_sheet_is_as_before_and_a_solid_is_refused() {
+    for (name, mut body, free) in bodies() {
+        if free == 0 {
+            continue;
+        }
+        body.set_kind(BodyKind::Sheet);
+        // What validate gave before there was a kind check.
+        assert_eq!(body.validate(tol()), Ok(()), "{name}");
+        body.set_kind(BodyKind::Solid);
+        let first = body.halfedges().get(first_free(&body)).unwrap().edge();
+        assert_eq!(
+            body.validate(tol()),
+            Err(free_edge_fault(Entity::Edge(first))),
+            "{name}"
+        );
+    }
+}
+
 // ---------------------------------------------------------------- 4. records
 
 #[test]
@@ -624,6 +744,7 @@ fn an_open_solid_loads_without_error() {
     assert_eq!(free_count(&loaded), 4);
     // Loading checked the structure, not the kind.
     assert_eq!(loaded.validate_structure(tol()), Ok(()));
+    assert!(loaded.validate(tol()).is_err());
     assert!(load(&disc()).is_ok());
 }
 
@@ -728,6 +849,89 @@ fn an_euler_operator_keeps_the_kind_on_success_and_on_refusal() {
 
 fn first_halfedge(body: &Body) -> Handle<HalfEdge> {
     body.halfedges().iter().next().map(|(he, _)| he).unwrap()
+}
+
+// ---------------------------------------------------------------- 7. an open box
+
+/// The open box at one size: the checks of the plan, with the edge named
+/// being one of the four the removal freed.
+fn check_an_open_box(size: f64) {
+    let mut made = sized_block(size);
+    let lid = top(&made);
+    let capture = Capture::of(&made, lid);
+    assert!(capture.sense, "the top of a block points out");
+
+    let freed = made.remove_face(lid).unwrap();
+    assert_eq!(free_count(&made), 4, "size {size}");
+    let cycle_edges: Vec<_> = cycle(&made, freed)
+        .into_iter()
+        .map(|he| made.halfedges().get(he).unwrap().edge())
+        .collect();
+    assert_eq!(cycle_edges.len(), 4);
+
+    // As a solid: the edge of the first free halfedge in storage order, which
+    // is one of the four the removal freed.
+    assert_eq!(made.kind(), BodyKind::Solid);
+    let first = made.halfedges().get(first_free(&made)).unwrap().edge();
+    assert!(cycle_edges.contains(&first), "size {size}");
+    assert_eq!(made.validate_structure(tol()), Ok(()), "size {size}");
+    assert_eq!(
+        made.validate(tol()),
+        Err(free_edge_fault(Entity::Edge(first))),
+        "size {size}"
+    );
+
+    // As a sheet: Ok.
+    made.set_kind(BodyKind::Sheet);
+    assert_eq!(made.validate(tol()), Ok(()), "size {size}");
+
+    // Capped again, with the sense it had, it is a solid again.
+    let cap = made.cap_boundary(freed, capture.geometry()).unwrap();
+    made.set_face_sense(cap, capture.sense).unwrap();
+    made.set_kind(BodyKind::Solid);
+    assert_eq!(free_count(&made), 0, "size {size}");
+    assert_eq!(made.validate(tol()), Ok(()), "size {size}");
+}
+
+#[test]
+fn an_open_box_is_refused_as_a_solid_accepted_as_a_sheet_and_closed_again_by_a_cap() {
+    check_an_open_box(2.0);
+}
+
+#[test]
+fn the_check_is_topological_at_the_smallest_and_the_largest_size() {
+    // The tolerance itself is the smallest size at world(); MAX_MM the largest.
+    check_an_open_box(tol().linear());
+    check_an_open_box(MAX_MM);
+}
+
+#[test]
+fn an_open_cylinder_with_one_free_halfedge_is_refused_as_a_solid_only() {
+    let (_, mut tube, free) = bodies().remove(7);
+    assert_eq!(free, 1);
+    let first = tube.halfedges().get(first_free(&tube)).unwrap().edge();
+    assert_eq!(
+        tube.validate(tol()),
+        Err(free_edge_fault(Entity::Edge(first)))
+    );
+    tube.set_kind(BodyKind::Sheet);
+    assert_eq!(tube.validate(tol()), Ok(()));
+}
+
+// ---------------------------------------------------------------- 9. display
+
+#[test]
+fn the_error_says_a_side_has_no_face_but_the_body_is_a_solid() {
+    let solid = body(&open_square().record());
+    let error = solid.validate(tol()).unwrap_err();
+    let text = error.to_string();
+    assert!(
+        text.contains("has a side with no face, but the body is a solid"),
+        "{text}"
+    );
+    // The text follows the entity, as every other one does.
+    assert!(text.ends_with("has a side with no face, but the body is a solid"));
+    assert!(text.starts_with("Edge("), "{text}");
 }
 
 // ---------------------------------------------------------------- 8. JSON

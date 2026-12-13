@@ -22,8 +22,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use test_bodies::{BlindHole, MAX_MM, TestBody, block, block_with_blind_hole, cylinder, world};
 use topology::{
-    Body, BodyRecord, Corner, EdgeGeometry, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary,
-    TopologyError, Vertex,
+    Body, BodyKind, BodyRecord, Corner, EdgeGeometry, Entity, Face, Fault, HalfEdge, Handle,
+    IdSource, Loop, LoopBoundary, TopologyError, Vertex,
 };
 
 fn tol() -> Tolerance {
@@ -342,6 +342,25 @@ fn checked(made: TestBody) -> Body {
     );
     assert_eq!(c[6], 2 * f.edges);
     made.body
+}
+
+/// An open body made by `remove_face`, which starts as a solid. As a solid,
+/// `validate` reports the edge of a free halfedge; as a sheet, it passes.
+fn assert_open_body_is_valid_only_as_a_sheet(body: &mut Body, note: &str) {
+    let free_edges: Vec<_> = free_cycles(body)
+        .into_iter()
+        .flatten()
+        .map(|h| body.halfedges().get(h).unwrap().edge())
+        .collect();
+    assert_eq!(body.kind(), BodyKind::Solid, "{note}");
+    let error = body.validate(tol()).unwrap_err();
+    assert_eq!(error.fault, Fault::FreeEdgeOnSolid, "{note}");
+    let Entity::Edge(named) = error.entity else {
+        panic!("{note}: the fault names {:?}, not an edge", error.entity);
+    };
+    assert!(free_edges.contains(&named), "{note}");
+    body.set_kind(BodyKind::Sheet);
+    assert_eq!(body.validate(tol()), Ok(()), "{note}");
 }
 
 fn small_block() -> Body {
@@ -973,7 +992,7 @@ fn size_does_not_matter_and_neither_does_the_length_of_a_loop() {
         let before: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
         body.remove_face(top).unwrap();
         assert_eq!(counts(&body), [8, 12, 5, 5, 1, 1, 20, 4], "size {size}");
-        assert_eq!(body.validate(tol()), Ok(()), "size {size}");
+        assert_open_body_is_valid_only_as_a_sheet(&mut body, &format!("size {size}"));
         let after: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
         assert_eq!(after, before);
         let cycles = free_cycles(&body);
@@ -1182,20 +1201,20 @@ fn the_shell_keeps_its_name_and_its_other_faces_in_order() {
 
 // Box oracle 1 on a body that must be valid as well as well formed: an open
 // box and an open cylinder have real geometry and free halfedges are on no
-// loop, so validate passes.
+// loop. As a solid validate reports a free edge; as a sheet it passes.
 #[test]
 fn an_open_box_and_an_open_cylinder_still_validate() {
     let mut body = small_block();
     let top = block_face(&body, Side::Top);
     body.remove_face(top).unwrap();
-    assert_eq!(body.validate(tol()), Ok(()));
+    assert_open_body_is_valid_only_as_a_sheet(&mut body, "open box");
 
     for which in [1, 2] {
         let mut body = small_cylinder();
         let all = cylinder_faces(&body);
         body.remove_face([all.0, all.1, all.2][which]).unwrap();
         assert_eq!(counts(&body), [2, 3, 2, 2, 1, 1, 5, 1]);
-        assert_eq!(body.validate(tol()), Ok(()));
+        assert_open_body_is_valid_only_as_a_sheet(&mut body, "open cylinder");
     }
 }
 
