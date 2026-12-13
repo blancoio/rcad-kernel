@@ -914,3 +914,19 @@ Task 26, first half.
 - If a new weight would be subnormal, all weights are scaled by 2^52, and if that overflows it is an error. Rejected: rounding the weight, which changes the shape; and always scaling, which changes weights that need no change.
   Revisit: if fitting or STEP import needs a weight-ratio limit.
 - A knot at an end of the domain is an error even when inserted 0 times. Rejected: accepting it as no change, which makes the answer depend on the count.
+
+## PR #107 — 2026-12-12
+
+plan.md takes phase 4's tasks from docs/drafts/phase-4.md.
+- Only the first version goes in. Rejected: adding the later tasks (`P4-L*`) as well, which depend on code that doesn't exist and can't be sized.
+  Revisit: when P4-32 is done.
+- P4-21 depends on P6-1, so every operation returns the shared change report from the start. Rejected: adding the report afterwards, which reopens every operation.
+
+## PR #109 — 2026-12-12
+
+plan.md takes phase 5's first version from docs/drafts/phase-5.md, at the owner's request.
+- It goes in before phase 4 is done. Rejected: waiting, as plan.md's rule for later phases says. Its first version needs phase 3 and the shared tracks, and at most one task of phase 4.
+  Revisit: the sizes, before starting.
+- Only stages 0 to 3 go in. Rejected: the later stages too, which need spheres, cones, tori, splines in STEP and real files, and can't be sized yet.
+  Revisit: when P5-72 is done.
+- The shared tasks T3, G1, G2, M1, S8, S9 and V2 go in with it. Rejected: leaving them in the drafts, where phase 5 would depend on tasks that aren't in the queue.

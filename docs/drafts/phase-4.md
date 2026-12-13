@@ -1,6 +1,10 @@
 # Draft: phase 4 (construction operations)
 
-> **Draft, not approved.** Nothing here is in force until the owner approves
+> **The first-version tasks (P4-1 to P4-33, and P4-26a) are in plan.md since PR #107,** and
+> where the wording differs plan.md holds. The `P4-L*` tasks and the rest are still
+> draft.
+>
+> **Draft, not approved.** Nothing else here is in force until the owner approves
 > its text. docs/design.md and docs/plan.md are protected, and this file
 > changes neither.
 
@@ -307,6 +311,8 @@ round, once they exist. P4-18 does that if inversion lands first. The geometric
 check (S3) must be written so that P4-19 can add the marker to it.
 
 ## 7. Tasks: first version
+
+**These tasks are in plan.md too, and plan.md holds where the wording differs.**
 
 Each is one change of 20-30 minutes to review. "Size uncertain" means it leans
 on code that does not exist; expect to split it.

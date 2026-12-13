@@ -1,6 +1,9 @@
 # Phase 5 — boolean operations (proposed plan section)
 
-> **Draft. Not approved.** docs/plan.md and docs/design.md change only when the
+> **Stages 0 to 3 are in plan.md since PR #109,** and where the wording differs
+> plan.md holds. The later stages are still a draft.
+>
+> **Draft. Not approved.** For the rest, docs/plan.md and docs/design.md change only when the
 > owner approves the text. Task labels (`P5-*`) are provisional, not plan
 > numbers. The owner's answers of 2026-12-12 to the phase 4 and 5 design
 > questions are treated as settled (section 2). Anything they don't settle is in
@@ -214,6 +217,8 @@ The oracles share no code with `intersect` or `kernel`:
   must give the same point set as the analytic pair.
 
 ## 7. Tasks
+
+**Stages 0 to 3 are in plan.md too, and plan.md holds where the wording differs.**
 
 Every task is one reviewable change and writes its tests first. Thresholds are
 tested exactly at, just under and just over, with the `<` or `<=` stated. Each

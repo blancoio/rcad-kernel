@@ -1,4 +1,4 @@
-> Note (2026-12-12): phase 1 and phase 2 are done, phase 3 has tasks 21 and 23 done, and the STEP track has task 34 done. Task 20 chose a per-face `same_sense` flag (`Face::same_sense`, `Body::set_face_sense`). See docs/STATUS.md.
+> Note (2026-12-12): phase 1 and phase 2 are done, phase 3 has tasks 21 to 25, 23a and 30 done and task 26 half done, and the STEP track is done. The phase 4 tasks and the shared tracks are in plan.md since PR #105 and PR #107; where they differ from this file, plan.md holds. Task 20 chose a per-face `same_sense` flag (`Face::same_sense`, `Body::set_face_sense`). See docs/STATUS.md.
 >
 > **Draft, not approved.** Revised after the phase 4 and 5 drafts were reconciled with [tracks.md](tracks.md). Labels are the drafts' provisional ones, not plan numbers.
 
