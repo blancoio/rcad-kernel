@@ -319,6 +319,29 @@ fn a_refused_size_is_named_with_its_value() {
     assert_eq!(found, ("radius", -2.0));
     let found = refused_size(cylinder(1.0, -2.0, &world(), tolerance()));
     assert_eq!(found, ("height", -2.0));
+    let found = refused_size(half_cylinder(-2.0, 1.0, &world(), tolerance()));
+    assert_eq!(found, ("radius", -2.0));
+    let found = refused_size(half_cylinder(1.0, -2.0, &world(), tolerance()));
+    assert_eq!(found, ("height", -2.0));
+
+    // In a 10 x 8 x 5 block, each hole is wrong in one way.
+    for (centre, radius, depth, expected) in [
+        ([5.0, 4.0], -2.0, 3.0, ("radius of the hole", -2.0)),
+        ([5.0, 4.0], 2.0, -3.0, ("depth of the hole", -3.0)),
+        ([1.0, 4.0], 2.0, 3.0, ("wall at x = 0", -1.0)),
+        ([9.0, 4.0], 2.0, 3.0, ("wall at the far x", -1.0)),
+        ([5.0, 1.0], 2.0, 3.0, ("wall at y = 0", -1.0)),
+        ([5.0, 7.0], 2.0, 3.0, ("wall at the far y", -1.0)),
+        ([5.0, 4.0], 2.0, 6.0, ("floor under the hole", -1.0)),
+    ] {
+        let hole = BlindHole {
+            centre,
+            radius,
+            depth,
+        };
+        let built = block_with_blind_hole([10.0, 8.0, 5.0], hole, &world(), tolerance());
+        assert_eq!(refused_size(built), expected);
+    }
 
     let text = BodyError::Size {
         what: "radius",
@@ -344,6 +367,8 @@ fn a_builder_uses_the_tolerance_it_is_given() {
     check_tolerance("block", |s, t| block([1.0, s, 1.0], &world(), t));
     check_tolerance("radius", |s, t| cylinder(s, 1.0, &world(), t));
     check_tolerance("height", |s, t| cylinder(1.0, s, &world(), t));
+    check_tolerance("half radius", |s, t| half_cylinder(s, 1.0, &world(), t));
+    check_tolerance("half height", |s, t| half_cylinder(1.0, s, &world(), t));
 }
 
 // Every other test of the limit is written in terms of the constant.
