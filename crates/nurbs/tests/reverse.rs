@@ -408,3 +408,28 @@ fn the_upper_end_knot_is_copied_not_computed() {
     let r = c.reversed().unwrap();
     assert_eq!(r.knots().as_slice(), &[-2.0, -2.0, -1.8, -1.8]);
 }
+
+/// `a + b` is rounded in the binade of the larger end, which is coarser than
+/// the knots near the smaller one. A knot one ulp inside `b` mirrors to one ulp
+/// inside `a`, and mirroring that back lands on `b`: the first reversal works,
+/// the second is refused. Reversing twice is not always possible.
+#[test]
+fn a_reversed_curve_can_refuse_to_reverse_again() {
+    let (a, b): (f64, f64) = (-0.0014, -0.000924992443806253);
+    let c = curve(
+        1,
+        &[a, a, b.next_down(), b, b],
+        &[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]],
+        &[1.0; 3],
+    );
+    let once = c.reversed().unwrap();
+    let inner = a.next_up();
+    assert_eq!(once.knots().as_slice(), &[a, a, inner, b, b]);
+    assert_eq!(
+        once.reversed().unwrap_err(),
+        NurbsError::KnotsCollide {
+            first: a,
+            second: inner
+        }
+    );
+}

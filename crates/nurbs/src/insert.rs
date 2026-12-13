@@ -221,6 +221,6 @@ impl<P> Parts<P> {
 }
 
 /// `x`, or the nearer of `a` and `b` if rounding took it out from between.
-fn between(x: f64, a: f64, b: f64) -> f64 {
+pub(crate) fn between(x: f64, a: f64, b: f64) -> f64 {
     x.max(a.min(b)).min(a.max(b))
 }
