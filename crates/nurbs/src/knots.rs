@@ -24,6 +24,7 @@ pub const MAX_KNOT: f64 = 1_048_576.0;
 pub struct KnotVector {
     degree: usize,
     knots: Vec<f64>,
+    domain: ParameterRange,
 }
 
 /// The `degree + 1` basis functions that are non-zero at a parameter.
@@ -77,9 +78,12 @@ impl KnotVector {
         let start_clamped = knots[0] == knots[degree] && knots[degree] < knots[degree + 1];
         let end_clamped =
             knots[len - 1] == knots[len - 1 - degree] && knots[len - 2 - degree] < knots[len - 1];
-        if !start_clamped || !end_clamped || knots[0] >= knots[len - 1] {
+        if !start_clamped || !end_clamped {
             return Err(NurbsError::NotClamped);
         }
+        // An empty domain (first knot equal to the last) is not clamped either.
+        let domain =
+            ParameterRange::new(knots[0], knots[len - 1]).map_err(|_| NurbsError::NotClamped)?;
         let mut run = 0;
         for (i, &k) in knots
             .iter()
@@ -102,7 +106,11 @@ impl KnotVector {
                 });
             }
         }
-        Ok(Self { degree, knots })
+        Ok(Self {
+            degree,
+            knots,
+            domain,
+        })
     }
 
     pub fn degree(&self) -> usize {
@@ -131,10 +139,7 @@ impl KnotVector {
 
     /// The first and last knot.
     pub fn domain(&self) -> ParameterRange {
-        let start = self.knots[0];
-        let end = self.knots[self.knots.len() - 1];
-        // Clamping guarantees `start < end`, and both are finite.
-        ParameterRange::new(start, end).unwrap_or(ParameterRange::FULL_TURN)
+        self.domain
     }
 
     /// How many times `u` appears among the knots, compared exactly. Zero if
