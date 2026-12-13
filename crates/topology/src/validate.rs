@@ -394,22 +394,57 @@ impl Body {
         Ok(())
     }
 
+    /// That every vertex's coincident neighbours are coincident with each
+    /// other; the first vertex in storage order where they are not is the
+    /// fault.
+    ///
+    /// Vertices at the same position have the same neighbours, so only the
+    /// first at each position is checked. Call a position *simplicial* when its
+    /// coincident neighbours are all coincident with each other. Once `s` is
+    /// found simplicial, a neighbour `c` of `s` is simplicial exactly when it
+    /// has as many neighbours as `s`: `c` is coincident with all of `s`'s
+    /// neighbourhood, so its own includes it, and if `c` is simplicial its
+    /// neighbourhood, which includes `s`, is inside `s`'s. So only positions no
+    /// simplicial position has covered are checked pair by pair. Those are
+    /// pairwise at least the tolerance apart, so no point is within the
+    /// tolerance of more than 27 of them (disjoint balls of half the tolerance
+    /// inside one of one and a half), and the pairwise checks cost at most 27
+    /// times the coincident pairs, plus one for the position at fault. Every
+    /// decision is still `coincides_with`.
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
-        let (handles, points): (Vec<_>, Vec<_>) =
-            self.vertices.iter().map(|(h, v)| (h, v.position)).unzip();
+        let mut positions = HashSet::new();
+        let (handles, points): (Vec<_>, Vec<_>) = self
+            .vertices
+            .iter()
+            .filter(|(_, v)| positions.insert(position_key(v.position)))
+            .map(|(h, v)| (h, v.position))
+            .unzip();
+        let grid = Grid::new(&points, tolerance.linear());
         let coincident = |a: usize, b: usize| points[a].coincides_with(points[b], tolerance);
-        let mut neighbours = vec![Vec::new(); points.len()];
-        for (a, b) in candidate_pairs(&points, tolerance.linear()) {
-            if coincident(a, b) {
-                neighbours[a].push(b);
-                neighbours[b].push(a);
-            }
-        }
-        for (middle, near) in neighbours.iter().enumerate() {
-            for (i, &a) in near.iter().enumerate() {
-                let transitive = near[i + 1..].iter().all(|&b| coincident(a, b));
-                let entity = Entity::Vertex(handles[middle]);
-                require(transitive, Fault::CoincidenceNotTransitive, entity)?;
+        // For a position next to a simplicial one, how many neighbours that
+        // one has.
+        let mut covered: Vec<Option<usize>> = vec![None; points.len()];
+        let mut near = Vec::new();
+        for (middle, &point) in points.iter().enumerate() {
+            near.clear();
+            grid.visit_near(point, |b| {
+                if b != middle && coincident(middle, b) {
+                    near.push(b);
+                }
+            });
+            let simplicial = match covered[middle] {
+                Some(count) => near.len() == count,
+                None => near
+                    .iter()
+                    .enumerate()
+                    .all(|(i, &a)| near[i + 1..].iter().all(|&b| coincident(a, b))),
+            };
+            let entity = Entity::Vertex(handles[middle]);
+            require(simplicial, Fault::CoincidenceNotTransitive, entity)?;
+            if covered[middle].is_none() {
+                for &b in &near {
+                    covered[b] = Some(near.len());
+                }
             }
         }
         Ok(())
@@ -576,10 +611,15 @@ fn require(holds: bool, fault: Fault, entity: Entity) -> Result<(), ValidationEr
     }
 }
 
-// Inline because only this crate can build a malformed body.
-/// Every pair of `points`, `(a, b)` with `a < b`, that could be closer than
-/// `linear`, and few others: those in the same or neighbouring cells of a grid
-/// `2 * linear` wide.
+/// A position's coordinates, with `-0.0` taken as `0.0`: equal keys for equal
+/// positions.
+fn position_key(p: geometry::Point3) -> [u64; 3] {
+    let bits = |c: f64| if c == 0.0 { 0 } else { c.to_bits() };
+    [bits(p.x), bits(p.y), bits(p.z)]
+}
+
+/// Points in cells of a grid `2 * linear` wide, to find those that could be
+/// closer than `linear` to a point: those in the same or neighbouring cells.
 ///
 /// Two points closer than `linear` are at most one cell apart on each axis.
 /// Where a coordinate is under `2^52 * linear`, dividing it by the cell width
@@ -587,41 +627,74 @@ fn require(holds: bool, fault: Fault, entity: Entity) -> Result<(), ValidationEr
 /// under one. Beyond that, neighbouring coordinates are at least `linear`
 /// apart, so close points share a coordinate and so a cell. Cells are keyed by
 /// the bits of the floored quotient, so no cast can saturate and merge them.
-fn candidate_pairs(points: &[geometry::Point3], linear: f64) -> Vec<(usize, usize)> {
-    let width = 2.0 * linear;
-    let index = |c: f64| {
-        let q = (c / width).floor();
-        // -0.0 and 0.0 are one cell.
-        if q == 0.0 { 0.0 } else { q }
-    };
-    let cell = |p: geometry::Point3| [index(p.x), index(p.y), index(p.z)];
-    let key = |c: [f64; 3]| c.map(f64::to_bits);
-    let mut grid: HashMap<[u64; 3], Vec<usize>> = HashMap::new();
-    for (i, &p) in points.iter().enumerate() {
-        grid.entry(key(cell(p))).or_default().push(i);
+struct Grid {
+    width: f64,
+    cells: HashMap<[u64; 3], Vec<usize>>,
+}
+
+impl Grid {
+    fn new(points: &[geometry::Point3], linear: f64) -> Self {
+        let mut grid = Self {
+            width: 2.0 * linear,
+            cells: HashMap::new(),
+        };
+        for (i, &p) in points.iter().enumerate() {
+            let key = Self::key(grid.cell(p));
+            grid.cells.entry(key).or_default().push(i);
+        }
+        grid
     }
-    let mut pairs = Vec::new();
-    let mut seen = Vec::with_capacity(27);
-    for (a, &p) in points.iter().enumerate() {
-        let centre = cell(p);
-        seen.clear();
+
+    fn cell(&self, p: geometry::Point3) -> [f64; 3] {
+        let index = |c: f64| {
+            let q = (c / self.width).floor();
+            // -0.0 and 0.0 are one cell.
+            if q == 0.0 { 0.0 } else { q }
+        };
+        [index(p.x), index(p.y), index(p.z)]
+    }
+
+    fn key(cell: [f64; 3]) -> [u64; 3] {
+        cell.map(f64::to_bits)
+    }
+
+    /// Calls `visit` with every point in `p`'s cell or a neighbouring one,
+    /// once each.
+    fn visit_near(&self, p: geometry::Point3, mut visit: impl FnMut(usize)) {
+        let centre = self.cell(p);
+        let mut seen = Vec::with_capacity(27);
         for dx in [-1.0, 0.0, 1.0] {
             for dy in [-1.0, 0.0, 1.0] {
                 for dz in [-1.0, 0.0, 1.0] {
                     // Far out, q + 1 can round to q; visit each cell once.
-                    let near = key([centre[0] + dx, centre[1] + dy, centre[2] + dz]);
+                    let near = Self::key([centre[0] + dx, centre[1] + dy, centre[2] + dz]);
                     if seen.contains(&near) {
                         continue;
                     }
                     seen.push(near);
-                    for &b in grid.get(&near).into_iter().flatten() {
-                        if b > a {
-                            pairs.push((a, b));
-                        }
-                    }
+                    self.cells
+                        .get(&near)
+                        .into_iter()
+                        .flatten()
+                        .for_each(|&b| visit(b));
                 }
             }
         }
+    }
+}
+
+/// Every pair of `points`, `(a, b)` with `a < b`, that the grid finds could be
+/// closer than `linear`.
+#[cfg(test)]
+fn candidate_pairs(points: &[geometry::Point3], linear: f64) -> Vec<(usize, usize)> {
+    let grid = Grid::new(points, linear);
+    let mut pairs = Vec::new();
+    for (a, &p) in points.iter().enumerate() {
+        grid.visit_near(p, |b| {
+            if b > a {
+                pairs.push((a, b));
+            }
+        });
     }
     pairs
 }

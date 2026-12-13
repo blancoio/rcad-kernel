@@ -1,0 +1,50 @@
+//! B-spline and NURBS curves: knot vectors, de Boor evaluation, rational
+//! derivatives, and the basis-function values that fitting needs.
+//!
+//! [`KnotVector`] checks and indexes a clamped knot list. [`NurbsCurve`] is a
+//! rational curve in model space and implements [`geometry::Curve`];
+//! [`NurbsCurve2`] is one in a surface's parameter space, a p-curve, and
+//! implements [`geometry::Curve2`]. The two are separate types over one
+//! private core, so neither can pass for the other. Points come from de
+//! Boor's algorithm; basis functions come from
+//! [`KnotVector::basis_functions`] and are never used to evaluate a point.
+//!
+//! Through the traits, every distinct interior knot is a break, with
+//! one-sided derivatives on either side of it, and derivatives are given to
+//! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
+//! [`NurbsError`] from the inherent methods and as
+//! [`geometry::GeometryError`] through the traits, with the same parameter
+//! and domain.
+//!
+//! ```
+//! use geometry::Point3;
+//! use nurbs::{KnotVector, NurbsCurve};
+//!
+//! // A quarter of the unit circle: a rational quadratic.
+//! let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+//! let curve = NurbsCurve::new(
+//!     knots,
+//!     vec![
+//!         Point3::new(1.0, 0.0, 0.0),
+//!         Point3::new(1.0, 1.0, 0.0),
+//!         Point3::new(0.0, 1.0, 0.0),
+//!     ],
+//!     vec![1.0, std::f64::consts::FRAC_1_SQRT_2, 1.0],
+//! )?;
+//! let p = curve.point_at(0.5)?;
+//! assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-15);
+//! # Ok::<(), nurbs::NurbsError>(())
+//! ```
+
+mod curve;
+mod curve2;
+mod deboor;
+mod error;
+mod knots;
+mod shared;
+mod wide;
+
+pub use curve::NurbsCurve;
+pub use curve2::NurbsCurve2;
+pub use error::NurbsError;
+pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};

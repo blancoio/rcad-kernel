@@ -14,3 +14,6 @@ serde = { version = "1", features = ["derive"], optional = true }
 # the `records` crate. Off by default, so the kernel builds with no
 # third-party code unless a caller asks for it.
 serde = ["dep:serde"]
+
+[dev-dependencies]
+shape-checks.workspace = true

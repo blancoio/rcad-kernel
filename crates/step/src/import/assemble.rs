@@ -1,0 +1,293 @@
+//! Builds the body: the importer's plain data becomes a [`BodyRecord`], which
+//! [`Body::from_record`] links up and checks.
+//!
+//! This is the only module of the importer that looks at records, of
+//! geometry or of topology. When the records move to their own crate (task
+//! 23a), only this module and `shapes.rs` change.
+
+use super::IdOrigin;
+use super::model::{Boundary, Model, Tag};
+use super::pcurves::{Derived, Pcurve, curve_keyword, surface_keyword};
+use crate::ImportError;
+use crate::shapes::{CurveShape, SurfaceShape};
+use geometry::Winding;
+use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
+use std::collections::{HashMap, HashSet};
+use topology::{
+    Body, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord, IdSource,
+    LoadError, LoopRecord, ShellRecord, StableId, ValidationError, VertexRecord,
+};
+
+fn range((start, end): (f64, f64)) -> RangeRecord {
+    RangeRecord { start, end }
+}
+
+fn frame(p: &crate::shapes::Placement) -> FrameRecord {
+    FrameRecord {
+        origin: p.origin,
+        z_axis: p.axis,
+        x_axis: p.ref_direction,
+    }
+}
+
+/// Every tag of the model, in the order IDs are given out: vertices,
+/// halfedges, edges, loops, faces, the shell.
+fn tags(model: &Model) -> Vec<&Tag> {
+    model
+        .vertices
+        .iter()
+        .map(|e| &e.tag)
+        .chain(model.halfedges.iter().map(|e| &e.tag))
+        .chain(model.edges.iter().map(|e| &e.tag))
+        .chain(model.loops.iter().map(|e| &e.tag))
+        .chain(model.faces.iter().map(|e| &e.tag))
+        .chain([&model.shell])
+        .collect()
+}
+
+/// The IDs in the names, if every entity has one, no two are the same, and
+/// `ids` has given out none of them; otherwise fresh IDs from `ids`. In the
+/// order of [`tags`].
+fn stable_ids(model: &Model, ids: &IdSource) -> Result<(Vec<StableId>, IdOrigin), ImportError> {
+    let named: Option<Vec<StableId>> = tags(model)
+        .iter()
+        .map(|t| t.name.and_then(StableId::new))
+        .collect();
+    if let Some(named) = named {
+        let unique = named.iter().collect::<HashSet<_>>().len() == named.len();
+        let unused = match (ids.last(), named.iter().min()) {
+            (Some(last), Some(&lowest)) => lowest > last,
+            _ => true,
+        };
+        if unique && unused {
+            return Ok((named, IdOrigin::Restored));
+        }
+    }
+    let fresh = tags(model)
+        .iter()
+        .map(|_| ids.next_id())
+        .collect::<Result<_, _>>()?;
+    Ok((fresh, IdOrigin::Fresh))
+}
+
+fn curve2(pcurve: &Pcurve, domain: (f64, f64)) -> Curve2Record {
+    match *pcurve {
+        Pcurve::Line { origin, velocity } => Curve2Record::Line2 {
+            origin,
+            velocity,
+            domain: range(domain),
+        },
+        Pcurve::Circle {
+            centre,
+            start,
+            anticlockwise,
+        } => Curve2Record::Circle2 {
+            centre,
+            start,
+            winding: if anticlockwise {
+                Winding::CounterClockwise
+            } else {
+                Winding::Clockwise
+            },
+            domain: range(domain),
+        },
+    }
+}
+
+pub(crate) fn assemble(
+    model: &Model,
+    derived: &Derived,
+    tolerance: Tolerance,
+    ids: IdSource,
+) -> Result<(Body, IdOrigin), ImportError> {
+    let (all, origin) = stable_ids(model, &ids)?;
+    let mut by_id: HashMap<StableId, &Tag> = HashMap::new();
+    for (&id, tag) in all.iter().zip(tags(model)) {
+        by_id.insert(id, tag);
+    }
+    let (v, rest) = all.split_at(model.vertices.len());
+    let (h, rest) = rest.split_at(model.halfedges.len());
+    let (e, rest) = rest.split_at(model.edges.len());
+    let (l, rest) = rest.split_at(model.loops.len());
+    let (f, s) = rest.split_at(model.faces.len());
+    let shell = s.first().copied().ok_or(ImportError::NoBody)?;
+
+    let mut outgoing = vec![None; model.vertices.len()];
+    for (i, halfedge) in model.halfedges.iter().enumerate() {
+        outgoing[halfedge.origin].get_or_insert(h[i]);
+    }
+
+    // Each shape is built here first, so that one its constructor refuses
+    // is reported at its own instance.
+    let mut edges = Vec::new();
+    for (i, edge) in model.edges.iter().enumerate() {
+        let domain = range(derived.edge_domains[i]);
+        let curve = match &edge.curve {
+            CurveShape::Line { origin, direction } => CurveRecord::Line {
+                origin: *origin,
+                direction: *direction,
+                domain,
+            },
+            CurveShape::Circle { placement, radius } => CurveRecord::Circle {
+                frame: frame(placement),
+                radius: *radius,
+                domain,
+            },
+        };
+        curve
+            .build(tolerance)
+            .map_err(|error| ImportError::Geometry {
+                keyword: curve_keyword(&edge.curve).to_string(),
+                instance: edge.curve_instance,
+                error,
+            })?;
+        edges.push(EdgeRecord {
+            id: e[i],
+            halfedge: h[edge.along],
+            curve,
+        });
+    }
+    let mut halfedges = Vec::new();
+    for (i, halfedge) in model.halfedges.iter().enumerate() {
+        let pcurve = curve2(&derived.pcurves[i], derived.edge_domains[halfedge.edge]);
+        pcurve.build().map_err(|error| ImportError::Geometry {
+            keyword: halfedge.tag.keyword.clone(),
+            instance: halfedge.tag.instance,
+            error,
+        })?;
+        halfedges.push(HalfEdgeRecord {
+            id: h[i],
+            origin: v[halfedge.origin],
+            twin: h[halfedge.twin],
+            next: h[halfedge.next],
+            prev: h[halfedge.prev],
+            edge: e[halfedge.edge],
+            parent_loop: l[halfedge.parent_loop],
+            pcurve,
+        });
+    }
+    let mut faces = Vec::new();
+    for (i, face) in model.faces.iter().enumerate() {
+        let (u, w) = derived.surface_domains[i];
+        let surface = match &face.surface {
+            SurfaceShape::Plane(placement) => SurfaceRecord::Plane {
+                frame: frame(placement),
+                u_domain: range(u),
+                v_domain: range(w),
+            },
+            SurfaceShape::Cylinder { placement, radius } => SurfaceRecord::Cylinder {
+                frame: frame(placement),
+                radius: *radius,
+                u_domain: range(u),
+                v_domain: range(w),
+            },
+        };
+        surface
+            .build(tolerance)
+            .map_err(|error| ImportError::Geometry {
+                keyword: surface_keyword(&face.surface).to_string(),
+                instance: face.surface_instance,
+                error,
+            })?;
+        let (outer, inner) = face
+            .loops
+            .split_first()
+            .ok_or_else(|| ImportError::Malformed {
+                keyword: face.tag.keyword.clone(),
+                instance: face.tag.instance,
+                detail: "has no bound".to_string(),
+            })?;
+        faces.push(FaceRecord {
+            id: f[i],
+            shell,
+            outer: l[*outer],
+            inner: inner.iter().map(|&x| l[x]).collect(),
+            surface,
+            same_sense: face.same_sense,
+        });
+    }
+
+    let record = BodyRecord {
+        last_id: all.iter().max().copied(),
+        vertices: model
+            .vertices
+            .iter()
+            .enumerate()
+            .map(|(i, vertex)| VertexRecord {
+                id: v[i],
+                position: vertex.position,
+                outgoing: outgoing[i],
+            })
+            .collect(),
+        halfedges,
+        edges,
+        loops: model
+            .loops
+            .iter()
+            .enumerate()
+            .map(|(i, bound)| LoopRecord {
+                id: l[i],
+                face: f[bound.face],
+                boundary: match &bound.boundary {
+                    Boundary::Vertex(vertex) => BoundaryRecord::Vertex(v[*vertex]),
+                    // A loop always has a first halfedge; see `model`.
+                    Boundary::HalfEdges(cycle) => {
+                        BoundaryRecord::HalfEdges(h[cycle.first().copied().unwrap_or(0)])
+                    }
+                },
+            })
+            .collect(),
+        faces,
+        shells: vec![ShellRecord {
+            id: shell,
+            faces: f.to_vec(),
+        }],
+    };
+
+    let invalid = |body: Option<&Body>, error: ValidationError| {
+        let id = body.and_then(|body| entity_id(body, error.entity));
+        let tag = id
+            .and_then(|id| by_id.get(&id))
+            .copied()
+            .unwrap_or(&model.shell);
+        ImportError::Invalid {
+            fault: error.fault,
+            keyword: tag.keyword.clone(),
+            instance: tag.instance,
+        }
+    };
+    let body = match Body::from_record(&record, ids, tolerance) {
+        Ok(body) => body,
+        Err(LoadError::Invalid(error)) => {
+            // The body is gone, so the entity cannot be traced to an ID;
+            // name the shell. `validate` below names the entity itself for
+            // every fault a well-linked model can have.
+            return Err(invalid(None, error));
+        }
+        Err(LoadError::Topology(error)) => return Err(ImportError::Topology(error)),
+        Err(other) => {
+            return Err(ImportError::Malformed {
+                keyword: model.shell.keyword.clone(),
+                instance: model.shell.instance,
+                detail: other.to_string(),
+            });
+        }
+    };
+    body.validate(tolerance)
+        .map_err(|error| invalid(Some(&body), error))?;
+    Ok((body, origin))
+}
+
+/// The stable ID of the entity a fault was found at.
+fn entity_id(body: &Body, entity: Entity) -> Option<StableId> {
+    match entity {
+        Entity::Vertex(x) => body.vertices().id(x),
+        Entity::HalfEdge(x) => body.halfedges().id(x),
+        Entity::Edge(x) => body.edges().id(x),
+        Entity::Loop(x) => body.loops().id(x),
+        Entity::Face(x) => body.faces().id(x),
+        Entity::Shell(x) => body.shells().id(x),
+    }
+    .ok()
+}

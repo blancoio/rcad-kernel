@@ -2,11 +2,11 @@
 //! not yet: a curve with torsion, a degenerate boundary, and a limited
 //! derivative order.
 
-use crate::contract::{check_curve, check_surface};
 use geometry::{
     BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Surface,
     SurfaceDerivatives, Vector3,
 };
+use shape_checks::{check_curve, check_surface};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 /// `(cos u, sin u, u)` for `u` in `[0, 2π]`: non-zero at every order.

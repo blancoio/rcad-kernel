@@ -1,12 +1,11 @@
 //! Behavioural tests for everything that implements `Curve` or `Surface`.
 //!
-//! `contract` holds the checks every implementor must pass; the other
-//! modules run them and add what is specific to each shape.
+//! The `shape-checks` crate holds the checks every implementor must pass;
+//! the modules here run them and add what is specific to each shape.
 
 mod angle_bound;
 mod circle;
 mod coincidence;
-mod contract;
 mod curve2;
 mod cylinder;
 mod fixtures;
