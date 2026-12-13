@@ -1325,7 +1325,7 @@ holds.
     (`<=` succeeds).
   _Size uncertain: the weighted case may be its own task._ _Depends on: 26._
 
-- [ ] **P4-4. Degree elevation.** _Decision._
+- [x] **P4-4. Degree elevation.** _Decision._
   - Split into Bézier pieces, raise each, then take the added knots out again.
     Each interior knot's multiplicity rises by exactly one.
   - **Decision:** this route. Rejected: a direct formula on the whole curve,
@@ -1351,7 +1351,7 @@ holds.
   - **Boundaries:** just under the angle is smooth; at and just over it is a
     crease; 180 degrees is a crease.
   - Import repair will also use this.
-  _Depends on: 26, 27 for the surface part._
+  _Depends on: 26, 27, 28 for the surface part._
 
 - [ ] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
