@@ -22,7 +22,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 599 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 602 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 

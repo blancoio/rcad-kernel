@@ -1,3 +1,5 @@
+> Note (2026-12-12): phase 1 and phase 2 are done, phase 3 has tasks 21 and 23 done, and the STEP track has task 34 done. Statements below about open phase 2 tasks, or the face-sense choice being pending, are out of date: task 20 chose a per-face `same_sense` flag (`Face::same_sense`, `Body::set_face_sense`). See docs/STATUS.md.
+
 # Planning brief: phase 5 (boolean operations)
 
 > **Draft. Nothing here is approved.** `docs/plan.md` and `docs/design.md` are
@@ -7,9 +9,9 @@
 > numbers 70 and up are candidates. Phase 4 is planned separately and takes the
 > numbers below 70. Sizes marked (?) below are the least certain.
 
-Snapshot: `gpullela/dev` as read on 2026-12-12. Phase 1 done. Phase 2: tasks 15
-and 16 done (orientation is exact), 17 to 20 open. Phase 3: tasks 21 and 23 done,
-the rest open. Check every claim about the code against the tree when this is
+Snapshot: `gpullela/dev` as read on 2026-12-12. Phase 1 done. Phase 2: done,
+tasks 15 to 20 (orientation and vertex coincidence are exact, and `validate()`
+checks loop winding). Phase 3: tasks 21 and 23 done, the rest open. Check every claim about the code against the tree when this is
 picked up.
 
 Sources in section 3 were listed **from memory and not opened** (as plan.md says

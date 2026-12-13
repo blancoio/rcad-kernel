@@ -1,22 +1,78 @@
 # Using the kernel
 
-How to build and check a body with rcad as it stands after phase 1. rcad is
-experimental and its API will change. [STATUS.md](STATUS.md) says how far it
+How to build and check a body with rcad as it stands. rcad is experimental and
+its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
 fails if this guide stops matching the API.
 
-## The three crates
+## The crates
 
 | Crate | What it holds |
 |---|---|
-| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the orientation predicates `orient2d` and `orient3d`. |
+| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
-| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()`, and `BodyRecord` for saving and loading. |
+| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
+| `step` | A writer for STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles. See [Writing STEP](#writing-step). |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
+
+## Exact predicates
+
+`orient2d`, `orient3d` and `coincident` decide from the `f64` values they are
+given exactly, with no rounding error: a fast filter answers when it is
+certain, and exact arithmetic answers otherwise. They return `None` only when
+a coordinate is NaN or infinite. Only the coordinates passed in can be wrong,
+not the decision made from them.
+
+`orient2d(a, b, c)` is `Sign::Positive` if `a`, `b`, `c` turn anticlockwise,
+`Sign::Negative` if clockwise and `Sign::Zero` if they lie on one line.
+
+```rust
+use numeric::{Sign, orient2d};
+
+assert_eq!(orient2d([0.0, 0.0], [1.0, 0.0], [0.0, 1.0]), Some(Sign::Positive));
+assert_eq!(orient2d([0.0, 0.0], [1.0, 0.0], [0.0, -1.0]), Some(Sign::Negative));
+// Exactly collinear, though a rounded determinant is not always zero here.
+assert_eq!(orient2d([0.0, 0.0], [1.0, 1.0], [3.0, 3.0]), Some(Sign::Zero));
+assert_eq!(orient2d([0.0, 0.0], [1.0, 0.0], [f64::NAN, 1.0]), None);
+```
+
+`orient3d(a, b, c, d)` is the same for which side of the plane through `a`,
+`b`, `c` the point `d` is on. Positive is the side that `(b - a) × (c - a)`
+points to.
+
+### Coincidence
+
+Two points coincide when they are strictly less than the linear tolerance
+apart. Exactly a tolerance apart counts as apart. `Point3::coincides_with`
+decides it exactly, through `numeric::coincident`, and a point with a
+coordinate that is not finite coincides with nothing, itself included.
+`Line::between` and `validate()` both decide through it, so one never accepts
+points the other rejects.
+
+```rust
+use geometry::Point3;
+use numeric::Tolerance;
+
+let t = Tolerance::default(); // 1e-5 mm
+let origin = Point3::new(0.0, 0.0, 0.0);
+// Exactly 1e-5 mm away, as far as `f64` can say: not coincident.
+assert!(!origin.coincides_with(Point3::new(t.linear(), 0.0, 0.0), t));
+// The next `f64` below it: coincident.
+assert!(origin.coincides_with(Point3::new(t.linear().next_down(), 0.0, 0.0), t));
+```
+
+Coincidence is not transitive: `a` and `b` can coincide, and `b` and `c`,
+without `a` and `c`. `validate()` rejects a vertex that coincides with two
+that do not coincide with each other.
+
+The decision is exact for the coordinates given, but those coordinates are
+already rounded. Far from the origin, where neighbouring `f64` values are
+farther apart than the tolerance, a gap of one tolerance cannot be stored at
+all; see the dynamic range in the docs of `Tolerance`.
 
 ## Geometry
 
@@ -165,30 +221,37 @@ body never gives one out twice.
 
 ## Checking a body
 
-`validate(tolerance)` checks that the links agree, that the counts satisfy the
-Euler-Poincaré formula, that each shell is connected, that every position is
-finite, and that no two vertices coincide within the tolerance. It also checks
+`validate(tolerance)` is for a finished body. It checks that the links agree,
+that the counts satisfy the Euler-Poincaré formula, that each shell is
+connected, that every position is finite, and that vertex coincidence is
+transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
-anticlockwise about the outward normal, and a hole clockwise. Which way is
-outward is the face's sense, `Face::same_sense()`: `true` if the surface
-normal points out of the solid, `false` if it points in, set with
-`Body::set_face_sense`. It does not check that edges lie on their faces'
-surfaces.
+anticlockwise about the outward normal, and a hole clockwise. The winding is
+decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
+area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
+with any p-curve other than a `Line2` or `Circle2`, a loop that mixes arcs and
+lines, and a loop with no edges are skipped, not failed. It does not check
+that edges lie on their faces' surfaces.
+
+Which way is outward is the face's sense. `Face::same_sense()` is `true` if
+the surface normal points out of the solid and `false` if it points in. Faces
+start with `true`, a face made by splitting another takes the sense of the one
+it split, and `Body::set_face_sense(face, sense)` changes it. Setting the
+sense does not rewind the loops; `validate()` reports a face whose loops and
+sense disagree, with `Fault::WrongLoopWinding`.
 
 A body that is part-built has no winding to check yet: a face with a spur has
 no area. Check it with `validate_structure(tolerance)`, which is `validate`
-without winding. Loading uses it too, so that a record without senses loads.
-
-The coincidence check is done in `f64`, so right at the tolerance it can
-answer either way.
-[`crates/topology/tests/degenerate.rs`](../crates/topology/tests/degenerate.rs)
-records the cases where it does.
+without the winding check. `Body::from_record` uses it too, so that a record
+saved before faces had a sense still loads. Call `validate` on a loaded body
+that should be finished.
 
 ## Saving and loading
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each
 curve and surface as a geometry record. `Body::from_record(&record, ids,
-tolerance)` rebuilds the body with the same IDs and checks its structure.
+tolerance)` rebuilds the body with the same IDs and checks its structure with
+`validate_structure`, not its winding.
 
 ```rust
 use topology::{Body, IdSource};
@@ -213,6 +276,31 @@ and again on each reload. Compare such geometry within tolerance.
 Only the shapes listed above have records. A body that uses another `Curve`
 or `Surface` cannot be saved, and `record()` fails with
 `TopologyError::NoGeometryRecord`.
+
+## Writing STEP
+
+The `step` crate writes ISO 10303-21 (Part 21) files. `Part21Writer` takes a
+`Header` and adds instances one at a time with `add(keyword, &[Value])`, which
+returns the instance's `InstanceId` to use as a `Value::Reference` later. Every
+value is checked as it goes in, so building a file can fail and
+`Part21Writer::finish()` cannot. References may only point to instances already
+added.
+
+`write_ap242_header_and_context` starts an AP242 file: the header, a product
+described by a `ProductSpec`, and millimetre, radian and steradian units with
+a 3D representation context whose uncertainty is the length you pass in
+(`context_uncertainty` takes the largest of a set of tolerances). It returns
+the writer and the `ContextIds` that shapes will refer to; the doctest in the
+crate's `//!` docs shows a complete call.
+
+`export_body(&body, &options)` writes a whole body as an AP242 file. The body
+must have exactly one shell, and every edge and face must have a shape record
+(lines, circles, planes and cylinders). `ExportOptions` carries the product,
+the time stamp and the uncertainty, so the same body always gives the same
+file. A shell whose faces all lie on one plane or one cylinder, such as the
+two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
+shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
+kernel entity is named `rcad:<n>` after its stable ID.
 
 ## Examples
 
