@@ -442,8 +442,8 @@ assert_eq!(area.winding(), Some(Winding::Clockwise));
 ```
 
 Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
-`validate()` skips the winding of a loop with a NURBS p-curve (see
-[Checking a body](#checking-a-body)). Both have records, so a body that holds
+`validate()` judges the winding of a loop with a NURBS p-curve by its signed
+area (see [Checking a body](#checking-a-body)). Both have records, so a body that holds
 one can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
 cannot write an edge on a `NurbsCurve` yet (see [Writing STEP](#writing-step)).
 
@@ -1346,11 +1346,13 @@ with `Fault::DegenerateLoop`, and by the way the curve turns for a loop of one
 one `loop_area` gives, with a bound on the rounding of the arithmetic. If the
 area is no larger than its bound the loop is too thin to judge, and fails with
 `Fault::LoopTooThin`: that is not the same as `DegenerateLoop`, which says the
-area is exactly zero. The bound does not cover `evaluate` putting a corner a
-few ulps off. A loop with any p-curve other than a `Line2`, `Circle2` or
-`Ellipse2` (a `NurbsCurve2`, or one with no record) and a loop with no edges
-are skipped, not failed. It does not check
-that edges lie on their faces' surfaces.
+area is exactly zero. A `NurbsCurve2` counts in the area by its
+`chord_area`, and a loop of one closed spline is judged by it too; a spline
+whose chord area fails (see `NurbsCurve2::chord_area`) makes its loop too thin
+to judge. The bound does not cover `evaluate` putting a corner a few ulps off.
+A loop with a p-curve that has no record, and a loop with no edges, are
+skipped, not failed. It does not check that edges lie on their faces'
+surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
 the surface normal points out of the solid and `false` if it points in. Faces
@@ -1363,7 +1365,7 @@ sense disagree, with `Fault::WrongLoopWinding`.
 rounding, as a `geometry::SignedArea`: the polygon through the ends of every
 halfedge, plus the area between each arc and its chord. It is `Ok(None)` for
 the lone vertex of a loop with no edges and for a loop with a p-curve that is
-not a `Line2`, `Circle2` or `Ellipse2` (for now that includes a `NurbsCurve2`).
+not a `Line2`, `Circle2`, `Ellipse2` or `NurbsCurve2` (one with no record).
 It fails with the faults of `validate` that are about reading the loop
 (`DanglingHandle`, `LoopNotClosed`, `NonFinitePosition` where a halfedge's
 start or end cannot be evaluated), the first in the order the loop runs, and

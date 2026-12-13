@@ -375,3 +375,24 @@ way) and `WrongLoopWinding` at the first face in the arena that has the wrong
 one. The same four sense combinations and both turns of the arc are checked.
 The assertion is stricter, not weaker: of each four sense combinations, three
 used to pass and now fail.
+
+## Splines are judged (S8 part 5) — 2026-12-13
+
+`validate()` now judges a loop with a `NurbsCurve2` p-curve by its signed area,
+where it used to skip it. Three tests followed.
+
+- `in_parts_one_to_four_a_loop_with_a_spline_pcurve_is_skipped`
+  (`crates/topology/tests/loop_area.rs`) and
+  `until_part_5_a_loop_with_a_spline_pcurve_is_skipped`
+  (`crates/topology/tests/winding_arcs_boundaries.rs`) asserted that such a
+  loop gives `Ok(None)` from `loop_area` and passes `validate`. They were written
+  to be removed here, and are: `winding_splines.rs` and
+  `winding_splines_boundaries.rs` judge these loops.
+- `a_body_with_spline_geometry_saves_and_loads`
+  (`crates/topology/tests/nurbs_records.rs`) built a body of one edge with a
+  spline p-curve on both sides, and asserted `validate()` passes, for the body
+  and for the body loaded from its record. The loop is that edge out and back,
+  which encloses nothing, so it is now `Fault::LoopTooThin` (as a straight edge
+  out and back is `DegenerateLoop`). The two assertions now expect that fault;
+  the rest of the test, which is about the record, is unchanged. The body is not
+  a finished one, and the test is about saving, not validity.

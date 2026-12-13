@@ -25,7 +25,6 @@ use geometry::{
     ParameterRange, Plane, Point2, Point3, SignedArea, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use nurbs::{KnotVector, NurbsCurve2};
 use std::cmp::Ordering;
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -1265,26 +1264,6 @@ fn a_skipped_loop_is_still_walked() {
         s.body.validate(tolerance()).unwrap_err().fault,
         Fault::NonFinitePosition
     );
-}
-
-/// Row 2 in parts 2-4 ONLY: a `NurbsCurve2` p-curve makes the loop skipped.
-/// Part 5 deletes this test (splines are judged then: `winding_splines.rs`)
-/// and logs the removal in docs/test-changes.md. The slot with its left half
-/// circle as a degree-1 spline through its two ends (any spline will do: only
-/// the type matters here).
-#[test]
-fn until_part_5_a_loop_with_a_spline_pcurve_is_skipped() {
-    let mut ps = pieces(&slot_ring());
-    let last = ps.len() - 1;
-    let (from, to) = (ps[last].from, ps[last].to);
-    let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-    let spline = NurbsCurve2::new(knots, vec![from, to], vec![1.0, 1.0]).unwrap();
-    ps[last].pcurve = Arc::new(spline);
-    let s = scene(&ps);
-    for face in [s.ordered, s.other] {
-        assert_eq!(s.body.loop_area(outer_of(&s.body, face)), Ok(None));
-    }
-    assert_eq!(s.body.validate(tolerance()), Ok(()));
 }
 
 // ---------------------------------------------------------------------------

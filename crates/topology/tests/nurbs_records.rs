@@ -6,7 +6,7 @@ use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
 use records::{Curve2Record, CurveRecord, RecordError};
 use std::sync::Arc;
-use topology::{Body, BodyRecord, Corner, EdgeGeometry, IdSource, LoadError};
+use topology::{Body, BodyRecord, Corner, EdgeGeometry, Fault, IdSource, LoadError};
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -136,7 +136,12 @@ fn assert_pcurve_is_given(record: &Curve2Record) {
 fn a_body_with_spline_geometry_saves_and_loads() {
     let body = body();
     assert_eq!(body.validate_structure(tolerance()), Ok(()));
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    // The loop is the edge out and back, which encloses nothing: judged by
+    // its area now, not skipped, so too thin to judge.
+    assert_eq!(
+        body.validate(tolerance()).map_err(|e| e.fault),
+        Err(Fault::LoopTooThin)
+    );
     let saved = body.record().unwrap();
     assert_eq!(saved.edges.len(), 1);
     assert_eq!(saved.halfedges.len(), 2);
@@ -147,7 +152,10 @@ fn a_body_with_spline_geometry_saves_and_loads() {
 
     let loaded = load(&saved).unwrap();
     assert_eq!(loaded.validate_structure(tolerance()), Ok(()));
-    assert_eq!(loaded.validate(tolerance()), Ok(()));
+    assert_eq!(
+        loaded.validate(tolerance()).map_err(|e| e.fault),
+        Err(Fault::LoopTooThin)
+    );
     let again = loaded.record().unwrap();
     assert_eq!(again, saved);
     assert_curve_is_given(&again.edges[0].curve);

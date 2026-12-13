@@ -74,25 +74,6 @@ Neither was designed for open boundaries.
 
 **Source.** PR #120.
 
-### Winding of mixed line and arc loops
-
-**Limit.** `validate()` skips the winding check on loops with a NURBS
-p-curve, even a straight one, loops with a p-curve that has no record, and
-lone vertices. Loops that mix lines, circles and ellipses are judged by their
-signed area (S8, part 2): see [A signed area refuses some real thin
-loops](#a-signed-area-refuses-some-real-thin-loops) for the ones it refuses
-with `Fault::LoopTooThin`.
-
-**When it matters.** On faces whose loops have a spline p-curve, such as a
-face of a body that was fitted or imported with its p-curves as splines.
-
-**Option.** The signed area of a spline piece: `NurbsCurve2::chord_area`
-(S8b). Recommended, and planned.
-
-**Source.** PRs #72 and #73.
-
-**Plan.** Task S8 in plan.md: S8b is not done yet.
-
 ### Self-intersecting loops
 
 **Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer

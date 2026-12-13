@@ -22,7 +22,6 @@ use geometry::{
     ParameterRange, Plane, Point2, Point3, SignedArea, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use nurbs::{KnotVector, NurbsCurve2};
 use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use topology::{
@@ -1632,28 +1631,6 @@ fn a_loop_with_an_unrecorded_pcurve_is_skipped() {
     let mut ps = pieces(&slot.cells, &exact_arc);
     let (from, to) = (ps[0].from, ps[0].to);
     ps[0].pcurve = Arc::new(Unrecorded { a: from, b: to });
-    let s = scene(&ps);
-    for face in [s.ordered, s.other] {
-        assert_eq!(s.body.loop_area(outer_of(&s.body, face)), Ok(None));
-    }
-    assert_eq!(s.body.validate(tolerance()), Ok(()));
-}
-
-/// Row 2, parts 1 to 4 ONLY: a `NurbsCurve2` p-curve makes the loop skipped
-/// (`Ok(None)`). Part 5 (splines in `validate`) deletes this test and logs
-/// that in docs/test-changes.md, as the plan's flagged-test rule asks;
-/// `winding_splines.rs` then judges these loops. The slot with its left half
-/// circle as a degree-1 spline through its two ends (any spline will do: only
-/// the type matters here).
-#[test]
-fn in_parts_one_to_four_a_loop_with_a_spline_pcurve_is_skipped() {
-    let slot = oracles().into_iter().find(|o| o.name == "slot").unwrap();
-    let mut ps = pieces(&slot.cells, &exact_arc);
-    let last = ps.len() - 1;
-    let (from, to) = (ps[last].from, ps[last].to);
-    let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-    let spline = NurbsCurve2::new(knots, vec![from, to], vec![1.0, 1.0]).unwrap();
-    ps[last].pcurve = Arc::new(spline);
     let s = scene(&ps);
     for face in [s.ordered, s.other] {
         assert_eq!(s.body.loop_area(outer_of(&s.body, face)), Ok(None));

@@ -4,6 +4,7 @@
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
 use geometry::{Circle2, Curve2, Ellipse2, Line2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
+use nurbs::NurbsCurve2;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -123,9 +124,9 @@ impl Body {
     ///   [`Fault::DegenerateLoop`];
     /// - a loop of one [`Circle2`] or [`Ellipse2`] edge, by the way the curve
     ///   turns;
-    /// - a loop of several p-curves where some are arcs, by its signed area,
-    ///   as [`loop_area`](Self::loop_area) gives it, with a bound on the
-    ///   rounding of that computation. It is judged only if the area is larger
+    /// - a loop of several p-curves where some are arcs or splines, and a loop
+    ///   of one spline, by its signed area, as [`loop_area`](Self::loop_area)
+    ///   gives it, with a bound on the rounding of that computation. It is judged only if the area is larger
     ///   than its bound (`>`, not `>=`): a loop whose area is no larger fails
     ///   with [`Fault::LoopTooThin`], a loop too thin to tell, which is not
     ///   the same as one that has no area. The bound does not cover
@@ -134,9 +135,9 @@ impl Body {
     ///
     /// Two kinds of loop are skipped, without a fault, because there is
     /// nothing this can decide, so nothing else checks their winding:
-    /// - a loop with any p-curve other than a [`Line2`], a `Circle2` or an
-    ///   `Ellipse2`, including one that cannot be saved because it has no
-    ///   record;
+    /// - a loop with any p-curve other than a [`Line2`], a `Circle2`, an
+    ///   `Ellipse2` or a [`NurbsCurve2`], including one that cannot be saved
+    ///   because it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
     /// The first fault is the first in this order: the structure
@@ -545,16 +546,18 @@ impl Body {
     /// The signed (u, v) area of a loop, anticlockwise positive, with a bound
     /// on its rounding; `None` for a loop that has no area to speak of: the
     /// lone vertex of a loop with no edges, and a loop with a p-curve that is
-    /// not a [`Line2`](geometry::Line2), a [`Circle2`] or an [`Ellipse2`],
-    /// including one that has no record. (A loop with a spline p-curve is also
-    /// `None` for now.) Other loops get an area, even those
-    /// [`validate`](Self::validate) judges by an exact rule instead.
+    /// not a [`Line2`](geometry::Line2), a [`Circle2`], an [`Ellipse2`] or a
+    /// [`NurbsCurve2`], including one that has no record. Other loops get an
+    /// area, even those [`validate`](Self::validate) judges by an exact rule
+    /// instead.
     ///
     /// The area is that of the polygon through the evaluated ends of every
     /// halfedge, `[s1, e1, ..., sn, en]` in the order the loop runs from its
-    /// stored first halfedge, plus, for each arc, the area between it and its
-    /// chord (its `chord_area`, negated for a halfedge that runs against its
-    /// edge), added one at a time in that order. Straight p-curves add
+    /// stored first halfedge, plus, for each arc or spline, the area between
+    /// it and its chord (its `chord_area`, negated for a halfedge that runs
+    /// against its edge), added one at a time in that order. A spline whose
+    /// chord area fails adds an area with an infinite bound, so the loop's
+    /// area refuses to say which way it winds. Straight p-curves add
     /// nothing, so the area of a loop of lines is the polygon's alone. The
     /// bound covers the rounding of that arithmetic given the evaluated ends
     /// and the p-curves' stored parameters; it does not cover the error of
@@ -665,7 +668,8 @@ enum Row {
     Straight,
     /// One `Circle2` or `Ellipse2` closing on itself: the way it turns.
     OneEdge,
-    /// Several p-curves of which some are arcs: judged by the signed area.
+    /// Several p-curves of which some are arcs or splines, or one spline that
+    /// closes on itself: judged by the signed area.
     Mixed,
 }
 
@@ -674,20 +678,22 @@ impl Row {
         if steps.is_empty() {
             return Self::Skipped;
         }
-        let (mut lines, mut arcs) = (0, 0);
+        let (mut lines, mut arcs, mut splines) = (0, 0, 0);
         for step in steps {
             let any = step.pcurve.as_any();
             if any.is::<Line2>() {
                 lines += 1;
             } else if any.is::<Circle2>() || any.is::<Ellipse2>() {
                 arcs += 1;
+            } else if any.is::<NurbsCurve2>() {
+                splines += 1;
             } else {
                 return Self::Skipped;
             }
         }
-        match (lines, arcs) {
-            (_, 0) => Self::Straight,
-            (0, 1) => Self::OneEdge,
+        match (lines, arcs, splines) {
+            (_, 0, 0) => Self::Straight,
+            (0, 1, 0) => Self::OneEdge,
             _ => Self::Mixed,
         }
     }
@@ -703,6 +709,12 @@ fn area_of(steps: &[Step<'_>]) -> SignedArea {
             circle.chord_area()
         } else if let Some(ellipse) = any.downcast_ref::<Ellipse2>() {
             ellipse.chord_area()
+        } else if let Some(spline) = any.downcast_ref::<NurbsCurve2>() {
+            // A spline whose area cannot be had, for overflow or weights too
+            // far apart, adds an area that refuses: it is never misjudged.
+            spline
+                .chord_area()
+                .unwrap_or(SignedArea::new(f64::NAN, f64::INFINITY))
         } else {
             continue;
         };

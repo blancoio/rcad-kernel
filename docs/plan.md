@@ -1195,7 +1195,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     on every boolean result.
   _Depends on: B4, S2. Split volume and area if large._
 
-- [ ] **S8. Winding of every loop.** _Decisions. Two PRs._
+- [x] **S8. Winding of every loop.** _Decisions. Two PRs._
   Checked in the code: `winding()` in `validate.rs` judges loops of `Line2`,
   and a single `Circle2`. It returns "can't judge" for anything else, and the
   body passes. Phase 4's caps have spline p-curves, and most faces a boolean
