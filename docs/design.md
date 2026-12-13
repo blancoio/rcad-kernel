@@ -51,9 +51,10 @@ Fixed early because they're expensive to change and cheap to state.
   rather than Parasolid's native metres because STEP files and mechanical
   CAD are mm-native; the unit choice matters far less than the
   tolerance-to-size ratio below.
-- **Orientation.** Face normals point *outward* from solid material. Outer
-  loops wind counter-clockwise viewed from outside the solid; inner loops
-  (holes) wind clockwise.
+- **Orientation.** Face normals point *outward* from solid material. A
+  face's outward normal is its surface's normal, reversed when the face's
+  `same_sense` flag is false. Outer loops wind counter-clockwise viewed from
+  outside the solid; inner loops (holes) wind clockwise.
 - **Handedness.** Right-handed coordinate system throughout.
 - **Parameter domains.** Curves and surfaces expose their own parameter
   ranges rather than assuming normalized `[0,1]`; normalization happens at
@@ -384,8 +385,9 @@ it: product, shape representation, millimetre and radian units, and an
 uncertainty for lengths.
 
 - **Face sense.** `ADVANCED_FACE`'s `same_sense` says whether the surface's
-  normal points out of the solid. It follows whichever rule phase 2's task 20
-  settles: the surface normal always points out, or a per-face flag.
+  normal points out of the solid. It maps one to one to the face's own
+  `same_sense` flag, chosen in task 20 over requiring every surface normal to
+  point out.
 - **P-curves on export.** Left out. AP242 allows a B-rep without them, and
   most readers compute their own. Writing them, as `PCURVE` on a
   `SURFACE_CURVE`, is a later option if a reader needs them.

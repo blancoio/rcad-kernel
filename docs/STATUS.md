@@ -7,12 +7,12 @@ stands is in [usage.md](usage.md).
 ## Milestones
 
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
-- [ ] Phase 2, exact arithmetic: 4 of 6 tasks done. Orientation and vertex
+- [ ] Phase 2, exact arithmetic: 5 of 6 tasks done. Orientation and vertex
   coincidence are exact, and `validate()` and `Line::between` agree on
-  coincidence. Task 20 is split: part 1 is done (a per-face sense flag, and
-  an exact loop-winding check as `Body::validate_winding`); part 2 fixes the
-  test bodies and folds the check into `validate()`. Next: part 2, then the
-  audit of `f64` comparisons
+  coincidence, and the audit of `f64` comparisons found none to move.
+  Task 20 is split: part 1 is done (a per-face sense flag, and an exact
+  loop-winding check as `Body::validate_winding`); next: part 2, which fixes
+  the test bodies and folds the check into `validate()`
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
