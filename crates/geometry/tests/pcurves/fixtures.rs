@@ -8,7 +8,7 @@
 
 use geometry::{
     Circle, Circle2, ClosedFormPcurve, Cone, Curve, Cylinder, Ellipse, Ellipse2, Frame, Line,
-    Line2, ParameterRange, Plane, Point3, Surface, Vector3, closed_form_pcurve,
+    Line2, ParameterRange, PcurveError, Plane, Point3, Surface, Vector3, closed_form_pcurve,
 };
 use numeric::Tolerance;
 
@@ -346,4 +346,43 @@ pub fn assert_same_path(
     assert_domain(curve, p, what);
     assert_trait_path(curve, p, surface, what);
     assert_plain_path(curve, p, surface, what);
+}
+
+// ---- Cylinders, a second tolerance, the errors ------------------------------
+
+/// The default tolerance with another linear one.
+pub fn linear(length: f64) -> Tolerance {
+    Tolerance::new(length, tol().angular()).unwrap()
+}
+
+/// `f` with its origin moved by `by`, its axes as they were.
+pub fn shifted(f: &Frame, by: Xyz) -> Frame {
+    Frame::new(f.origin() + vector(by), f.z_axis(), f.x_axis(), tol()).unwrap()
+}
+
+pub fn exact_at(
+    curve: &dyn Curve,
+    surface: &dyn Surface,
+    tolerance: Tolerance,
+) -> ClosedFormPcurve {
+    match closed_form_pcurve(curve, surface, tolerance) {
+        Ok(p) => p,
+        Err(e) => panic!("expected a closed form, got {e:?}"),
+    }
+}
+
+pub fn failure(curve: &dyn Curve, surface: &dyn Surface) -> PcurveError {
+    match closed_form_pcurve(curve, surface, tol()) {
+        Ok(p) => panic!("expected no closed form, got {p:?}"),
+        Err(e) => e,
+    }
+}
+
+/// `x` turned into `[-pi, pi]` by whole turns.
+pub fn wrap(x: f64) -> f64 {
+    x - std::f64::consts::TAU * (x / std::f64::consts::TAU).round()
+}
+
+pub fn cylinder(f: Frame, radius: f64) -> Cylinder {
+    Cylinder::new(f, radius, FULL, range(-100.0, 100.0), tol()).unwrap()
 }

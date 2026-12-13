@@ -12,9 +12,16 @@
 //! The comments number the rows of the function's table:
 //! - rows 1 to 3: a line, circle and ellipse on a plane (`plane.rs`,
 //!   `plane_bounds.rs`); any pair outside the table, and the order of the
-//!   errors (`errors.rs`).
+//!   errors (`errors.rs`);
+//! - rows 4 to 6: a line, circle and ellipse on a cylinder, and the angle
+//!   grid (`cylinder.rs`, `cylinder_bounds.rs`, `grid.rs`); the properties
+//!   of orientation, rotation, translation and scale (`properties.rs`).
 
+mod cylinder;
+mod cylinder_bounds;
 mod errors;
 mod fixtures;
+mod grid;
 mod plane;
 mod plane_bounds;
+mod properties;
