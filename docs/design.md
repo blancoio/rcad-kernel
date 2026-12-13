@@ -188,6 +188,18 @@ makes the choice of piece part of the model's meaning. An entity can
 have more than one parent. An edge merged from two coincident ones records
 both, and an intersection edge records the two faces that made it.
 
+**One change report.** Every operation that makes or changes a body returns the
+same kind of report with it, defined in `kernel`:
+- each face, edge and vertex of the result has exactly one entry: kept, moved, a
+  piece of one entity, merged from several, or made, with what it was made from;
+- each entity of each operand has exactly one fate: kept, moved, in pieces, merged
+  or removed.
+
+An operation made of several steps returns one report for the whole. The parent
+records above stay with the body, and the report is the full account of one
+operation. Later, the feature tree binds to it. Rejected: a report type for each
+operation, which the feature tree would have to know one by one.
+
 ## Topology representation
 
 Standard DCEL (doubly-connected edge list), extended to 3D with faces
