@@ -89,7 +89,9 @@ or add an option for a strict load.
 **Limit.** `validate_structure()` decides coincidence pair by pair, so k
 distinct vertices all within the tolerance of each other cost about k^2 exact
 comparisons: 16000 take about 2 s in release. Vertices at the same position
-cost one, and spread-out vertices a constant each.
+cost one, and spread-out vertices a constant each, unless a coordinate over
+twice the tolerance overflows an `f64` (about 1e303 mm at the default): those
+share one grid cell, and 2000 take about 5 s.
 
 **When it matters.** A crafted or degenerate record with tens of thousands of
 distinct vertices packed inside one tolerance, which no modelling operation
@@ -266,6 +268,34 @@ above some threshold, or a check against a derivative computed in
 double-double arithmetic.
 
 **Source.** PR #88 (task 25).
+
+### Points at extreme weights, parameters and coordinates
+
+**Limit.** `point_at` can be wrong, without an error, in three corners:
+- **Beside a knot, with uneven weights.** The place of `u` in its span is
+  rounded, as if `u` moved by under an ulp. With weights in a ratio R that shows
+  as an error of about R * 4e-17 of the control points' spread, in the last
+  1e-12 or so of a span: 4e-14 for a ratio of 1e3, 4e-5 for 1e12.
+- **At a subnormal distance from a knot.** The place can round to 0, so with
+  weights such as 1e-100 and 1e300 the curve jumps from one control point to
+  the next at `u` = 5e-324.
+- **Control points about 2^970 times apart,** with weights near the bottom and
+  top of the range: the larger point's small share is dropped.
+
+**When it matters.** Not for modelling: the first is an ulp of the parameter,
+and the others need coordinates, weights or parameters far outside the model
+range.
+
+**Options**
+
+1. **Leave them.** Recommended.
+2. **Form both shares of a span from their own differences** on the fast path
+   too, which fixes the first for spans that don't start at 0, but changes the
+   bits of ordinary results.
+3. **Keep the place in the span, and the blend, as wide numbers** on the slow
+   path, which fixes the other two there.
+
+**Source.** Stress test of 28f4e6a.
 
 ### Derivatives where the weights that count are negligible
 
@@ -470,7 +500,9 @@ a cylinder:
 - gaps that are each under the tolerance can add up: a circle centre and a seam
   vertex both off left p-curves up to 1.6 tolerances from their edge curves;
 - seam vertices off to opposite sides, more than a tolerance apart in all, are
-  refused as "longer than a full turn", which is a misleading message;
+  refused as "longer than a full turn", which is a misleading message. Whether
+  such a face is refused can depend on the edge its loop starts at; one that
+  is accepted is sound;
 - a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
   face is refused;
 - a band bounded by two circles with no seam edge is refused;

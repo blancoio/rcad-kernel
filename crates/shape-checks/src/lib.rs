@@ -111,8 +111,13 @@ fn from_origin(p: Point3) -> Vector3 {
     p - Point3::new(0.0, 0.0, 0.0)
 }
 
+/// The parameter `fraction` of the way along `range`, for a fraction in
+/// `[0, 1]`. 1 is the end exactly, and no rounding goes past it.
 fn at(range: ParameterRange, fraction: f64) -> f64 {
-    range.start() + (range.end() - range.start()) * fraction
+    if fraction == 1.0 {
+        return range.end();
+    }
+    (range.start() + (range.end() - range.start()) * fraction).min(range.end())
 }
 
 /// The smooth pieces between `breaks`, which must be finite, ascending and
