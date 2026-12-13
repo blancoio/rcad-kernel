@@ -888,6 +888,8 @@ Design decisions for the work before and through phases 4 and 5, and the feature
   Revisit: if it takes review time that phase 4 needs.
 - The merged text for design.md's rendering section is a proposal and not decided here.
 
+Edit (2026-12-13): PR #113 decides the CPU method, the mesh rules and the mesh files for design.md's rendering section. The render layer is still open.
+
 ## PR #104 — 2026-12-12
 
 design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.md, groups 1 to 3.
@@ -930,3 +932,28 @@ plan.md takes phase 5's first version from docs/drafts/phase-5.md, at the owner'
 - Only stages 0 to 3 go in. Rejected: the later stages too, which need spheres, cones, tori, splines in STEP and real files, and can't be sized yet.
   Revisit: when P5-72 is done.
 - The shared tasks T3, G1, G2, M1, S8, S9 and V2 go in with it. Rejected: leaving them in the drafts, where phase 5 would depend on tasks that aren't in the queue.
+
+## PR #112 — 2026-12-13
+
+Task 26, second half.
+- Unclamped curves come in through `from_unclamped`, which accepts a knot repeated any number of times at an end or outside the domain, and drops control points with no effect inside it. Rejected: refusing such knots, since ordinary unclamped input has points to drop anyway; and converting in `KnotVector::new`, which has no control points.
+- An empty domain there is its own error, `EmptyDomain`. Rejected: `NotClamped`, which tells a caller of the unclamped constructor that the input isn't clamped.
+- `restrict` and `from_unclamped` drop control points that don't act on the range before inserting. Rejected: inserting into the whole curve and then cutting, which fails more often for weights far apart.
+- `split` inserts once and cuts two copies, so both pieces share the cut point and any weight scaling. Rejected: two calls of `restrict`, which could scale them differently.
+- `WeightsTooFarApart` can come from a weight that the cut would drop. Rejected for now: checking only the weights that are kept. It needs a subnormal weight beside one above about `f64::MAX / 2^52`.
+  Revisit: if a real file hits it.
+
+## PR #113 — 2026-12-13
+
+The owner accepted the recommendations for the features phase and phases 6 and 7. design.md has the full text.
+- **IDs:** a trimmed face is a piece and gets a new ID, even when one piece is left; a moved face keeps its ID. Rejected: keeping the ID of a single piece, since a slightly wider cut would then change the names.
+- **Torus:** the tube may reach or pass the ring radius when the domain stays on the outer part. Rejected: refusing it, which refuses ordinary pins; and a spline there. This replaces the rule in G7, G10 and P4-27.
+- **Crates:** `blend`, `history`, `tessellate` and `mesh-files`. Rejected: blend surfaces and the tree inside `kernel`, and mesh files inside `tessellate`.
+- **Blends** are built from their contact curves. Rejected: booleans with a wedge, which lose precision where surfaces are tangent.
+- **Persistent naming:** a reference stores what made the entity, and an unclear one is an error. Rejected: scoring the best match, which can't tell when it is wrong.
+- **Steady IDs:** the document gives a known name its old ID back on replay. Rejected: new IDs on every replay, which discard every mesh and selection.
+- **Saved document:** its own versioned format that holds the steps. Rejected: the debug JSON, which promises no stability; and STEP, which doesn't carry the steps.
+- **Meshing** runs on the CPU in `f64`. Rejected: compute shaders, which work in `f32` and can't share edge points exactly.
+  Revisit: if the CPU proves too slow for display.
+- **Mesh tolerance** has no default. Rejected: picking one now, which is hard to change later.
+- **STL** is an error when `f32` would move a point by more than the limit. Rejected: only reporting it.

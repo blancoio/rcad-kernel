@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 7 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 8 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -21,8 +21,8 @@ stands is in [usage.md](usage.md).
   break at each interior knot), and the `fit` crate has its tolerance,
   parameterization, a banded Givens QR solver with a rank check, and the
   Schoenberg-Whitney check. The records live in their own `records` crate.
-  Knots can be inserted into a curve. Task 26 is half done: splitting,
-  restricting and unclamped input are not written. Next: those, then surfaces
+  A curve can have knots inserted, be split, be restricted to a range, and be
+  made from unclamped knots. Next: surfaces, and fitting curves
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -37,12 +37,13 @@ stands is in [usage.md](usage.md).
   tracks and phase 3. No operation is written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
-- [ ] Later phases: not yet broken into tasks in plan.md. They have draft
-  briefs in docs/drafts/
+- [ ] Later phases (features, feature tree, tessellation): designed in
+  design.md, not yet broken into tasks in plan.md. They have draft briefs in
+  docs/drafts/
 
 ## Latest numbers
 
-- 923 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 954 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -100,4 +101,5 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   changed.
 - `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives now do too, where they gave `Overflow` or a wrong number for weights over about 250 decades apart; `Overflow` now means a derivative, or the terms it is summed from, is too large for an `f64`. `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
 - `nurbs`: `NurbsCurve::insert_knot(u, times)` and `NurbsCurve2::insert_knot` are new. `NurbsError` gains `KnotNotInside` and `WeightsTooFarApart`, so a `match` that lists every variant needs two more. Nothing else changed.
+- `nurbs`: `NurbsCurve::{split, restrict, from_unclamped}` and the same on `NurbsCurve2` are new. `NurbsError` gains `EmptyDomain`, so a `match` that lists every variant needs one more. Nothing else changed.
 - New crate `kernel`, over `topology`. It is empty. Nothing else changed.
