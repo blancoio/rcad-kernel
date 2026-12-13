@@ -15,17 +15,24 @@ pub enum NurbsError {
     /// A knot was smaller than the one before it.
     KnotsDecreasing { index: usize },
     /// The knots are not clamped: each end must hold exactly `degree + 1`
-    /// equal knots, and the two end values must differ. Other forms are
-    /// refused, not converted.
+    /// equal knots, and the two end values must differ. A
+    /// [`KnotVector`](crate::KnotVector) is never converted, since that also
+    /// changes the control points: use
+    /// [`NurbsCurve::from_unclamped`](crate::NurbsCurve::from_unclamped) or
+    /// [`NurbsCurve2::from_unclamped`](crate::NurbsCurve2::from_unclamped).
     NotClamped,
+    /// The domain of an unclamped curve, from knot `degree` to the knot
+    /// `degree` from the last, started and ended at the same knot.
+    EmptyDomain { knot: f64 },
     /// An interior knot was repeated more than `degree` times.
     InteriorMultiplicityTooHigh {
         knot: f64,
         multiplicity: usize,
         max: usize,
     },
-    /// A knot to insert was at an end of the domain, outside it, or NaN. The
-    /// ends of a clamped knot vector already hold all the knots they may.
+    /// A knot to insert, or a parameter to split at, was at an end of the
+    /// domain, outside it, or NaN. The ends of a clamped knot vector already
+    /// hold all the knots they may.
     KnotNotInside { knot: f64, domain: ParameterRange },
     /// The number of control points did not match the knots.
     ControlPointCountMismatch { expected: usize, found: usize },
@@ -37,7 +44,9 @@ pub enum NurbsError {
     InvalidWeight { index: usize, weight: f64 },
     /// A new weight would be subnormal, which has too few digits to keep the
     /// curve's shape, and the largest weight leaves no room to scale all of
-    /// them up.
+    /// them up. The new weight can be one that a split or a restriction would
+    /// go on to drop. It takes a subnormal weight on the same curve as one
+    /// above about `f64::MAX / 2^52`.
     WeightsTooFarApart,
     /// A parameter was outside the knot vector's domain, or NaN.
     ParameterOutOfDomain {
@@ -80,6 +89,9 @@ impl fmt::Display for NurbsError {
                 f,
                 "knots are not clamped: each end needs exactly degree + 1 equal knots"
             ),
+            Self::EmptyDomain { knot } => {
+                write!(f, "the domain is empty: it starts and ends at knot {knot}")
+            }
             Self::InteriorMultiplicityTooHigh {
                 knot,
                 multiplicity,

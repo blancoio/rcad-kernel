@@ -220,8 +220,7 @@ searches, which phase 3 does not yet do.
 **Options**
 
 1. **Split at the knots into Bezier pieces** and take the union of their
-   control boxes. Recommended. Knot insertion exists (PR #106); splitting is
-   the rest of task 26, and is being written.
+   control boxes. Recommended. Task 26 has what it needs.
 2. **Subdivide** each piece until its box is within a tolerance of the curve.
 3. **Solve for the extremes** of each coordinate, the roots of a polynomial
    per span: exact, but needs a polynomial root finder.

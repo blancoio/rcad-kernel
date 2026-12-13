@@ -296,6 +296,68 @@ fn refused(built: Built) -> bool {
     }
 }
 
+/// The size that a builder refused, and its value.
+fn refused_size(built: Built) -> (&'static str, f64) {
+    match built {
+        Err(BodyError::Size { what, value }) => (what, value),
+        Err(other) => panic!("{other}"),
+        Ok(_) => panic!("built"),
+    }
+}
+
+#[test]
+fn a_refused_size_is_named_with_its_value() {
+    for (bad, name) in [
+        ([-2.0, 1.0, 1.0], "size in x"),
+        ([1.0, -2.0, 1.0], "size in y"),
+        ([1.0, 1.0, -2.0], "size in z"),
+    ] {
+        let found = refused_size(block(bad, &world(), tolerance()));
+        assert_eq!(found, (name, -2.0));
+    }
+    let found = refused_size(cylinder(-2.0, 1.0, &world(), tolerance()));
+    assert_eq!(found, ("radius", -2.0));
+    let found = refused_size(cylinder(1.0, -2.0, &world(), tolerance()));
+    assert_eq!(found, ("height", -2.0));
+
+    let text = BodyError::Size {
+        what: "radius",
+        value: -2.0,
+    }
+    .to_string();
+    assert!(text.starts_with("radius is -2 mm"), "{text}");
+}
+
+/// `build` refuses sizes by the tolerance it is given, on both sides of the
+/// default one.
+fn check_tolerance(what: &str, build: impl Fn(f64, Tolerance) -> Built) {
+    for linear in [1e-7, 1e-2] {
+        let t = Tolerance::new(linear, tolerance().angular()).unwrap();
+        let built = build(linear, t).unwrap_or_else(|e| panic!("{what} {linear}: {e}"));
+        assert_eq!(built.body.validate(t), Ok(()), "{what} {linear}");
+        assert!(refused(build(linear.next_down(), t)), "{what} {linear}");
+    }
+}
+
+#[test]
+fn a_builder_uses_the_tolerance_it_is_given() {
+    check_tolerance("block", |s, t| block([1.0, s, 1.0], &world(), t));
+    check_tolerance("radius", |s, t| cylinder(s, 1.0, &world(), t));
+    check_tolerance("height", |s, t| cylinder(1.0, s, &world(), t));
+}
+
+// Every other test of the limit is written in terms of the constant.
+#[test]
+fn the_largest_model_is_a_kilometre() {
+    let largest = block([1e6; 3], &world(), tolerance());
+    assert!(!refused(largest));
+    assert!(refused(block(
+        [1e6_f64.next_up(); 3],
+        &world(),
+        tolerance()
+    )));
+}
+
 /// `build` takes every size from the tolerance to `MAX_MM`, both included, and
 /// nothing else.
 fn check_size_limits(what: &str, build: impl Fn(f64) -> Built) {

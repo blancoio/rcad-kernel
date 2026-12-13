@@ -15,12 +15,13 @@ here and runs as a doctest of `step` instead.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. Only the shapes in `geometry` have one. |
-| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion. See [NURBS curves](#nurbs-curves-and-p-curves). |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting. See [NURBS curves](#nurbs-curves-and-p-curves). |
 | `fit` | The parts of fitting a spline to points: `Parameterization`, `BandedLeastSquares`, `check_schoenberg_whitney` and `FitTolerance`. There is no function yet that fits a whole curve. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
+| `test-bodies` | Test support: builds small solids, a block and a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
@@ -161,8 +162,7 @@ holds one cannot be saved, and `export_body` cannot write it.
 `times` times, and `times` more control points to describe it. The shape,
 parameter and derivatives stay as they were, to within rounding. `u` must be
 strictly inside the domain, and a knot can be there at most `degree` times.
-The new knot is a break. Splitting, restricting and unclamped input are
-being written and are not in the crate yet.
+The new knot is a break.
 
 ```rust
 use geometry::{Curve2, Point2};
@@ -183,6 +183,46 @@ assert!((a.u - b.u).abs() < 1e-14 && (a.v - b.v).abs() < 1e-14);
 // so twice more would make three, above the degree.
 assert!(pcurve.insert_knot(0.0, 1).is_err());
 assert!(finer.insert_knot(0.25, 2).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Splitting, restricting and unclamped knots
+
+- `split(u)` returns the parts before and after `u`. They share the control
+  point at `u` exactly.
+- `restrict(range)` returns the part over `range`. There is no separate trim:
+  the result's own domain is the range.
+- `from_unclamped(degree, knots, points, weights)` makes a curve from any
+  non-decreasing knots, such as uniform or periodic ones, which
+  `KnotVector::new` refuses.
+
+All three keep the parameter, so a piece has the same point at the same `u` as
+the whole curve, to within rounding.
+
+```rust
+use geometry::{ParameterRange, Point3};
+use nurbs::NurbsCurve;
+
+// A uniform cubic: defined from knot 3 to knot 5.
+let curve = NurbsCurve::from_unclamped(
+    3,
+    (0..9).map(f64::from).collect(),
+    vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 2.0, 0.0),
+        Point3::new(3.0, 2.0, 0.0),
+        Point3::new(4.0, 0.0, 0.0),
+        Point3::new(6.0, 0.0, 0.0),
+    ],
+    vec![1.0; 5],
+)?;
+assert_eq!(curve.domain(), ParameterRange::new(3.0, 5.0)?);
+
+let (before, after) = curve.split(4.5)?;
+assert_eq!(before.control_points().last(), after.control_points().first());
+let middle = curve.restrict(ParameterRange::new(3.5, 4.5)?)?;
+let gap = (middle.point_at(4.0)? - curve.point_at(4.0)?).length();
+assert!(gap < 1e-14);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

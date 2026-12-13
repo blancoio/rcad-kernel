@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 /// The lines of a manifest that mention `test-bodies` outside a
 /// dev-dependencies table.
 ///
-/// Stricter than Cargo: it refuses any mention it does not know to be harmless,
-/// such as one in `[workspace.dependencies]`, so a dependency under another
-/// name, a feature or a build-dependency is caught too.
+/// It refuses any mention it does not know to be harmless, such as one in
+/// `[workspace.dependencies]`, so a dependency under another name, a feature or a
+/// build-dependency is caught too. It reads lines, not TOML, so it guards against
+/// mistakes and not against a manifest written to get past it.
 fn misuses(manifest: &str) -> Vec<&str> {
     let mut in_dev = false;
     let mut found = Vec::new();

@@ -1,4 +1,4 @@
-> Note (2026-12-12): phase 1 and phase 2 are done, and in phase 3 tasks 21 to 25, 23a and 30 are done and task 26 is half done (knot insertion is merged; splitting, restricting and unclamped input are not). The snapshot below, and its Q1 (which chose a two-valued field on `Face`: now `Face::same_sense`), are from before that. See docs/STATUS.md.
+> Note (2026-12-12): phase 1 and phase 2 are done, and in phase 3 tasks 21 to 26, 23a and 30 are done. The snapshot below, and its Q1 (which chose a two-valued field on `Face`: now `Face::same_sense`), are from before that. See docs/STATUS.md.
 
 # Planning brief: phase 3 (NURBS and fitting)
 
