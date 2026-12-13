@@ -26,13 +26,14 @@ stands is in [usage.md](usage.md).
   breaks, which NURBS surfaces need. A curve can be fitted through
   every point, or near points by least squares on given knots, with its ends fixed.
   A curve can also be fitted to a tolerance: knots are added where it is worst
-  until every point is within it, or the error says why it stopped.
+  until every point is within it, or the error says why it stopped. Its distance
+  from the chords between its data points can be bounded.
   A NURBS surface can be built, gives points, partials to order 16 and a
   normal, takes weights of any size, and is a `Surface`, so it can be a face's
   surface. It takes a knot in `u` or `v` without changing shape, and gives its
   curve at constant `u` or `v`. A body with spline curves, p-curves and surfaces
   saves and loads, bit for bit for the splines. Next: curvature across a boundary,
-  a bound between the points of a fit, and several curves on shared knots
+  and several curves fitted on shared knots
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -59,7 +60,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1247 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1263 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -71,6 +72,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `fit`: `curve_sag_bound` and `curve_sag_bound_2d` are new: an upper bound, to
+  rounding, on how far a curve is from the straight lines between its data
+  points. It is separate from the approximation, and does not decide whether one
+  succeeds. Nothing else changed.
 - `fit`: `approximate_curve`, `approximate_curve_2d` and
   `approximate_control_points` are new, with `ApproximationLimits`,
   `CurveApproximation`, `CurveApproximation2`, `RowApproximation` and

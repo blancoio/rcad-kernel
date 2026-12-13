@@ -300,6 +300,19 @@ first. It stays banded.
 
 **Source.** PR #130.
 
+### The bound between points measures the data's polyline
+
+**Limit.** `curve_sag_bound` compares the curve with the straight lines between the data points, not with the shape the data came from. A curve fitted to a coarse sampling of a bulge passes it while the source is far away. The bound is also not tight: about twice the true distance at degree 2, 4/3 at degree 3 and 6/5 at degree 5 on a smooth curve through close data.
+
+**When it matters.** When the data is sampled coarsely compared with the source's curvature. S7 (the p-curve fit) has its own bound on the source's error.
+
+**Options**
+
+1. **Leave it,** and add the source's own distance to its chords where it is known. Recommended.
+2. **Make the bound tighter,** by cutting each piece again, at the cost of more work.
+
+**Source.** PR #131.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces

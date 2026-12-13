@@ -486,6 +486,30 @@ for (p, &t) in points.iter().zip(&params) {
 If the tolerance cannot be met, the error is `FitError::ToleranceNotMet`, with
 the reason and the largest distance that was left.
 
+The tolerance is about the points only. `curve_sag_bound` bounds how far the
+curve strays from the straight lines between them, and `curve_sag_bound_2d` does
+so in `(u, v)`.
+
+```rust
+use fit::curve_sag_bound;
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsCurve};
+
+// A parabola from (0, 0, 0) to (2, 0, 0) that rises to y = 1.
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 0.0, 0.0),
+];
+let control = vec![points[0], Point3::new(1.0, 2.0, 0.0), points[2]];
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let curve = NurbsCurve::new(knots, control, vec![1.0; 3])?;
+// It is at most 0.177 from the two lines. The bound is twice that.
+let bound = curve_sag_bound(&curve, &[0.0, 0.5, 1.0], &points)?;
+assert!((bound - 0.125_f64.sqrt()).abs() < 1e-15);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 `least_squares_control_points` is the same fit for rows of any number of
 coordinates. The parts it is made of are public too. This uses them by hand for
 a quadratic with both ends free.

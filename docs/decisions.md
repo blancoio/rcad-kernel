@@ -1125,3 +1125,12 @@ Task 32, first part: approximation to a tolerance.
 - End conditions that fix more control points than a curve with no interior knot has (a cubic with two derivatives at both ends) start the fit with the knots they need, spread over the data parameters. Rejected: refusing them, which rules out a cubic that is G2 at both ends.
 - The loop is written over a slice of curves already, with one in this PR. Rejected: a rewrite in PR C. Per-curve faults carry no curve index, to keep `FitError` `Copy` and small; only `DomainMismatch` names one.
   Revisit: if callers need to know which set is wrong; a wrapper type with the index is the alternative.
+
+## PR #131 — 2026-12-13
+
+Task 32, second part: the bound between points.
+- The claim is two numbers: `max_residual`, exact at the data points, and a separate bound between them. The bound is against the chords of the data, since there is no source curve to measure against. Rejected: making the tolerance hold on the bound too, since a coarse sampling of a curved edge would then never meet any tolerance, whatever the fit.
+  Revisit: if design.md's "convex-hull bound between them" is meant to be part of success; it is one line in the loop.
+- The bound is the largest distance from a chord to the control points of the curve's Bezier pieces, found from blossoms by the de Boor triangle (Ramshaw, "Blossoms are polar forms", 1989; The NURBS Book, ch. 5), with weights as a weighted mean at each step. Rejected: the B-spline control polygon of the span, which is looser and mixes in data far from the interval; inserting knots in a copy of the curve until each piece is Bezier (`insert_knot`), which copies the curve for every insertion and can fail on weights far apart; and dense sampling, which is not a bound.
+- Points at one parameter are replaced by their mean. Rejected: a chord for each of them, which has no meaning where the curve takes one value.
+- The generic core is private and the two public functions are one for each point type. Rejected: a public function on rows, since no caller has rows for it and it needs the weights.
