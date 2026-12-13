@@ -940,3 +940,56 @@ fn weights_that_cannot_be_scaled_into_range_are_refused_by_name() {
         Some(NurbsError::WeightsTooFarApart)
     );
 }
+
+/// A refusal that was found by search and is kept as a literal: degree 12,
+/// ten simple interior knots and weights from 0.625 to 5. Eleven copies of
+/// the knot 7.5 have to come out of the degree 13 curve, and only ten do.
+#[test]
+fn a_curve_whose_added_copies_will_not_all_come_out_is_refused_by_name() {
+    let mut knots = vec![0.0; 13];
+    knots.extend([
+        0.3125, 1.25, 2.1875, 2.625, 3.4375, 4.6875, 5.4375, 5.75, 6.25, 7.5,
+    ]);
+    knots.extend(vec![8.5; 13]);
+    let points = [
+        [-0.5, 0.25],
+        [-0.75, 0.75],
+        [0.75, -0.75],
+        [-0.75, -0.25],
+        [0.0, -0.5],
+        [-0.5, -1.0],
+        [-0.75, 0.5],
+        [-0.5, 0.25],
+        [0.5, 0.75],
+        [-0.5, 0.5],
+        [0.5, -0.25],
+        [0.5, -0.75],
+        [0.75, 0.5],
+        [0.25, 0.25],
+        [0.25, -0.25],
+        [-1.0, 0.5],
+        [-0.25, 0.75],
+        [-1.0, -1.0],
+        [0.25, -0.75],
+        [0.5, 1.0],
+        [1.0, 0.25],
+        [-0.5, 1.0],
+        [0.0, 0.0],
+    ];
+    let weights = [
+        4.125, 3.375, 2.625, 2.75, 4.875, 4.375, 1.0, 4.375, 3.875, 4.75, 0.5, 2.625, 1.75, 2.75,
+        2.625, 4.875, 3.375, 0.625, 2.375, 3.25, 2.875, 5.0, 0.625,
+    ];
+    let c = curve2(12, &knots, &points, &weights);
+    let before = c.clone();
+    assert_eq!(
+        c.elevate_degree(),
+        Err(NurbsError::ElevationFailed {
+            knot: 7.5,
+            removed: 10,
+            needed: 11
+        })
+    );
+    // The curve is only borrowed, so nothing of it can have changed.
+    assert_eq!(c, before);
+}
