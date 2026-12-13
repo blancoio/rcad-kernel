@@ -341,6 +341,13 @@ assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Reversing a curve
+
+`reversed()` runs a curve or p-curve the other way over the same domain
+`[a, b]`: the new curve at `t` is the old one at `a + b - t`. The end knots are
+copied; every other knot `k` becomes `(a + b) - k`, rounded. Two knots so close
+that rounding would swap or merge them give `NurbsError::KnotsCollide`.
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,

@@ -62,6 +62,11 @@ pub enum NurbsError {
     /// or the rounding error of the terms it is summed from, is too large for
     /// an `f64`. Weights of any positive finite size work.
     Overflow,
+    /// Two neighbouring knots of an input curve, `first` below `second`, are
+    /// so close that rounding their new values loses their order. Merging
+    /// them would change a knot's multiplicity. The ends of the domain count,
+    /// and so does the start asked for when a closed curve's start moves.
+    KnotsCollide { first: f64, second: f64 },
 }
 
 impl fmt::Display for NurbsError {
@@ -143,6 +148,10 @@ impl fmt::Display for NurbsError {
                 domain.end()
             ),
             Self::Overflow => write!(f, "a result was not finite"),
+            Self::KnotsCollide { first, second } => write!(
+                f,
+                "knots {first} and {second} are too close: their new values are not in increasing order"
+            ),
         }
     }
 }
