@@ -459,3 +459,11 @@ since fitting takes its degree from the caller and only lofts need matching
 degrees. Work runs in parallel bundles, each followed by a breaker pass before
 its dependants start. Rejected: strictly serial tasks with review as the only
 check.
+
+## PR #54 — 2026-12-12
+
+Phase 2's exact decisions are new functions in `numeric` that take
+coordinates: orientation, and vertex coincidence. `Tolerance`'s helpers stay
+`f64` for tolerant modeling. Rejected: `Tolerance` as the only seam for
+exactness, because its helpers receive values already rounded. Extent,
+parallel-axes and full-turn checks stay tolerant on purpose.
