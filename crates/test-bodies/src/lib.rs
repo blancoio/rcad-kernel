@@ -18,6 +18,9 @@
 //! or an error. An edge whose length is within rounding of the tolerance can
 //! be refused once it is placed, with
 //! [`GeometryError::ExtentBelowTolerance`].
+//!
+//! Rounding can put an end of a p-curve a few ulps outside its surface's domain,
+//! so clamp to the domain before evaluating a surface at a point of a p-curve.
 
 mod block;
 mod cylinder;
