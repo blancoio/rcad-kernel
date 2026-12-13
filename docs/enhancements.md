@@ -383,6 +383,20 @@ first. It stays banded.
 
 **Source.** PR #132.
 
+### A fitted surface has free boundaries
+
+**Limit.** `least_squares_surface` fixes no corner, edge or tangent. The surface is near the grid's boundary and not on it, so two surfaces fitted to grids that share a line of points do not share an edge.
+
+**When it matters.** When a fitted surface has to meet another face, or pass through its corners.
+
+**Options**
+
+1. **Leave it.** Lofts take their boundaries from curves. Recommended until a caller needs more.
+2. **Fit the four boundary curves first** with fixed ends, then the inside with them held. Each step splits into the two directions, but the result is not the nearest surface of all that have those corners.
+3. **The whole system with constraints,** which needs a sparse solver.
+
+**Source.** PR #PRNUM.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces
