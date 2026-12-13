@@ -311,7 +311,7 @@ first. It stays banded.
 1. **Leave it,** and add the source's own distance to its chords where it is known. Recommended.
 2. **Make the bound tighter,** by cutting each piece again, at the cost of more work.
 
-**Source.** PR #PRNUM.
+**Source.** PR #131.
 
 ## NURBS
 
