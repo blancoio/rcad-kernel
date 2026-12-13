@@ -511,3 +511,6 @@ Chose a writer that refuses a reference to an id it hasn't written. Rejected all
 ## PR #67 — 2026-12-12
 - Coincidence is |a − b| < tol decided exactly: an `f64` filter with a 16ε margin, used only within 2^±300, then bigint. Rejected: keeping the `f64` distance and documenting the error band, which lets `validate()` reject valid bodies.
 - `Point3::coincides_with` is the single decision point; `Line::between` builds the line directly instead of through `Line::new`. Rejected: going through `new`, which re-checks the rounded length and can refuse points that are exactly apart.
+
+## PR #68 — 2026-12-12
+- Phases 4 and 5 are planned early, as drafts in docs/drafts/ and not as plan.md tasks, at the owner's request. Rejected: adding the tasks to plan.md now, which plan.md's own rule (decompose a phase only once the one before is done) and its protected status both rule out without approval.
