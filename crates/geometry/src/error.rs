@@ -49,6 +49,8 @@ pub enum GeometryError {
     /// tolerance, measured along the surface. `radius` is the (negative)
     /// radius at the start of the domain.
     PastApex { radius: f64 },
+    /// A sphere's latitude domain reached past a pole, beyond ±π/2.
+    LatitudeOutOfRange { domain: ParameterRange },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
     /// A result had a coordinate or length too large for an `f64`, though
@@ -122,6 +124,12 @@ impl fmt::Display for GeometryError {
             Self::PastApex { radius } => {
                 write!(f, "the domain reaches past the apex, to radius {radius} mm")
             }
+            Self::LatitudeOutOfRange { domain } => write!(
+                f,
+                "latitude domain [{}, {}] rad reaches past a pole, beyond ±π/2",
+                domain.start(),
+                domain.end()
+            ),
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }

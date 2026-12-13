@@ -2,10 +2,11 @@
 //! topology connects them.
 //!
 //! [`Curve`] and [`Surface`] are the boundary other crates program against.
-//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`] and [`Cone`]
-//! implement them; the rest are value types. [`Curve2`], with [`Line2`],
-//! [`Circle2`] and [`Ellipse2`], describes curves in a surface's parameter
-//! space. The saved form of a shape is in the `records` crate, above this one.
+//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`], [`Cone`] and
+//! [`Sphere`] implement them; the rest are value types. [`Curve2`], with
+//! [`Line2`], [`Circle2`] and [`Ellipse2`], describes curves in a surface's
+//! parameter space. The saved form of a shape is in the `records` crate, above
+//! this one.
 //!
 //! [`NormalCurvatures`] measures how a surface bends at a point, and
 //! [`curvature_mismatch`] compares two surfaces along a shared boundary.
@@ -31,6 +32,7 @@ mod parameter_range;
 mod parameter_space;
 mod plane;
 mod side;
+mod sphere;
 mod surface;
 mod vector;
 
@@ -57,5 +59,6 @@ pub use parameter_range::ParameterRange;
 pub use parameter_space::{Point2, Vector2};
 pub use plane::Plane;
 pub use side::Side;
+pub use sphere::Sphere;
 pub use surface::Surface;
 pub use vector::{Point3, Vector3};
