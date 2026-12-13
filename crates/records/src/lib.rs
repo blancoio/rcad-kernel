@@ -3,10 +3,10 @@
 //! This crate sits above `geometry`, so a shape cannot name its own record.
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
-//! know has no record. It knows `geometry`'s lines, circles, ellipses, planes
-//! and cylinders, the p-curves `Line2`, `Circle2` and `Ellipse2`, the spline
-//! curves and p-curves `NurbsCurve` and `NurbsCurve2`, and the spline surface
-//! `NurbsSurface`.
+//! know has no record. It knows `geometry`'s lines, circles, ellipses, planes,
+//! cylinders and cones, the p-curves `Line2`, `Circle2` and `Ellipse2`, the
+//! spline curves and p-curves `NurbsCurve` and `NurbsCurve2`, and the spline
+//! surface `NurbsSurface`.
 //!
 //! With the `serde` feature the records can be saved and loaded. It is off by
 //! default, so the crate has no third-party dependency unless it is asked for.
@@ -19,8 +19,8 @@
 //! a direction or a frame.
 
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
-    ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line,
+    Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
@@ -264,6 +264,15 @@ pub enum SurfaceRecord {
         control_points: Vec<Point3>,
         weights: Vec<f64>,
     },
+    Cone {
+        frame: FrameRecord,
+        /// The radius at `v = 0`.
+        radius: f64,
+        /// Between the axis and the surface, in radians.
+        half_angle: f64,
+        u_domain: RangeRecord,
+        v_domain: RangeRecord,
+    },
 }
 
 impl SurfaceRecord {
@@ -284,6 +293,15 @@ impl SurfaceRecord {
                 radius: cylinder.radius(),
                 u_domain: cylinder.u_domain().into(),
                 v_domain: cylinder.v_domain().into(),
+            });
+        }
+        if let Some(cone) = any.downcast_ref::<Cone>() {
+            return Some(Self::Cone {
+                frame: cone.frame().into(),
+                radius: cone.radius(),
+                half_angle: cone.half_angle(),
+                u_domain: cone.u_domain().into(),
+                v_domain: cone.v_domain().into(),
             });
         }
         let spline = any.downcast_ref::<NurbsSurface>()?;
@@ -336,6 +354,17 @@ impl SurfaceRecord {
                     control_points.clone(),
                     weights.clone(),
                 )?)
+            }
+            Self::Cone {
+                frame,
+                radius,
+                half_angle,
+                u_domain,
+                v_domain,
+            } => {
+                let frame = frame.build(tolerance)?;
+                let (u, v) = (u_domain.build()?, v_domain.build()?);
+                Arc::new(Cone::new(frame, radius, half_angle, u, v, tolerance)?)
             }
         })
     }
