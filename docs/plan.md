@@ -133,7 +133,7 @@ orientation predicate for the corpus to exercise:
   design doc describes for phase 1, with the signature phase 2 keeps.
   _Depends on: 13._
 
-- [ ] **14b. The corpus.**
+- [x] **14b. The corpus.**
   Near-collinear, near-coplanar, and near-coincident inputs, recorded as
   tests with their current (phase 1, `f64`) behaviour documented — including
   the cases that fail. This is the regression target phase 2 has to fix, so

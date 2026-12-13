@@ -325,3 +325,18 @@ type, for a case with nothing to report but "no answer".
 
 Task 14 is split into 14a and 14b in plan.md, with the owner's approval,
 because phase 1 had no orientation predicate for the corpus to exercise.
+
+## PR #38 — 2026-12-12
+
+Each corpus case keeps its exact answer next to the phase 1 answer, and the
+tests assert the phase 1 one. Rejected: asserting only the exact answer with
+the failing cases `#[ignore]`d, which hides them from CI; and asserting only
+today's answer, which loses what phase 2 must reach.
+
+Exact answers come from how the points are built (a line and plane through
+exactly representable points) and, for distances, from integer arithmetic in
+the test. Rejected: a big-number dependency, for checks that fit in `i128`.
+
+The near-coincident cases are recorded as a distance-against-tolerance
+question, which exact orientation predicates do not settle; whether phase 2
+makes that comparison exact is left open.
