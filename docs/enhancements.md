@@ -51,12 +51,40 @@ format.
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
-B1 is done: a halfedge's type can hold no face, but nothing can make one yet.
-The rest is not done.
+B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
+a free halfedge, and `validate_structure()` checks the rules for one. No
+operator makes one yet (B3), and "a solid with a free edge is a fault" waits
+for B4. The rest is not done.
+
+**Status of STEP export (B2).** Until B6, `export_body` writes an open body
+loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
+unless all its faces lie on one plane or cylinder. Options: 1. leave it,
+documented on `export_body`, until B6 goes by free edges (recommended; no
+breaking change); 2. refuse an open body now with a new `ExportError` variant,
+which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
+
+### Which shell a boundary cycle is counted in
+
+**Limit.** The Euler-Poincaré check counts each free halfedge in the shell of
+its twin's face, and each cycle of free halfedges in the shell of its first
+halfedge in storage order. A cycle whose halfedges lie beside faces of two
+shells is refused as `Fault::EulerPoincare` on a shell, not with a fault that
+names the cycle. The body is invalid either way, so only the message is vague.
+
+**When it matters.** When reading why a hand-built or imported open body was
+refused.
+
+**Options**
+
+1. **Leave it.** Recommended while no operator makes free halfedges.
+2. **A fault for a cycle that crosses shells**, checked before the count. It
+   costs one more pass over the free halfedges.
+
+**Source.** PR #176 (B2 review).
 
 ### `kill_edge_vertex` on the face side of an open edge has no name of its own
 
@@ -147,19 +175,54 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 ### The curvature mismatch is a sampled maximum
 
-**Limit.** `curvature_mismatch` looks at sample points only.
+**Limit.** `curvature_mismatch` and `tangent_mismatch` look at sample points only.
 - A peak between samples is missed.
 - A path that crosses a break and comes back within 1/64 of a stretch is not cut there.
 - Breaks closer together than 1e-10 times the larger end of the domain are not told apart.
 
-**When it matters.** When a loft (P4-15) must prove G2 and not only show it.
+**When it matters.** When a loft (P4-15) must prove G2 (or G1, with `tangent_mismatch`) and not only show it.
 
 **Options**
 
 1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
 2. **A bound from Bezier pieces.** It works for splines only.
 
-**Source.** PR #134.
+**Source.** PR #134; `tangent_mismatch` has the same limit (PR #173, P4-6).
+
+### A pole or apex is left out of the angle
+
+**Limit.** `tangent_mismatch` leaves a sample with an undefined normal out of
+the angle; its gap still counts. So the angle across a pole or an apex itself is
+never measured, and if every sample is like that, `angle` is `None`, which is
+not a match.
+
+**When it matters.** Two cone halves, or a sphere's meridian from pole to pole,
+that must be shown G1 at the apex, as lofts that end in a point (P4-14) will need.
+
+**Options**
+
+1. **A limit normal from one-sided derivatives near the pole.** Recommended. It
+   needs a rule for how near, which the normal rule does not give.
+2. **Leave it to the caller,** who checks the pole by other means.
+
+**Source.** PR #173 (P4-6).
+
+### Paths that run opposite ways
+
+**Limit.** `tangent_mismatch` measures the gap at equal path parameter, so two
+paths along the same line in opposite directions show as a large gap, not as a
+reversed path.
+
+**When it matters.** Import repair, and loft joins where edges are stored in
+opposite senses.
+
+**Options**
+
+1. **Report it as it is.** Recommended: the caller reverses one path (P4-2) and
+   measures again.
+2. **Try both senses and keep the smaller gap.** It would hide a wrong topology.
+
+**Source.** PR #173 (P4-6).
 
 ### A curvature jump where breaks nearly line up
 
@@ -1309,3 +1372,46 @@ complete report.
 its own.
 
 **Source.** PR 164.
+
+### Joined reports cannot merge what the first step made
+
+**Limit.** `Report::join` fails with `JoinError::MergedFromMade` when the
+second step merges an entity that the first step made, because it cannot know
+the role of the merged one.
+
+**When it matters.** When an operation made of several steps merges its own
+new faces at the end, for example two caps on one plane.
+
+**Options**
+
+1. **The second step says `Made`**, with a role, and marks the sources
+   removed. Recommended; it works today.
+2. **A function passed to `join`** that picks the role from those of the
+   sources.
+
+**Cost.** Option 1 is nothing here. Option 2 is one more argument, and a rule
+for a merge of a made entity with one of an operand.
+
+**Source.** PR #171.
+
+### Joining reports takes time cubic in the worst case
+
+**Limit.** `Report::join` copies, for each entity the second step made, the
+sources and request indices of every made entity it names. With `n` made
+entities in each step, each naming all `n` of the other step and `n` request
+indices, that is `n^3` work: about half a second at `n = 400` in release.
+
+**When it matters.** Only for a step that makes hundreds of entities, each
+from hundreds of others. Real operations name a few sources and a few request
+indices per entity, which makes the join close to linear.
+
+**Options**
+
+1. **Leave it** until a profile shows the join. Recommended.
+2. **Work out each first-step entity's sources and request indices once** per
+   join and share them, which makes the copy the only cost left.
+
+**Cost.** Option 2 is a cache inside `join` in `crates/kernel/src/join.rs`,
+with no change to the API.
+
+**Source.** PR #171.

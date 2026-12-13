@@ -1014,6 +1014,8 @@ Task B1.
 - `from_record` builds each halfedge `OnFace` with a stand-in loop, not `Free`, so a bad p-curve is still reported before an unknown ID.
 - Prior art: Parasolid attaches SP-curves to fins (PR #8); nothing else was consulted.
 
+Edit (2026-12-13): B2 keeps the one private `HalfEdgeSide` in memory. Only the record has two `Option`s, because the JSON of a halfedge on a face had to stay the same, and loading checks that they agree. `from_record` now builds a free halfedge `Free`, with no stand-in loop, and checks the side before it builds the p-curve. `record()` no longer refuses a free halfedge.
+
 ## PR #121 — 2026-12-13
 
 Task 27, partials, normal and `Surface` for surfaces.
@@ -1399,3 +1401,58 @@ Task G5, part 3, records and STEP.
 - A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
 - STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
   Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #171 — 2026-12-13
+
+Task P6-1, second half.
+- `join` checks both reports before it joins them. Rejected: joining unchecked, which can turn two wrong reports into one that passes, and lets a forgotten entity pass as removed.
+- `join` refuses to merge an entity that the first step made. Rejected: picking a role for the merged entity, which is a guess. The operation says `Made` with a role instead.
+- A part of a merged entity, or a merge of parts, is `Merged` from the whole operand entities. Rejected: a list of parents on `Piece`, which would say the same as `Merged`; and refusing to join such steps, when every operation must return one report.
+- `join` takes no request length and no inventories, so the caller checks the answer. Rejected: `usize::MAX` as a stand-in for the length, which would refuse that index; and inventories as arguments, which would repeat the check that the caller makes anyway.
+- If the second step cuts a body with a tool that the first one made, the caller adds that body to the first report as `Kept`. Rejected: letting `join` take unknown entities of the second report as operands, which hides a mistake.
+  Revisit: if operations often end by merging faces they made themselves; add an optional role-picking function to `Report::join` in `crates/kernel/src/join.rs` (cheap to add, existing callers keep working because it is a new function or argument at one call site).
+- The operands of a join are the entities the first report gives a fate. One named only as a source of a `Made` entry fails as `First(UnknownSource)`. Rejected: adding the sources to the operands, which would let a first report that forgot that entity's fate through.
+- Joining copies the sources and request indices of each made entity it names, which is cubic in the worst case. Rejected for now: a per-join cache, since real operations name few sources. See docs/enhancements.md.
+
+## PR #173 — 2026-12-13
+
+P4-6 `tangent_mismatch`.
+- The gap is taken at equal path parameter; rejected nearest point, which needs phase 5's search and hides paths that disagree.
+- A gap is measured, never an error; rejected task 29's `BoundaryGap` below the tolerance, which would make the figure useless where it is wanted (patches moved apart).
+- A sample with an undefined normal is left out of the angle only and counted in `skipped`; its gap counts. Rejected: leaving it out of both, which hides a gap at a pole or apex. plan.md says only "left out and counted", so this is our reading of it.
+- A path with no direction is compared, not skipped as in task 29; the angle does not use the path's direction.
+- Normal sense comes from the interior sides, b flipped when `a.interior == b.interior`; rejected flipping when the dot product is negative, which calls a fold smooth.
+- The angle is `atan2(|n_a x n_b|, n_a . n_b)` on unit normals; rejected `acos`, which gives 0 for 1e-11 and loses accuracy near pi.
+- The sampler of task 29 is shared (`pub(crate)`, derivative order an argument: 1 here, 2 for task 29); rejected copying it, and asking for order 2, which fails where only a second derivative overflows.
+- One function returns both numbers; rejected two functions, which would sample twice and could disagree.
+Revisit (undefined normals): if a consumer needs `compared` to mean the same for the gap and the angle; change `tangent_mismatch` in crates/geometry/src/tangent_mismatch.rs to count gap samples apart, and the tests that check `compared + skipped`. Cheap.
+Revisit (names): `tangent_mismatch` and `TangentMismatch` are provisional until the owner confirms them; renaming touches lib.rs, the module, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+
+## PR #174 — 2026-12-13
+
+B2, records. Decision named by the plan: how the record holds a halfedge's side.
+- A halfedge record has two `Option` fields, `parent_loop` and `pcurve`, and loading checks that they agree. Rejected: a record enum `side: Side { OnFace {..}, Free }`, which changes the JSON of every halfedge on a face; the plan asks for the fields to be left out when absent.
+  Revisit: when the JSON format gets a version; change `HalfEdgeRecord` to the enum in `topology/src/record.rs` and read the old shape too. Breaking again for code that reads the record fields.
+- A missing key loads as `None` (`serde(default)`), so a halfedge with both keys missing is free. Rejected: requiring an explicit `null`, which changes no saved file and only moves the error. A halfedge wrongly left free fails `validate_structure()` (its loop no longer closes). Cheap to reverse: it is the serde attribute.
+- Two load errors, `LoopWithoutPcurve` and `PcurveWithoutLoop`. Rejected: one mismatch variant, which does not say which field is missing; a `TopologyError`, since the record is wrong, not the body.
+- `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
+- `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
+  Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
+
+## PR #175 — 2026-12-13
+
+P4-6, spline tests for `tangent_mismatch`. The spline sphere halves are exact rational quadratic patches, so the oracle is the closed-form sphere, not a fit; rejected fitted patches, whose own error would set the bound. Agreement with `find_surface_creases` uses a surface against itself across its creased knot line, so both measures see the same two one-sided normals.
+
+
+## PR #176 — 2026-12-13
+
+B2, rules.
+- Three new `Fault`s, one per rule: `BoundaryNotClosed`, `WireEdge`, `PinchedBoundary`. Rejected: `LoopNotClosed` (a free halfedge is in no loop; B1 used it as a stand-in), `TwinNotReciprocal` for a wire (the twins are reciprocal), `NonManifoldVertex` for a pinch (true, but it does not name the free halfedges).
+- Closure is checked locally: `next` is free and `next.prev` is the halfedge. Rejected: walking each cycle, which needs a visited set to stop on a lasso. The local rule makes `next` a permutation of the free halfedges, so every cycle closes.
+- `B` is counted per shell: a free halfedge in the shell of its twin's face, a cycle in the shell of its first halfedge. Rejected: one count for the body, which lets a boundary in one shell hide an error in another. A cycle beside two shells is refused as `EulerPoincare`, not by name (docs/enhancements.md).
+- A wire is refused (`WireEdge`), not read as a lone edge. design.md has no wires.
+  Revisit: if wires are wanted; they need their own type, and the rule in `check_edges` in `topology/src/validate.rs` goes.
+- `PinchedBoundary` is its own check, before `check_fans`. Rejected: leaving it to the fan check, which passes a pinch whose cycles link across the vertex.
+- No rule on whether `Vertex::outgoing` or `Edge::halfedge` refers to a free halfedge. Rejected: preferring a free one, so that boundary vertices are quick to find, which every operator would have to keep up with nothing needing it yet.
+  Revisit: when B3 or B4 needs to find boundary vertices fast; add the preference in the operators. Cheap: no record changes.
+- No rule about geometry: where a free halfedge lies, or what a cycle bounds. Left to `validate()` (B4).
