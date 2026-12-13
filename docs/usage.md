@@ -17,7 +17,7 @@ here and runs as a doctest of `step` instead.
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `make_compatible` gives curves one domain, degree and knot vector, `ruled` joins two of them with straight lines, and `loft` fits a surface through a row of sections (`loft_with_ends` also sets its tangent and curvature at the first and last). See [Extruding a curve](#extruding-a-curve), [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces) and [Lofts](#lofts). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `make_compatible` gives curves one domain, degree and knot vector, `ruled` joins two of them with straight lines, and `loft` fits a surface through a row of sections (`loft_with_ends` also sets its tangent and curvature at the first and last, and `end_derivatives_from_surface` takes them from a neighbouring surface). See [Extruding a curve](#extruding-a-curve), [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces) and [Lofts](#lofts). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker. |
@@ -1278,6 +1278,98 @@ let s_v = d.get(0, 1).ok_or("no S_v")?;
 let s_vv = d.get(0, 2).ok_or("no S_vv")?;
 assert!((s_v - Vector3::new(0.0, 0.0, 2.0)).length() < 1e-9);
 assert!(s_vv.length() < 1e-9);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+#### Taking the derivatives from a neighbouring surface
+
+To continue a surface smoothly, `end_derivatives_from_surface(end, &section,
+&neighbour, &paths, across, curvature, tolerance)` gives the `EndDerivatives`
+for `loft_with_ends` at `end` (`LoftEnd::First` or `Last`). The section lies on
+the neighbour: `paths[k]` is segment `k` on the neighbour, a `Curve2` in its
+`(u, v)` with the segment's own parameter. `across` is the neighbour's
+`(du, dv)` per unit of the loft's `v`; it is fixed, so the vectors are the
+first and second derivatives of one curve on the neighbour, its straight
+parameter line through the boundary:
+
+- `D1 = a S_u + b S_v` and, with `curvature`, `D2 = a^2 S_uu + 2ab S_uv +
+  b^2 S_vv`, for `across = (a, b)`;
+- `v` increases at both ends, so the neighbour lies where `-across` points at
+  `First` and where `across` points at `Last`. For each parameter the partials
+  are taken from that side: at `First`, `Before` for a positive component and
+  `After` for a negative one; at `Last` the reverse; for a zero component
+  the plain side (`After`, except at the domain's end). A side that leaves the
+  neighbour's domain is its own `SideOutOfDomain`.
+- The vectors are taken at the segment's Greville abscissae and carried to its
+  control points. This is exact where `W D` is in the section's space: a
+  sphere through a circle, a cylinder, a plane. On a surface where it is not,
+  they interpolate `D` at the sites: the loft meets the section exactly and
+  the normal and curvature only approximately between the sites.
+- The section must lie on the neighbour at the sites: a gap of at least the
+  linear tolerance is `SectionOffSurface` (`gap < linear` passes). The helper
+  does not join segments or check a tangent's length; `loft_with_ends` does.
+  It does not refuse an `across` along the section either.
+
+It fails, in this order, with: `NoSegments`; `PathCountMismatch`;
+`Geometry(InvalidDirection)` for an `across` that is zero (either sign) or not
+finite; then segment by segment and site by site, ascending: the path's and the
+neighbour's errors, `SectionOffSurface`, `Geometry(Overflow)` for a partial that
+is not finite; after the segment's last site, `Fit` from the solve and
+`Geometry(Overflow)` for a vector that is not finite.
+
+```rust
+use construct::{
+    LoftEnd, LoftEnds, LoftOptions, end_derivatives_from_surface, loft_with_ends,
+};
+use geometry::{
+    Curve2, Frame, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3,
+};
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+
+let tolerance = Tolerance::default();
+// The plane z = 0, with `(u, v)` as `(x, y)`, for `v` from -1 to 0.
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let plane = Plane::new(frame, ParameterRange::new(0.0, 2.0)?, ParameterRange::new(-1.0, 0.0)?, tolerance)?;
+
+// A straight section along its edge `v = 0`, and the same edge as a p-curve.
+let line = |y: f64, z: f64| -> Result<NurbsCurve, Box<dyn std::error::Error>> {
+    Ok(NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 2.0, 2.0])?,
+        vec![Point3::new(0.0, y, z), Point3::new(2.0, y, z)],
+        vec![1.0, 1.0],
+    )?)
+};
+let edge = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), ParameterRange::new(0.0, 2.0)?)?;
+let paths: [&dyn Curve2; 1] = [&edge];
+
+// Continue the plane across `v` (`y`) with 2 mm per unit of the loft's `v`.
+let section = vec![line(0.0, 0.0)?];
+let first = end_derivatives_from_surface(
+    LoftEnd::First,
+    &section,
+    &plane,
+    &paths,
+    Vector2::new(0.0, 2.0),
+    true,
+    tolerance,
+)?;
+// A plane has the same tangent everywhere and no curvature.
+assert!(first.first[0].iter().all(|t| (*t - Vector3::new(0.0, 2.0, 0.0)).length() < 1e-12));
+assert!(first.second.as_ref().ok_or("no second")?[0].iter().all(|t| t.length() < 1e-12));
+
+// A loft from that edge up to a section 2 mm further on, tangent to the plane.
+let ends = LoftEnds { first: Some(first), last: None };
+let sections = vec![section, vec![line(2.0, 0.0)?]];
+let strip = loft_with_ends(&sections, &ends, LoftOptions::default(), tolerance)?;
+let d = strip.surfaces[0].derivatives(1.0, 0.0, 1)?;
+let s_v = d.get(0, 1).ok_or("no S_v")?;
+assert!((s_v - Vector3::new(0.0, 2.0, 0.0)).length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

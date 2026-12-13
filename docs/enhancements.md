@@ -1426,3 +1426,62 @@ a loft with a crease that must still meet a neighbour smoothly at its ends.
 and one error variant.
 
 **Source.** Task P4-15, part a.
+
+### The neighbour helper is exact only where `W D` is in the section's space
+
+**Limit.** `end_derivatives_from_surface` takes the neighbour's `D = a S_u + b
+S_v` (and `D2`) at the Greville abscissae of each given segment and solves for
+the vectors that reproduce it there. The field the loft carries between the
+sites is then `W D` in the span of the segment's basis, which equals the
+neighbour's only where `W D` already lies in that span: a sphere through a
+circle, a cylinder, a plane, and (measured) an iso-curve of a non-rational
+bicubic surface, where the gap, the normal angle and the curvature mismatch
+were all at rounding (about `1e-14`). Elsewhere it is an interpolant: the loft
+meets the section exactly, and the normal and the curvature only approximately
+between the sites.
+
+**When it matters.** A section that is a general curve on a general NURBS
+neighbour (a trimmed boundary, a curve on the surface given by a path that is
+not an iso-curve), where `D` is not in the section's space. No such case is
+measured yet: the committed tests measure the iso-curve case above.
+
+**Options**
+
+1. **Leave it** and state the measured bound once the owner sets one.
+   Recommended until then. The caller can add knots to the section first; each
+   round adds sites.
+2. **Sample more and fit by least squares** (`fit::least_squares_curve`) on the
+   section's knots: still exact where `W D` is in the space, smaller between
+   sites elsewhere, but it needs a rule for the sample count.
+3. **Refine the section's knots** until a sampled mismatch is under a
+   tolerance.
+
+**Cost.** Option 1 is nothing. Option 2 is a sample-count rule and a second
+solve in `crates/construct/src/loft_neighbour.rs`. Option 3 changes the section
+the caller gave, so the helper would have to return it.
+
+**Source.** Task P4-15, part b.
+
+### `across` along the boundary is not refused
+
+**Limit.** `end_derivatives_from_surface` refuses a zero or non-finite
+`across`, but not one whose `D1` is parallel to the section's own tangent. The
+loft then leaves with a first derivative along its section, so it has no
+normal at the end, and no error says so. `loft_with_ends` refuses nothing here
+either: it checks the vectors' lengths, not their direction against the
+section.
+
+**When it matters.** A caller who gives `across` along the boundary's
+parameter line by mistake.
+
+**Options**
+
+1. **Leave it.** Recommended: it is the caller's `across`, and the sampled
+   check needs a threshold chosen for it.
+2. **Refuse it** in the helper when `|D1 x C'|` is under `linear * |C'|` at a
+   site.
+
+**Cost.** Option 1 is nothing. Option 2 is one cross product per site and one
+error variant (or `InvalidDirection`) in `loft_neighbour.rs`.
+
+**Source.** Task P4-15, part b.

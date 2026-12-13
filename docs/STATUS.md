@@ -96,8 +96,8 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2101 tests pass with `cargo test --all-features --workspace`, which CI runs
-  (counted with `--release`; the count is the same).
+- 2133 tests pass with `cargo test --all-features --workspace`, which CI runs
+  (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -108,6 +108,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `end_derivatives_from_surface` is new (name provisional): it
+  gives `loft_with_ends` the end derivatives that continue a neighbouring
+  surface across an end section. Breaking for a `match` that lists every
+  variant: `ConstructError` gains `PathCountMismatch` and `SectionOffSurface`.
 - `construct`: `loft_with_ends`, `LoftEnds`, `EndDerivatives` and `LoftEnd`
   are new (names provisional): a loft with the first and second `v`
   derivatives prescribed at its first and last sections. Breaking for a
