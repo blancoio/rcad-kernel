@@ -17,6 +17,7 @@ here and runs as a doctest of `step` instead.
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `construct` | Surfaces from curves. `extrude_line` pushes a line along a direction and gives a `Plane`, with the `ParameterMap` from the profile's parameter and the distance to the plane's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -833,6 +834,46 @@ assert_eq!(fit.surface.v_knots().control_point_count(), 2);
 The residual is measured at the points only. If the tolerance cannot be met, the
 error is `FitError::SurfaceToleranceNotMet`, with the reason, the largest
 distance that was left and the knots in each direction.
+
+## Extruding a curve
+
+`extrude_line(&line, direction, length, tolerance)` pushes a line `length`
+millimetres along `direction` (its own length is ignored) and gives the
+`Extrusion`: the surface, the `ParameterMap`, and a `deviation`, which is 0 for
+a line. A line gives a `Plane` whose origin is the line's, whose `x` axis is the
+line's direction and whose normal is the line's direction crossed with the
+push.
+
+A push that is not perpendicular sweeps a parallelogram, which a plane's
+rectangle cannot hold, so the plane's `u` domain is widened to cover it and the
+map has a shear. A point of the profile at `t`, pushed `s` along the direction,
+is the plane's point at `map.apply(t, s)`, which is `(t + shear * s, scale * s)`.
+`scale` is the perpendicular share of the direction, so the plane's `v` is not
+the distance pushed unless the push is perpendicular.
+
+A direction along or against the line, to within the angular tolerance, gives
+`ConstructError::DirectionInProfilePlane`. A bad direction is refused first,
+then a bad length, then this.
+
+```rust
+use construct::extrude_line;
+use geometry::{Line, Point3, Surface, Vector3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let line = Line::between(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), tolerance)?;
+
+// Push up the y axis, 3 mm: a 4 by 3 rectangle in the xy plane.
+let up = extrude_line(&line, Vector3::new(0.0, 1.0, 0.0), 3.0, tolerance)?;
+assert_eq!(up.map.apply(4.0, 3.0), (4.0, 3.0));
+
+// Push 3 mm along (0.6, 0.8, 0): the same plane, `u` widened to [0, 5.8].
+let slanted = extrude_line(&line, Vector3::new(0.6, 0.8, 0.0), 3.0, tolerance)?;
+let (u, v) = slanted.map.apply(4.0, 3.0);
+let corner = slanted.surface.as_surface().evaluate(u, v)?;
+assert!((corner - Point3::new(5.8, 2.4, 0.0)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Building a body
 

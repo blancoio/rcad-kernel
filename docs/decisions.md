@@ -1277,3 +1277,13 @@ G3, part 3: `Ellipse2` and its winding.
 - `Ellipse2::new` takes a tolerance, so `Curve2Record::build` does. Only the angular part is used, on the angle between the vectors, not its sine; it guards the shape itself, not a distance in `(u, v)`. Rejected: refusing only exactly parallel vectors, which accepts a p-curve with no reliable inside; a fixed constant in `records`, which breaks the rule that a tolerance is passed in; and storing the tolerance in the record. Revisit: if a real surface is stretched so far that a valid ellipse falls under it.
 - `validate()` works out the turn of a one-edge ellipse from the record, by `orient2d`. Rejected: a `winding()` method as `Circle2` has, because nothing else would call it; and the sign of an `f64` product, which underflows. Revisit: S8a, which replaces this arm.
 - `Ellipse2::derivatives` is not checked for overflow beyond the position, as for the other shapes. Rejected: returning `Overflow` for any infinite derivative, which widens the trait's promise for every shape. Logged in enhancements.md.
+
+## PR #152 — 2026-12-13
+
+- One extrusion function per profile type, chosen by type. Rejected: one function over `&dyn Curve` with downcasting, which hides the rule, and recognising lines or circles in spline input (the plan's rejection).
+- A line gives a `Plane` even for an oblique push: the plane's `u` domain is widened to hold the parallelogram and the returned `ParameterMap` carries the shear. Rejected: a plane only for a perpendicular push (a slanted box's sides should be planes), and a skewed plane (`Plane` has orthonormal axes).
+- The `ParameterMap` (`shear`, `scale`) is returned in place of a promise that `v` is the distance. Rejected: making `v` the distance, impossible for a plane with unit axes. This deviates from plan.md's "`v` the distance" for the plane.
+- The plane's normal is made square to the line before `Frame::new`. Rejected: the cross product alone, which for a push nearly along the line leans towards the line and turned `x` off it (4.8 mm off at 1e-10 rad on a 1e4 mm line).
+- `length` is positive and the direction is signed; a length exactly at the linear tolerance is accepted, as `Plane::new` does. Rejected: a signed length, which would hide the direction, and a range (P4-L14).
+- `ConstructError` wraps `GeometryError` and `NurbsError`. Rejected: reusing `GeometryError`, which cannot carry a spline's error.
+- `construct` depends on `numeric`, `geometry` and `nurbs`, not `fit`. Rejected: listing `fit` now, as plan.md and design.md do; nothing in P4-7 uses it, so it is added by the first task that does (P4-12).
