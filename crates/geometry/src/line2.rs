@@ -1,6 +1,5 @@
-use crate::{
-    Curve2, Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Vector2,
-};
+use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use std::any::Any;
 
 /// A straight segment in parameter space, `p(t) = origin + t * velocity`.
 ///
@@ -14,6 +13,16 @@ pub struct Line2 {
 }
 
 impl Line2 {
+    /// The point at `t = 0`.
+    pub fn origin(&self) -> Point2 {
+        self.origin
+    }
+
+    /// The change in position per unit `t`.
+    pub fn velocity(&self) -> Vector2 {
+        self.velocity
+    }
+
     /// Fails if `origin` is not finite, or `velocity` is zero or not finite.
     pub fn new(
         origin: Point2,
@@ -35,12 +44,8 @@ impl Line2 {
 }
 
 impl Curve2 for Line2 {
-    fn record(&self) -> Option<Curve2Record> {
-        Some(Curve2Record::Line2 {
-            origin: self.origin,
-            velocity: self.velocity,
-            domain: self.domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn domain(&self) -> ParameterRange {

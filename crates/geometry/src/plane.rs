@@ -1,8 +1,8 @@
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives,
-    SurfaceRecord, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
+use std::any::Any;
 
 /// A flat rectangle, `S(u, v) = origin + u * x_axis + v * y_axis` in its
 /// frame, with the frame's z axis as its normal.
@@ -17,6 +17,12 @@ pub struct Plane {
 }
 
 impl Plane {
+    /// The frame whose origin is the plane's `(0, 0)` and whose z axis is the
+    /// normal.
+    pub fn frame(&self) -> &Frame {
+        &self.frame
+    }
+
     /// Fails if either side of the rectangle is zero within `tolerance`.
     pub fn new(
         frame: Frame,
@@ -35,12 +41,8 @@ impl Plane {
 }
 
 impl Surface for Plane {
-    fn record(&self) -> Option<SurfaceRecord> {
-        Some(SurfaceRecord::Plane {
-            frame: (&self.frame).into(),
-            u_domain: self.u_domain.into(),
-            v_domain: self.v_domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn u_domain(&self) -> ParameterRange {

@@ -1,8 +1,7 @@
 use crate::side::{check_side, default_side, tangent_vector};
-use crate::{
-    Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Side, Vector2,
-};
+use crate::{Curve2Derivatives, GeometryError, ParameterRange, Point2, Side, Vector2};
 use numeric::Tolerance;
+use std::any::Any;
 
 /// A parametric curve `p(t)` in the (u, v) parameter space of a surface.
 ///
@@ -67,10 +66,8 @@ pub trait Curve2 {
         self.tangent_from(t, default_side(self.domain(), t), tol)
     }
 
-    /// What to save to rebuild this p-curve, or `None` for a p-curve this crate
-    /// cannot rebuild. Saving geometry that has none fails rather than
-    /// guessing.
-    fn record(&self) -> Option<Curve2Record> {
-        None
-    }
+    /// This p-curve as `&dyn Any`, which is `self`. The `records` crate
+    /// downcasts it to the p-curves it can save, and one it does not know has
+    /// no record. Implementors write `self`, so they must be `'static`.
+    fn as_any(&self) -> &dyn Any;
 }

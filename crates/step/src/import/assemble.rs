@@ -10,8 +10,9 @@ use super::model::{Boundary, Model, Tag};
 use super::pcurves::{Derived, Pcurve, curve_keyword, surface_keyword};
 use crate::ImportError;
 use crate::shapes::{CurveShape, SurfaceShape};
-use geometry::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord, Winding};
+use geometry::Winding;
 use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
 use std::collections::{HashMap, HashSet};
 use topology::{
     Body, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord, IdSource,

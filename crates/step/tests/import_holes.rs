@@ -5,7 +5,7 @@
 //! first placed by their angles in `(-π, π]`, so a hole has to be moved by the
 //! whole turns that bring it inside that turn.
 
-use geometry::SurfaceRecord;
+use records::SurfaceRecord;
 use std::f64::consts::{PI, TAU};
 use step::{ImportError, ImportOptions, ImportedBody, encode_real, import_body};
 use topology::{Body, IdSource};

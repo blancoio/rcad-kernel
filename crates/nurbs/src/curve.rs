@@ -3,6 +3,7 @@ use crate::{KnotVector, NurbsError};
 use geometry::{
     BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Side, Vector3,
 };
+use std::any::Any;
 
 impl Coords<3> for Point3 {
     fn to_array(self) -> [f64; 3] {
@@ -96,6 +97,10 @@ impl NurbsCurve {
 }
 
 impl Curve for NurbsCurve {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         self.core.knots().domain()
     }

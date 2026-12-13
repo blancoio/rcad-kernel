@@ -4,7 +4,8 @@
 //! with the axis (the last of equals) and the axis. On a plane, cylinder or
 //! circle it only sets where parameters start, so the shape is the same.
 
-use geometry::{FrameRecord, Point3, SurfaceRecord, Vector3};
+use geometry::{Point3, Vector3};
+use records::{FrameRecord, SurfaceRecord};
 use step::{ImportError, ImportOptions, ImportedBody, import_body};
 use topology::IdSource;
 

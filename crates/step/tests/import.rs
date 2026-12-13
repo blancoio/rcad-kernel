@@ -8,8 +8,9 @@
 #[path = "../../topology/examples/shared/bodies.rs"]
 mod bodies;
 
-use geometry::{Curve2Record, CurveRecord, Point2, Point3, SurfaceRecord, Vector2, Vector3};
+use geometry::{Point2, Point3, Vector2, Vector3};
 use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, SurfaceRecord};
 use std::collections::BTreeSet;
 use step::{IdOrigin, ImportError, ImportOptions, ImportedBody, import_body};
 use topology::{Body, BodyRecord, BoundaryRecord, Fault, IdSource, LoopBoundary, StableId};
