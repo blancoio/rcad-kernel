@@ -446,7 +446,7 @@ the exact partials are parallel and the rounded ones are not quite.
 1. **Leave it.** Recommended.
 2. **Clamp each result to its neighbour's,** which costs a second evaluation per call.
 
-**Source.** PR #PRNUM.
+**Source.** PR #123.
 
 ## STEP
 
