@@ -495,21 +495,22 @@ fn the_radius_at_v_is_radius_plus_v_times_tan() {
 #[test]
 fn the_slope_is_tan_of_the_half_angle_bit_for_bit() {
     // At 3/4 the slope `tan` and `sin / cos` round to the same f64, so the
-    // test above cannot tell them apart. At 0.81 rad they differ by an ulp.
-    let a = 0.81_f64;
-    assert_ne!(
-        a.tan(),
-        a.sin() / a.cos(),
-        "precondition: the slopes differ"
-    );
+    // test above cannot tell them apart. Which angles they differ at depends
+    // on the platform's maths library, so take the first angle from 0.81 up,
+    // in steps of 0.01, where some v tells the two slopes apart.
+    let vs = [0.5, 1.0, 2.0, 2.7, 3.0];
+    let tells_apart = |a: f64| {
+        vs.iter()
+            .any(|&v| 1.0 + v * a.tan() != 1.0 + v * (a.sin() / a.cos()))
+    };
+    let a = (0..60)
+        .map(|i| 0.81 + 0.01 * f64::from(i))
+        .find(|&a| tells_apart(a))
+        .expect("precondition: some angle in [0.81, 1.40] tells the slopes apart");
     let c = cone(world_frame(), 1.0, a, FULL, range(0.0, 3.0));
-    let mut told_apart = false;
-    for v in [0.5, 1.0, 2.0, 2.7, 3.0] {
-        let expected = 1.0 + v * a.tan();
-        told_apart |= expected != 1.0 + v * (a.sin() / a.cos());
-        assert_eq!(c.radius_at(v), Ok(expected), "v = {v}");
+    for v in vs {
+        assert_eq!(c.radius_at(v), Ok(1.0 + v * a.tan()), "a = {a}, v = {v}");
     }
-    assert!(told_apart, "precondition: some v tells the slopes apart");
 }
 
 #[test]
