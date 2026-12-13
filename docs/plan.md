@@ -1422,7 +1422,7 @@ holds.
     clockwise input is reversed.
   _Depends on: P4-1, P4-2, P4-5, P4-7._
 
-- [ ] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
+- [x] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
   - Give several curves one domain, one degree (P4-4) and one knot vector. The
     parameters change, so the *stored* edge curves are the changed ones and
     their p-curves follow them. No existing body is touched.
