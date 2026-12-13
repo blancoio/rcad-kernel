@@ -1365,3 +1365,16 @@ Task P6-1, first half.
   Revisit: if anything but a `Body` becomes the source of an inventory.
 - `Inventory::of` skips an entity whose ID lookup fails. That cannot happen for a live entity of a body, and a test with removed entities and reused slots shows the inventory follows the live ones. Rejected: returning a `Result`, for a fault the public API cannot produce.
   Revisit: if `Entities` can ever hold a live entity without an ID; `Inventory::of` in `crates/kernel/src/check.rs` would return a `Result` (cheap now, a breaking change once callers exist).
+
+## PR #166 — 2026-12-13
+
+Task G5, part 1, `Cone::new`. The cone records constructor inputs, so a record rebuilds it with the same checks.
+- `v` is the distance along the axis, as the plan says. Rejected: the distance along the surface, which makes a circle's height `v cos a`.
+- Three half-angle errors: `InvalidHalfAngle`, `ConeIsCylinder`, `ConeIsPlane`. Rejected: one `DegenerateCone`, which hides what to build; returning a `Cylinder`.
+- A domain may start past the apex by at most the linear tolerance, measured along the surface. Rejected: refusing any negative start radius, which refuses an apex found by `-R / tan`; comparing the radius, which at a half-angle of 1e-6 rad lets a face run 10 mm past the apex.
+- The shortest domain is measured along the surface (`height / cos a`). Rejected: the height, which refuses a ring 2 mm wide at 1e-6 rad from a plane.
+- The radius at `v = 0` may be zero. Rejected: `Cylinder`'s "radius above the tolerance", which would force a cone from its apex to start just above 0.
+- A domain whose largest radius is `<= linear` is `ExtentBelowTolerance`, since the normal is undefined on all of it. Rejected: accepting a face with no normal anywhere.
+- One side of the apex, widening with `v`, and no negative half-angle; reverse the frame to narrow upwards. Rejected: a signed half-angle, two spellings of one surface.
+- Each shape names its own domain error (`PastApex` here; G6 and G7 add theirs). Rejected: one shared variant whose number would be a radius, a latitude or a distance depending on the shape.
+  Revisit: if G6 and G7 find a shared domain error reads better; replace `PastApex` in crates/geometry/src/error.rs, a breaking change to `GeometryError`.

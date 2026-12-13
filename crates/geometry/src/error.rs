@@ -36,6 +36,19 @@ pub enum GeometryError {
     AngleOutOfRange { domain: ParameterRange },
     /// An angular domain was longer than one full turn.
     ExceedsFullTurn { domain: ParameterRange },
+    /// A cone's half-angle was negative, above a quarter turn, NaN or
+    /// infinite.
+    InvalidHalfAngle { half_angle: f64 },
+    /// A cone's half-angle was within the angular tolerance of zero: the
+    /// surface is a cylinder.
+    ConeIsCylinder { half_angle: f64 },
+    /// A cone's half-angle was within the angular tolerance of a quarter turn:
+    /// the surface is a plane.
+    ConeIsPlane { half_angle: f64 },
+    /// A cone's domain reached past the apex by more than the linear
+    /// tolerance, measured along the surface. `radius` is the (negative)
+    /// radius at the start of the domain.
+    PastApex { radius: f64 },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
     /// A result had a coordinate or length too large for an `f64`, though
@@ -94,6 +107,21 @@ impl fmt::Display for GeometryError {
                 domain.start(),
                 domain.end()
             ),
+            Self::InvalidHalfAngle { half_angle } => write!(
+                f,
+                "half-angle {half_angle} rad must be finite, not negative and at most a quarter turn"
+            ),
+            Self::ConeIsCylinder { half_angle } => write!(
+                f,
+                "half-angle {half_angle} rad is zero within tolerance: the surface is a cylinder"
+            ),
+            Self::ConeIsPlane { half_angle } => write!(
+                f,
+                "half-angle {half_angle} rad is a quarter turn within tolerance: the surface is a plane"
+            ),
+            Self::PastApex { radius } => {
+                write!(f, "the domain reaches past the apex, to radius {radius} mm")
+            }
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }
