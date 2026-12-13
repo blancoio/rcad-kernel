@@ -42,7 +42,7 @@
 //! to cover it.
 //!
 //! A difference passes if its error is `<=` the limit; the comparison is
-//! [`within`], and NaN never passes.
+//! `within`, and NaN never passes.
 
 use geometry::{BoundingBox, Curve, GeometryError, ParameterRange, Point3, Side, Surface, Vector3};
 use std::fmt::Debug;
