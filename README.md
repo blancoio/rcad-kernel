@@ -26,11 +26,15 @@ parametric feature history, then speed.
   operators. Each one checks its input, and either succeeds or leaves the
   body as it was.
 - **Checked.** `validate()` checks the links, the Euler-Poincaré formula,
-  connectivity, coincident vertices and loop winding.
-- **Tolerances are explicit.** Every comparison takes a `Tolerance`, in
-  millimetres and radians. Defaults follow Parasolid's published precision.
-- **No panics.** APIs return `Result`, so the kernel is safe to call
-  over FFI.
+  connectivity, that vertex coincidence is transitive, and loop winding, which
+  it decides exactly. `validate_structure()` does the same without the winding,
+  for a body that is part-built.
+- **Tolerances are explicit.** Every tolerant comparison takes a `Tolerance`,
+  in millimetres and radians. The orientation and coincidence predicates are
+  exact for the coordinates they are given. Defaults follow Parasolid's
+  published precision.
+- **No panics on bad input.** APIs return `Result`, so the kernel is safe to
+  call over FFI.
 - **Few dependencies.** The core crates depend on nothing outside the
   workspace, except optional `serde`.
 
@@ -41,7 +45,7 @@ parametric feature history, then speed.
 | ✅ | Lines, circles, planes and cylinders, with p-curves | Phase 1 |
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
-| 🚧 | Exact orientation (done) and vertex coincidence | Phase 2 |
+| ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
 | 🚧 | STEP AP242 export and import | STEP track |
 | 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
@@ -163,7 +167,7 @@ then
 
 ```mermaid
 flowchart LR
-    p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates 🚧"]
+    p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates ✅"]
     p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
     p1 --> step["STEP track<br/>AP242 export, import 🚧"]
     p2 --> p5["Phase 5<br/>Booleans"]
@@ -173,7 +177,8 @@ flowchart LR
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phases 2 and 3 and the STEP track are all in progress, in parallel (🚧).
+Phase 2 is done (✅). Phase 3 and the STEP track are in progress, in
+parallel (🚧).
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
@@ -192,7 +197,9 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-features --workspace
 ```
 
-Plain `cargo test` skips the tests that need the `serde` feature.
+Plain `cargo test` skips the tests that need the `serde` feature. CI also runs
+the tests on macOS, Windows and 32-bit Linux (i686), and builds for
+`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`.
 
 ## Contributing and licence
 
