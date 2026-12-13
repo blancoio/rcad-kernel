@@ -1114,3 +1114,90 @@ fn random_sequences_of_all_operators_keep_every_invariant() {
     }
     assert!(successes.iter().all(|&n| n > 50), "{successes:?}");
 }
+
+/// Positions with one coordinate NaN or infinite and the others finite.
+fn non_finite_positions() -> Vec<Point3> {
+    let mut all = Vec::new();
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        all.push(Point3::new(value, 1.0, 0.0));
+        all.push(Point3::new(1.0, value, 0.0));
+        all.push(Point3::new(1.0, 1.0, value));
+    }
+    all
+}
+
+#[test]
+fn vertex_face_shell_refuses_a_non_finite_position_and_changes_nothing() {
+    for position in non_finite_positions() {
+        let (mut body, _) = seed();
+        let before = snapshot(&body);
+        let made = body.make_vertex_face_shell(position, plane());
+        assert_refused(&body, &before, made, TopologyError::NonFinitePosition);
+        check(&body);
+    }
+}
+
+#[test]
+fn a_refused_vertex_face_shell_uses_up_no_handles() {
+    let (mut reference, _) = seed();
+    let expected = reference.make_vertex_face_shell(D, plane()).unwrap();
+
+    let (mut body, _) = seed();
+    for position in non_finite_positions() {
+        let made = body.make_vertex_face_shell(position, plane());
+        assert_eq!(made.map(|_| ()), Err(TopologyError::NonFinitePosition));
+    }
+    let made = body.make_vertex_face_shell(D, plane()).unwrap();
+    check(&body);
+    assert_eq!(made, expected);
+    assert_eq!(snapshot(&body), snapshot(&reference));
+}
+
+#[test]
+fn edge_vertex_refuses_a_non_finite_position_and_changes_nothing() {
+    for position in non_finite_positions() {
+        let (mut body, outer) = seed();
+        let before = snapshot(&body);
+        let made = body.make_edge_vertex(Corner::LoneVertex(outer), position, segment(A, B));
+        assert_refused(&body, &before, made, TopologyError::NonFinitePosition);
+        check(&body);
+    }
+}
+
+#[test]
+fn a_refused_edge_leaves_the_lone_vertex_for_a_valid_edge() {
+    let (mut reference, outer) = seed();
+    let expected = add(&mut reference, Corner::LoneVertex(outer), A, B);
+
+    let (mut body, outer) = seed();
+    for position in non_finite_positions() {
+        let made = body.make_edge_vertex(Corner::LoneVertex(outer), position, segment(A, B));
+        assert_eq!(made.map(|_| ()), Err(TopologyError::NonFinitePosition));
+    }
+    // Still a lone vertex, so a valid edge succeeds and matches the reference.
+    let made = add(&mut body, Corner::LoneVertex(outer), A, B);
+    assert_eq!(made, expected);
+    assert_eq!(snapshot(&body), snapshot(&reference));
+}
+
+#[test]
+fn the_largest_finite_positions_are_still_accepted() {
+    let far = Point3::new(1e300, -1e300, f64::MAX);
+
+    let (mut body, _) = seed();
+    let outer = body.make_vertex_face_shell(far, plane()).unwrap();
+    check(&body);
+    let LoopBoundary::Vertex(vertex) = body.loops().get(outer).unwrap().boundary() else {
+        panic!("loop has edges");
+    };
+    assert_eq!(body.vertices().get(vertex).unwrap().position(), far);
+
+    let (mut body, outer) = seed();
+    // Not followed by `check`: a curve from A to B cannot meet the far end
+    // within check's gap tolerance, so this asserts only acceptance.
+    let made = body
+        .make_edge_vertex(Corner::LoneVertex(outer), far, segment(A, B))
+        .unwrap();
+    let end = origin(&body, twin(&body, made));
+    assert_eq!(body.vertices().get(end).unwrap().position(), far);
+}

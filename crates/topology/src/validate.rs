@@ -474,6 +474,38 @@ mod tests {
     }
 
     #[test]
+    fn a_non_finite_position_is_a_fault_at_its_vertex() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for axis in 0..3 {
+                let mut vertex = None;
+                let found = fault_after(|body, p| {
+                    vertex = Some(p.a);
+                    let at = &mut body.vertices.get_mut(p.a).unwrap().position;
+                    match axis {
+                        0 => at.x = value,
+                        1 => at.y = value,
+                        _ => at.z = value,
+                    }
+                });
+                let entity = Entity::Vertex(vertex.unwrap());
+                let expected = ValidationError {
+                    fault: Fault::NonFinitePosition,
+                    entity,
+                };
+                assert_eq!(found, Some(expected), "{value} {axis}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_finite_position_is_not_a_fault() {
+        let found = fault_after(|body, p| {
+            body.vertices.get_mut(p.c).unwrap().position = Point3::new(1e300, -1e300, f64::MAX);
+        });
+        assert_eq!(found, None);
+    }
+
+    #[test]
     fn every_dangling_handle_is_found_at_its_holder() {
         type Damage = fn(&mut Body, &Parts, &Parts) -> Entity;
         fn halfedge<'a>(body: &'a mut Body, parts: &Parts) -> (&'a mut HalfEdge, Entity) {
