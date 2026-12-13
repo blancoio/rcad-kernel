@@ -1135,6 +1135,8 @@ Task 32, second part: the bound between points.
 - Points at one parameter are replaced by their mean. Rejected: a chord for each of them, which has no meaning where the curve takes one value.
 - The generic core is private and the two public functions are one for each point type. Rejected: a public function on rows, since no caller has rows for it and it needs the weights.
 
+Edit (2026-12-13): the weights of a piece carry an exponent of their own, so any weights a curve can have give a right bound. Rejected: scaling them by one power of two, since they can be further apart than an `f64` holds; an error for such weights; and making the wide numbers of `nurbs` public.
+
 ## PR #132 — 2026-12-13
 
 Task 32, last part: shared knots.
