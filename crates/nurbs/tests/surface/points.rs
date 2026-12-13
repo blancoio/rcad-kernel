@@ -428,3 +428,36 @@ fn a_huge_weight_with_no_influence_changes_nothing() {
         }
     }
 }
+
+// At the last corner parameters, the first rows and columns are still among
+// the ones the span uses, but have a basis value of 0. Every row has to be
+// looked at to see that some weights need a wider type.
+#[test]
+fn a_huge_first_row_or_column_changes_nothing_at_the_far_side() {
+    let surface = |weights: [f64; 9]| {
+        let points = (0..9)
+            .map(|k| f64::from(k * k % 11) / 11.0)
+            .map(|x| Point3::new(x, 1.0 - x * x, x * x * x))
+            .collect();
+        let one = || piece(2, (0.0, 1.0));
+        NurbsSurface::new(one(), one(), points, weights.to_vec()).unwrap()
+    };
+    let ratios: [f64; 9] = std::array::from_fn(|k| (1 + k * k % 5) as f64);
+    let plain = surface(ratios);
+    for small in [1e-300, SUB] {
+        let huge_where = |huge: fn(usize) -> bool| {
+            surface(std::array::from_fn(|k| {
+                if huge(k) { f64::MAX } else { small * ratios[k] }
+            }))
+        };
+        let (row, column) = (huge_where(|k| k < 3), huge_where(|k| k % 3 == 0));
+        for i in 0..=20 {
+            let t = grid((0.0, 1.0), i, 20);
+            for (uneven, (u, v)) in [(&row, (1.0, t)), (&column, (t, 1.0))] {
+                let got = uneven.point_at(u, v).unwrap();
+                let off = apart(got, plain.point_at(u, v).unwrap());
+                assert!(off <= 1e-13, "{small:e} at ({u}, {v}): {off:e}");
+            }
+        }
+    }
+}
