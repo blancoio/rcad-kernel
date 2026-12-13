@@ -313,6 +313,19 @@ first. It stays banded.
 
 **Source.** PR #131.
 
+### An error in one set of a shared fit does not name the set
+
+**Limit.** A fault in the data of one set (a non-finite point, parameters out of order, too many derivatives) is returned without the set's index. Only `DomainMismatch` names one. A set with too few rows for the shared knots stops all the curves with `SchoenbergWhitney`, and the error does not say which set it was.
+
+**When it matters.** For a loft with many sections, where the caller has to find the one at fault.
+
+**Options**
+
+1. **Leave it.** The caller fits each set alone to find it. Recommended.
+2. **A wrapper error holding the set's index and the error,** at the cost of a larger error type that is no longer `Copy`.
+
+**Source.** PR #PRNUM.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces
