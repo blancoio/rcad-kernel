@@ -11,6 +11,7 @@ mod entities;
 mod error;
 mod euler;
 mod handle;
+mod record;
 mod stable_id;
 mod store;
 mod validate;
@@ -21,6 +22,10 @@ pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
 pub use euler::{Corner, EdgeGeometry, FaceGeometry};
 pub use handle::Handle;
+pub use record::{
+    BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, LoadError, LoopRecord,
+    ShellRecord, VertexRecord,
+};
 pub use stable_id::{IdSource, StableId};
 pub use store::Entities;
 pub use validate::{Entity, Fault, ValidationError};

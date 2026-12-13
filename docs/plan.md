@@ -108,7 +108,7 @@ compatibility obligations. Split in two to keep each review small:
   rebuilds through the constructor. JSON round-trip tests.
   _Depends on: 4._
 
-- [ ] **11b. Body records.**
+- [x] **11b. Body records.**
   Save and load a body by stable ID, using 11a for its geometry. Round-trip
   tests: build → serialize → deserialize → `validate()` → compare.
   _Depends on: 10, 11a._

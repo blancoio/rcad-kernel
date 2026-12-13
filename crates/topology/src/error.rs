@@ -44,6 +44,9 @@ pub enum TopologyError {
     WrongPcurveCount,
     /// A position has a NaN or infinite coordinate.
     NonFinitePosition,
+    /// Saving needs a record of every curve and surface, and this one has
+    /// none.
+    NoGeometryRecord,
 }
 
 impl fmt::Display for TopologyError {
@@ -65,6 +68,7 @@ impl fmt::Display for TopologyError {
             Self::EdgeBetweenLoops => write!(f, "sides of the edge are in different loops"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
+            Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
         }
     }
 }
