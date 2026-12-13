@@ -1329,7 +1329,7 @@ new faces at the end, for example two caps on one plane.
 **Cost.** Option 1 is nothing here. Option 2 is one more argument, and a rule
 for a merge of a made entity with one of an operand.
 
-**Source.** PR #PRNUM.
+**Source.** PR #171.
 
 ### Joining reports takes time cubic in the worst case
 
@@ -1351,4 +1351,4 @@ indices per entity, which makes the join close to linear.
 **Cost.** Option 2 is a cache inside `join` in `crates/kernel/src/join.rs`,
 with no change to the API.
 
-**Source.** PR #PRNUM.
+**Source.** PR #171.

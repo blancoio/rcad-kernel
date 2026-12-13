@@ -1399,3 +1399,15 @@ Task G5, part 3, records and STEP.
 - A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
 - STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
   Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #171 — 2026-12-13
+
+Task P6-1, second half.
+- `join` checks both reports before it joins them. Rejected: joining unchecked, which can turn two wrong reports into one that passes, and lets a forgotten entity pass as removed.
+- `join` refuses to merge an entity that the first step made. Rejected: picking a role for the merged entity, which is a guess. The operation says `Made` with a role instead.
+- A part of a merged entity, or a merge of parts, is `Merged` from the whole operand entities. Rejected: a list of parents on `Piece`, which would say the same as `Merged`; and refusing to join such steps, when every operation must return one report.
+- `join` takes no request length and no inventories, so the caller checks the answer. Rejected: `usize::MAX` as a stand-in for the length, which would refuse that index; and inventories as arguments, which would repeat the check that the caller makes anyway.
+- If the second step cuts a body with a tool that the first one made, the caller adds that body to the first report as `Kept`. Rejected: letting `join` take unknown entities of the second report as operands, which hides a mistake.
+  Revisit: if operations often end by merging faces they made themselves; add an optional role-picking function to `Report::join` in `crates/kernel/src/join.rs` (cheap to add, existing callers keep working because it is a new function or argument at one call site).
+- The operands of a join are the entities the first report gives a fate. One named only as a source of a `Made` entry fails as `First(UnknownSource)`. Rejected: adding the sources to the operands, which would let a first report that forgot that entity's fate through.
+- Joining copies the sources and request indices of each made entity it names, which is cubic in the worst case. Rejected for now: a per-join cache, since real operations name few sources. See docs/enhancements.md.
