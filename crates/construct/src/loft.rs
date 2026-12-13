@@ -4,7 +4,8 @@
 //! weighted coordinates `(w x, w y, w z, w)`, with one set of parameters and
 //! one knot vector across `v` for the whole loft (*The NURBS Book*, section
 //! 9.2). The sections are made compatible first, once per segment.
-use crate::{CompatibleCurve, ConstructError, make_compatible};
+use crate::loft_ends;
+use crate::{CompatibleCurve, ConstructError, LoftEnds, make_compatible};
 use fit::{Parameterization, interpolate_control_points, interpolation_knots};
 use geometry::Point3;
 use numeric::Tolerance;
@@ -13,9 +14,12 @@ use nurbs::{MAX_DEGREE, NurbsCurve, NurbsSurface};
 /// How a loft is fitted across its sections.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LoftOptions {
-    /// The degree across the sections. `None`: `min(3, sections - 1)`. A
-    /// degree given must satisfy `1 <= degree <= sections - 1` and be at most
-    /// `nurbs::MAX_DEGREE`.
+    /// The degree across the sections. `None`: `min(3, sections - 1)`; with end
+    /// derivatives (see [`loft_with_ends`](crate::loft_with_ends)) the end
+    /// derivatives count as conditions too, as `min(3, sections + s + e - 1)`.
+    /// A degree given must satisfy `1 <= degree <= sections + s + e - 1` and be
+    /// at most `nurbs::MAX_DEGREE`; with no end derivatives that is
+    /// `1 <= degree <= sections - 1`.
     pub degree: Option<usize>,
     /// How the sections are given their `v`. Default: centripetal.
     pub parameterization: Parameterization,
@@ -67,6 +71,22 @@ pub fn loft(
     options: LoftOptions,
     tolerance: Tolerance,
 ) -> Result<Loft, ConstructError> {
+    loft_with(sections, &LoftEnds::default(), options, tolerance)
+}
+
+/// The fit behind [`loft`] and [`loft_with_ends`](crate::loft_with_ends): with
+/// `ends` free it is `loft` bit for bit.
+///
+/// The checks are in the order of the two public functions' documentation;
+/// those of the end derivatives sit between the section checks and the degree
+/// (the vectors), after the joints (the vectors' joints) and after the knots
+/// (their conversion to the compatible curves' basis).
+pub(crate) fn loft_with(
+    sections: &[Vec<NurbsCurve>],
+    ends: &LoftEnds,
+    options: LoftOptions,
+    tolerance: Tolerance,
+) -> Result<Loft, ConstructError> {
     let n = sections.len();
     if n < 2 {
         return Err(ConstructError::TooFewSections { count: n });
@@ -82,13 +102,17 @@ pub fn loft(
             found: sections[section].len(),
         });
     }
-    let degree = options.degree.unwrap_or_else(|| 3.min(n - 1));
-    if degree == 0 || degree > n - 1 || degree > MAX_DEGREE {
+    let (s, e) = loft_ends::check_vectors(sections, ends, tolerance)?;
+    // Conditions: one for each section and each end derivative.
+    let conditions = n + s + e;
+    let degree = options.degree.unwrap_or_else(|| 3.min(conditions - 1));
+    if degree == 0 || degree > conditions - 1 || degree > MAX_DEGREE {
         return Err(ConstructError::InvalidDegree {
             degree,
             sections: n,
         });
     }
+    loft_ends::check_derivative_counts(s, e, degree)?;
 
     // `compatible[s][k]`: segment `s` of section `k`.
     let mut compatible = Vec::with_capacity(segments);
@@ -98,6 +122,7 @@ pub fn loft(
     }
 
     join_segments(&mut compatible, tolerance)?;
+    loft_ends::check_vectors_joined(&compatible, ends, tolerance)?;
 
     let distances = section_distances(&compatible);
     if let Some((first, &distance)) = distances
@@ -110,13 +135,14 @@ pub fn loft(
     let parameters = options
         .parameterization
         .parameters_from_distances(&distances)?;
-    let v_knots = interpolation_knots(degree, &parameters, 0, 0)?;
+    let v_knots = interpolation_knots(degree, &parameters, s, e)?;
+    let end_rows = loft_ends::end_rows(&compatible, sections, ends, tolerance)?;
 
     let mut surfaces = Vec::with_capacity(segments);
     for (segment, curves) in compatible.iter().enumerate() {
         let count = curves[0].curve.control_points().len();
-        let mut points = Vec::with_capacity(count * n);
-        let mut weights = Vec::with_capacity(count * n);
+        let mut points = Vec::with_capacity(count * conditions);
+        let mut weights = Vec::with_capacity(count * conditions);
         for i in 0..count {
             let rows: Vec<[f64; 4]> = curves
                 .iter()
@@ -125,13 +151,20 @@ pub fn loft(
                     [w * p.x, w * p.y, w * p.z, w]
                 })
                 .collect();
-            let column = interpolate_control_points::<4>(&v_knots, &parameters, &rows, &[], &[])?;
+            let (from_start, from_end) = end_rows.columns(segment, i);
+            let column = interpolate_control_points::<4>(
+                &v_knots,
+                &parameters,
+                &rows,
+                &from_start,
+                &from_end,
+            )?;
             for (j, row) in column.iter().enumerate() {
                 // The ends are the sections' own points and weights, not
                 // `(w x) / w`, which need not give `x` back.
                 let end = if j == 0 {
                     Some(&curves[0].curve)
-                } else if j == n - 1 {
+                } else if j == conditions - 1 {
                     Some(&curves[n - 1].curve)
                 } else {
                     None
