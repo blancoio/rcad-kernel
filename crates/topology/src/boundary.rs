@@ -6,7 +6,7 @@
 //! classic operators, either succeed or leave the body as it was.
 
 use crate::entities::HalfEdgeSide;
-use crate::{Body, Face, HalfEdge, Handle, LoopBoundary, TopologyError};
+use crate::{Body, Face, FaceGeometry, HalfEdge, Handle, Loop, LoopBoundary, TopologyError};
 use std::collections::HashSet;
 
 impl Body {
@@ -63,6 +63,72 @@ impl Body {
         self.faces.remove(face)?;
         self.shells.get_mut(shell)?.faces.retain(|&f| f != face);
         Ok(named)
+    }
+
+    /// The inverse of [`remove_face`](Self::remove_face): puts a new face on
+    /// the cycle of free halfedges that `boundary` is in. F+1, L+1, B-1.
+    /// `geometry.pcurves[k]` goes on the k-th halfedge from `boundary` along
+    /// `next`, and the new loop names `boundary`. The face is in the shell of
+    /// the face beside `boundary`, last in its list, has no holes, and has
+    /// its sense set to `true`: set it with
+    /// [`set_face_sense`](Self::set_face_sense). No geometry is checked.
+    ///
+    /// Fails, with the body as it was, with [`TopologyError::StaleHandle`],
+    /// [`TopologyError::NotFreeHalfEdge`] if `boundary` is on a face,
+    /// [`TopologyError::WrongPcurveCount`] unless `geometry.pcurves` has one
+    /// p-curve for each halfedge of the cycle, or
+    /// [`TopologyError::ArenaFull`] or [`TopologyError::IdsExhausted`] if the
+    /// loop and the face cannot both be made (two IDs are needed; one that
+    /// was used is not given back).
+    pub fn cap_boundary(
+        &mut self,
+        boundary: Handle<HalfEdge>,
+        geometry: FaceGeometry,
+    ) -> Result<Handle<Face>, TopologyError> {
+        if self.halfedges.get(boundary)?.parent_loop().is_some() {
+            return Err(TopologyError::NotFreeHalfEdge);
+        }
+        let cycle = self.next_cycle(boundary)?;
+        for &handle in &cycle {
+            if self.halfedges.get(handle)?.parent_loop().is_some() {
+                return Err(TopologyError::NotFreeHalfEdge);
+            }
+        }
+        if geometry.pcurves.len() != cycle.len() {
+            return Err(TopologyError::WrongPcurveCount);
+        }
+        // The face on the other side of the first edge, which is where the
+        // cap belongs.
+        let beside = self.halfedges.get(self.halfedges.get(boundary)?.twin)?;
+        let shell = self
+            .faces
+            .get(self.loops.get(beside.require_loop()?)?.face)?
+            .shell;
+
+        let face = self.faces.next_handle()?;
+        let outer = self.loops.insert(Loop {
+            face,
+            boundary: LoopBoundary::HalfEdges(boundary),
+        })?;
+        let inserted = self.faces.insert(Face {
+            shell,
+            outer,
+            inner: Vec::new(),
+            surface: geometry.surface,
+            same_sense: true,
+        });
+        if let Err(error) = inserted {
+            self.loops.remove(outer)?;
+            return Err(error);
+        }
+        for (handle, pcurve) in cycle.into_iter().zip(geometry.pcurves) {
+            self.halfedges.get_mut(handle)?.side = HalfEdgeSide::OnFace {
+                parent_loop: outer,
+                pcurve,
+            };
+        }
+        self.shells.get_mut(shell)?.faces.push(face);
+        Ok(face)
     }
 
     /// The halfedges of the cycle containing `start`, in order along `next`,

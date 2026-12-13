@@ -50,6 +50,8 @@ pub enum TopologyError {
     EdgeWouldBeWire,
     /// The operation would leave two free halfedges starting at one vertex.
     PinchedBoundary,
+    /// The operation needs a free halfedge, and this one is on a face.
+    NotFreeHalfEdge,
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
@@ -82,6 +84,7 @@ impl fmt::Display for TopologyError {
             Self::OnlyFaceOfShell => write!(f, "face is the only one in its shell"),
             Self::EdgeWouldBeWire => write!(f, "an edge would be left with no face"),
             Self::PinchedBoundary => write!(f, "two free halfedges would start at one vertex"),
+            Self::NotFreeHalfEdge => write!(f, "halfedge is on a face, expected a free one"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
