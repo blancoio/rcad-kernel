@@ -90,6 +90,23 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
+  with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
+  Nothing else changed.
+- `nurbs`: `find_creases`, `break_angle`, `angle_between`, `Crease` and
+  `CreaseError` are new, with `NurbsCurve::split_at_creases`. Nothing else
+  changed.
+- `geometry` and `records`: `Ellipse` and `Ellipse2` are new. Breaking:
+  `Curve2Record::build` takes a `Tolerance`, and a `match` that lists every
+  variant of `CurveRecord` or `Curve2Record` needs an arm for `Ellipse` or
+  `Ellipse2`.
+- `nurbs`: `remove_knot` on `NurbsCurve` and `NurbsCurve2` is new, with
+  `KnotRemoval`. Breaking for a `match` that lists every variant: `NurbsError`
+  gains `InvalidTolerance`. Nothing else changed.
+- `nurbs`: `reversed`, `join` and `with_start` on `NurbsCurve` and `NurbsCurve2`
+  are new. Breaking for a `match` that lists every variant: `NurbsError` gains
+  `KnotsCollide`, `DegreeMismatch`, `JoinGap`, `NotClosed`, `UndefinedTangent`
+  and `Crease`. Nothing else changed.
 - `fit`: `approximate_surface` and `approximate_surface_control_points` are new,
   with `SurfaceLimits`, `SurfaceApproximation` and `GridApproximation`. They add
   knots in either direction until a surface is within a tolerance of every point
