@@ -35,7 +35,8 @@ pub(crate) enum HalfEdgeSide {
 }
 
 /// One side of an edge. It runs along the boundary of one loop, or, if it is
-/// free, along an open boundary. Nothing can make a free halfedge yet.
+/// free, along an open boundary: it has no loop and no p-curve, and its twin
+/// is on a face.
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
@@ -196,7 +197,7 @@ impl Face {
     }
 }
 
-/// A closed set of faces forming one connected boundary.
+/// A connected set of faces; open if it has a free halfedge.
 pub struct Shell {
     pub(crate) faces: Vec<Handle<Face>>,
 }
@@ -208,7 +209,7 @@ impl Shell {
     }
 }
 
-// Inline because the public API cannot make a free halfedge.
+// Inline because the tests free a halfedge by hand.
 #[cfg(test)]
 mod tests {
     use super::*;
