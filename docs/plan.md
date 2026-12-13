@@ -145,24 +145,91 @@ orientation predicate for the corpus to exercise:
 
 ## Phase 2 — exact arithmetic
 
-- [ ] **15. `numeric`: exact orientation predicates.**
-  Add the `robust` crate. Implement `orient2d` and `orient3d` over it.
-  (`incircle`/`insphere` are Delaunay predicates and belong with
-  tessellation — not this task.) Unit tests against the hard cases from
-  task 14.
+Expanded at the end of phase 1 from design.md and what phase 1 found:
+
+- Nothing in the kernel calls `orient2d` or `orient3d` yet.
+- `Tolerance`'s helpers are handed values already computed in `f64`, such as
+  a length or an angle. Swapping their internals cannot make those exact,
+  because exactness needs the coordinates the value came from.
+- The corpus in task 14b asserts phase 1's answers. So each exact predicate
+  must land in the same PR as the corpus update it causes.
+
+Coincidence, unlike orientation, is a distance against a tolerance. It can be
+decided exactly from the coordinates, but it stays non-transitive, so
+`validate()` still has to check transitivity.
+
+- [ ] **15. Settle phase 2's scope in design.md.** _Decision; docs only._
+  design.md says phase 2 changes only the comparisons behind `Tolerance` and
+  `validate()`, with no call-site changes. It also says no `f64` epsilon
+  comparison that decides topology survives phase 2. Given the findings
+  above, both cannot hold. Propose wording that says:
+  - orientation signs and vertex coincidence become exact, computed from
+    coordinates;
+  - extent, parallelism and full-turn checks stay tolerant `f64` comparisons,
+    as tolerant modeling of geometry.
+  The decision entry records the rejected alternative: `Tolerance` as the only
+  seam. design.md is protected, so the wording needs approval before the PR.
   _Depends on: 14b._
 
-- [ ] **16. Swap `Tolerance` internals to exact predicates.**
-  Replace the `f64` comparisons behind `Tolerance` and `validate()` with
-  calls into task 15. No call-site changes — if this task needs to touch
-  call sites, task 2 got the abstraction wrong and that's worth saying in
-  the PR.
+- [ ] **16. `numeric`: exact orientation predicates.** _Decision._
+  Make `orient2d` and `orient3d` exact. Choose between:
+  - the `robust` crate (MIT OR Apache-2.0, a port of Shewchuk's adaptive
+    predicates), which design.md names; and
+  - our own implementation from Shewchuk's paper, given the near-dependency-free
+    rule.
+  Record the one rejected. Keep the signature; `None` remains only for
+  non-finite input. Keep the tests at every scale from task 14a.
+  In the same PR, update `crates/numeric/tests/degenerate.rs`: every recorded
+  phase 1 answer becomes the exact one, and any that doesn't is a finding to
+  document, not a test to adjust. (`incircle`/`insphere` belong with
+  tessellation, not here.)
   _Depends on: 15._
 
-- [ ] **17. Re-run and update the degenerate corpus.**
-  The cases documented as failing in task 14 should now pass. Any that
-  don't are a real finding — document why rather than adjusting the test.
+- [ ] **17. `numeric`: exact coincidence.**
+  A predicate that decides from coordinates, exactly, whether two points are
+  closer than the linear tolerance: the sum of squared differences against
+  the tolerance squared, without rounding. It is strict `<`, as now. `numeric`
+  does not know `Point3`, so it takes coordinates. Test at the tolerance,
+  one ulp either side, and across the model range, using the exact checker in
+  `crates/topology/tests/degenerate.rs` as the oracle. If task 16 builds its
+  own expansion arithmetic, reuse it.
+  _Depends on: 15._
+
+- [ ] **18. Use exact coincidence in `validate()` and `Line::between`.**
+  Both decide whether two points coincide, and they must agree. In the same
+  PR, update `crates/topology/tests/degenerate.rs` to the exact answers. The
+  3-4-5 body, recorded as wrongly rejected, should now validate. The
+  transitivity check stays.
+  _Depends on: 17._
+
+- [ ] **19. Audit the remaining `f64` comparisons.**
+  List every comparison in `geometry` and `topology` that decides something,
+  and record in decisions.md which side of task 15's line each falls on:
+  exact predicate, or tolerant modeling and why. Fix any that should have
+  moved. Docs plus small fixes; if a fix is large, split it out as its own
+  task.
+  _Depends on: 16, 18._
+
+- [ ] **20. Check loop winding in `validate()`.** _Decision._
+  design.md says `validate()` checks consistent winding. It only checks that
+  an edge's two sides run opposite ways (a deviation flagged in PR #48). This
+  task is the kernel's first caller of an exact orientation predicate. Outer
+  loops should run counter-clockwise about the face's outward normal, and
+  holes clockwise, judged in the face's (u, v) space.
+  - **Decision first:** how a face knows its outward side. Either the
+    surface's normal always points out of the solid, as the box and cylinder
+    tests build it, or a face carries a sense flag, as Parasolid's do. Record
+    the rejected one.
+  - **Split** if checking curved p-curves (`Circle2`) makes it more than one
+    review.
   _Depends on: 16._
+
+Not phase 2, noted so they aren't lost:
+- KFMRH, the Euler operator that makes a through-hole, belongs with the first
+  construction that needs a genus above zero.
+- Checking that p-curves match their 3D curves within tolerance is tolerant
+  modeling, not exact arithmetic.
+- Simulation of Simplicity waits for intersection curves, as design.md says.
 
 ---
 
