@@ -18,6 +18,8 @@
   task not done.
 - After opening or updating a PR, check CI before reporting the task done.
 - Assign the PRs you open for me to `gpullela`.
+- No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no
+  "Generated with" footer, no session link.
 - If your branch falls behind main, merge main into it and resolve any
   conflicts. Say so in the PR.
 
