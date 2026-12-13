@@ -113,7 +113,7 @@ compatibility obligations. Split in two to keep each review small:
   tests: build → serialize → deserialize → `validate()` → compare.
   _Depends on: 10, 11a._
 
-- [ ] **12. Construct a box.**
+- [x] **12. Construct a box.**
   Build a box (8 vertices, 12 edges, 6 faces) purely through Euler
   operators — no direct handle manipulation. `validate()` it, round-trip it
   through JSON. First end-to-end proof the stack composes.
