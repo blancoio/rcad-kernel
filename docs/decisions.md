@@ -1320,6 +1320,8 @@ P4-5 part 2, finding surface creases.
 - The undefined rule is the shared `normal_is_undefined` with a caller-supplied `NormalScale`. Rejected: a private `16 EPS` rule on unit partials, which would disagree with task 29 and P4-6 near a pole.
 - Detection is on `dyn Surface`, as for curves (PR #154). Rejected: `NurbsSurface` only, which surfaces stored as other types could not use.
 
+Edit (2026-12-13): the owner kept one-sided normals for surface creases, not tangents. The plan's dependency line for P4-5 now names task 28, whose `insert_knot_u` and `insert_knot_v` part 3 uses.
+
 ## PR #159 — 2026-12-13
 
 P4-5 part 3, cutting surfaces at creases.
