@@ -930,3 +930,13 @@ plan.md takes phase 5's first version from docs/drafts/phase-5.md, at the owner'
 - Only stages 0 to 3 go in. Rejected: the later stages too, which need spheres, cones, tori, splines in STEP and real files, and can't be sized yet.
   Revisit: when P5-72 is done.
 - The shared tasks T3, G1, G2, M1, S8, S9 and V2 go in with it. Rejected: leaving them in the drafts, where phase 5 would depend on tasks that aren't in the queue.
+
+## PR #112 — 2026-12-13
+
+Task 26, second half.
+- Unclamped curves come in through `from_unclamped`, which accepts a knot repeated any number of times at an end or outside the domain, and drops control points with no effect inside it. Rejected: refusing such knots, since ordinary unclamped input has points to drop anyway; and converting in `KnotVector::new`, which has no control points.
+- An empty domain there is its own error, `EmptyDomain`. Rejected: `NotClamped`, which tells a caller of the unclamped constructor that the input isn't clamped.
+- `restrict` and `from_unclamped` drop control points that don't act on the range before inserting. Rejected: inserting into the whole curve and then cutting, which fails more often for weights far apart.
+- `split` inserts once and cuts two copies, so both pieces share the cut point and any weight scaling. Rejected: two calls of `restrict`, which could scale them differently.
+- `WeightsTooFarApart` can come from a weight that the cut would drop. Rejected for now: checking only the weights that are kept. It needs a subnormal weight beside one above about `f64::MAX / 2^52`.
+  Revisit: if a real file hits it.

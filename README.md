@@ -46,7 +46,7 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves with knot insertion, and the solver for fitting. Surfaces and fitting itself come next | Phase 3 |
+| 🚧 | NURBS curves with knot insertion and splitting, and the solver for fitting. Surfaces and fitting itself come next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (first task done) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
@@ -151,7 +151,7 @@ flowchart LR
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
-    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>knot insertion<br/>p-curves: NurbsCurve2"]
+    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>knot insertion, splitting<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
@@ -172,7 +172,7 @@ flowchart LR
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve |
-| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives and knot insertion |
+| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives, knot insertion and splitting |
 | [`fit`](crates/fit) 🚧 | Groundwork for fitting splines to points: parameters, the least-squares solver and its checks. No fitting function yet |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |

@@ -49,6 +49,35 @@ impl NurbsCurve {
         })
     }
 
+    /// The clamped curve with the shape and the parameter of an unclamped
+    /// one, to within rounding. `knots` is any non-decreasing list of
+    /// `points.len() + degree + 1` knots, such as a uniform or periodic one,
+    /// and the curve's domain is
+    /// `[knots[degree], knots[points.len()]]`. Input that is already clamped
+    /// comes back exactly.
+    ///
+    /// A control point that has no effect inside the domain is dropped, so
+    /// the knot at an end of the domain may be repeated any number of times,
+    /// and so may those outside it. If a new weight would be subnormal, all
+    /// weights are first scaled by 2^52, which leaves the curve alone.
+    ///
+    /// Checks, in this order: the degree, the number of knots, their size
+    /// and their order, as [`KnotVector::new`] does; that the domain is not
+    /// empty ([`NurbsError::EmptyDomain`]); that no knot strictly inside it is
+    /// repeated more than `degree` times; then the control points and
+    /// weights, as [`new`](Self::new) does. Indices in errors are those of the
+    /// input. Last, it can fail with [`NurbsError::WeightsTooFarApart`].
+    pub fn from_unclamped(
+        degree: usize,
+        knots: Vec<f64>,
+        points: Vec<Point3>,
+        weights: Vec<f64>,
+    ) -> Result<Self, NurbsError> {
+        Ok(Self {
+            core: Core::from_unclamped(degree, knots, points, weights)?,
+        })
+    }
+
     pub fn degree(&self) -> usize {
         self.core.knots().degree()
     }
@@ -94,6 +123,40 @@ impl NurbsCurve {
     pub fn insert_knot(&self, u: f64, times: usize) -> Result<Self, NurbsError> {
         Ok(Self {
             core: self.core.insert_knot(u, times)?,
+        })
+    }
+
+    /// The part of the curve before `u` and the part after it. Each keeps
+    /// the curve's parameter: the first is over `[start, u]`, the second over
+    /// `[u, end]`, and the knots between are kept exactly. The first piece's
+    /// last control point and weight are the second's first, bit for bit.
+    ///
+    /// Shape, derivatives and weights are kept as
+    /// [`insert_knot`](Self::insert_knot) keeps them; a scaling of the
+    /// weights is the same in both pieces.
+    ///
+    /// Fails if `u` is not strictly inside the domain
+    /// ([`NurbsError::KnotNotInside`]), or with
+    /// [`NurbsError::WeightsTooFarApart`].
+    pub fn split(&self, u: f64) -> Result<(Self, Self), NurbsError> {
+        let (before, after) = self.core.split(u)?;
+        Ok((Self { core: before }, Self { core: after }))
+    }
+
+    /// The part of the curve over `range`, as a clamped curve with `range` as
+    /// its domain. The parameter is kept, and so are the knots inside the
+    /// range, exactly. The whole domain gives the same curve exactly.
+    ///
+    /// Shape, derivatives and weights are kept as
+    /// [`insert_knot`](Self::insert_knot) keeps them; only weights that act
+    /// on the range count.
+    ///
+    /// Fails if an end of `range` is outside the domain
+    /// ([`NurbsError::ParameterOutOfDomain`], the start checked first), or
+    /// with [`NurbsError::WeightsTooFarApart`].
+    pub fn restrict(&self, range: ParameterRange) -> Result<Self, NurbsError> {
+        Ok(Self {
+            core: self.core.restrict(range)?,
         })
     }
 

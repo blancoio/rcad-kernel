@@ -10,16 +10,8 @@ const SUBNORMAL_TO_NORMAL: f64 = 4_503_599_627_370_496.0;
 
 impl<P: Coords<N>, const N: usize> Core<P, N> {
     /// The same curve with `u` added `times` times to its knots.
-    ///
-    /// Each insertion replaces the control points between those that keep
-    /// their full influence. A new one lies between two old neighbours, so
-    /// both its coordinates and its weight are kept between theirs, which
-    /// also means that nothing overflows.
     pub(crate) fn insert_knot(&self, u: f64, times: usize) -> Result<Self, NurbsError> {
-        let domain = self.knots().domain();
-        if !(domain.start() < u && u < domain.end()) {
-            return Err(NurbsError::KnotNotInside { knot: u, domain });
-        }
+        self.check_inside(u)?;
         let p = self.knots().degree();
         let multiplicity = self.knots().multiplicity(u).saturating_add(times);
         if multiplicity > p {
@@ -29,33 +21,110 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
                 max: p,
             });
         }
-        match self.insert_with(self.weights().to_vec(), u, times) {
-            Err(NurbsError::WeightsTooFarApart) => {
-                // A common factor on the weights leaves the curve alone, and
-                // a power of two leaves their digits alone.
-                let scaled = self.weights().iter().map(|w| w * SUBNORMAL_TO_NORMAL);
-                let scaled: Vec<f64> = scaled.collect();
-                if scaled.iter().all(|w| w.is_finite()) {
-                    self.insert_with(scaled, u, times)
-                } else {
-                    Err(NurbsError::WeightsTooFarApart)
-                }
-            }
-            done => done,
+        Parts::of(self)
+            .with_normal_weights(|parts| parts.insert(u, times))?
+            .build()
+    }
+
+    /// Fails unless `u` is strictly inside the domain.
+    pub(crate) fn check_inside(&self, u: f64) -> Result<(), NurbsError> {
+        let domain = self.knots().domain();
+        if domain.start() < u && u < domain.end() {
+            Ok(())
+        } else {
+            Err(NurbsError::KnotNotInside { knot: u, domain })
+        }
+    }
+}
+
+/// A curve's knots, points and weights, taken apart to be changed. The knots
+/// need not be clamped. There are always `points.len() + degree + 1` of them,
+/// non-decreasing, and the curve they define is the one over
+/// `[knots[degree], knots[points.len()]]`, which is not empty.
+#[derive(Clone)]
+pub(crate) struct Parts<P> {
+    pub(crate) degree: usize,
+    pub(crate) knots: Vec<f64>,
+    pub(crate) points: Vec<P>,
+    pub(crate) weights: Vec<f64>,
+}
+
+impl<P> Parts<P> {
+    pub(crate) fn of<const N: usize>(core: &Core<P, N>) -> Self
+    where
+        P: Coords<N>,
+    {
+        Self {
+            degree: core.knots().degree(),
+            knots: core.knots().as_slice().to_vec(),
+            points: core.points().to_vec(),
+            weights: core.weights().to_vec(),
         }
     }
 
-    /// [`insert_knot`](Self::insert_knot) with `weights` in place of the
-    /// curve's own. `u` is inside the domain and there is room for it. Fails
-    /// with `WeightsTooFarApart` if a new weight is subnormal, where rounding
-    /// it would change the curve.
-    fn insert_with(&self, mut weights: Vec<f64>, u: f64, times: usize) -> Result<Self, NurbsError> {
-        let p = self.knots().degree();
-        let mut t = self.knots().as_slice().to_vec();
-        let mut points = self.points().to_vec();
+    /// The curve, once the knots are clamped.
+    pub(crate) fn build<const N: usize>(self) -> Result<Core<P, N>, NurbsError>
+    where
+        P: Coords<N>,
+    {
+        let knots = KnotVector::new(self.degree, self.knots)?;
+        Core::new(knots, self.points, self.weights)
+    }
+
+    /// `change` applied to these parts. If that fails because a new weight
+    /// would be subnormal, it is applied to the same curve with all weights
+    /// scaled up, if there is room for that.
+    pub(crate) fn with_normal_weights(
+        mut self,
+        change: impl Fn(&mut Self) -> Result<(), NurbsError>,
+    ) -> Result<Self, NurbsError>
+    where
+        P: Clone,
+    {
+        let mut changed = self.clone();
+        match change(&mut changed) {
+            Err(NurbsError::WeightsTooFarApart) => {
+                // A common factor on the weights leaves the curve alone, and
+                // a power of two leaves their digits alone.
+                for w in &mut self.weights {
+                    *w *= SUBNORMAL_TO_NORMAL;
+                }
+                if !self.weights.iter().all(|w| w.is_finite()) {
+                    return Err(NurbsError::WeightsTooFarApart);
+                }
+                change(&mut self)?;
+                Ok(self)
+            }
+            done => done.map(|()| changed),
+        }
+    }
+
+    /// Adds `u` to the knots `times` times. `u` must be in the domain, ends
+    /// included, and end up there at most `degree` times.
+    ///
+    /// Each insertion replaces the control points between those that keep
+    /// their full influence. A new one lies between two old neighbours, so
+    /// both its coordinates and its weight are kept between theirs, which
+    /// also means that nothing overflows.
+    ///
+    /// Fails with `WeightsTooFarApart` if a new weight is subnormal, where
+    /// rounding it would change the curve. The parts are then half changed.
+    pub(crate) fn insert<const N: usize>(&mut self, u: f64, times: usize) -> Result<(), NurbsError>
+    where
+        P: Coords<N>,
+    {
+        let p = self.degree;
+        let Self {
+            knots: t,
+            points,
+            weights,
+            ..
+        } = self;
         for _ in 0..times {
             // `t[span] <= u < t[span + 1]`, and `u` is already there
-            // `span + 1 - below` times, less than `p`.
+            // `span + 1 - below` times, less than `p`. `span >= p`, since
+            // `t[p] <= u`, and `below <= points.len()`, since
+            // `u <= t[points.len()]`.
             let span = t.partition_point(|&k| k <= u) - 1;
             let below = t.partition_point(|&k| k < u);
             // New point `i` blends old points `i - 1` and `i`, for `i` in
@@ -65,10 +134,12 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
             let mut new_weights = Vec::with_capacity(last - first + 1);
             for i in first..=last {
                 // `t[i] < u < t[i + p]`: `i < below`, and `i + p > span`.
-                let width = t[i + p] - t[i];
+                // Each share is divided as a `Wide`, since a quotient of tiny
+                // parameters can be too small for an `f64`.
+                let width = Wide::of(t[i + p] - t[i]);
                 let (w0, w1) = (weights[i - 1], weights[i]);
-                let low = Wide::of(w0).mul(Wide::of((t[i + p] - u) / width));
-                let high = Wide::of(w1).mul(Wide::of((u - t[i]) / width));
+                let low = Wide::of(w0).mul(Wide::of(t[i + p] - u).div(width));
+                let high = Wide::of(w1).mul(Wide::of(u - t[i]).div(width));
                 let sum = low.add(high);
                 let w = between(sum.to_f64(), w0, w1);
                 if w0 != w1 && w < f64::MIN_POSITIVE {
@@ -85,7 +156,7 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
             weights.splice(first..last, new_weights);
             t.insert(span + 1, u);
         }
-        Self::new(KnotVector::new(p, t)?, points, weights)
+        Ok(())
     }
 }
 
