@@ -440,17 +440,6 @@ is not found; a knot at the cusp makes it a break. Rounding in stored control
 points can make a smooth join look creased at the default angle, for example a
 small circle far from the origin: such data needs a larger crease angle.
 
-For a surface, `find_surface_creases(&surface, crease_angle, &scale, tolerance)`
-tests its `u` and `v` break lines. A line is sampled 8 times per span between
-the breaks of the other parameter (`CREASE_SAMPLES_PER_SPAN`), and the angle
-is the largest between the unit normals on the two sides; a crease that falls
-between samples is not seen. It is the normals that count, so a break that only
-shears the parameters of a smooth surface is no crease. A sample whose normal
-is undefined (`scale` and `tolerance.linear()` decide, as for a surface's
-normal) is left out and counted in `skipped`. Each `SurfaceCrease` names the
-direction, the parameter of the line, the angle, and where along it the angle
-was first met.
-
 ```rust
 use geometry::Point3;
 use nurbs::{KnotVector, NurbsCurve, find_creases};
@@ -474,6 +463,23 @@ assert_eq!(creases[0].parameter, 1.0);
 assert_eq!(corner.split_at_creases(tol.angular(), tol)?.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+For a surface, `find_surface_creases(&surface, crease_angle, &scale, tolerance)`
+tests its `u` and `v` break lines. A line is sampled 8 times per span between
+the breaks of the other parameter (`CREASE_SAMPLES_PER_SPAN`), and the angle
+is the largest between the unit normals on the two sides; a crease that falls
+between samples is not seen. It is the normals that count, so a break that only
+shears the parameters of a smooth surface is no crease. A sample whose normal
+is undefined (`scale` and `tolerance.linear()` decide, as for a surface's
+normal) is left out and counted in `skipped`. Each `SurfaceCrease` names the
+direction, the parameter of the line, the angle, and where along it the angle
+was first met.
+
+`surface.split_at_creases(crease_angle, &scale, tolerance)` cuts along every
+crease it finds, and returns `out[i][j]`: strip `i` in `u`, piece `j` of it in
+`v`. A crease that covers only part of its line cuts along the whole line, so
+that every piece is a rectangle in the parameters. `split_at_u(u)` and
+`split_at_v(v)` make one cut, and the two parts share a row of control points.
 
 ## NURBS surfaces
 

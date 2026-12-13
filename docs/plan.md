@@ -1335,7 +1335,7 @@ holds.
   - **Boundaries:** 24 to 25 succeeds; 25 to 26 is an error.
   _Depends on: 26, P4-3._
 
-- [ ] **P4-5. Creases.** _Decision._
+- [x] **P4-5. Creases.** _Decision._
   - Find the breaks of a curve where the two one-sided tangents meet at or above
     the crease angle, and split there. For a surface, the same for its `u` and
     `v` breaks.

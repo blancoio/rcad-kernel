@@ -1,6 +1,6 @@
 //! Creases: the breaks of a curve where its two sides meet at a sharp angle.
 
-use crate::{NurbsCurve, NurbsError};
+use crate::{NurbsCurve, NurbsError, NurbsSurface};
 use geometry::{Curve, GeometryError, NormalScale, Side, Surface, Vector3, normal_is_undefined};
 use numeric::Tolerance;
 use std::f64::consts::PI;
@@ -290,4 +290,54 @@ pub fn find_surface_creases(
         }
     }
     Ok(found)
+}
+
+impl NurbsSurface {
+    /// Cuts the surface along its [`find_surface_creases`] into pieces that
+    /// are smooth across their edges, as far as the sampling shows. The result
+    /// is `out[i][j]`: strip `i` in `u`, and in it piece `j` in `v`, each over
+    /// its own part of the original parameters. With no crease the result is
+    /// one strip of one piece, equal to the surface.
+    ///
+    /// The creases are found once, on the whole surface. A crease that covers
+    /// only part of its line cuts along the whole line, so that every piece
+    /// is a rectangle in the parameters.
+    ///
+    /// Fails as [`find_surface_creases`] does, and with the errors of
+    /// [`split_at_u`](Self::split_at_u) wrapped in [`CreaseError::Nurbs`].
+    pub fn split_at_creases(
+        &self,
+        crease_angle: f64,
+        scale: &NormalScale,
+        tol: Tolerance,
+    ) -> Result<Vec<Vec<Self>>, CreaseError> {
+        let found = find_surface_creases(self, crease_angle, scale, tol)?.creases;
+        let lines = |d: SurfaceDirection| {
+            found
+                .iter()
+                .filter(move |c| c.direction == d)
+                .map(|c| c.parameter)
+        };
+        let mut strips = Vec::new();
+        let mut rest = self.clone();
+        for u in lines(SurfaceDirection::U) {
+            let (head, tail) = rest.split_at_u(u)?;
+            strips.push(head);
+            rest = tail;
+        }
+        strips.push(rest);
+        let mut out = Vec::new();
+        for strip in strips {
+            let mut row = Vec::new();
+            let mut rest = strip;
+            for v in lines(SurfaceDirection::V) {
+                let (head, tail) = rest.split_at_v(v)?;
+                row.push(head);
+                rest = tail;
+            }
+            row.push(rest);
+            out.push(row);
+        }
+        Ok(out)
+    }
 }

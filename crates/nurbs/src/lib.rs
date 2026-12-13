@@ -39,7 +39,9 @@
 //! `find_creases` finds the breaks of a curve where the two sides meet at a
 //! sharp angle, and `split_at_creases` cuts the curve there.
 //! `find_surface_creases` does the same for the `u` and `v` breaks of a
-//! surface, by the angle between the normals on the two sides.
+//! surface, by the angle between the normals on the two sides; `split_at_u`
+//! and `split_at_v` cut a surface in two, and its `split_at_creases` cuts it
+//! along every crease.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -83,6 +85,7 @@ mod restrict;
 mod reverse;
 mod shared;
 mod surface;
+mod surface_split;
 mod wide;
 mod with_start;
 
