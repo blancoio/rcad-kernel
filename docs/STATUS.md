@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 13 of 14 tasks done. Shapes can report
+- [x] Phase 3, NURBS and fitting: 14 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -36,7 +36,8 @@ stands is in [usage.md](usage.md).
   saves and loads, bit for bit for the splines. The largest difference in
   curvature between two surfaces along a shared boundary can be measured at sample
   points. A surface can be fitted to a grid of points, on given knots or to a
-  tolerance. Next: a corpus of hard inputs for fitting
+  tolerance. A corpus of hard inputs for fitting records what the fits do now,
+  wrong answers included
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -63,7 +64,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1396 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1406 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not

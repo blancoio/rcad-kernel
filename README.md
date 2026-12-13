@@ -46,7 +46,7 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
+| ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the empty `kernel` crate and test bodies | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
@@ -198,7 +198,7 @@ Every crate sets `publish = false`; none is released. Planned crates: `construct
 ```mermaid
 flowchart LR
     p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates ✅"]
-    p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
+    p1 --> p3["Phase 3<br/>NURBS and fitting ✅"]
     p1 --> shared["Shared tracks<br/>tolerance, topology, geometry 🚧"]
     shared --> p4
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
@@ -209,10 +209,9 @@ flowchart LR
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phases 1 and 2 and the STEP track are done (✅). Phases 3 and 4 and the shared
-tracks are in progress (🚧): phase 3 and the shared tracks run side by side,
-and phase 4 has all its tasks planned but only groundwork started. Phase 5 is
-planned (🔜) and not started.
+Phases 1, 2 and 3 and the STEP track are done (✅). Phase 4 and the shared
+tracks are in progress (🚧): phase 4 has all its tasks planned but only
+groundwork started. Phase 5 is planned (🔜) and not started.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
