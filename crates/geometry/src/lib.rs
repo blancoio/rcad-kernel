@@ -58,7 +58,7 @@ pub use normal_curvatures::NormalCurvatures;
 pub use normal_rule::{NormalScale, normal_is_undefined};
 pub use parameter_range::ParameterRange;
 pub use parameter_space::{Point2, Vector2};
-pub use pcurve::{ClosedFormPcurve, PcurveError, closed_form_pcurve};
+pub use pcurve::{ANGLE_GRID, ClosedFormPcurve, PcurveError, closed_form_pcurve, on_angle_grid};
 pub use plane::Plane;
 pub use side::Side;
 pub use surface::Surface;

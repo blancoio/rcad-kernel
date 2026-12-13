@@ -7,8 +7,8 @@
 //! import and the booleans share one answer.
 
 use crate::{
-    Circle, Circle2, Curve, Curve2, Ellipse, Ellipse2, GeometryError, Line, Line2, Plane, Point2,
-    Surface, Vector2, Winding,
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
+    Plane, Point2, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::fmt;
@@ -100,6 +100,19 @@ impl std::error::Error for PcurveError {
 ///   if the axes are exactly square. Seen nearly edge-on its two axes are
 ///   nearly parallel, and the error is that of [`Ellipse2::new`].
 ///
+/// - A [`Line`] on a [`Cylinder`] is a [`Line2`] along `v` at a fixed `u`:
+///   the cylinder's `u` is the angle about its axis from its frame's x axis,
+///   in `(-π, π]`, and `v` the height. It cannot lie if it is exactly square
+///   to the axis. The line's own point decides `u`, and the radius is not
+///   read.
+/// - A [`Circle`] on a cylinder is a [`Line2`] along `u` at a fixed `v`, with
+///   velocity exactly `1` if the circle's axis faces the cylinder's and `-1`
+///   if it faces against it. It cannot lie if the axes are exactly square.
+///   Its `u` is [on the angle grid](on_angle_grid), so that a closed circle
+///   whose domain is on the grid has a p-curve that spans exactly one turn.
+/// - An [`Ellipse`] on a cylinder is a sinusoid in `(u, v)`, which has no
+///   closed form here: `NoClosedForm`.
+///
 /// `tolerance` is used only by [`Ellipse2::new`].
 ///
 /// Order of errors: an unknown curve kind, then an unknown surface kind, then
@@ -111,8 +124,12 @@ pub fn closed_form_pcurve(
     tolerance: Tolerance,
 ) -> Result<ClosedFormPcurve, PcurveError> {
     let curve = Shape::of(curve).ok_or(PcurveError::NoClosedForm)?;
-    if let Some(plane) = surface.as_any().downcast_ref::<Plane>() {
+    let any = surface.as_any();
+    if let Some(plane) = any.downcast_ref::<Plane>() {
         return on_plane(curve, plane, tolerance);
+    }
+    if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
+        return on_cylinder(curve, cylinder);
     }
     Err(PcurveError::NoClosedForm)
 }
@@ -146,7 +163,7 @@ fn on_plane(
     tolerance: Tolerance,
 ) -> Result<ClosedFormPcurve, PcurveError> {
     let c = plane.frame();
-    let project = |v: crate::Vector3| Vector2::new(v.dot(c.x_axis()), v.dot(c.y_axis()));
+    let project = |v: Vector3| Vector2::new(v.dot(c.x_axis()), v.dot(c.y_axis()));
     match curve {
         Shape::Line(line) => {
             let offset = line.origin() - c.origin();
@@ -207,5 +224,67 @@ fn on_plane(
                 tolerance,
             )?))
         }
+    }
+}
+
+/// The angle of `offset` about `frame`'s z axis, from its x axis, in
+/// `(-π, π]`. Negative zero is made zero, so that a domain starts at `0.0`.
+fn angle(frame: &Frame, offset: Vector3) -> f64 {
+    offset.dot(frame.y_axis()).atan2(offset.dot(frame.x_axis())) + 0.0
+}
+
+/// The step to which the angles of circles are rounded: 2^-47 rad, about
+/// 7e-15 rad, which moves a point on a circle of a kilometre by under 1e-8
+/// mm. The `f64` nearest 2π is a whole number of these steps.
+///
+/// Sums of grid values are exact while `|o| + |a| + TAU < 64` for the
+/// operands `o` and `a`: every value is then a multiple of 2^-47 below 2^6,
+/// which needs at most 53 bits. So a closed circle's p-curve on a cylinder
+/// spans exactly `TAU`, and a domain of one turn that starts on the grid
+/// holds it.
+pub const ANGLE_GRID: f64 = 1.0 / 140_737_488_355_328.0;
+
+/// `angle` rounded to the nearest multiple of [`ANGLE_GRID`], half a step
+/// rounding away from zero. NaN and the infinities come back unchanged, and
+/// so does the sign of a zero.
+pub fn on_angle_grid(angle: f64) -> f64 {
+    (angle / ANGLE_GRID).round() * ANGLE_GRID
+}
+
+/// Rows 4 to 6. On a cylinder `u` is the angle about the axis and `v` the
+/// height, so a line along the axis keeps its `u`, and a circle about the axis
+/// its `v`.
+fn on_cylinder(curve: Shape<'_>, cylinder: &Cylinder) -> Result<ClosedFormPcurve, PcurveError> {
+    let c = cylinder.frame();
+    match curve {
+        Shape::Line(line) => {
+            let rise = line.direction().dot(c.z_axis());
+            if rise == 0.0 {
+                return Err(PcurveError::CannotLie);
+            }
+            let offset = line.origin() - c.origin();
+            Ok(ClosedFormPcurve::Line(Line2::new(
+                Point2::new(angle(c, offset), offset.dot(c.z_axis())),
+                Vector2::new(0.0, rise),
+                line.domain(),
+            )?))
+        }
+        Shape::Circle(circle) => {
+            let f = circle.frame();
+            let facing = f.z_axis().dot(c.z_axis());
+            if facing == 0.0 {
+                return Err(PcurveError::CannotLie);
+            }
+            let turn = if facing > 0.0 { 1.0 } else { -1.0 };
+            Ok(ClosedFormPcurve::Line(Line2::new(
+                Point2::new(
+                    on_angle_grid(angle(c, f.x_axis())),
+                    (f.origin() - c.origin()).dot(c.z_axis()),
+                ),
+                Vector2::new(turn, 0.0),
+                circle.domain(),
+            )?))
+        }
+        Shape::Ellipse(_) => Err(PcurveError::NoClosedForm),
     }
 }
