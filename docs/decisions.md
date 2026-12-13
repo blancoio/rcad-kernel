@@ -1219,3 +1219,9 @@ Task 33, last part: the hard-input corpus for fitting. Task 33 is complete.
 
 A free halfedge among those an Euler operator moves.
 - It is refused before anything changes, by the function that collects the halfedges. Rejected: undoing the change after the error, which needs the inverse of each half-done step; and leaving it to B3, since the operators promise today that a failure changes nothing.
+
+## PR #145 — 2026-12-13
+
+P4-2, reversal.
+- A reversed knot is `fl(fl(a + b) - k)`, with the end knots copied. Rejected: `a + (b - k)`, which is not exact on a domain `[-c, c]` and is not what a caller gets from `a + b - t`; and computing the ends, which can move the domain by an ulp.
+- Knots whose order rounding loses are an error, `KnotsCollide`, naming the input pair. Rejected: nudging them apart, which moves a parameter silently; and merging them, which raises a multiplicity and changes the curve. Rejected too: naming the images, which a caller cannot tie to its curve.

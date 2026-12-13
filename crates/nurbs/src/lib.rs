@@ -30,6 +30,8 @@
 //! [`NurbsCurve::from_line_on_plane`] and [`NurbsCurve::from_circle_on_plane`]
 //! also give the p-curve on a plane, at the same parameter.
 //!
+//! `reversed` turns a curve round on its own domain.
+//!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
 //! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
@@ -66,6 +68,7 @@ mod error;
 mod insert;
 mod knots;
 mod restrict;
+mod reverse;
 mod shared;
 mod surface;
 mod wide;
