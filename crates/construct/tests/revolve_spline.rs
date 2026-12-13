@@ -4,7 +4,7 @@
 //! own points, the half circle and torus equations, and the turn circle's
 //! spline from `NurbsCurve::from_circle`.
 
-use construct::{ConstructError, RevolvedSurface, Revolution, revolve_spline};
+use construct::{ConstructError, Revolution, RevolvedSurface, revolve_spline};
 use geometry::{Circle, Frame, GeometryError, ParameterRange, Point3, Surface, Vector3};
 use numeric::Tolerance;
 use nurbs::{AngleMap, KnotVector, NurbsCurve, NurbsSurface};
@@ -212,9 +212,9 @@ fn assert_turned_profile(
                 .map
                 .apply(t, theta)
                 .unwrap_or_else(|e| panic!("apply({t}, {theta}) failed: {e:?}"));
-            let got = surface
-                .evaluate(u, v)
-                .unwrap_or_else(|e| panic!("evaluate({u}, {v}) for t = {t}, theta = {theta}: {e:?}"));
+            let got = surface.evaluate(u, v).unwrap_or_else(|e| {
+                panic!("evaluate({u}, {v}) for t = {t}, theta = {theta}: {e:?}")
+            });
             let expected = rotate(profile(t), w.origin, w.z, theta);
             assert_close(
                 pt(got),
@@ -342,7 +342,14 @@ fn every_point_is_the_profile_turned_by_the_angle() {
             let rev = revolve(&profile, &w, angle);
             assert!(matches!(rev.surface, RevolvedSurface::Spline(_)));
             assert_eq!(rev.deviation, 0.0);
-            assert_turned_profile(&rev, &on_profile(&profile), domain_of(&profile), &w, angle, size);
+            assert_turned_profile(
+                &rev,
+                &on_profile(&profile),
+                domain_of(&profile),
+                &w,
+                angle,
+                size,
+            );
         }
     }
 }
@@ -395,10 +402,20 @@ fn an_offset_from_the_profile_plane_under_the_tolerance_is_revolved_as_given() {
     let w = world(&placements()[0], 0.0);
     for angle in [1.0, TAU] {
         let rev = revolve(&profile, &w, angle);
-        assert_turned_profile(&rev, &on_profile(&profile), domain_of(&profile), &w, angle, 5.0);
+        assert_turned_profile(
+            &rev,
+            &on_profile(&profile),
+            domain_of(&profile),
+            &w,
+            angle,
+            5.0,
+        );
         let surface = surface_of(&rev);
         let nv = profile.control_points().len();
-        assert_eq!(bits(&surface.control_points()[..nv]), bits(profile.control_points()));
+        assert_eq!(
+            bits(&surface.control_points()[..nv]),
+            bits(profile.control_points())
+        );
     }
 }
 
@@ -490,7 +507,9 @@ fn the_map_refuses_an_angle_outside_the_turn() {
         assert!(
             matches!(
                 rev.map.apply(3.0, bad),
-                Err(ConstructError::Geometry(GeometryError::ParameterOutOfDomain { .. }))
+                Err(ConstructError::Geometry(
+                    GeometryError::ParameterOutOfDomain { .. }
+                ))
             ),
             "angle {bad}"
         );
@@ -1011,7 +1030,14 @@ fn random_weighted_splines_from_a_fixed_seed() {
         let surface = surface_of(&rev);
         let nv = profile.control_points().len();
         let size = size_of(&profile, &w);
-        assert_turned_profile(&rev, &on_profile(&profile), domain_of(&profile), &w, angle, size);
+        assert_turned_profile(
+            &rev,
+            &on_profile(&profile),
+            domain_of(&profile),
+            &w,
+            angle,
+            size,
+        );
         assert_eq!(
             bits(&surface.control_points()[..nv]),
             bits(profile.control_points()),
