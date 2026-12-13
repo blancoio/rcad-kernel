@@ -991,7 +991,8 @@ The row of the net at `u = 0` is the profile's control points, bit for bit. A
 full turn closes to rounding.
 
 `RevolutionMap::apply(t, angle)` gives the surface's `(u, v)` for the profile's
-point at `t`, turned by `angle`. It fails for an angle outside `[0, turn]`.
+point at `t`, turned by `angle`. It fails for an angle outside `[0, turn]`,
+and for a circle, whose `t` is its angle, for a `t` off the arc.
 `collapsed` says which ends of the profile, less than the linear tolerance from
 the axis, make a side of the surface a single point: a cone's apex, or the poles
 of a sphere. The surface is not moved onto the axis. For a line within the

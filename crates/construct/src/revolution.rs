@@ -96,11 +96,15 @@ impl RevolutionMap {
     /// The surface's `(u, v)` for the profile's point at parameter `t`, turned
     /// by `angle` radians, from 0 (the profile) to the angle revolved.
     ///
-    /// `t` is not checked: it is the profile's parameter, and the surface
-    /// refuses a `v` outside its domain when evaluated.
+    /// For a line or a spline `t` is not checked: it is the profile's
+    /// parameter, and the surface refuses a `v` outside its domain when
+    /// evaluated. For a circle `t` is its angle, which the map turns into its
+    /// spline's parameter, so it must be on the arc.
     ///
     /// Fails with `Geometry(ParameterOutOfDomain)`, whose domain is the turn,
-    /// if `angle` is NaN or outside it. Both ends are inside.
+    /// if `angle` is NaN or outside it; then, for a circle, with the same error,
+    /// whose domain is the circle's, if `t` is NaN or off the arc. Both ends of
+    /// each are inside.
     pub fn apply(&self, t: f64, angle: f64) -> Result<(f64, f64), ConstructError> {
         self.turn.check(angle)?;
         Ok(match self.kind {

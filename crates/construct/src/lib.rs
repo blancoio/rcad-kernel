@@ -16,7 +16,7 @@
 //! turn spline's own parameter (see `nurbs::AngleMap`), and `v` along the
 //! profile. A [`RevolutionMap`] says where the turned profile lies, and
 //! [`CollapsedSides`] which ends of the profile are on the axis.
-
+//!
 //! # Example
 //!
 //! An arc of radius 2 and 1.5 rad, pushed 3 mm along a slanted direction, is a
