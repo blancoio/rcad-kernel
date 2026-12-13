@@ -762,7 +762,7 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 - "Equal body" in the round-trip test: under the same stable IDs, the same entities of each kind; every link the same (outgoing halfedges and loops' first halfedges compared by what they must satisfy, since any of several is right); vertex positions bit for bit; curves, p-curves and surface frames and radii within 1e-12; surface domains not compared, since the file has none, but every p-curve end lies in its surface's domain.
 - usage.md's Reading STEP example cannot run as a `topology` doctest, so it is a `text` block there and runs from the `step` crate docs; `tests/usage.rs` keeps the copies equal. Rejected: an `ignore` block, which shows as a skipped test.
 
-## PR #TBD — 2026-12-12
+## PR #90 — 2026-12-12
 
 Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solver shapes, two mutation-test gaps.
 - De Boor keeps its step as written while the smallest local weight is at least 2^-500; below that, local weights are divided by their largest and each step is formed from its two weights divided by the larger (a step with both at 0 takes `beta = alpha`). Rejected: always scaling, which changed bits for ordinary weights (the hybrid matched the old code bit for bit on 814k points, weights 1e-100 to 1e100); and rejecting small weights at construction, since the curve is well defined.
