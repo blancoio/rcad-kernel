@@ -1,10 +1,9 @@
 //! Behaviour of `Body::remove_face` (B3 part 1), through the public API only.
 //! Written before the code.
 //!
-//! Every count below is an oracle of spec section 4, worked out from the
-//! definition of what survives a removal and checked by `counts.py` in exact
-//! fractions, never read from the body under test. Counts are (V, E, F, L, S,
-//! B, Hl, Hf): vertices, edges, faces, loops, shells, free cycles, halfedges on
+//! Every count below is worked out by hand from the definition of what
+//! survives a removal, never read from the body under test. Counts are
+//! (V, E, F, L, S, B, Hl, Hf): vertices, edges, faces, loops, shells, free cycles, halfedges on
 //! loops, free halfedges. G is 0 for every body here, so
 //! V - E + F + B - (L - F) - 2S = 0 must hold in each row, and `counts` checks
 //! it with B found by walking free `next` cycles, never taken from the body.
@@ -329,7 +328,7 @@ fn cylinder_faces(body: &Body) -> (Handle<Face>, Handle<Face>, Handle<Face>) {
 }
 
 /// The body of a test body, after checking that its starting counts are the
-/// facts the test body states (spec section 4: before removing anything).
+/// facts the test body states (before removing anything).
 /// `Facts` has no shells, free cycles or halfedge split; those are the hand
 /// numbers each test asserts next.
 fn checked(made: TestBody) -> Body {
@@ -361,7 +360,7 @@ fn blind_hole() -> (Body, Handle<Face>, Handle<Face>, Handle<Face>) {
         radius: 2.0,
         depth: 4.0,
     };
-    // Checked against facts first: 10 15 8 9 (spec section 4, blind hole).
+    // Checked against facts first: 10 15 8 9.
     let body = checked(block_with_blind_hole([10.0; 3], hole, &world(), tol()).unwrap());
     let top = block_face(&body, Side::Top);
     let mut wall = None;
@@ -396,7 +395,7 @@ struct Pillow {
     da: Handle<HalfEdge>,
 }
 
-/// Two square faces sharing four edges: 4 4 2 2 1 (oracle/counts.py pillow).
+/// Two square faces sharing four edges: 4 4 2 2 1.
 fn pillow() -> Pillow {
     let (mut body, outer) = seed();
     let ab = mev(&mut body, Corner::LoneVertex(outer), A, B);
@@ -427,8 +426,7 @@ struct Pyramid {
 }
 
 /// A square pyramid, 5 8 5 5 1, apex of degree 4. Opposite triangles are
-/// ab-cd and bc-da. (oracle/counts.py pyramid, whose tri0..tri3 are ab, bc,
-/// cd, da.) The old face of the pillow becomes the triangle da.
+/// ab-cd and bc-da. The old face of the pillow becomes the triangle da.
 fn pyramid() -> Pyramid {
     let p = pillow();
     let mut body = p.body;
@@ -454,7 +452,6 @@ fn pyramid() -> Pyramid {
 
 /// Two triangles sharing the vertex A, and the outer face, which passes A
 /// twice and has no wire edge: 5 6 3 3 1. Returns (body, outer face).
-/// (oracle/counts.py bowtie.)
 fn bowtie() -> (Body, Handle<Face>) {
     let (e, f) = (Point3::new(-1.0, 1.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
     let (mut body, outer) = seed();
@@ -510,11 +507,9 @@ fn polygon(n: usize) -> (Body, Handle<Face>, Handle<Face>) {
     (body, new, old)
 }
 
-// ---------------------------------------------------------------- geometry kept for a cap
-
 // ================================================================ part 1: remove_face
 
-// Box oracle 1 (counts.py "box 1 remove_face(top)").
+// Box oracle 1.
 #[test]
 fn removing_the_top_of_a_box_leaves_one_open_boundary() {
     let mut body = small_block();
@@ -557,7 +552,7 @@ fn every_face_of_a_box_can_be_removed_alone() {
     }
 }
 
-// "remove_face never needs to make a shell" (spec 2.2): on every face that
+// "remove_face never needs to make a shell": on every face that
 // remove_face accepts, on the box, the pillow, the cylinder caps, the floor of
 // a blind hole and the pyramid, one shell stays one shell and the structure
 // stays valid (`counts` runs validate_structure). Also counts the successes,
@@ -587,7 +582,6 @@ fn removing_one_face_never_splits_a_shell() {
     }
     let (mut body, _, _, floor) = blind_hole();
     body.remove_face(floor).unwrap();
-    // counts.py "blind 3 remove_face(floor)".
     assert_eq!(counts(&body), [10, 15, 7, 8, 1, 1, 29, 1]);
     accepted += 1;
     assert_eq!(accepted, 6 + 2 + 2 + 1);
@@ -598,8 +592,7 @@ fn removing_one_face_never_splits_a_shell() {
         let face = pyramid_faces(&p)[k];
         p.body.remove_face(face).unwrap();
         // 5 8 4 4 1, with 12 halfedges left on loops if the base went (it has
-        // 4) and 13 if a triangle did (3): counts.py "pyramid 1" and
-        // "pyramid base removed".
+        // 4) and 13 if a triangle did (3).
         let hl = if k == 0 { 12 } else { 13 };
         assert_eq!(counts(&p.body), [5, 8, 4, 4, 1, 1, hl, 16 - hl], "face {k}");
     }
@@ -803,8 +796,8 @@ fn a_face_with_any_hole_is_refused_and_one_without_is_not() {
     assert_eq!(p.body.remove_face(p.old).map(|_| ()), Ok(()));
 }
 
-// Check 6(a), threshold: free halfedges already starting at a loop vertex.
-// 0 accepted, 1 refused (the apex starts one once a triangle is gone).
+// Check 6, a free halfedge already there. Threshold: free halfedges already
+// starting at a loop vertex. 0 accepted, 1 refused (the apex starts one once a triangle is gone).
 #[test]
 fn a_vertex_that_already_starts_a_free_halfedge_is_refused() {
     let p = pyramid();
@@ -828,8 +821,8 @@ fn a_vertex_that_already_starts_a_free_halfedge_is_refused() {
     assert_refused(&p.body, &before, result, TopologyError::EdgeWouldBeWire);
 }
 
-// Check 6(b), threshold: times a vertex is an origin in the loop. 1 accepted
-// (every box face), 2 refused (the outer face of two triangles at A).
+// Check 6, a vertex twice in the loop. Threshold: times a vertex is an origin
+// in the loop. 1 accepted (every box face), 2 refused (the outer face of two triangles at A).
 #[test]
 fn a_loop_that_touches_itself_at_a_vertex_is_refused() {
     let (mut body, outer) = bowtie();
@@ -847,8 +840,8 @@ fn a_loop_that_touches_itself_at_a_vertex_is_refused() {
 }
 
 // The bowtie's triangles have simple loops: removing one is accepted, and the
-// shared vertex A then starts one free halfedge. counts.py "bowtie after
-// remove_face(T1)". After that, the other triangle is refused at A (6(a)).
+// shared vertex A then starts one free halfedge.
+// After that, the other triangle is refused at A (check 6, a free halfedge already there).
 #[test]
 fn a_triangle_of_the_bowtie_can_go() {
     let (mut body, outer) = bowtie();
@@ -866,7 +859,7 @@ fn a_triangle_of_the_bowtie_can_go() {
     assert_refused(&body, &before, result, TopologyError::PinchedBoundary);
 }
 
-// The smallest polygon of the long-loop family: counts.py "polygon n=4".
+// The smallest polygon of the long-loop family.
 #[test]
 fn a_square_polygon_loses_one_face() {
     let (mut body, new, _) = polygon(4);
@@ -876,7 +869,6 @@ fn a_square_polygon_loses_one_face() {
 }
 
 // Symmetry on the cylinder: the caps go in either order, with the same body.
-// counts.py "cyl bottom first, then top".
 #[test]
 fn the_caps_of_a_cylinder_go_in_either_order() {
     let run = |top_first: bool| {
@@ -942,7 +934,7 @@ fn existing_operators_at_an_open_boundary() {
 }
 
 // Dynamic range: the operators relink and nothing else, so the size of the
-// geometry does not matter. oracle/dynamic.py: the top corners keep z = size
+// geometry does not matter. Worked out by hand: the top corners keep z = size
 // exactly. The long loop (n = 1000) has no step bound to hit.
 #[test]
 fn size_does_not_matter_and_neither_does_the_length_of_a_loop() {
@@ -971,7 +963,7 @@ fn size_does_not_matter_and_neither_does_the_length_of_a_loop() {
                 .collect();
             assert_eq!(corners.len(), 4);
             if at_world {
-                // oracle/dynamic.py: at world() the block runs from 0 to size,
+                // Worked out by hand: at world() the block runs from 0 to size,
                 // so the four corners of the open boundary have z == size
                 // exactly. A number from the sizes, not from the body.
                 assert!(corners.iter().all(|p| p.z == size), "size {size}");
@@ -985,14 +977,11 @@ fn size_does_not_matter_and_neither_does_the_length_of_a_loop() {
             }
         }
     }
-    // oracle/counts.py "polygon n=1000".
     let (mut body, new, _) = polygon(1000);
     assert_eq!(counts(&body), [1000, 1000, 2, 2, 1, 0, 2000, 0]);
     body.remove_face(new).unwrap();
     assert_eq!(counts(&body), [1000, 1000, 1, 1, 1, 1, 1000, 1000]);
 }
-
-// ================================================================ part 2: cap_boundary
 
 // ================================================================ more checks on remove_face
 
@@ -1107,8 +1096,8 @@ fn every_face_long_loop() -> (Body, Vec<(String, Handle<Face>)>) {
 /// remove_face that refused everything would fail: the spec's accept counts.
 /// (box 6, cylinder 2: the side has a seam, pillow 2, pyramid 5, bowtie 2: the
 /// outer face passes a vertex twice, blind hole 6 of 8: the top has a hole and
-/// the wall a seam, long loop 1.) Derived by hand from the checks in spec 2.2
-/// and cross-checked by counts.py.
+/// the wall a seam, long loop 1.) Derived by hand from the
+/// checks of `remove_face`.
 #[test]
 fn remove_face_accepts_exactly_the_faces_the_rules_allow() {
     let cases: [(&str, Build, usize, usize); 7] = [
@@ -1148,7 +1137,7 @@ fn remove_face_accepts_exactly_the_faces_the_rules_allow() {
 }
 
 // The shell keeps its handle and ID, and loses only the face, with the
-// others in the order they had (spec 2.2: `retain`).
+// others in the order they had.
 #[test]
 fn the_shell_keeps_its_name_and_its_other_faces_in_order() {
     for side in SIDES {
@@ -1174,7 +1163,7 @@ fn the_shell_keeps_its_name_and_its_other_faces_in_order() {
 
 // Box oracle 1 on a body that must be valid as well as well formed: an open
 // box and an open cylinder have real geometry and free halfedges are on no
-// loop, so validate passes (spec section 0).
+// loop, so validate passes.
 #[test]
 fn an_open_box_and_an_open_cylinder_still_validate() {
     let mut body = small_block();

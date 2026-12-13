@@ -4,10 +4,10 @@
 //!
 //! Counts are (V, E, F, L, S, B, Hl, Hf): vertices, edges, faces, loops,
 //! shells, free cycles, halfedges on loops, free halfedges. Each is worked out
-//! by hand from the definition (docs/plan.md B3, the build team's spec section
-//! 4) and checked by `build/B3/counts.py`, which models the result in exact
-//! integers; none is read back from the body under test. `counts` also asserts
-//! `V - E + F + B - (L - F) - 2S = 0` and `Hl + Hf = 2E` on every body it sees.
+//! by hand from the definition (docs/plan.md B3, and the doc comment of
+//! `remove_face`); none is read back from the body under test. `counts` also
+//! asserts `V - E + F + B - (L - F) - 2S = 0` and `Hl + Hf = 2E` on every
+//! body it sees.
 //!
 //! The bodies are `test_bodies` bodies and small ones built with the Euler
 //! operators on placeholder geometry (the operators and `validate_structure`
