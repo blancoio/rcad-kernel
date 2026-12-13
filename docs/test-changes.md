@@ -307,3 +307,14 @@ In `crates/step/tests/nurbs.rs`, `an_unsupported_surface_is_said_to_be_of_a_face
 (PR #126) built its error by hand, since no surface with a record was refused
 yet. A `NurbsSurface` is now, so `a_nurbs_surface_face_is_unsupported_and_named`
 replaces it and checks the same text on the error that export returns.
+
+## The timing test of the coincidence check — 2026-12-13
+
+`a_cluster_of_distinct_vertices_validates_in_quadratic_time` in
+`crates/topology/tests/coincidence.rs` failed once in CI, on 32-bit Linux in
+PR #139, which does not touch `topology`. It doubled the vertices and allowed less
+than 6 times the time, where quadratic growth gives 4 and cubic 8; the run gave
+6.4. It now takes 4 times the vertices and allows less than 32 times the time,
+where quadratic growth gives 16 and cubic 64, and it times the two sizes in turns.
+Measured in debug and release: 14 for the code, and 63 to 65 for the cubic check it
+guards against, so the test still catches that and has more room for noise.

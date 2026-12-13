@@ -296,7 +296,9 @@ fn many_vertices_at_one_point_validate_quickly() {
 }
 
 // Distinct vertices all within the tolerance of each other cost the square of
-// their number, not the cube: doubling them must not take eight times as long.
+// their number, not the cube. Four times as many take 16 times as long, where
+// the cube would take 64. The limit is halfway between on a ratio scale, so a
+// busy machine or a slower cache has to double the time to fail it.
 #[test]
 fn a_cluster_of_distinct_vertices_validates_in_quadratic_time() {
     let mut random = Random(7);
@@ -308,9 +310,16 @@ fn a_cluster_of_distinct_vertices_validates_in_quadratic_time() {
             })
             .collect()
     };
-    let (small, large) = (cluster(1000), cluster(2000));
-    // The fastest of a few runs, so that a busy machine does not decide it.
-    let best = |points: &[Point3]| (0..3).map(|_| time_to_validate(points)).min().unwrap();
-    let (small, large) = (best(&small), best(&large));
-    assert!(large < small * 6, "{small:?} then {large:?}");
+    let (small, large) = (cluster(500), cluster(2000));
+    // The fastest of a few runs, taken in turns, so that a busy moment does not
+    // fall on one size only.
+    let (mut best_small, mut best_large) = (Duration::MAX, Duration::MAX);
+    for _ in 0..4 {
+        best_small = best_small.min(time_to_validate(&small));
+        best_large = best_large.min(time_to_validate(&large));
+    }
+    assert!(
+        best_large < best_small * 32,
+        "{best_small:?} then {best_large:?}"
+    );
 }
