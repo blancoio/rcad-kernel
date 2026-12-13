@@ -925,6 +925,86 @@ The residual is measured at the points only. If the tolerance cannot be met, the
 error is `FitError::SurfaceToleranceNotMet`, with the reason, the largest
 distance that was left and the knots in each direction.
 
+### P-curves for an edge on a surface
+
+A face's edge needs a p-curve on each surface it borders: `(u, v)` as a function
+of the edge's own parameter `t`, so that `S(p(t))` is the edge's point `C(t)`.
+`fit_pcurve` fits one. It needs the caller's map from `t` to `(u, v)` (the
+fitted p-curve is only as right as the bound says, but it is fitted through the
+map's points), a degree, and a tolerance, and it gives the p-curve with a bound
+on its error in space, `|S(p(t)) - C(t)|` over the whole domain, not only at the
+samples. It refines until the bound is at most the tolerance, or says why not
+(`PcurveBoundNotMet`, with the bound it got). Without a map it returns
+`NoParameterMap`; a closed form from the surface is not written yet.
+
+The bound meets the request with `<=`, as a fit does. The geometric check of an
+edge against its faces (task S3, not written yet) is to compare strictly, so a
+caller that stores the bound as an edge's tolerance stores `bound.next_up()`.
+
+`pcurve_error_bound` gives the same bound for a p-curve you already have, over
+the samples you choose (it adds the ends, the curve's breaks and the p-curve's
+knots). The shapes it knows are `Line`, `Circle`, `Ellipse` and `NurbsCurve`,
+and `Plane`, `Cylinder` and `NurbsSurface`; any other is refused by name
+(`UnsupportedCurve`, `UnsupportedSurface`). A spline's own bound comes from
+`derivative_bounds()` (on `NurbsCurve` and `NurbsCurve2`) and `partial_bounds()`
+(on `NurbsSurface`): numbers at least as large as its derivatives up to order 3
+anywhere, worked out from the control points.
+
+```rust
+use fit::{FitTolerance, PcurveLimits, fit_pcurve, pcurve_error_bound};
+use geometry::{Circle, Cylinder, Frame, ParameterRange, Point2, Point3, Vector3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::new(1e-9, 1e-11)?;
+let at = |z: f64| {
+    Frame::new(
+        Point3::new(0.0, 0.0, z),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance,
+    )
+};
+// A circle at height 0.25 on a cylinder of the same radius: the cylinder's angle
+// is the circle's parameter, and v is the height.
+let circle = Circle::new(at(0.25)?, 10.0, ParameterRange::FULL_TURN, tolerance)?;
+let cylinder = Cylinder::new(
+    at(0.0)?,
+    10.0,
+    ParameterRange::FULL_TURN,
+    ParameterRange::new(-1.0, 1.0)?,
+    tolerance,
+)?;
+let limits = PcurveLimits {
+    tolerance: FitTolerance::new(1e-6)?,
+    degree: 3,
+    max_interior_knots: 100,
+    max_samples: 10_000,
+};
+let map = |t: f64| Point2::new(t, 0.25);
+let fit = fit_pcurve(&circle, &cylinder, Some(&map), limits)?;
+assert!(fit.bound <= 1e-6);
+
+// The same bound for a p-curve at hand, over samples of your choosing. Even
+// for a p-curve that is right, the bound grows with the cube of the gap
+// between samples, so too few samples give a loose bound.
+let samples: Vec<f64> = (1..64).map(|k| k as f64 * std::f64::consts::TAU / 64.0).collect();
+let again = pcurve_error_bound(&circle, &cylinder, &fit.curve, &samples)?;
+assert!(again < 1e-2);
+
+// The edge stores the next number up, since the geometric check is strict.
+let stored = fit.bound.next_up();
+assert!(fit.bound < stored);
+
+// A spline's derivatives are bounded by its control points: for the p-curve,
+// the largest first derivative is at least the curve's slope (1 in u).
+let [_, first, _, _] = fit.curve.derivative_bounds()?;
+assert!(first >= 1.0 - 1e-9);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The bound assumes `p(t)` stays inside the surface's domain between the samples;
+the samples themselves are checked, exactly. See enhancements.md.
+
 ## Extruding a curve
 
 `extrude_line`, `extrude_circle` and `extrude_spline` take the profile, a

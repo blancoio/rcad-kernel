@@ -538,6 +538,51 @@ first. It stays banded.
 
 **Source.** Task S7, part 2.
 
+### A p-curve fit's bound is up to about 40 times its true error
+
+**Limit.** `fit_pcurve` aims each fit of `(u, v)` at a quarter of the request over a bound on `|S_u| + |S_v|`, and stops refining as soon as the bound is at most the request. So the true error sits near what the `(u, v)` fit reached, while the bound may be anywhere up to the request. On the plan's oblique ellipse on a cylinder of radius 10, the true error is about the request over 45, and the bound is 10 to 39 times it. The bound itself is tight: over 16384 samples it comes within twice the true error of the same p-curve.
+
+**When it matters.** A caller that stores the bound as an edge's tolerance stores an edge looser than it is. The plan's oracle asks for the true error to be within a stated factor of the bound; the test states 10 and fails.
+
+**Options**
+
+1. **State the factor** that the margin implies (about 50 here) in the plan and the test. Recommended, unless the owner wants tighter edges.
+2. **Aim the `(u, v)` fit closer to the request**: a smaller margin than 4, or the surface's rate along each coordinate apart rather than their sum, so the true error is nearer the bound.
+3. **Keep refining** after the request is met, until the bound is within a factor of the largest sampled error, which costs samples.
+
+**Cost.** Option 1 is a change to plan.md (the owner's) and one number in `crates/fit/tests/pcurve_fit.rs`. Option 2 is the target in `crates/fit/src/pcurve_fit.rs` and changes every fit's trajectory. Option 3 is a second stopping rule in the same loop.
+
+**Source.** Task S7, part 3.
+
+### A p-curve fit starts again from scratch each round
+
+**Limit.** `fit_pcurve` fits `(u, v)` to all the samples again each round, so a round costs as much as a fit to them from nothing.
+
+**When it matters.** A tight request on a long curve that takes many rounds.
+
+**Options**
+
+1. **Keep the knots** of the last round and add only what the new samples need. Recommended.
+2. **Fit again only the intervals that were refined**, which needs joining the pieces.
+
+**Cost.** Option 1 needs a way to start `approximate_curve_2d` from given knots.
+
+**Source.** Task S7, part 3.
+
+### No cone in the p-curve bound
+
+**Limit.** The bound knows the plane, the cylinder and spline surfaces. A cone is refused with `UnsupportedSurface`, because `geometry::Cone` is not a `Surface` until task G5. Its shape bounds are worked out (with `s = tan(half_angle)` and `R` the largest radius over the p-curve's `v` range: `R` for the `u` partials, `sqrt(1 + s^2)` for `S_v`, `|s|` for `S_uv` and `S_uuv`), and tests for it wait outside the tree.
+
+**When it matters.** Phase 4's revolves and STEP import of conical faces, once G5 lands.
+
+**Options**
+
+1. **Add the cone's arm** to `SurfaceShape::of` in `crates/fit/src/pcurve_bound.rs` when G5 lands, with its tests. Recommended.
+
+**Cost.** One arm and one test file.
+
+**Source.** Task S7, part 2.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces

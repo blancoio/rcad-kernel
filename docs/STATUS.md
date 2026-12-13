@@ -57,7 +57,11 @@ stands is in [usage.md](usage.md).
   with its record. STEP export refuses it by name (`ExportError::Unsupported`)
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
-  takes a `Tolerance`, which is breaking
+  takes a `Tolerance`, which is breaking. S7 is under way, not ticked: a p-curve
+  can be fitted at its edge's parameter, from the caller's map, with a bound on
+  its error in space that meets a request (lines, circles, ellipses and splines
+  on planes, cylinders and spline surfaces), and a spline's derivatives to order
+  3 are bounded from its control points. Without a map there is no fit yet
 - [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -95,6 +99,15 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `nurbs`: `NurbsCurve::derivative_bounds`, `NurbsCurve2::derivative_bounds`
+  and `NurbsSurface::partial_bounds` are new: numbers at least as large as the
+  derivatives to order 3 (the partials to order 3 in each direction), from the
+  control points. Nothing else changed.
+- `fit`: `pcurve_error_bound` and `fit_pcurve` are new, with `PcurveLimits` and
+  `PcurveFit`, and `From<GeometryError> for FitError`. Breaking for a `match`
+  that lists every variant: `FitError` gains `Geometry`, `UnsupportedCurve`,
+  `UnsupportedSurface`, `NoParameterMap`, `PcurveDomainMismatch` and
+  `PcurveBoundNotMet`. Nothing else changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.
