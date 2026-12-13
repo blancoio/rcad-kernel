@@ -2,6 +2,28 @@
 //!
 //! The writer checks every value as it is added, so building a file can fail
 //! but turning it into text cannot.
+//!
+//! [`write_ap242_header_and_context`] starts an AP242 file: the header, the
+//! product structure, and millimetre, radian and steradian units with a 3D
+//! representation context. It returns the [`Part21Writer`] and the ids that
+//! shape instances will refer to. This crate writes no shapes yet.
+//!
+//! ```
+//! use step::{Header, ProductSpec, write_ap242_header_and_context};
+//!
+//! let header = Header::ap242("a part", "part.stp", "2026-01-02T03:04:05");
+//! let product = ProductSpec {
+//!     id: "P1".to_string(),
+//!     name: "Part".to_string(),
+//!     description: String::new(),
+//! };
+//! // The uncertainty is the loosest tolerance in the file, in millimetres.
+//! let (writer, _ids) = write_ap242_header_and_context(header, &product, 1e-5)?;
+//! let file = writer.finish();
+//! assert!(file.starts_with("ISO-10303-21;\n"));
+//! assert!(file.contains("LENGTH_MEASURE(1.E-5)"));
+//! # Ok::<(), step::StepError>(())
+//! ```
 
 mod context;
 mod error;

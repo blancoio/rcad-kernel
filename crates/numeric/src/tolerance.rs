@@ -4,8 +4,8 @@ use std::fmt;
 /// A per-entity linear/angular precision, not a global constant.
 ///
 /// Individual edges and vertices may eventually carry a looser `Tolerance`
-/// than the session default (Parasolid/ACIS-style tolerant modeling; phase
-/// 1 does not implement this yet) — see docs/design.md's Tolerance model,
+/// than the session default (Parasolid/ACIS-style tolerant modeling; the
+/// kernel does not implement this yet) — see docs/design.md's Tolerance model,
 /// Tier 2. Keeping this a value rather than a constant means that can be
 /// added later without touching call sites.
 ///
@@ -17,9 +17,11 @@ use std::fmt;
 /// model extent of roughly 1 km (`1e6` mm) before the ratio (`1e11`)
 /// exhausts the available guard band — beyond that, two points meant to be
 /// farther apart than the tolerance can round to the same `f64` and be
-/// reported as coincident even though they shouldn't be. Phase 2's exact
-/// predicates do not lift this limit: the difference is lost when the
-/// coordinates are rounded to `f64`, before any comparison sees them.
+/// reported as coincident even though they shouldn't be. The exact predicates
+/// ([`orient2d`](crate::orient2d), [`orient3d`](crate::orient3d) and
+/// [`coincident`](crate::coincident)) do not lift this limit: the difference
+/// is lost when the coordinates are rounded to `f64`, before any comparison
+/// sees them.
 ///
 /// # 100x guard band
 ///
@@ -36,10 +38,9 @@ pub struct Tolerance {
 
 /// Error returned by [`Tolerance::new`].
 ///
-/// Local to `numeric` rather than a shared kernel-wide error type: this is
-/// the first fallible API in the codebase, so there isn't yet a second data
-/// point for what a shared "typed kernel error" needs to represent (see
-/// docs/decisions.md, PR #18).
+/// Local to `numeric` rather than a shared kernel-wide error type: this was
+/// the first fallible API in the codebase, and each crate has since kept its
+/// own error type (see docs/decisions.md, PR #18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToleranceError {
     /// A linear or angular value was not a positive, finite number.
@@ -89,7 +90,8 @@ impl Tolerance {
     /// Not transitive: `eq_within(a, b)` and `eq_within(b, c)` do not imply
     /// `eq_within(a, c)`. Callers building a coincidence chain (e.g.
     /// `validate()`) must check transitivity explicitly rather than
-    /// relying on this pairwise.
+    /// relying on this pairwise. Plain `f64`, not exact: vertex coincidence
+    /// uses [`coincident`](crate::coincident) instead.
     pub fn eq_within(&self, a: f64, b: f64) -> bool {
         (a - b).abs() < self.linear
     }

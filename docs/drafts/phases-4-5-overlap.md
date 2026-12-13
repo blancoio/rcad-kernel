@@ -1,3 +1,5 @@
+> Note (2026-12-12): phase 1 and phase 2 are done, phase 3 has tasks 21 and 23 done, and the STEP track has task 34 done. Statements below about open phase 2 tasks, or the face-sense choice being pending, are out of date: task 20 chose a per-face `same_sense` flag (`Face::same_sense`, `Body::set_face_sense`). See docs/STATUS.md.
+
 # Phases 4 and 5: where the two drafts overlap
 
 The [phase 4](phase-4.md) and [phase 5](phase-5.md) briefs were written in
@@ -20,8 +22,8 @@ plan.md.
   consider moving it earlier, into phase 4's topology wave (54-56).
 - **Body transform** (phase 5 task 80) is also useful to phase 4's tests and
   to the STEP track. It could move earlier.
-- **Task 20 (face sense)** blocks both phases' body work. It is the next
-  phase 2 task.
+- **Task 20 (face sense)** is done: a per-face `same_sense` flag, so reversing
+  a face flips the flag.
 - **Citations.** Both planners listed papers from memory without opening
   them. Each must be checked against its text before it goes in
   decisions.md.
