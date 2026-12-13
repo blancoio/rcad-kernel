@@ -13,7 +13,7 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone` and `Sphere` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -162,6 +162,53 @@ let apex = Cone::new(
     t,
 )?;
 assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. })));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+`Sphere::new(frame, radius, u_domain, v_domain, tolerance)` is a sphere about
+the frame's origin: `u` is the longitude, counter-clockwise about the frame's z
+axis, and `v` the latitude from the x-y plane towards z, in `[-pi/2, pi/2]`.
+A `v_domain` that reaches past a pole, even by one float, is refused as
+`LatitudeOutOfRange`. The normal points away from the centre, and is
+`GeometryError::UndefinedNormal` wherever `radius * cos(v)` is at most the
+linear tolerance, which is at a pole for any radius under about 1.6e11 mm.
+A radius or a face so small that no point has a normal is refused as
+`ExtentBelowTolerance`. STEP export refuses a sphere by name
+(`ExportError::Unsupported`) until G11.
+
+```rust
+use geometry::{Frame, GeometryError, ParameterRange, Point3, Sphere, Surface, Vector3};
+use numeric::Tolerance;
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_6, TAU};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+// A whole sphere of radius 2: a full turn of longitude, pole to pole.
+let sphere = Sphere::new(
+    frame,
+    2.0,
+    ParameterRange::new(0.0, TAU)?,
+    ParameterRange::new(-FRAC_PI_2, FRAC_PI_2)?,
+    t,
+)?;
+// Longitude a quarter turn, latitude 30 degrees: (0, sqrt(3), 1).
+let (u, v) = (FRAC_PI_2, FRAC_PI_6);
+let p = sphere.evaluate(u, v)?;
+assert!(p.x.abs() < 1e-12 && (p.y - 3.0_f64.sqrt()).abs() < 1e-12 && (p.z - 1.0).abs() < 1e-12);
+// The normal is the direction from the centre, at any radius.
+let n = sphere.normal(u, v)?;
+assert!((n.y - 3.0_f64.sqrt() / 2.0).abs() < 1e-12 && (n.z - 0.5).abs() < 1e-12);
+
+// At a pole every longitude is one point, and there is no normal.
+assert!(matches!(
+    sphere.normal(0.0, FRAC_PI_2),
+    Err(GeometryError::UndefinedNormal { .. })
+));
 # Ok::<(), geometry::GeometryError>(())
 ```
 

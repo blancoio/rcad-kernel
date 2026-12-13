@@ -103,6 +103,13 @@ pub(crate) fn surface_shape(
                 id,
             });
         }
+        SurfaceRecord::Sphere { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Surface,
+                shape: "Sphere",
+                id,
+            });
+        }
         SurfaceRecord::NurbsSurface { .. } => {
             return Err(ExportError::Unsupported {
                 kind: ShapeKind::Surface,

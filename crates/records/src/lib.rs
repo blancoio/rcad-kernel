@@ -20,7 +20,7 @@
 
 use geometry::{
     Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line,
-    Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Line2, ParameterRange, Plane, Point2, Point3, Sphere, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
@@ -273,6 +273,14 @@ pub enum SurfaceRecord {
         u_domain: RangeRecord,
         v_domain: RangeRecord,
     },
+    Sphere {
+        frame: FrameRecord,
+        radius: f64,
+        /// The longitude, counter-clockwise about the frame's z axis.
+        u_domain: RangeRecord,
+        /// The latitude, from the x-y plane towards the z axis.
+        v_domain: RangeRecord,
+    },
 }
 
 impl SurfaceRecord {
@@ -302,6 +310,14 @@ impl SurfaceRecord {
                 half_angle: cone.half_angle(),
                 u_domain: cone.u_domain().into(),
                 v_domain: cone.v_domain().into(),
+            });
+        }
+        if let Some(sphere) = any.downcast_ref::<Sphere>() {
+            return Some(Self::Sphere {
+                frame: sphere.frame().into(),
+                radius: sphere.radius(),
+                u_domain: sphere.u_domain().into(),
+                v_domain: sphere.v_domain().into(),
             });
         }
         let spline = any.downcast_ref::<NurbsSurface>()?;
@@ -365,6 +381,16 @@ impl SurfaceRecord {
                 let frame = frame.build(tolerance)?;
                 let (u, v) = (u_domain.build()?, v_domain.build()?);
                 Arc::new(Cone::new(frame, radius, half_angle, u, v, tolerance)?)
+            }
+            Self::Sphere {
+                frame,
+                radius,
+                u_domain,
+                v_domain,
+            } => {
+                let frame = frame.build(tolerance)?;
+                let (u, v) = (u_domain.build()?, v_domain.build()?);
+                Arc::new(Sphere::new(frame, radius, u, v, tolerance)?)
             }
         })
     }
