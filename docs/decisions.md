@@ -698,7 +698,7 @@ Task 22.
 - Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
   Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
 
-## PR #TBD — 2026-12-12
+## PR #88 — 2026-12-12
 
 Task 25, `nurbs`: rational derivatives, `impl Curve` and `impl Curve2`, `NurbsCurve2`.
 - `NurbsCurve2` is a separate public type; it and `NurbsCurve` each wrap a private `Core<P, N>` holding knots, points and weights, so checks, de Boor and derivatives exist once. Rejected: one generic public type, which would let a parameter-space curve pass for a model-space one; a doctest that fails to compile shows a `NurbsCurve2` is not a `Curve`.

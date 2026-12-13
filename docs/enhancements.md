@@ -137,7 +137,7 @@ searches, which phase 3 does not yet do.
 
 **Cost.** Option 1 is a few lines over task 26's knot insertion.
 
-**Source.** PR #TBD (task 25).
+**Source.** PR #88 (task 25).
 
 ### Breaks at removable knots
 
@@ -153,7 +153,7 @@ and something iterates over its breaks.
 within a tolerance, rather than a smoothness test inside `breaks()`, which
 would make the break list depend on a tolerance.
 
-**Source.** PR #TBD (task 25).
+**Source.** PR #88 (task 25).
 
 ### Weights that underflow in point evaluation
 
@@ -169,7 +169,7 @@ fitting or import produces today.
 It changes the bits `point_at` returns, so check the exact-end tests still
 hold.
 
-**Source.** PR #TBD (task 25).
+**Source.** PR #88 (task 25).
 
 ### Finite-difference checks of high-order rational derivatives
 
@@ -186,7 +186,7 @@ forms instead: the rational arc, and polynomial splines.
 above some threshold, or a check against a derivative computed in
 double-double arithmetic.
 
-**Source.** PR #TBD (task 25).
+**Source.** PR #88 (task 25).
 
 ## STEP
 
