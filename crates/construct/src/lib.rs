@@ -7,6 +7,15 @@
 //! [`NurbsSurface`](nurbs::NurbsSurface). A spline that happens to be straight
 //! or circular stays a spline. The result says how the profile's parameter and
 //! the distance pushed map onto the surface's `(u, v)`, in a [`ParameterMap`].
+//!
+//! # Frames along a path
+//!
+//! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
+//! the frames a sweep places its profile in: `z` along the path's unit tangent,
+//! `x` the rule's normal and `y` their cross product. The first two are
+//! pointwise. [`double_reflection`] is one step of the rotation-minimising
+//! method of Wang, Juttler, Zheng and Liu (2008), from one frame to the next.
+//! Their failures are the [`FrameError`]s.
 
 //! # Example
 //!
@@ -41,7 +50,9 @@
 mod error;
 mod extrude;
 mod extrusion;
+mod frames;
 
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
+pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
