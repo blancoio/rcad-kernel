@@ -459,7 +459,7 @@ the exact partials are parallel and the rounded ones are not quite.
 1. **Leave it,** and let the caller pass a looser `Tolerance`. Recommended.
 2. **Measure the curve itself,** a closed form per shape, to accept the exact band.
 
-**Source.** PR #PRNUM.
+**Source.** PR #124.
 
 ## STEP
 
