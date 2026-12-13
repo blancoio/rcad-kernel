@@ -613,3 +613,7 @@ Revisit: if a platform's runner time becomes a burden, drop it to a nightly sche
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
+
+## PR #79 — 2026-12-12
+- A PR that completes a phase or track updates the README's markers in the same PR. Rejected: leaving it to the PR into `main`, which is how phase 2 reached main still marked 🚧.
+Revisit: if markers keep drifting, check them in CI against STATUS.md's milestones.

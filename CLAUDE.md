@@ -26,6 +26,8 @@
   phase is done. For a large phase I may decide that 30-50% of it is enough:
   that call is mine, so ask, and wait until I say so. Until then, work lands on
   the development branch through its own PRs.
+- A PR that completes a phase or track also updates the README's markers
+  (feature table and roadmap diagram), as docs/readme-guide.md says.
 - Before opening that PR into `main`, freeze the development branch: merge
   nothing more into it until I have merged the `main` PR. Then stress-test
   the frozen commit (breaker agents on the phase's new code, the full suite
