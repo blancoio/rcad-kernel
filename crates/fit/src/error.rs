@@ -1,3 +1,4 @@
+use nurbs::NurbsError;
 use std::fmt;
 
 /// Error returned by fallible operations in the `fit` crate.
@@ -16,8 +17,7 @@ pub enum FitError {
     /// A parameter came out equal to the one before it although the points
     /// differ: the step was lost to rounding beside the total.
     CoincidentParameters { index: usize },
-    /// A distance or a sum of distances was not finite although every point
-    /// was.
+    /// A result was not finite although every input was.
     Overflow,
     /// A least-squares system had no columns or a zero bandwidth.
     InvalidShape { columns: usize, bandwidth: usize },
@@ -56,6 +56,36 @@ pub enum FitError {
     /// The Schoenberg-Whitney condition fails: basis function `basis` has no
     /// parameter of its own inside its support.
     SchoenbergWhitney { basis: usize },
+    /// There was not one point for each parameter.
+    PointCountMismatch { parameters: usize, points: usize },
+    /// More derivatives were prescribed at one end than the degree allows.
+    TooManyDerivatives { count: usize, max: usize },
+    /// The two ends together fix more control points than there are.
+    TooManyEndConditions { count: usize, max: usize },
+    /// What is prescribed at the start had a NaN or infinite coordinate: the
+    /// position for order 0, otherwise the derivative of that order.
+    NonFiniteStart { order: usize },
+    /// As [`NonFiniteStart`](Self::NonFiniteStart), at the end.
+    NonFiniteEnd { order: usize },
+    /// The knots or the curve could not be made.
+    Nurbs(NurbsError),
+}
+
+impl From<NurbsError> for FitError {
+    fn from(error: NurbsError) -> Self {
+        Self::Nurbs(error)
+    }
+}
+
+/// What an end prescribes at `order`, for a message.
+fn write_not_finite(f: &mut fmt::Formatter<'_>, end: &str, order: usize) -> fmt::Result {
+    match order {
+        0 => write!(f, "the {end} position has a coordinate that is not finite"),
+        _ => write!(
+            f,
+            "{end} derivative {order} has a coordinate that is not finite"
+        ),
+    }
 }
 
 impl fmt::Display for FitError {
@@ -83,7 +113,7 @@ impl fmt::Display for FitError {
                 f,
                 "parameter {index} equals the one before it: the step was lost to rounding"
             ),
-            Self::Overflow => write!(f, "a distance was not finite"),
+            Self::Overflow => write!(f, "a result was not finite"),
             Self::InvalidShape { columns, bandwidth } => write!(
                 f,
                 "a system needs at least one column and a bandwidth of at least 1, \
@@ -132,6 +162,20 @@ impl fmt::Display for FitError {
                 f,
                 "basis function {basis} has no parameter of its own inside its support"
             ),
+            Self::PointCountMismatch { parameters, points } => {
+                write!(f, "{parameters} parameters do not match {points} points")
+            }
+            Self::TooManyDerivatives { count, max } => write!(
+                f,
+                "{count} derivatives at one end are too many; at most {max} are allowed"
+            ),
+            Self::TooManyEndConditions { count, max } => write!(
+                f,
+                "the two ends fix {count} control points, but there are only {max}"
+            ),
+            Self::NonFiniteStart { order } => write_not_finite(f, "start", *order),
+            Self::NonFiniteEnd { order } => write_not_finite(f, "end", *order),
+            Self::Nurbs(error) => error.fmt(f),
         }
     }
 }
