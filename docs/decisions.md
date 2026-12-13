@@ -578,7 +578,7 @@ Revisit: if a freeze is broken by accident, add branch protection on the develop
 - design.md now records the per-face `same_sense` flag, the owner's choice for task 20, and maps STEP's `same_sense` to it one to one. Rejected: requiring every surface normal to point out of the solid, which would need inward-facing variants of every shape for holes, and reversed surface copies on STEP import.
 Revisit: if no face ever needs `same_sense = false` in practice; dropping the flag means restoring the always-outward rule here and in validate().
 
-## PR #TBD — 2026-12-12
+## PR #72 — 2026-12-12
 
 Task 20, part 1.
 - A face carries `same_sense: bool`: true if the surface normal S_u × S_v points out of the solid. The owner's choice. Rejected: surface normals always pointing out, which would need an inward-normal variant of every surface a hole's face sits on (a cylinder's hole wall), and would make STEP import build reversed copies of surfaces. The flag is STEP's `same_sense` one for one, and reversing a face is a flag flip. A face made by MEF takes the sense of the face it split.
