@@ -1099,8 +1099,10 @@ curves, rather than from a caller who built them to be simple.
 **Options**
 
 1. **A pairwise intersection test on the p-curves.** Recommended. It needs curve
-   against curve intersection in 2D, which phase 5 provides, and a point-in-loop
-   test for each hole; it costs a pass over every pair of edges.
+   against curve intersection in 2D, which no task provides yet (plan.md's
+   self-crossing check waits for phase 5's intersection code), and a
+   point-in-loop test for each hole, as P5-18 does for faces; it costs a pass
+   over every pair of edges.
 2. **Leave it to the caller.** Cheapest; a bad profile is found only when a
    boolean fails.
 
