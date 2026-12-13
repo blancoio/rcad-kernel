@@ -153,6 +153,11 @@ stands is in [usage.md](usage.md).
 
 - 1889 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
+- Freeze stress test on 2827a62: 12 shards, each with a verify stage, found no
+  confirmed fault. Mutation reruns: `tangent_mismatch` 12 of 12 killed, the
+  report join 14 of 14, B2's rules 13 of 14 plus one equivalent mutant (the
+  `WireEdge` branch in the Euler-Poincaré check, which `check_edges` makes
+  unreachable by refusing the same case first).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.

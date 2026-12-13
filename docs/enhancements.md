@@ -61,7 +61,7 @@ loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
 unless all its faces lie on one plane or cylinder. Options: 1. leave it,
 documented on `export_body`, until B6 goes by free edges (recommended; no
 breaking change); 2. refuse an open body now with a new `ExportError` variant,
-which is breaking, since the enum is exhaustive. Source: B2.
+which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
@@ -84,7 +84,7 @@ refused.
 2. **A fault for a cycle that crosses shells**, checked before the count. It
    costs one more pass over the free halfedges.
 
-**Source.** B2 review.
+**Source.** PR #176 (B2 review).
 
 ### `kill_edge_vertex` on the face side of an open edge has no name of its own
 
@@ -187,7 +187,7 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
 2. **A bound from Bezier pieces.** It works for splines only.
 
-**Source.** PR #134; `tangent_mismatch` has the same limit (P4-6).
+**Source.** PR #134; `tangent_mismatch` has the same limit (PR #173, P4-6).
 
 ### A pole or apex is left out of the angle
 
@@ -205,7 +205,7 @@ that must be shown G1 at the apex, as lofts that end in a point (P4-14) will nee
    needs a rule for how near, which the normal rule does not give.
 2. **Leave it to the caller,** who checks the pole by other means.
 
-**Source.** P4-6.
+**Source.** PR #173 (P4-6).
 
 ### Paths that run opposite ways
 
@@ -222,7 +222,7 @@ opposite senses.
    measures again.
 2. **Try both senses and keep the smaller gap.** It would hide a wrong topology.
 
-**Source.** P4-6.
+**Source.** PR #173 (P4-6).
 
 ### A curvature jump where breaks nearly line up
 
