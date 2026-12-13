@@ -16,7 +16,7 @@ here and runs as a doctest of `step` instead.
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
-| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters` and `least_squares_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -719,6 +719,40 @@ let p = surface.point_at(0.3, 0.8)?;
 assert!((p - Point3::new(0.3, 0.8, 0.24)).length() < 1e-14);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+`approximate_surface` chooses the knots too. It adds them one at a time, in the
+direction where one more knot helps more, until the surface is within a
+`FitTolerance` of every point. Each direction has its own limit on knots.
+
+```rust
+use fit::{FitTolerance, Parameterization, SurfaceLimits, approximate_surface, grid_parameters};
+use geometry::Point3;
+
+// A roof of nine by four points, with its ridge at x = 1/2.
+let mut points = Vec::new();
+for i in 0..9 {
+    for j in 0..4 {
+        let x = f64::from(i) / 8.0;
+        points.push(Point3::new(x, f64::from(j), 0.5 - (x - 0.5).abs()));
+    }
+}
+let t = grid_parameters(&points, 9, 4, Parameterization::default())?;
+let limits = SurfaceLimits {
+    tolerance: FitTolerance::new(1e-9)?,
+    max_u_interior_knots: 5,
+    max_v_interior_knots: 5,
+};
+let fit = approximate_surface(1, 1, &t.u, &t.v, &points, limits)?;
+assert!(fit.max_residual <= 1e-9);
+// One knot across the ridge, and none along it.
+assert_eq!(fit.surface.u_knots().control_point_count(), 3);
+assert_eq!(fit.surface.v_knots().control_point_count(), 2);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The residual is measured at the points only. If the tolerance cannot be met, the
+error is `FitError::SurfaceToleranceNotMet`, with the reason, the largest
+distance that was left and the knots in each direction.
 
 ## Building a body
 

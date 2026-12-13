@@ -117,6 +117,19 @@ pub enum FitError {
         direction: Direction,
         fault: ParameterFault,
     },
+    /// A surface approximation stopped for `reason` before every point was
+    /// within `tolerance`. `direction` is the one whose next knot would not
+    /// fit, for the reasons that are about one knot, and `None` for the
+    /// others. `achieved` is the largest residual of the last fit made, which
+    /// had the two counts of interior knots.
+    SurfaceToleranceNotMet {
+        reason: StopReason,
+        direction: Option<Direction>,
+        achieved: f64,
+        tolerance: f64,
+        u_interior_knots: usize,
+        v_interior_knots: usize,
+    },
 }
 
 impl From<NurbsError> for FitError {
@@ -237,6 +250,24 @@ impl fmt::Display for FitError {
             }
             Self::GridParameters { direction, fault } => {
                 write!(f, "in the {direction} direction, {fault}")
+            }
+            Self::SurfaceToleranceNotMet {
+                reason,
+                direction,
+                achieved,
+                tolerance,
+                u_interior_knots,
+                v_interior_knots,
+            } => {
+                write!(
+                    f,
+                    "with {u_interior_knots} interior knots in u and {v_interior_knots} in v \
+                     the largest residual is {achieved}, over the tolerance {tolerance}: "
+                )?;
+                if let Some(direction) = direction {
+                    write!(f, "in the {direction} direction, ")?;
+                }
+                write!(f, "{reason}")
             }
             Self::PointCountMismatch { parameters, points } => {
                 write!(f, "{parameters} parameters do not match {points} points")

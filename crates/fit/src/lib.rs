@@ -26,7 +26,9 @@
 //!
 //! For a surface, [`grid_parameters`] gives a grid of points its parameters in
 //! both directions, and [`least_squares_surface`] gives the surface on given
-//! knots that is nearest to the points.
+//! knots that is nearest to the points. [`approximate_surface`] chooses the
+//! knots too, adding them in the direction that needs them until the surface is
+//! within a [`FitTolerance`] of every point.
 //!
 //! [`interpolate_control_points`], [`least_squares_control_points`] and
 //! [`least_squares_surface_control_points`] do the same for rows of any number
@@ -92,6 +94,7 @@ mod sag;
 mod schoenberg_whitney;
 mod shared_knots;
 mod solver;
+mod surface_approximation;
 mod tolerance;
 
 pub use approximation::{
@@ -118,4 +121,8 @@ pub use shared_knots::{
     approximate_curves_shared, approximate_curves_shared_2d, approximate_shared_control_points,
 };
 pub use solver::{BandedLeastSquares, RANK_RATIO_MIN, Solution};
+pub use surface_approximation::{
+    GridApproximation, SurfaceApproximation, SurfaceLimits, approximate_surface,
+    approximate_surface_control_points,
+};
 pub use tolerance::FitTolerance;

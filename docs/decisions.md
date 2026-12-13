@@ -1193,3 +1193,16 @@ Task 33, second part: the least-squares surface on given knots.
 - All boundaries are free. Rejected: fixed corners or boundary curves, since the minimiser with them does not split into two directions, and plan.md asks for none.
   Revisit: if phase 4 needs a fitted surface to meet its neighbours at an edge.
 - No separate function to interpolate a grid. Rejected: one that chooses the knots too. This function with as many parameters as control points interpolates.
+
+## PR #139 — 2026-12-13
+
+Task 33, third part: a surface to a tolerance.
+- Each step fits with one more knot in `u` and one more in `v`, and keeps the fit with the smaller sum of squared residuals, `u` if equal. Rejected: the smaller largest residual, which does not fall until each of several equal features has its knots, so useless knots go to the other direction (four periods of a sine: 325 control points, not 100); the direction of the worst point, which is arbitrary where points tie along a line; taking turns, which adds a useless knot for each useful one on a ridge; and a knot in both at once.
+  Revisit: if the two fits for each knot are too slow.
+- No progress is required of a knot, as for curves (PR #130), so a direction may use up its places on knots that do not help. Rejected: a stop when the residual does not fall, for the reason given there.
+- A stop reports the last fit, whose largest residual can be higher than an earlier one's. Rejected: keeping the best fit so far, which curves do not do either.
+  Revisit: both together, if a caller uses what a stop reached.
+- Each direction has its own knot budget, and the budget is the reason for a stop only when both are used up. Rejected: one total, which a ridge could spend in the wrong direction.
+- A stop is one error, `SurfaceToleranceNotMet`, with task 32's `StopReason` and a direction where the reason is about one knot. Rejected: `ToleranceNotMet`, which has one knot count and no direction.
+- The tolerance is checked at the grid points only, with no bound between them. Rejected: a surface version of `curve_sag_bound`, which plan.md does not list.
+  Revisit: if design.md's bound between points is meant for surfaces too.
