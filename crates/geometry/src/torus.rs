@@ -1,6 +1,10 @@
+use crate::circle::unit_circle_derivative;
 use crate::parameter_range::check_extent;
-use crate::{Frame, GeometryError, ParameterRange};
+use crate::{
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+};
 use numeric::Tolerance;
+use std::any::Any;
 use std::f64::consts::PI;
 
 /// A torus, or a patch of one,
@@ -134,6 +138,19 @@ impl Torus {
         self.v_domain.check(v)?;
         Ok(ring_distance(self.major_radius, self.minor_radius, v))
     }
+
+    /// The unit vector from the axis towards the tube's centre at `u`.
+    fn radial(&self, u: f64) -> Vector3 {
+        let (sin, cos) = u.sin_cos();
+        self.frame.x_axis() * cos + self.frame.y_axis() * sin
+    }
+
+    /// The position at `(u, v)`, whether or not it is in the domain.
+    fn point_at(&self, u: f64, v: f64) -> Point3 {
+        let (sin, cos) = v.sin_cos();
+        let rho = self.major_radius + self.minor_radius * cos;
+        self.frame.origin() + self.radial(u) * rho + self.frame.z_axis() * (self.minor_radius * sin)
+    }
 }
 
 /// `major + minor * cos(v)`, the one way the distance from the axis is
@@ -166,4 +183,76 @@ fn axis_distances(major: f64, minor: f64, v_domain: ParameterRange) -> (f64, f64
         }
     }
     (nearest, farthest)
+}
+
+impl Surface for Torus {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        self.u_domain
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        self.v_domain
+    }
+
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        self.u_domain.check(u)?;
+        self.v_domain.check(v)?;
+        self.point_at(u, v).finite()
+    }
+
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        let point = self.evaluate(u, v)?;
+        let (x, y, z) = (
+            self.frame.x_axis(),
+            self.frame.y_axis(),
+            self.frame.z_axis(),
+        );
+        let radial = |i: usize| {
+            let (c, s) = unit_circle_derivative(u, i);
+            x * c + y * s
+        };
+        let rho = ring_distance(self.major_radius, self.minor_radius, v);
+        SurfaceDerivatives::from_fn(point, order, |i, j| {
+            if j == 0 {
+                return radial(i) * rho;
+            }
+            // The `j`-th derivative of `(cos(v), sin(v))` scales the radial
+            // direction and the axis; the axis part vanishes once `u` is
+            // differentiated.
+            let (c, s) = unit_circle_derivative(v, j);
+            let round = radial(i) * (self.minor_radius * c);
+            if i == 0 {
+                round + z * (self.minor_radius * s)
+            } else {
+                round
+            }
+        })
+    }
+
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        self.u_domain.check(u)?;
+        self.v_domain.check(v)?;
+        let (sin, cos) = v.sin_cos();
+        Ok(self.radial(u) * cos + self.frame.z_axis() * sin)
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        // `|P - origin|^2 = R^2 + 2 R r cos(v) + r^2 <= (R + r)^2`, so the
+        // cube of that half-side bounds the torus.
+        let reach = self.major_radius + self.minor_radius;
+        let offset = Vector3::new(reach, reach, reach);
+        BoundingBox::from_corners(
+            (self.frame.origin() - offset).finite()?,
+            (self.frame.origin() + offset).finite()?,
+        )
+    }
 }

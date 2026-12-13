@@ -2,8 +2,8 @@
 //! topology connects them.
 //!
 //! [`Curve`] and [`Surface`] are the boundary other crates program against.
-//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`] and [`Cone`]
-//! implement them; the rest are value types. [`Curve2`], with [`Line2`],
+//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`], [`Cone`] and
+//! [`Torus`] implement them; the rest are value types. [`Curve2`], with [`Line2`],
 //! [`Circle2`] and [`Ellipse2`], describes curves in a surface's parameter
 //! space. The saved form of a shape is in the `records` crate, above this one.
 //!
