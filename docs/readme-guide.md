@@ -54,7 +54,8 @@ them rather than copy them.
   updates the feature table and, if needed, the diagrams. When a phase
   completes, move its row to ✅ and its node gets a ✅.
 - **No numbers that go stale.** Test counts and task tallies live in
-  STATUS.md, not here.
+  STATUS.md, not here. For live progress, link to STATUS.md on
+  `gpullela/dev`, where work lands first.
 - **Renders on GitHub.** Use only GitHub-flavoured Markdown: tables,
   callouts, Mermaid, and plain HTML for centring. No images that need
   hosting outside the repository.

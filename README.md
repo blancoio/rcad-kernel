@@ -9,7 +9,7 @@
 ![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange.svg)
 ![Status: experimental](https://img.shields.io/badge/status-experimental-red.svg)
 
-[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
+[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
 
 </div>
 
@@ -46,7 +46,10 @@ parametric feature history, then speed.
 | 🔜 | STEP AP242 export and import | STEP track |
 | 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
 
-[docs/STATUS.md](docs/STATUS.md) has the live numbers.
+[docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
+progress lands on `gpullela/dev` first; its
+[STATUS.md](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md)
+is the live view.
 
 ## A first body
 

@@ -32,6 +32,8 @@
 - Read docs/STATUS.md before starting work.
 - Every PR into main updates docs/STATUS.md in the same PR, and its
   description says what changed there.
+- Numbers in STATUS.md, such as the test count, come from running the
+  command on the PR's final commit. Never estimate or carry them forward.
 
 ## README
 
