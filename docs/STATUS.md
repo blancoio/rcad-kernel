@@ -58,7 +58,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -74,7 +74,12 @@ stands is in [usage.md](usage.md).
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
   spline surface, each with the map from the profile's parameter and the
-  distance to the surface's `(u, v)`
+  distance to the surface's `(u, v)`. P4-10 is done: curves can be given one
+  domain (the first curve's), one degree (the highest) and one knot vector,
+  with first and last weights of exactly 1, and a ruled surface built between
+  two of them. Knots closer than 2^-44 of the domain count as one. Curves whose
+  end weights differ, an open curve with a closed one, and an interior knot
+  that close to an end are refused. A ruled surface is always a spline
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -95,6 +100,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `make_compatible`, `CompatibleCurve`, `DomainMap`, `KNOT_MERGE`,
+  `ruled` and `RuledSurface` are new. Breaking for a `match` that lists every
+  variant: `ConstructError` gains `NoCurves`, `UnequalEndWeights`,
+  `MixedClosure` and `KnotAtEnd`. Nothing else changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.

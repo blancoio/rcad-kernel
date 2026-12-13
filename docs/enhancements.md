@@ -1276,3 +1276,23 @@ is breaking for struct literals of `CompatibleCurve`. Option 2 is a loop in
 `make_compatible`.
 
 **Source.** Task P4-10, part b (the knot merge limit).
+
+### A ruled surface between coincident curves has no area
+
+**Limit.** `ruled` does not refuse two curves that coincide. It returns a
+surface whose rulings all have length 0, so its normal is undefined everywhere.
+
+**When it matters.** When a loft or a sweep is built from sections the caller
+meant to be apart.
+
+**Options**
+
+1. **Leave it to the checks in P4-13 and P4-28** that sections are apart.
+   Recommended: those tasks hold the tolerance and the context.
+2. **Refuse in `ruled`**, with a new `ConstructError` variant, which is
+   breaking for a `match` that lists every variant.
+
+**Cost.** Option 1 is nothing here. Option 2 is one variant and a distance
+check.
+
+**Source.** Task P4-10, part c (ruled surfaces).
