@@ -704,6 +704,37 @@ fn the_map_refuses_an_angle_outside_the_turn() {
     assert!(rev.map.apply(1.0, 2.0).is_ok());
 }
 
+#[test]
+fn the_map_refuses_a_circle_angle_outside_the_circles_domain_and_takes_both_ends() {
+    // Unlike a line or a spline, a circle's `t` is its angle, which the map
+    // turns into its spline's parameter, so it must lie on the arc.
+    let case = cases()[0];
+    let pl = placements()[0];
+    let circle = make_circle(&case, &pl);
+    let w = world(&pl, 0.0);
+    let rev = revolve(&circle, &w, 2.0);
+    let (start, end) = domain_of(&circle);
+    for t in [start.next_down(), end.next_up(), f64::NAN] {
+        match rev.map.apply(t, 1.0) {
+            Err(ConstructError::Geometry(GeometryError::ParameterOutOfDomain {
+                parameter,
+                domain,
+            })) => {
+                assert!(parameter == t || (parameter.is_nan() && t.is_nan()));
+                assert_eq!((domain.start(), domain.end()), (start, end));
+            }
+            other => panic!("t {t}: got {other:?}"),
+        }
+    }
+    let angles = AngleMap::from_circle(&circle);
+    for t in [start, end] {
+        assert_eq!(
+            rev.map.apply(t, 0.0),
+            Ok((0.0, angles.parameter_at(t).unwrap()))
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Properties.
 // ---------------------------------------------------------------------------
