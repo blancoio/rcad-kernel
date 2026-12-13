@@ -1,7 +1,10 @@
 use std::fmt;
 
 /// Error returned by fallible operations in the `topology` crate.
+///
+/// Non-exhaustive so that new failure modes are not a breaking change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TopologyError {
     /// A handle's entity has been removed, or was never in this arena.
     StaleHandle,

@@ -241,5 +241,7 @@ handles. Rejected: storing the number, which nothing needs yet and every
 operator would have to maintain; and one count for the body, where errors in
 two shells can cancel.
 
+Edit (2026-12-12): validate() rejects two shells that share one vertex as a non-manifold vertex, since the design is manifold-only; rejected accepting them, which needs radial-edge. It accepts a face with a lone-vertex inner loop (a point-sized hole), an ordinary intermediate state of the Euler operators.
+
 Fans and connectedness are checked too. Rejected: relying on the formula, which
 two pinched vertices or a stray torus satisfy.
