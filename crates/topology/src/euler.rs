@@ -100,9 +100,10 @@ impl Body {
     /// [`make_vertex_face_shell`](Self::make_vertex_face_shell): removes a
     /// shell whose only boundary is the lone vertex of `outer`.
     ///
-    /// Fails with [`TopologyError::LoopHasEdges`] if `outer` has edges, or
-    /// [`TopologyError::ShellHasOtherFaces`] if it is not the shell's only
-    /// loop.
+    /// Fails with [`TopologyError::LoopHasEdges`] if `outer` has edges,
+    /// [`TopologyError::NotOuterLoop`] if it is a hole,
+    /// [`TopologyError::FaceHasOtherLoops`] if its face has holes, or
+    /// [`TopologyError::ShellHasOtherFaces`] if the shell has other faces.
     pub fn kill_vertex_face_shell(&mut self, outer: Handle<Loop>) -> Result<(), TopologyError> {
         let bound = self.loops.get(outer)?;
         let LoopBoundary::Vertex(vertex) = bound.boundary else {
@@ -111,7 +112,13 @@ impl Body {
         let face_handle = bound.face;
         let face = self.faces.get(face_handle)?;
         let shell = face.shell;
-        if !face.inner.is_empty() || self.shells.get(shell)?.faces.len() != 1 {
+        if face.outer != outer {
+            return Err(TopologyError::NotOuterLoop);
+        }
+        if !face.inner.is_empty() {
+            return Err(TopologyError::FaceHasOtherLoops);
+        }
+        if self.shells.get(shell)?.faces.len() != 1 {
             return Err(TopologyError::ShellHasOtherFaces);
         }
         self.vertices.remove(vertex)?;
@@ -160,17 +167,21 @@ impl Body {
     /// KEV, the inverse of [`make_edge_vertex`](Self::make_edge_vertex):
     /// removes the edge of `halfedge` and the vertex `halfedge` points to.
     ///
-    /// Fails with [`TopologyError::VertexHasOtherEdges`] if that vertex is
+    /// Fails with [`TopologyError::ClosedEdge`] if both ends of the edge are
+    /// one vertex, or [`TopologyError::VertexHasOtherEdges`] if that vertex is
     /// the end of any other edge.
     pub fn kill_edge_vertex(&mut self, halfedge: Handle<HalfEdge>) -> Result<(), TopologyError> {
         let out = self.halfedges.get(halfedge)?;
         let (start, twin) = (out.origin, out.twin);
         let (edge, parent_loop) = (out.edge, out.parent_loop);
+        let end = self.halfedges.get(twin)?.origin;
+        if end == start {
+            return Err(TopologyError::ClosedEdge);
+        }
         // A loop turns straight back only at a vertex with a single edge.
         if out.next != twin {
             return Err(TopologyError::VertexHasOtherEdges);
         }
-        let end = self.halfedges.get(twin)?.origin;
 
         let next = self.detach(twin, halfedge)?;
         let bound = self.loops.get_mut(parent_loop)?;
@@ -741,6 +752,7 @@ pub(crate) mod tests {
     #[test]
     fn shell_with_another_loop_is_not_killed() {
         let refused = Err(TopologyError::ShellHasOtherFaces);
+        let holes = Err(TopologyError::FaceHasOtherLoops);
         let mut body = Body::new(IdSource::new());
         let outer = body.make_vertex_face_shell(START, plane()).unwrap();
         let other = body.make_vertex_face_shell(END, plane()).unwrap();
@@ -748,7 +760,7 @@ pub(crate) mod tests {
         let shell = body.faces.get(face).unwrap().shell;
 
         body.faces.get_mut(face).unwrap().inner.push(other);
-        assert_eq!(body.kill_vertex_face_shell(outer), refused);
+        assert_eq!(body.kill_vertex_face_shell(outer), holes);
         body.faces.get_mut(face).unwrap().inner.clear();
 
         let second = body.loops.get(other).unwrap().face;
