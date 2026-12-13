@@ -216,7 +216,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   seam. design.md is protected, so the wording needs approval before the PR.
   _Depends on: 14b._
 
-- [ ] **16. `numeric`: exact orientation predicates.** _Decision._
+- [x] **16. `numeric`: exact orientation predicates.** _Decision._
   Make `orient2d` and `orient3d` exact. Choose between:
   - the `robust` crate (MIT OR Apache-2.0, a port of Shewchuk's adaptive
     predicates), which design.md names; and

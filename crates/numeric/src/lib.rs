@@ -1,8 +1,9 @@
 //! Numeric primitives for the rcad kernel.
 //!
-//! Phase 1 backs comparisons with plain `f64`; phase 2 swaps the internals
-//! for exact predicates without changing call sites (see docs/design.md).
+//! The orientation predicates are exact. Tolerance comparisons stay plain
+//! `f64`, by design (see docs/design.md).
 
+mod exact;
 mod orientation;
 mod tolerance;
 

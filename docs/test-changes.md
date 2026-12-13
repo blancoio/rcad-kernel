@@ -67,3 +67,29 @@ or cylinder's box that overflowed reported a non-finite corner, while a line's
 or plane's, built through `evaluate`, reported `Overflow`. All four now report
 `Overflow`, as `evaluate` does. The test still requires the same input to
 fail; only the error named changed.
+
+## Exact orientation — 2026-12-12
+
+Task 16 made `orient2d` and `orient3d` exact, so tests that recorded wrong
+`f64` answers now expect the true ones. No assertion was weakened.
+
+- `crates/numeric/tests/degenerate.rs`:
+  - Every case now asserts its hand-derived `exact` sign. The phase 1
+    answers stay in comments.
+  - The sweep tables are now diagonal.
+  - Renamed to match the new answers:
+    - `just_off_a_line_reads_as_on_it` → `just_off_a_line_is_off_it`;
+    - `rotating_the_points_changes_the_answer` →
+      `rotating_the_points_keeps_the_answer`;
+    - `just_above_a_plane_reads_as_below` → `just_above_a_plane_is_above_it`;
+    - `just_below_a_plane_reads_as_on_it` → `just_below_a_plane_is_below_it`;
+    - `on_a_plane_reads_as_off_it` → `on_a_plane_is_on_it`.
+- `crates/numeric/tests/orientation.rs`:
+  - `orient2d_has_no_answer_when_a_difference_overflows` and its 3D twin
+    expected `None` where a difference overflowed. They are now
+    `..._answers_when_a_difference_overflows` and expect the true sign, as
+    the plan requires: `None` only for non-finite input.
+  - `a_sliver_spanning_the_whole_range_can_read_as_flat` recorded a
+    documented limit. Now `a_sliver_spanning_the_whole_range_is_not_flat`,
+    expecting the true positive sign.
+  - The module comment now describes exact predicates.
