@@ -1260,3 +1260,53 @@ G3, part 1: the box code of `Circle`.
 - It is shared with the ellipses as one function. Rejected: a copy per shape, and building `Circle` on `Ellipse`, which would change `Circle`'s results in the last bit.
 - A checker found that the claim "a misplaced extreme changes the box by far less than rounding" does not hold for an arc that starts many turns out: the box can be too big by about `radius * ulp(start)`, never too small, as `Circle` was before. Logged in enhancements.md, not fixed.
   Revisit: if a caller needs a tight box for such arcs; clamp with `u.max(start)` before evaluating.
+
+## PR #150 — 2026-12-13
+
+G3, part 2: `Ellipse`.
+- Radii are named `x_radius` and `y_radius`, after the frame axes. Rejected: major and minor, which forbids the second being longer, or swaps the axes and moves the parameter. Revisit: no, since records hold the names.
+- Equal radii stay an `Ellipse`. Rejected: turning into a `Circle`, since a caller would get another type depending on the last bit of a radius. Revisit: if a body pairs the two on one edge.
+- An arc's length is measured by an inscribed polygon of 32 chords when the cheap bound cannot decide. Rejected: smaller radius times angle, which refuses real edges on long thin ellipses; larger radius times angle, which accepts arcs shorter than the tolerance; the chord, which is wrong for a hairpin; an elliptic integral solver, for a decision that 0.1% settles; and 24 chords, which wrongly refuse an arc 1.1e-3 over the tolerance on a very thin ellipse. Revisit: if the kernel gets a general arc length.
+- An ellipse in an export is refused with `ExportError::Unsupported`, which task 28 added for splines. Rejected: `NoRecord`, whose message would be false; and no check until G9, which would not compile. Revisit: G9 stops using it for ellipses.
+
+## PR #151 — 2026-12-13
+
+G3, part 3: `Ellipse2` and its winding.
+- `Ellipse2` keeps the edge's angle as its parameter. Rejected: a rational spline, whose parameter is not the angle, so it cannot be paired with an exact `Ellipse`. Revisit: no.
+- It is two vectors, `start` and `quarter`. Rejected: perpendicular axes, two radii and a winding, since an affine image of a circle would need a decomposition that rounds and shifts the parameter by a constant angle. Revisit: if something needs the axes; an accessor can work them out.
+- `Ellipse2::new` takes a tolerance, so `Curve2Record::build` does. Only the angular part is used, on the angle between the vectors, not its sine; it guards the shape itself, not a distance in `(u, v)`. Rejected: refusing only exactly parallel vectors, which accepts a p-curve with no reliable inside; a fixed constant in `records`, which breaks the rule that a tolerance is passed in; and storing the tolerance in the record. Revisit: if a real surface is stretched so far that a valid ellipse falls under it.
+- `validate()` works out the turn of a one-edge ellipse from the record, by `orient2d`. Rejected: a `winding()` method as `Circle2` has, because nothing else would call it; and the sign of an `f64` product, which underflows. Revisit: S8a, which replaces this arm.
+- `Ellipse2::derivatives` is not checked for overflow beyond the position, as for the other shapes. Rejected: returning `Overflow` for any infinite derivative, which widens the trait's promise for every shape. Logged in enhancements.md.
+
+## PR #152 — 2026-12-13
+
+- One extrusion function per profile type, chosen by type. Rejected: one function over `&dyn Curve` with downcasting, which hides the rule, and recognising lines or circles in spline input (the plan's rejection).
+- A line gives a `Plane` even for an oblique push: the plane's `u` domain is widened to hold the parallelogram and the returned `ParameterMap` carries the shear. Rejected: a plane only for a perpendicular push (a slanted box's sides should be planes), and a skewed plane (`Plane` has orthonormal axes).
+- The `ParameterMap` (`shear`, `scale`) is returned in place of a promise that `v` is the distance. Rejected: making `v` the distance, impossible for a plane with unit axes. This deviates from plan.md's "`v` the distance" for the plane.
+- The plane's normal is made square to the line before `Frame::new`. Rejected: the cross product alone, which for a push nearly along the line leans towards the line and turned `x` off it (4.8 mm off at 1e-10 rad on a 1e4 mm line).
+- `length` is positive and the direction is signed; a length exactly at the linear tolerance is accepted, as `Plane::new` does. Rejected: a signed length, which would hide the direction, and a range (P4-L14).
+- `ConstructError` wraps `GeometryError` and `NurbsError`. Rejected: reusing `GeometryError`, which cannot carry a spline's error.
+- `construct` depends on `numeric`, `geometry` and `nurbs`, not `fit`. Rejected: listing `fit` now, as plan.md and design.md do; nothing in P4-7 uses it, so it is added by the first task that does (P4-12).
+
+## PR #153 — 2026-12-13
+
+- A circle pushed within the angular tolerance of its axis, either way, is a `Cylinder`, and the sideways error is returned as `deviation`. Rejected: snapping the direction silently, and exact parallel only (the plan sets the rule on the angular tolerance). `<`: just under is a cylinder, at it a spline.
+- A cylinder pushed against its axis has a negative `v` range and keeps the circle's frame. Rejected: flipping the frame, which reverses the angle and changes the domain, so the profile edge would no longer be at the circle's own parameter.
+- A spline is refused when its control points seen along the direction lie within the linear tolerance of one line, unless the curve is itself straight; a straight spline pushed across the direction is a strip. Rejected: planarity alone, which refuses straight strips, and finding the curve's plane, which is P4-9's job.
+- A circle that becomes a spline is judged by its angle to the circle's plane and by the same flat test. Rejected: the angle only, which accepts a sheet 1e-9 high that the circle's own spline would be refused for.
+- A circle in the profile's plane is judged by angle only. Rejected: also testing the height against the linear tolerance (open question for the owner).
+- A spline surface for a circle uses the spline's parameter in `u`, not the angle, and its map is `shear` 0, `scale` 1. Rejected: converting to the angle, which no rational surface can follow (see `nurbs::AngleMap`).
+- A spline surface is refused for a length over `MAX_KNOT` (2^20 mm) through `KnotVector::new`, and a cylinder or plane is not. Rejected: a separate length limit in `construct`.
+
+## PR #154 — 2026-12-13
+
+P4-5, curves.
+- `>=` is a crease, `<` smooth. Rejected: `Tolerance::is_parallel`, which calls a full reversal parallel.
+- The angle is `atan2(|a x b|, a . b)` on unit vectors. Rejected: `acos` of the dot product, which gives 0 for 1e-11 and pi for pi - 1e-11.
+- Only listed breaks are tested; a cusp inside one polynomial piece is not found, and a knot put at the cusp makes it a break. Rejected: sampling inside spans, which has no stopping rule.
+- The crease angle is a plain `f64` in `(0, pi]`. Rejected: reading it from `Tolerance` alone, which cannot carry "a larger angle"; accepting values above pi, which would silently find nothing.
+- Detection is on `dyn Curve`, cutting on `NurbsCurve`. Rejected: detection on `NurbsCurve` only, which edges stored as other curves could not use.
+- A new `CreaseError`. Rejected: new `NurbsError` variants, since a crease angle is not a construction error.
+- The join of a closed curve is not examined. Rejected: treating the start as a break, which it is not by the curve's `breaks()`; `with_start` decides it.
+- Cutting returns `Vec<NurbsCurve>`. Rejected: one curve with full-multiplicity knots, since edges and faces need separate curves.
+- Limit: rounding in stored control points can look like a crease at `1e-11` (a 0.1 mm circle 100 m from the origin has join angles near 1e-10). Rejected: an allowance for rounding in the rule; the caller passes a larger angle.

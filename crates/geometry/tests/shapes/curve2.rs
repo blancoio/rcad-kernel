@@ -16,7 +16,7 @@ const ORIGIN: Point2 = Point2::new(0.0, 0.0);
 
 /// Lifts a 2D curve to `z = 0`, so that the checks every `Curve` must pass
 /// (domain, derivatives against finite differences, order limits) run on it.
-struct Flat<T>(T);
+pub(crate) struct Flat<T>(pub(crate) T);
 
 fn lift(v: Vector2) -> Vector3 {
     Vector3::new(v.u, v.v, 0.0)
@@ -160,7 +160,7 @@ fn circle_covers_at_most_one_turn() {
 
 /// Checks `S(p(t)) = C(t)` at equal `t` over the whole edge, with the first
 /// two derivatives, which must agree by the chain rule.
-fn check_pcurve(surface: &dyn Surface, pcurve: &dyn Curve2, curve: &dyn Curve) {
+pub(crate) fn check_pcurve(surface: &dyn Surface, pcurve: &dyn Curve2, curve: &dyn Curve) {
     let tolerance = Tolerance::default();
     let domain = curve.domain();
     assert_eq!(pcurve.domain(), domain);

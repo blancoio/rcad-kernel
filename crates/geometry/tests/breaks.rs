@@ -2,9 +2,9 @@
 //! shapes (which have no breaks) and on a test-only piecewise curve.
 
 use geometry::{
-    BoundingBox, Circle, Circle2, Curve, Curve2, Cylinder, Frame, GeometryError, Line, Line2,
-    MAX_DERIVATIVE_ORDER, ParameterRange, Plane, Point2, Point3, Side, Surface, Vector2, Vector3,
-    Winding,
+    BoundingBox, Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError,
+    Line, Line2, MAX_DERIVATIVE_ORDER, ParameterRange, Plane, Point2, Point3, Side, Surface,
+    Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 
@@ -36,6 +36,8 @@ fn curves() -> Vec<Box<dyn Curve>> {
         ),
         Box::new(Circle::new(frame(), 2.0, ParameterRange::FULL_TURN, t).unwrap()),
         Box::new(Circle::new(frame(), 2.0, range(-1.0, 0.5), t).unwrap()),
+        Box::new(Ellipse::new(frame(), 3.0, 2.0, ParameterRange::FULL_TURN, t).unwrap()),
+        Box::new(Ellipse::new(frame(), 3.0, 2.0, range(-1.0, 0.5), t).unwrap()),
     ]
 }
 
@@ -55,6 +57,16 @@ fn curves2() -> Vec<Box<dyn Curve2>> {
                 Vector2::new(2.0, 0.0),
                 Winding::Clockwise,
                 ParameterRange::FULL_TURN,
+            )
+            .unwrap(),
+        ),
+        Box::new(
+            Ellipse2::new(
+                Point2::new(1.0, 1.0),
+                Vector2::new(2.0, 0.5),
+                Vector2::new(-0.5, 1.5),
+                ParameterRange::FULL_TURN,
+                Tolerance::default(),
             )
             .unwrap(),
         ),

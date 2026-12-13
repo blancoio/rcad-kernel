@@ -8,6 +8,8 @@ mod circle;
 mod coincidence;
 mod curve2;
 mod cylinder;
+mod ellipse;
+mod ellipse2;
 mod fixtures;
 mod frame;
 mod line;

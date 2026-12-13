@@ -11,8 +11,8 @@ mod bodies;
 mod corpus;
 
 use geometry::{
-    BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, Line, Line2, ParameterRange, Plane,
-    Point2, Point3, Surface, SurfaceDerivatives, Vector2, Vector3,
+    BoundingBox, Circle2, Curve, CurveDerivatives, Ellipse, Frame, GeometryError, Line, Line2,
+    ParameterRange, Plane, Point2, Point3, Surface, SurfaceDerivatives, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::any::Any;
@@ -1294,6 +1294,85 @@ fn a_curve_with_no_record_is_an_error_naming_its_edge() {
         }
     );
     assert!(error.to_string().contains("curve"));
+}
+
+// An ellipse has a record, but the file has no entity for it yet.
+#[test]
+fn an_ellipse_is_unsupported_and_the_error_names_its_edge() {
+    let t = Tolerance::default();
+    let turn = ParameterRange::FULL_TURN;
+    let frame = Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        t,
+    )
+    .unwrap();
+    // Export does not read the p-curve, so a circle will do.
+    let pcurve = Arc::new(
+        Circle2::new(
+            Point2::new(0.0, 0.0),
+            Vector2::new(3.0, 0.0),
+            Winding::CounterClockwise,
+            turn,
+        )
+        .unwrap(),
+    );
+    let geometry = EdgeGeometry {
+        curve: Arc::new(Ellipse::new(frame, 3.0, 2.0, turn, t).unwrap()),
+        along: pcurve.clone(),
+        against: pcurve,
+    };
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(Point3::new(3.0, 0.0, 0.0), plane_z0_arc())
+        .unwrap();
+    let lone = Corner::LoneVertex(lone);
+    let made = body.make_edge_face(lone, lone, geometry, None).unwrap();
+    let edge = body
+        .edges()
+        .id(body.halfedges().get(made).unwrap().edge())
+        .unwrap();
+    let error = export_body(&body, &options()).unwrap_err();
+    assert_eq!(
+        error,
+        ExportError::Unsupported {
+            kind: ShapeKind::Curve,
+            shape: "Ellipse",
+            id: edge
+        }
+    );
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the curve of edge {} is of type Ellipse, which export cannot write yet",
+            edge.get()
+        )
+    );
+}
+
+#[test]
+fn an_unsupported_surface_is_named_by_its_face() {
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), plane_z0_arc())
+        .unwrap();
+    let face = body
+        .faces()
+        .id(body.loops().get(lone).unwrap().face())
+        .unwrap();
+    let error = ExportError::Unsupported {
+        kind: ShapeKind::Surface,
+        shape: "Cone",
+        id: face,
+    };
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the surface of face {} is of type Cone, which export cannot write yet",
+            face.get()
+        )
+    );
 }
 
 #[test]

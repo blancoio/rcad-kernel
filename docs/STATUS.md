@@ -46,13 +46,17 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 3 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 4 of 35 tasks done. The
   empty `kernel` crate is in place, where operations on whole bodies will go.
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
-  operator can make one yet. The arc box code of `Circle` is now shared, ahead of
-  the ellipse; its results do not change
+  operator can make one yet. The arc box code of `Circle` is now shared with `Ellipse`,
+  a curve with a frame, two radii and the ellipse's own angle as its parameter,
+  with its record. STEP export refuses it by name (`ExportError::Unsupported`)
+  until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
+  winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
+  takes a `Tolerance`, which is breaking
 - [ ] Phase 4, construction operations: 4 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -61,8 +65,12 @@ stands is in [usage.md](usage.md).
   another point. P4-3 is done: a knot can be removed from a curve within a
   bound on the change. P4-4 is done: a curve or p-curve can be raised by
   one degree, with a bound on the change that is large at degree 12 and
-  above. No operation on bodies is
-  written yet
+  above. P4-5 so far finds the creases of a curve and cuts it there.
+  No operation on bodies is written yet. P4-7 is done:
+  the `construct` crate pushes a line, a circle or a spline along a direction.
+  A line gives a plane, a circle along its axis a cylinder, anything else a
+  spline surface, each with the map from the profile's parameter and the
+  distance to the surface's `(u, v)`
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -71,7 +79,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1553 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1652 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -83,6 +91,23 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
+  with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
+  Nothing else changed.
+- `nurbs`: `find_creases`, `break_angle`, `angle_between`, `Crease` and
+  `CreaseError` are new, with `NurbsCurve::split_at_creases`. Nothing else
+  changed.
+- `geometry` and `records`: `Ellipse` and `Ellipse2` are new. Breaking:
+  `Curve2Record::build` takes a `Tolerance`, and a `match` that lists every
+  variant of `CurveRecord` or `Curve2Record` needs an arm for `Ellipse` or
+  `Ellipse2`.
+- `nurbs`: `remove_knot` on `NurbsCurve` and `NurbsCurve2` is new, with
+  `KnotRemoval`. Breaking for a `match` that lists every variant: `NurbsError`
+  gains `InvalidTolerance`. Nothing else changed.
+- `nurbs`: `reversed`, `join` and `with_start` on `NurbsCurve` and `NurbsCurve2`
+  are new. Breaking for a `match` that lists every variant: `NurbsError` gains
+  `KnotsCollide`, `DegreeMismatch`, `JoinGap`, `NotClosed`, `UndefinedTangent`
+  and `Crease`. Nothing else changed.
 - `fit`: `approximate_surface` and `approximate_surface_control_points` are new,
   with `SurfaceLimits`, `SurfaceApproximation` and `GridApproximation`. They add
   knots in either direction until a surface is within a tolerance of every point

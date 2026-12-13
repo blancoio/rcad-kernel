@@ -4,8 +4,8 @@
 
 use super::range;
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Frame, GeometryError, Line, Line2, Plane, Point2,
-    Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line, Line2,
+    Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -86,6 +86,28 @@ fn a_circle_that_reaches_past_the_largest_f64_fails_there() {
 }
 
 #[test]
+fn an_ellipse_that_reaches_past_the_largest_f64_fails_there() {
+    let t = Tolerance::default();
+    // The long radius along x: the centre is at x = 1e308, so the far end
+    // is out of range, and straight up from the centre is in range.
+    let long_x = Ellipse::new(frame_at(BIG), BIG, 1.0, range(0.0, PI), t).unwrap();
+    assert_eq!(long_x.evaluate(0.0), Err(GeometryError::Overflow));
+    assert_eq!(
+        long_x.derivatives(0.0, 2).err(),
+        Some(GeometryError::Overflow)
+    );
+    assert_eq!(long_x.bounding_box().err(), Some(GeometryError::Overflow));
+    assert!(long_x.evaluate(FRAC_PI_2).unwrap().is_finite());
+
+    // The long radius along y: nothing leaves the range of an f64.
+    let long_y = Ellipse::new(frame_at(BIG), 1.0, BIG, range(0.0, PI), t).unwrap();
+    assert!(long_y.evaluate(0.0).unwrap().is_finite());
+    assert!(long_y.evaluate(FRAC_PI_2).unwrap().is_finite());
+    assert!(long_y.derivatives(0.0, 2).is_ok());
+    assert!(long_y.bounding_box().is_ok());
+}
+
+#[test]
 fn a_plane_point_past_the_largest_f64_fails() {
     let plane = Plane::new(
         frame_at(BIG),
@@ -141,6 +163,31 @@ fn p_curves_past_the_largest_f64_fail() {
     assert_eq!(circle.evaluate(0.0), Err(GeometryError::Overflow));
     assert_eq!(
         circle.derivatives(0.0, 2).err(),
+        Some(GeometryError::Overflow)
+    );
+}
+
+#[test]
+fn ellipse_p_curves_past_the_largest_f64_fail() {
+    let t = Tolerance::default();
+    let centre = Point2::new(BIG, 0.0);
+    let big = Vector2::new(BIG, 0.0);
+    let unit = Vector2::new(0.0, 1.0);
+    // As the circle: the far end along u is out of range, the near one is not.
+    let start = Ellipse2::new(centre, big, unit, range(0.0, PI), t).unwrap();
+    assert!(start.evaluate(PI).is_ok());
+    assert_eq!(start.evaluate(0.0), Err(GeometryError::Overflow));
+    assert_eq!(
+        start.derivatives(0.0, 2).err(),
+        Some(GeometryError::Overflow)
+    );
+    // The huge vector as the quarter: it is the point at a quarter turn that
+    // is out of range.
+    let quarter = Ellipse2::new(centre, unit, big, range(0.0, PI), t).unwrap();
+    assert!(quarter.evaluate(0.0).is_ok());
+    assert_eq!(quarter.evaluate(FRAC_PI_2), Err(GeometryError::Overflow));
+    assert_eq!(
+        quarter.derivatives(FRAC_PI_2, 2).err(),
         Some(GeometryError::Overflow)
     );
 }

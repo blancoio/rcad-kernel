@@ -942,7 +942,7 @@ Rules for every shape in this track:
 - `GeometryError` is not non-exhaustive today, so a new variant is a breaking
   change. Flag it the first time.
 
-- [ ] **G3. `Ellipse` and `Ellipse2`.** _Decision._
+- [x] **G3. `Ellipse` and `Ellipse2`.** _Decision._
   - Centre, two perpendicular axes and two radii; parameter is the angle, not
     arc length. Equal radii are allowed and stay an ellipse. Either axis may
     be the longer.
@@ -1365,7 +1365,7 @@ holds.
 
 ### `construct`
 
-- [ ] **P4-7. The crate, and extruded surfaces.** _Decision._
+- [x] **P4-7. The crate, and extruded surfaces.** _Decision._
   - New crate over `numeric`, `geometry`, `nurbs` and `fit`. It never sees
     `topology`.
   - A `Line` gives a `Plane`. A `Circle` whose axis is parallel to the direction
