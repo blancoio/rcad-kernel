@@ -354,3 +354,10 @@ so the calls to it in `crates/records/tests/records.rs` and
 `crates/step/tests/import_seam.rs` gain an `Ellipse2` arm. The lists of shapes in
 `crates/geometry/tests/breaks.rs` and the overflow cases gain `Ellipse2`.
 No assertion was removed or weakened.
+
+## Task G5, the cone record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Cone`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes and cylinders also takes `Cone`: the test
+has only cylinders. No assertion or expected value changed.

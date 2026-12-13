@@ -118,6 +118,16 @@ them if the angle between them is within the angular tolerance of 0 or pi.
 Saving and loading go through `Curve2Record::build(tolerance)`, which passes the
 tolerance on.
 
+`Cone::new(frame, radius, half_angle, u_domain, v_domain, tolerance)` is a cone
+about the frame's z axis: `radius` is the radius at `v = 0`, `half_angle` is
+between the axis and the surface, and `v` is the distance along the axis. The
+radius grows with `v`, on one side of the apex only; to narrow upwards, reverse
+the frame. A half-angle within the angular tolerance of 0 or of a right angle
+is refused as `ConeIsCylinder` or `ConeIsPlane`, since a `Cylinder` or `Plane`
+is the right shape for it. The radius may be 0, so a cone can start at its apex.
+The normal at the apex, or within the linear tolerance of it, is
+`GeometryError::UndefinedNormal`, not a guess.
+
 ### Curvature across a boundary
 
 `curvature_mismatch` takes two surfaces that meet along a boundary, and gives
@@ -1222,7 +1232,7 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as an ellipse or a NURBS curve or surface, fails with an `ExportError`
+a shape export cannot write, such as an ellipse, a cone, or a NURBS curve or surface, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
 
