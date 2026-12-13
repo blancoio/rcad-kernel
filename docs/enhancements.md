@@ -264,13 +264,13 @@ first. It stays banded.
 
 ## NURBS
 
-### A tighter box for NURBS curves
+### A tighter box for NURBS curves and surfaces
 
 **Limit.** `NurbsCurve::bounding_box` is the box of the control points. It
 always holds the curve, since weights are positive, but can be much larger
 than the curve: a control point pulled far out by a small weight (an arc
-near half a turn) stretches it. `NurbsCurve2` has no box at all, as `Curve2`
-asks for none.
+near half a turn) stretches it. `NurbsSurface` has the same limit. `NurbsCurve2`
+has no box at all, as `Curve2` asks for none.
 
 **When it matters.** When boxes start to prune intersection or proximity
 searches, which phase 3 does not yet do.
@@ -350,6 +350,8 @@ double-double arithmetic.
 - **Control points about 2^970 times apart,** with weights near the bottom and
   top of the range: the larger point's small share is dropped.
 
+`NurbsSurface` points have the same three corners.
+
 **When it matters.** Not for modelling: the first is an ulp of the parameter,
 and the others need coordinates, weights or parameters far outside the model
 range.
@@ -371,7 +373,11 @@ range.
 summed for it, not of itself. Where one weight far outweighs the rest, the curve
 is almost still and the terms nearly cancel, so a tiny derivative can have few
 right digits. If the terms are over about 2^1075, `NurbsCurve` and `NurbsCurve2`
-return `Overflow`, though the exact derivative may be finite.
+return `Overflow`, though the exact derivative may be finite. `NurbsSurface`
+takes its partials relative to the control point with the largest share, which
+removes most of this. Points around 1e-300 apart are a corner of their own: with
+uneven weights the ordinary numbers underflow, and a first derivative or partial
+can come out as exactly 0.
 
 **When it matters.** For relative accuracy of derivatives that are negligible
 beside the curve's size over its span. Weights a modelling operation makes lose
@@ -385,6 +391,49 @@ only a few digits.
    ordinary results.
 
 **Source.** PR #99.
+
+### A normal at a collapsed side or a pole
+
+**Limit.** `NurbsSurface::normal` is `UndefinedNormal` wherever `S_u` or `S_v` is exactly zero, and where the sine of the angle between them is 16 EPSILON or less. A sphere's pole has a normal as a limit, but at a general collapsed side the limit differs with the direction of approach.
+
+**When it matters.** A loft whose end is a point, or a revolved profile that reaches the axis.
+
+**Options**
+
+1. **Leave it,** and let the caller step in from the pole. Recommended.
+2. **Take the limit from higher partials** where it is the same from every direction, and refuse the rest.
+
+**Source.** PR #PRNUM.
+
+### Normals where a partial has lost its digits
+
+**Limit.** The guard of 16 EPSILON assumes that each first partial is right to a
+few units in the last place. Where the terms of one cancel, it has lost more
+digits, and `normal` can return a direction that is noise. That happens with one
+weight far above the rest, and on a net whose points all lie on one line, where
+the exact partials are parallel and the rounded ones are not quite.
+
+**When it matters.** For surfaces that are degenerate, and for weights that an ordinary modelling operation does not make. `checked_normal` with a tolerance is the way to find such a place.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Scale the guard by the size of the terms** summed for each partial.
+
+**Source.** PR #PRNUM.
+
+### The shape checks reject a right surface whose partial is zero along a line
+
+**Limit.** The finite-difference check in `surface_fault` compares a partial with a difference of lower ones. Where a partial is exactly zero along a whole line, such as `S_uv` along the equator of a sphere patch, the difference holds only rounding, and the check calls a right answer wrong. `NurbsSurface`'s tests use a patch that starts above the equator for this reason.
+
+**When it matters.** For a test of any surface with such a line.
+
+**Options**
+
+1. **Leave it,** and pick test surfaces without one. Recommended.
+2. **Scale the rounding bound by the size of the terms** the difference is made from.
+
+**Source.** PR #PRNUM.
 
 ## STEP
 
