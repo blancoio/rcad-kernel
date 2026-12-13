@@ -1,7 +1,9 @@
+use crate::RigidTransform;
 use crate::side::{check_side, default_side, tangent_vector};
 use crate::{BoundingBox, CurveDerivatives, GeometryError, ParameterRange, Point3, Side, Vector3};
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// A parametric curve `C(u)` in model space.
 ///
@@ -98,4 +100,20 @@ pub trait Curve {
     /// downcasts it to the curves it can save, and a curve it does not know
     /// has no record. Implementors write `self`, so they must be `'static`.
     fn as_any(&self) -> &dyn Any;
+
+    /// This curve moved by `transform`: the same type, with the same
+    /// parameter, domain and breaks, so that `moved.evaluate(u)` is
+    /// `transform.apply_point(self.evaluate(u)?)` up to rounding.
+    ///
+    /// Required, so that a new curve cannot be left unmovable. The result is
+    /// built from the curve's own data, not through its public constructor,
+    /// which would check extents against a tolerance that the curve does not
+    /// store; a move cannot change them.
+    ///
+    /// Fails with [`GeometryError::Overflow`] if a moved coordinate is too
+    /// large for an `f64`.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError>;
 }

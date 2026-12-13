@@ -361,3 +361,19 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Curve mocks and G1, `Curve::moved` — 2026-12-13
+
+`Curve` has a new required method, `moved`. Each of the twelve test types that implement `Curve` gains
+a body of `unimplemented!("not moved in this test")`, since none of their tests moves a shape. No
+assertion or expected value changed. The types:
+
+- `Kinked` in `crates/geometry/tests/breaks.rs`
+- `Flat<T>` in `crates/geometry/tests/shapes/curve2.rs`
+- `Helix` in `crates/geometry/tests/shapes/fixtures.rs`
+- `Poly` and `Corner` in `crates/geometry/tests/tangent.rs`
+- `Flat` and `Unbroken` in `crates/nurbs/tests/contract.rs`
+- `Stall` in `crates/nurbs/tests/creases.rs`
+- `Unrecorded` in `crates/records/tests/records.rs`
+- `Spline` and `Wrong` in `crates/shape-checks/tests/splines.rs`
+- `Anonymous` in `crates/step/tests/export.rs`

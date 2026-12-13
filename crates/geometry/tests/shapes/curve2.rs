@@ -23,6 +23,13 @@ fn lift(v: Vector2) -> Vector3 {
 }
 
 impl<T: Curve2 + 'static> Curve for Flat<T> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
