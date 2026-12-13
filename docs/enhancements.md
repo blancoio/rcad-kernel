@@ -293,7 +293,7 @@ walks with centripetal parameters and degree 2, 3 or 5, none was refused.
 
 **Options**
 
-1. **Fit by least squares** with fewer control points. Task 32 will choose them.
+1. **Fit by least squares** with fewer control points. `approximate_curve` (task 32) chooses them, but it fits to a tolerance and does not interpolate.
 2. **Refine the solution** once, with the residual in higher precision.
 
 **Source.** Task 31.

@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | 🚧 | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Fitting surfaces comes next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (started) | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the empty `kernel` crate and test bodies | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
@@ -185,7 +185,7 @@ flowchart LR
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 | [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
 
-Every crate sets `publish = false`; none is released. Planned crates: `construct`, `intersect` and `tessellate`.
+Every crate sets `publish = false`; none is released. Planned crates: `construct`, `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 
 ## Roadmap
 

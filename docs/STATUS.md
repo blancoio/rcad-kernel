@@ -180,11 +180,15 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 - `nurbs`: `NurbsCurve::insert_knot(u, times)` and `NurbsCurve2::insert_knot` are new. `NurbsError` gains `KnotNotInside` and `WeightsTooFarApart`, so a `match` that lists every variant needs two more. Nothing else changed.
 - `nurbs`: `NurbsCurve::{split, restrict, from_unclamped}` and the same on `NurbsCurve2` are new. `NurbsError` gains `EmptyDomain`, so a `match` that lists every variant needs one more. Nothing else changed.
 - New crate `kernel`, over `topology`. It is empty. Nothing else changed.
+- New crate `test-bodies`, for tests, never published: `block`, `block_with_blind_hole`,
+  `cylinder` and `half_cylinder` each give a `TestBody`: a body and its `Facts`
+  (counts, area and volume), at a placement given as a `Frame` and a `Tolerance`.
+  Sizes go up to `MAX_MM`. Nothing else changed.
 - Breaking: `HalfEdge::parent_loop()` and `HalfEdge::pcurve()` return `Option`,
   `None` for a free halfedge (one with no face on its side), which nothing can
   make yet. `TopologyError::FreeHalfEdge` is new; the Euler operators and
   `Body::record` return it for a free halfedge. Records and JSON are unchanged.
-- `nurbs`: `NurbsSurface` implements `Surface`. Partials to order 16 for any degrees, a break at each distinct interior knot, `normal` along `S_u x S_v` (`UndefinedNormal` at a zero partial or a sine of 16 EPSILON or less), and the control points' box. `checked_normal` is the trait's own. Until the next PR, `derivatives` and `normal` return `Overflow` where the weights that act are more than 2^100 apart. `SurfaceRecord::of` still gives `None` for it. Nothing else changed.
+- `nurbs`: `NurbsSurface` implements `Surface`. Partials to order 16 for any degrees, a break at each distinct interior knot, `normal` along `S_u x S_v` (`UndefinedNormal` at a zero partial or a sine of 16 EPSILON or less), and the control points' box. `checked_normal` is the trait's own. At first, weights more than 2^100 apart gave `Overflow`; the next entry removes that. The record came later too (see `SurfaceRecord::NurbsSurface`, above). Nothing else changed.
 - `nurbs`: `NurbsSurface` derivatives and normals now handle any positive finite weights, including subnormal and near-`MAX` ones and weights further apart than an `f64` ratio can hold; ordinary weights give the same bits as before. They returned `Overflow` for weights over 2^100 apart; now `Overflow` means a partial, or the terms it is summed from, is too large for an `f64`. Nothing else changed.
 - `nurbs`: `NurbsCurve::from_line` and `NurbsCurve::from_circle` are new, and so is `AngleMap` (`from_circle`, `domain`, `joins`, `angle_at`, `parameter_at`). A circle's spline has the circle's domain but not its angle as parameter; `AngleMap` converts. `nurbs` uses `numeric` in its tests. Nothing else changed.
 - `nurbs`: `NurbsCurve::from_line_on_plane` and `NurbsCurve::from_circle_on_plane` are new: they give a line or circle as a spline with its p-curve on a plane, from a `Frame` and a `Tolerance`. Breaking for a `match` that lists every variant: `NurbsError` gains `NotOnPlane`. `nurbs` now depends on `numeric` directly. Nothing else changed.
