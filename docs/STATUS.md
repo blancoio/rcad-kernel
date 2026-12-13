@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 8 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 9 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -23,9 +23,9 @@ stands is in [usage.md](usage.md).
   Schoenberg-Whitney check. The records live in their own `records` crate.
   A curve can have knots inserted, be split, be restricted to a range, and be
   made from unclamped knots. The shape checks accept a correct surface with
-  breaks, which NURBS surfaces need. A curve on given knots can be fitted to
-  points by least squares, with its ends fixed (task 31, in progress). Next:
-  surfaces, and curves through points
+  breaks, which NURBS surfaces need. A curve can be fitted through
+  every point, or near points by least squares on given knots, with its ends fixed.
+  Next: surfaces, and fitting to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -48,7 +48,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1000 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1037 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -84,6 +84,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `fit`: added `interpolate_curve`, `interpolate_curve_2d`,
+  `interpolate_control_points`, `interpolation_knots` and
+  `INTERPOLATION_RESIDUAL_MAX`. `FitError` gains `NonFiniteParameter`,
+  `RepeatedParameter`, `TooFewConditions`, `ConditionCountMismatch`,
+  `EndParameterMismatch` and `NotInterpolated`.
 - `fit`: added `least_squares_curve`, `least_squares_curve_2d`,
   `least_squares_control_points` and `EndCondition`. Breaking for a `match` that
   lists every variant: `FitError` gains `PointCountMismatch`,

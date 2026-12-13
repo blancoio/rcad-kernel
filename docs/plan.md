@@ -449,7 +449,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     test in every case.
   _Depends on: 24._
 
-- [ ] **31. Curves through and near points.**
+- [x] **31. Curves through and near points.**
   - A least-squares curve for given knots and parameters, in 2D and 3D.
   - Interpolation.
   - Prescribed end derivatives as vector constraints, reusable on control-point
