@@ -64,30 +64,31 @@ impl Parameterization {
         self.weighted_parameters(points, finite, distance)
     }
 
-    /// The shared work: check the points, weigh each step, sum, normalise.
-    fn weighted_parameters<P: PartialEq>(
-        &self,
-        points: &[P],
-        finite: impl Fn(&P) -> bool,
-        distance: impl Fn(&P, &P) -> f64,
-    ) -> Result<Vec<f64>, FitError> {
-        if points.len() < 2 {
-            return Err(FitError::TooFewPoints {
-                count: points.len(),
-            });
-        }
-        if let Some(index) = points.iter().position(|p| !finite(p)) {
-            return Err(FitError::NonFinitePoint { index });
+    /// Parameters from the distance between each pair of neighbours, weighed
+    /// and normalised as [`parameters`](Self::parameters) does: one parameter
+    /// more than there are distances, the first exactly 0, the last exactly 1,
+    /// each strictly greater than the one before.
+    ///
+    /// Fails, in this order, with no distances (`TooFewPoints { count: 1 }`);
+    /// then for each distance in turn with one that is NaN or negative
+    /// (`InvalidDistance`), zero or `-0.0` (`RepeatedPoint` at the point after
+    /// it) or infinite (`Overflow`); then a total that overflows, or a step so
+    /// small beside the total that two parameters come out equal.
+    pub fn parameters_from_distances(&self, distances: &[f64]) -> Result<Vec<f64>, FitError> {
+        if distances.is_empty() {
+            return Err(FitError::TooFewPoints { count: 1 });
         }
         // Running sums of the weighted steps; sums[0] = 0.
-        let mut sums = Vec::with_capacity(points.len());
+        let mut sums = Vec::with_capacity(distances.len() + 1);
         sums.push(0.0);
         let mut total = 0.0;
-        for (i, pair) in points.windows(2).enumerate() {
-            if pair[0] == pair[1] {
+        for (i, &d) in distances.iter().enumerate() {
+            if d.is_nan() || d < 0.0 {
+                return Err(FitError::InvalidDistance { index: i });
+            }
+            if d == 0.0 {
                 return Err(FitError::RepeatedPoint { index: i + 1 });
             }
-            let d = distance(&pair[0], &pair[1]);
             if !d.is_finite() {
                 return Err(FitError::Overflow);
             }
@@ -109,6 +110,26 @@ impl Parameterization {
             out.push(t);
         }
         Ok(out)
+    }
+
+    /// The shared work for points: check them, measure each step, and hand
+    /// the distances on.
+    fn weighted_parameters<P: PartialEq>(
+        &self,
+        points: &[P],
+        finite: impl Fn(&P) -> bool,
+        distance: impl Fn(&P, &P) -> f64,
+    ) -> Result<Vec<f64>, FitError> {
+        if points.len() < 2 {
+            return Err(FitError::TooFewPoints {
+                count: points.len(),
+            });
+        }
+        if let Some(index) = points.iter().position(|p| !finite(p)) {
+            return Err(FitError::NonFinitePoint { index });
+        }
+        let distances: Vec<f64> = points.windows(2).map(|w| distance(&w[0], &w[1])).collect();
+        self.parameters_from_distances(&distances)
     }
 
     /// `d` raised to the exponent, positive for any positive `d`. The

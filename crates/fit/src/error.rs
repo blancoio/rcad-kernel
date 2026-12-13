@@ -15,6 +15,8 @@ pub enum FitError {
     NonFinitePoint { index: usize },
     /// A point equalled the one before it.
     RepeatedPoint { index: usize },
+    /// Distance `index` between neighbouring points was NaN or negative.
+    InvalidDistance { index: usize },
     /// A parameter came out equal to the one before it although the points
     /// differ: the step was lost to rounding beside the total.
     CoincidentParameters { index: usize },
@@ -169,6 +171,9 @@ impl fmt::Display for FitError {
             }
             Self::RepeatedPoint { index } => {
                 write!(f, "point {index} equals the point before it")
+            }
+            Self::InvalidDistance { index } => {
+                write!(f, "distance {index} is NaN or negative")
             }
             Self::CoincidentParameters { index } => write!(
                 f,
