@@ -25,7 +25,8 @@ stands is in [usage.md](usage.md).
   made from unclamped knots. The shape checks accept a correct surface with
   breaks, which NURBS surfaces need. A curve can be fitted through
   every point, or near points by least squares on given knots, with its ends fixed.
-  Next: surfaces, and fitting to a tolerance
+  A NURBS surface can be built and gives its points (task 27, in progress).
+  Next: the rest of surfaces, and fitting to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -48,7 +49,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1037 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1053 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -84,6 +85,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `nurbs`: added `NurbsSurface`, with `new`, accessors and `point_at`.
 - `fit`: added `interpolate_curve`, `interpolate_curve_2d`,
   `interpolate_control_points`, `interpolation_knots` and
   `INTERPOLATION_RESIDUAL_MAX`. `FitError` gains `NonFiniteParameter`,
