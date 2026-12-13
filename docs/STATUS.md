@@ -46,14 +46,17 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 5 of 35 tasks done. Done so far:
-  the `kernel` crate with the change report (P6-1, first half), test bodies
-  (S2), a halfedge with no face (B1), `Ellipse` and `Ellipse2` (G3) and
-  `Cone` (G5). Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 6 of 34 tasks done. Curves: lines and
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. Done so far:
+  the `kernel` crate with the change report, its checker and a join of the
+  reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
+  free halfedges in records, checked by `validate_structure()` (B2; until B6 an
+  open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
+  (G3) and `Cone` (G5). Task by task in [Progress](#progress)
+- [ ] Phase 4, construction operations: 7 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
-  (P4-5). Surfaces: extrusion (P4-7). No operation on bodies yet. Task by task
+  (P4-5). Surfaces: extrusion (P4-7), and the gap and normal angle along a
+  shared boundary or a seam (P4-6). No operation on bodies yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
@@ -64,7 +67,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 6 of 34 done
+### Phase 4, task by task: 7 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -73,7 +76,7 @@ stands is in [usage.md](usage.md).
 | P4-3 | Knot removal | ✅ done |
 | P4-4 | Degree elevation | ✅ done |
 | P4-5 | Creases | ✅ done |
-| P4-6 | Position and tangent match across a boundary | 🔜 ready |
+| P4-6 | Position and tangent match across a boundary | ✅ done |
 | P4-7 | The crate, and extruded surfaces | ✅ done |
 | P4-8 | Surfaces of revolution | 🔜 ready |
 | P4-9 | Planar profiles | 🔜 ready |
@@ -81,11 +84,11 @@ stands is in [usage.md](usage.md).
 | P4-11 | Lining up sections | ⏳ waits on P4-9, P4-10 |
 | P4-12 | Splitting sections at matching points | ⏳ waits on P4-11 |
 | P4-13 | Lofted surfaces | ⏳ waits on P4-10 |
-| P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-6, P4-13 |
-| P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-6, P4-13 |
+| P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
+| P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
 | P4-16 | Frames along a path | 🔜 ready |
 | P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-16, P4-8 |
-| P4-18 | The collapsed-side marker | ⏳ waits on B2, B3, S1 |
+| P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
 | P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
 | P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S1, S3 |
@@ -103,22 +106,22 @@ stands is in [usage.md](usage.md).
 | P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S4, S5, S6, B5, B6, G9, G10, G11, P4-22, P4-31 |
 | P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-12, P4-15, P4-29, P4-30 |
 
-### Shared tracks, task by task: 5 of 35 done
+### Shared tracks, task by task: 7 of 35 done
 
 | Task | | State |
 |---|---|---|
 | B1 | A halfedge may have no face | ✅ done |
-| B2 | Free halfedges in records and `validate_structure()` | 🔜 ready |
-| B3 | Operators that remove and add a face at a boundary | ⏳ waits on B2 |
+| B2 | Free halfedges in records and `validate_structure()` | ✅ done |
+| B3 | Operators that remove and add a face at a boundary | 🔜 ready |
 | B4 | Body kind | ⏳ waits on B3 |
-| B5 | STEP: read open shells with boundary edges | ⏳ waits on B2, B4 |
+| B5 | STEP: read open shells with boundary edges | ⏳ waits on B4 |
 | B6 | STEP: write by kind and boundary | ⏳ waits on B5 |
 | B7 | One-sided sheet fixtures; drop `is_sheet` | ⏳ waits on B6 |
 | T1 | Storage, setters and records | ⏳ waits on B4 |
 | T2 | Checking with mixed tolerances | ⏳ waits on T1 |
 | S0 | The `kernel` crate, empty | ✅ done |
-| P6-1 | One change report for every operation | 🔜 ready |
-| S1 | Invert a body | ⏳ waits on B2 |
+| P6-1 | One change report for every operation | ✅ done |
+| S1 | Invert a body | 🔜 ready |
 | S2 | Bodies for tests | ✅ done |
 | S3 | Geometric validity check | ⏳ waits on T2 |
 | S4 | STEP: write splines | ⏳ waits on B6 |
@@ -148,7 +151,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1802 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1889 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -160,6 +163,18 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
+  `Option`, and a halfedge on a face writes the same JSON as before.
+  `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains
+  `LoopWithoutPcurve` and `PcurveWithoutLoop`. `validate_structure()` accepts
+  free halfedges that keep the rules, and `Fault` (non-exhaustive) gains
+  `BoundaryNotClosed`, `WireEdge` and `PinchedBoundary`. `step`: the import wraps the two
+  fields in `Some`.
+- `geometry`: new `tangent_mismatch`, with `TangentMismatch`: the largest gap
+  and the largest angle between normals found along a shared boundary, from the
+  same samples as `curvature_mismatch`. It reuses `BoundarySide`, `PathSide`,
+  `WorstSample` and `NormalScale`. No new error variant, and
+  `curvature_mismatch` behaves as before. Nothing else changed.
 - `geometry` and `records`: `Cone` is new. Breaking for a `match` that lists
   every variant: `GeometryError` gains `InvalidHalfAngle`, `ConeIsCylinder`,
   `ConeIsPlane` and `PastApex`, and `SurfaceRecord` gains `Cone`. Nothing else
@@ -310,6 +325,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 - `kernel`: `Report`, `Entry`, `Fate`, `Kind`, `EntityRef`, `Inventory` and
   `ReportError` are new: the change report and its checker, `Report::check`.
   The crate was empty. Nothing else changed.
+- `kernel`: `Report::join` and `JoinError` are new. Nothing else changed.
 - New crate `test-bodies`, for tests, never published: `block`, `block_with_blind_hole`,
   `cylinder` and `half_cylinder` each give a `TestBody`: a body and its `Facts`
   (counts, area and volume), at a placement given as a `Frame` and a `Tolerance`.

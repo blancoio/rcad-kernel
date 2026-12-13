@@ -142,7 +142,7 @@ fn a_body_with_spline_geometry_saves_and_loads() {
     assert_eq!(saved.halfedges.len(), 2);
     assert_curve_is_given(&saved.edges[0].curve);
     for halfedge in &saved.halfedges {
-        assert_pcurve_is_given(&halfedge.pcurve);
+        assert_pcurve_is_given(halfedge.pcurve.as_ref().unwrap());
     }
 
     let loaded = load(&saved).unwrap();
@@ -152,7 +152,7 @@ fn a_body_with_spline_geometry_saves_and_loads() {
     assert_eq!(again, saved);
     assert_curve_is_given(&again.edges[0].curve);
     for halfedge in &again.halfedges {
-        assert_pcurve_is_given(&halfedge.pcurve);
+        assert_pcurve_is_given(halfedge.pcurve.as_ref().unwrap());
     }
 }
 
@@ -182,7 +182,7 @@ fn a_bad_weight_in_the_file_is_refused() {
 #[test]
 fn a_bad_weight_in_a_p_curve_is_refused() {
     let mut record = body().record().unwrap();
-    match &mut record.halfedges[0].pcurve {
+    match record.halfedges[0].pcurve.as_mut().unwrap() {
         Curve2Record::NurbsCurve2 { weights, .. } => weights[1] = 0.0,
         other => panic!("not a spline record: {other:?}"),
     }
