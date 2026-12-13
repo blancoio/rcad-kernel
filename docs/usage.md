@@ -5,22 +5,23 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API. The STEP example is marked `text`
-here and runs as a doctest of `step` instead.
+fails if this guide stops matching the API. The examples for reading STEP and
+for change reports are marked `text` here, and run as doctests of `step` and
+`kernel` instead.
 
 ## The crates
 
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
-| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker. |
+| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
 | `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
@@ -233,6 +234,70 @@ assert_eq!((found.compared, found.skipped), (16, 0));
 
 `NormalCurvatures` gives the curvatures of one surface at one point, along a
 direction, across it, and the twist.
+
+### Position and tangent across a boundary
+
+`tangent_mismatch` takes the same two `BoundarySide`s and samples them the same
+way, but measures G0 and G1: the largest distance between the two surfaces'
+points at one parameter, in mm, and the largest angle between their normals, in
+radians. One call gives both, so they come from the same samples.
+
+```rust
+use geometry::{
+    BoundarySide, Cylinder, Frame, Line2, NormalScale, ParameterRange, PathSide, Plane, Point2,
+    Point3, Vector2, Vector3, tangent_mismatch,
+};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let x = Vector3::new(1.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+let length = ParameterRange::new(0.0, 10.0)?;
+let width = ParameterRange::new(-1.0, 1.0)?;
+
+// A cylinder of radius 4, and a plane through its line (4, 0, z), turned
+// about that line by 0.3 radian from the plane that touches it.
+let turn: f64 = 0.3;
+let cylinder = Cylinder::new(Frame::new(Point3::new(0.0, 0.0, 0.0), z, x, t)?, 4.0, width, length, t)?;
+let turned = Vector3::new(turn.cos(), turn.sin(), 0.0);
+let plane = Plane::new(Frame::new(Point3::new(4.0, 0.0, 0.0), turned, z, t)?, length, width, t)?;
+
+let on_cylinder = Line2::new(Point2::new(0.0, 0.0), Vector2::new(0.0, 1.0), length)?;
+let on_plane = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), length)?;
+let a = BoundarySide {
+    surface: &cylinder,
+    path: &on_cylinder,
+    interior: PathSide::Right,
+    scale: NormalScale::new(4.0, 4.0, 1.0)?,
+};
+let b = BoundarySide {
+    surface: &plane,
+    path: &on_plane,
+    interior: PathSide::Left,
+    scale: NormalScale::new(4.0, 1.0, 1.0)?,
+};
+let found = tangent_mismatch(&a, &b, length, 16, t)?;
+
+// The line is on the axis of the turn, so the surfaces meet all along it.
+assert!(found.gap.value < 1e-12);
+let angle = found.angle.expect("both normals exist all along this line");
+assert!((angle.value - turn).abs() < 1e-12);
+assert_eq!((found.compared, found.skipped), (16, 0));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+- **It is a sampled maximum,** like `curvature_mismatch`, so both numbers can be
+  too small.
+- **A gap is measured, never an error.** Surfaces that do not meet give the
+  distance between them, so that is the answer, not a failure. Paths that run
+  opposite ways give a large gap.
+- **`angle` is `None`** where no sample had both normals, as at a pole all
+  along a collapsed side. That is not a match. A sample where a normal is
+  undefined is counted in `skipped` and left out of the angle, but its gap
+  still counts.
+- **The angle is in `[0, pi]`.** The normals are taken from the sides of the
+  paths that the surfaces are used on, so a fold gives pi and not 0.
+- **Zero gap with zero angle is G1.** Check the curvature as well for G2.
 
 ## NURBS curves and p-curves
 
@@ -1391,6 +1456,58 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+## Change reports
+
+An operation returns its body with a `Report<R>`, where `R` is the operation's
+own enum of roles. The report has one entry for each face, edge and vertex of
+the result (`Kept`, `Moved`, `Piece`, `Merged` or `Made`), and lists the operand
+entities that are gone. `Report::check` proves it complete against `Inventory`
+lists of the operands and the result, and `Report::join` makes one report of
+two steps.
+
+The `topology` crate this guide is tested from does not depend on `kernel`, so
+this example is marked as text here and runs as a doctest of the `kernel`
+crate, in its `//!` docs. `crates/kernel/tests/usage.rs` checks that the two
+copies match.
+
+```text
+use kernel::{EntityRef, Entry, Fate, Inventory, Report};
+use topology::StableId;
+
+let face = |n| EntityRef::face(StableId::new(n).unwrap());
+let inventory = |ids: &[u64]| {
+    let mut inventory = Inventory::new();
+    for &n in ids {
+        inventory.insert(face(n));
+    }
+    inventory
+};
+
+// Step 1 cuts face 1 in two, and keeps face 2.
+let mut first: Report<&str> = Report::new();
+first.set(face(2), Entry::Kept);
+first.set(face(3), Entry::Piece(face(1)));
+first.set(face(4), Entry::Piece(face(1)));
+first.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 4]), 0)?;
+
+// Step 2 drops face 4 and adds a cap.
+let mut second: Report<&str> = Report::new();
+second.set(face(2), Entry::Kept);
+second.set(face(3), Entry::Kept);
+second.set(
+    face(5),
+    Entry::Made { role: "cap", from: Default::default(), request: Default::default() },
+);
+second.mark_removed(face(4));
+second.check(&[inventory(&[2, 3, 4])], &inventory(&[2, 3, 5]), 0)?;
+
+// One report from the original operand to the last result.
+let both = Report::join(&first, &second)?;
+both.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 5]), 0)?;
+assert_eq!(both.entry(face(3)), Some(&Entry::Piece(face(1))));
+assert_eq!(both.fates()[&face(1)], [Fate::InPieces].into());
 ```
 
 ## Examples

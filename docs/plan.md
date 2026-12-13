@@ -774,7 +774,7 @@ The code has one `Tolerance` passed in by the caller, and
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
 
-- [ ] **P6-1. One change report for every operation.** _Decision._
+- [x] **P6-1. One change report for every operation.** _Decision._
   - The type design.md describes ("One change report"), in `kernel`. The drafts call
     it the account. Each entry for the result is one of:
     - **kept:** the operand's entity, with the same ID;
@@ -1353,7 +1353,7 @@ holds.
   - Import repair will also use this.
   _Depends on: 26, 27, 28 for the surface part._
 
-- [ ] **P4-6. Position and tangent match across a boundary.**
+- [x] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
     boundary of two surfaces, or the seam of one. It sits beside task 29's
     curvature measure and samples the same way.
