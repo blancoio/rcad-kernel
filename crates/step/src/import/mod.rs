@@ -1,0 +1,100 @@
+//! Importing a body from an AP242 file: the inverse of
+//! [`export_body`](crate::export_body), for the entities it writes.
+
+mod assemble;
+mod file;
+mod gaps;
+mod model;
+mod pcurves;
+
+use crate::{ImportError, Part21File};
+use numeric::Tolerance;
+use topology::{Body, IdSource};
+
+/// The default linear import tolerance, in millimetres: ten times the
+/// kernel's precision. See docs/design.md, Tolerance model.
+pub const IMPORT_LINEAR_TOLERANCE_MM: f64 = 1e-4;
+
+/// How a file is imported.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ImportOptions {
+    /// The tolerance every curve and surface is built with, and the body is
+    /// checked at. Looser than the kernel's own, because files from other
+    /// systems are less precise than the kernel that reads them.
+    pub tolerance: Tolerance,
+}
+
+impl Default for ImportOptions {
+    /// [`IMPORT_LINEAR_TOLERANCE_MM`] and the kernel's angular tolerance.
+    fn default() -> Self {
+        let angular = Tolerance::default().angular();
+        Self {
+            // Both are positive and finite; the fallback cannot be reached.
+            tolerance: Tolerance::new(IMPORT_LINEAR_TOLERANCE_MM, angular).unwrap_or_default(),
+        }
+    }
+}
+
+/// Where an imported body's stable IDs came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdOrigin {
+    /// Read from the `rcad:<n>` names the exporter writes.
+    Restored,
+    /// Given out by the [`IdSource`] passed to [`import_body`], because an
+    /// entity had no such name, two had the same one, or the source may
+    /// already have given one of them out.
+    Fresh,
+}
+
+/// A body read from a file, with the tolerance it was built and checked at.
+pub struct ImportedBody {
+    pub body: Body,
+    /// The tolerance of every entity of the body. Entities do not carry
+    /// their own tolerance yet, so it is held here, once for the whole body:
+    /// pass it to [`Body::validate`] and to anything that builds on the body.
+    pub tolerance: Tolerance,
+    pub ids: IdOrigin,
+}
+
+/// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
+/// `CLOSED_SHELL`, or a `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or
+/// `CLOSED_SHELL`, made of the entities [`export_body`](crate::export_body)
+/// writes: lines, circles, planes and cylinders.
+///
+/// The file gives no p-curves, and its planes and cylinders are unbounded:
+/// each halfedge's p-curve is worked out from its edge's curve, and each
+/// surface's domain is the smallest that holds its face's p-curves, widened
+/// by the linear tolerance in millimetres (not in angle). An edge's curve is
+/// trimmed where its vertices project onto it.
+///
+/// Stable IDs are restored from the entities' `rcad:<n>` names when every
+/// entity of the body has one, no two are the same, and `ids` has given out
+/// none of them; otherwise every entity gets a fresh ID from `ids`.
+/// [`ImportedBody::ids`] says which. Either way `ids` never gives out an ID
+/// of the body again.
+///
+/// Gaps are checked at `options.tolerance`: each vertex against the point
+/// where its edge's curve is trimmed for it, exactly, and each edge's curve
+/// against the surface of each face it bounds. A gap strictly under the
+/// tolerance is accepted and kept as it is; one at or over it is an error.
+/// Lengths must be in millimetres.
+///
+/// Fails on the first entity the kernel cannot represent, or that does not
+/// fit the others, naming its keyword and instance number; on the first
+/// gap; and if the body fails [`Body::validate`] at `options.tolerance`.
+/// Nothing is skipped or repaired.
+pub fn import_body(
+    file: &Part21File,
+    options: &ImportOptions,
+    ids: IdSource,
+) -> Result<ImportedBody, ImportError> {
+    let model = model::read_model(file)?;
+    let derived = pcurves::derive(&model, options.tolerance)?;
+    gaps::check(&model, &derived, options.tolerance)?;
+    let (body, origin) = assemble::assemble(&model, &derived, options.tolerance, ids)?;
+    Ok(ImportedBody {
+        body,
+        tolerance: options.tolerance,
+        ids: origin,
+    })
+}

@@ -531,7 +531,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
   unbalanced, bad escapes, dangling and duplicate references, huge numbers);
   reading 35's golden files back.
   _Depends on: 34._
-- [ ] **37. Import analytic bodies.** _Decision._
+- [x] **37. Import analytic bodies.** _Decision._
   Build a body from the entities 35 writes, computing p-curves in closed form
   on planes and cylinders. Check with `validate()` at the import tolerance.
   Unsupported entities fail by name and instance number. Tests: round-trip of

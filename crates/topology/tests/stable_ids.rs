@@ -143,3 +143,33 @@ fn an_id_gives_its_number_and_numbers_count_up_from_one() {
     assert_eq!((id_a.get(), id_b.get()), (1, 2));
     assert!(id_a < id_b);
 }
+
+// STEP import reads IDs back out of entity names.
+#[test]
+fn an_id_is_made_from_its_number_and_zero_is_none() {
+    assert_eq!(StableId::new(0), None);
+    for n in [1, 2, 7, u64::MAX] {
+        assert_eq!(StableId::new(n).map(StableId::get), Some(n));
+    }
+    let mut entities = Entities::new(IdSource::new());
+    let a = entities.insert("a").unwrap();
+    assert_eq!(StableId::new(1), Some(entities.id(a).unwrap()));
+}
+
+// STEP import gives fresh IDs to a file without names, and asks whether a
+// source has already given out the IDs a file names.
+#[test]
+fn a_source_says_what_it_last_gave_out_and_gives_the_next() {
+    let source = IdSource::new();
+    assert_eq!(source.last(), None);
+    let first = source.next_id().unwrap();
+    assert_eq!(first.get(), 1);
+    assert_eq!(source.last(), Some(first));
+
+    // Clones share the sequence, and entities draw from it too.
+    let mut entities = Entities::new(source.clone());
+    let a = entities.insert("a").unwrap();
+    assert_eq!(entities.id(a).unwrap().get(), 2);
+    assert_eq!(source.last().map(StableId::get), Some(2));
+    assert_eq!(source.next_id().map(StableId::get), Ok(3));
+}

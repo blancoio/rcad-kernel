@@ -7,7 +7,6 @@ publish.workspace = true
 
 [dependencies]
 geometry.workspace = true
+numeric.workspace = true
 topology = { path = "../topology", version = "0.1.0" }
 
-[dev-dependencies]
-numeric.workspace = true

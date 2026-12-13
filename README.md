@@ -47,7 +47,7 @@ parametric feature history, then speed.
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
-| 🚧 | STEP AP242 export and import | STEP track |
+| ✅ | STEP AP242 export and import | STEP track |
 | 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
@@ -149,9 +149,11 @@ flowchart LR
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
+    step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     numeric --> geometry --> topology
     geometry --> nurbs --> fit
     geometry --> fit
+    topology --> step
 ```
 
 | Crate | Holds |
@@ -161,10 +163,9 @@ flowchart LR
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation and derivatives |
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: parameters, the least-squares solver and its checks |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
+| [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 
-Planned crates: `records` (phase 3), `step` (STEP track),
-then
-`kernel` and `tessellate`.
+Planned crates: `records` (phase 3), then `kernel` and `tessellate`.
 
 ## Roadmap
 
@@ -172,7 +173,7 @@ then
 flowchart LR
     p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates ✅"]
     p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
-    p1 --> step["STEP track<br/>AP242 export, import 🚧"]
+    p1 --> step["STEP track<br/>AP242 export, import ✅"]
     p2 --> p5["Phase 5<br/>Booleans"]
     p3 --> p4["Phase 4<br/>lofts, sweeps"]
     p4 --> p5
@@ -180,8 +181,7 @@ flowchart LR
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phase 2 is done (✅). Phase 3 and the STEP track are in progress, in
-parallel (🚧).
+Phase 2 and the STEP track are done (✅). Phase 3 is in progress (🚧).
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
