@@ -1234,3 +1234,13 @@ P4-2, join.
 - Equal degrees only. Rejected: raising the lower degree here, which is P4-4's work.
 - P-curves join only where their points are equal. Rejected: a gap argument in parameter units (see PR #11). Two edges that meet within tolerance in 3D need their p-curves made again.
 - The second curve's weights are scaled in wide numbers, and all are scaled by 2^52 if one would be subnormal. Rejected: an `f64` factor, which refuses curves whose weights are 1e-300 and 1e300 throughout.
+
+## PR #147 — 2026-12-13
+
+P4-2, moving the start.
+- The domain is kept. Rejected: `[start, start + (b - a)]`, which can pass `MAX_KNOT` and would not share a parameter with an unmoved p-curve.
+- Closed means the end points are within the linear tolerance. Rejected: exact equality, which refuses imported closed curves whose ends differ by rounding.
+- A zero tangent at an end is `UndefinedTangent`, not a crease. Rejected: calling it a crease, a cause that is not true.
+- A start at an end of the domain returns a copy. Rejected: an error, which would fail a loop over a ring's vertices at the one that is already the start.
+- The old start stays a knot of multiplicity `degree`. Rejected: removing it where the curve is smooth, which needs P4-3 and its own tolerance.
+- End tangents are differences of control points. Rejected: derivatives, which can overflow or round where the direction is fine.
