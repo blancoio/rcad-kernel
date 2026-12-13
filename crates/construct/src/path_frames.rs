@@ -51,17 +51,22 @@ pub enum FrameRule {
 ///
 /// - The domain is cut at the path's breaks, and each piece starts as
 ///   [`INITIAL_STEPS_PER_PIECE`] equal steps in the parameter.
-/// - For a step from `a` to `b`, with `m = 0.5 a + 0.5 b`, one
-///   double-reflection step from `a` to `b` is compared with two, from `a` to
-///   `m` and from `m` to `b`, both from a reference frame at `a` whose `x` hint
-///   is the coordinate axis along which the tangent is smallest (the lowest
-///   index on a tie). The estimate is the angle between the two `x` axes that
-///   result. In exact arithmetic it is a turn about the tangent at `b` that does
-///   not depend on the reference `x`.
-/// - A step is accepted when that angle is at most [`STEP_ERROR`], when the
-///   chord from `a` to `b` is at most `tol.linear()`, or when `m` is not
-///   strictly between `a` and `b`. Otherwise it is halved, depth first, left
-///   first.
+/// - For a step from `a` to `b`, one double-reflection step from `a` to `b`
+///   is compared with two, from `a` to a probe `q` and from `q` to `b`, all
+///   from a reference frame at `a` whose `x` hint is the coordinate axis along
+///   which the tangent is smallest (the lowest index on a tie). The estimate is
+///   the angle between the two `x` axes that result. In exact arithmetic it is
+///   a turn about the tangent at `b` that does not depend on the reference `x`.
+/// - There are two probes: the midpoint `m = 0.5 a + 0.5 b`, and
+///   `a + (b - a) (3 - sqrt 5) / 2`. One probe alone reads no twist on a helix
+///   step that holds a whole number of turns, and so does its half: the
+///   tangents and chords at `a`, the probe and `b` then match. The second probe
+///   is an irrational fraction of the step, so it cannot also land on a whole
+///   turn. A probe that is not strictly between `a` and `b` is skipped.
+/// - A step is accepted when the chord from `a` to `b` is at most
+///   `tol.linear()`, when `m` is not strictly between `a` and `b`, or when the
+///   estimate of every probe is at most [`STEP_ERROR`]. Otherwise it is
+///   halved at `m`, depth first, left first.
 /// - There are at most [`MAX_STEPS`] steps.
 ///
 /// The frame at a sample is one double-reflection step from the frame at the
@@ -196,6 +201,11 @@ fn angle_between_units(a: Vector3, b: Vector3) -> f64 {
     a.cross(b).length().atan2(a.dot(b))
 }
 
+/// Where in a step the second probe of the estimate sits, as a fraction of the
+/// step: `(3 - sqrt 5) / 2`. It is irrational, so the probe and the midpoint
+/// cannot both lie a whole number of periods of a periodic path from `a`.
+const SECOND_PROBE: f64 = 0.381_966_011_250_105_1;
+
 /// Whether the step from `a` to `b` is accepted as one. See [`PathFrames`].
 fn accept_step(path: &dyn Curve, a: f64, b: f64, tol: Tolerance) -> Result<bool, FrameError> {
     let middle = 0.5 * a + 0.5 * b;
@@ -206,13 +216,21 @@ fn accept_step(path: &dyn Curve, a: f64, b: f64, tol: Tolerance) -> Result<bool,
     if (point_b - point_a).length() <= tol.linear() || !(a < middle && middle < b) {
         return Ok(true);
     }
-    let point_m = path.evaluate(middle)?;
-    let tangent_m = path.tangent(middle, tol)?;
     let reference = Frame::new(point_a, tangent_a, smallest_axis(tangent_a), tol)?;
     let one = double_reflection(&reference, point_b, tangent_b, tol)?;
-    let half = double_reflection(&reference, point_m, tangent_m, tol)?;
-    let two = double_reflection(&half, point_b, tangent_b, tol)?;
-    Ok(angle_between_units(one.x_axis(), two.x_axis()) <= STEP_ERROR)
+    for probe in [middle, a + (b - a) * SECOND_PROBE] {
+        if !(a < probe && probe < b) {
+            continue;
+        }
+        let point = path.evaluate(probe)?;
+        let tangent = path.tangent(probe, tol)?;
+        let part = double_reflection(&reference, point, tangent, tol)?;
+        let two = double_reflection(&part, point_b, tangent_b, tol)?;
+        if angle_between_units(one.x_axis(), two.x_axis()) > STEP_ERROR {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The parameters of the samples: the domain start, then the end of each
