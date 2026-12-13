@@ -1,4 +1,5 @@
 use crate::{Direction, ParameterFault, StopReason};
+use geometry::{GeometryError, ParameterRange};
 use nurbs::NurbsError;
 use std::fmt;
 
@@ -130,11 +131,32 @@ pub enum FitError {
         u_interior_knots: usize,
         v_interior_knots: usize,
     },
+    /// A curve or a surface could not be evaluated where the p-curve fit
+    /// needed it, for the reason given. Includes a p-curve that is outside
+    /// the surface's domain at a sample.
+    Geometry(GeometryError),
+    /// The curve is of a type whose derivatives have no bound known to the p-curve
+    /// fit: only a line, a circle, an ellipse and a NURBS curve have one.
+    UnsupportedCurve,
+    /// The surface is of a type whose derivatives have no bound known to the
+    /// p-curve fit: only a plane, a cylinder and a NURBS surface have one.
+    UnsupportedSurface,
+    /// The p-curve's parameter range is not exactly the curve's.
+    PcurveDomainMismatch {
+        curve: ParameterRange,
+        pcurve: ParameterRange,
+    },
 }
 
 impl From<NurbsError> for FitError {
     fn from(error: NurbsError) -> Self {
         Self::Nurbs(error)
+    }
+}
+
+impl From<GeometryError> for FitError {
+    fn from(error: GeometryError) -> Self {
+        Self::Geometry(error)
     }
 }
 
@@ -299,6 +321,23 @@ impl fmt::Display for FitError {
                 f,
                 "the parameters must start and end where the knots do, \
                  but one end is at {parameter} and its knot at {knot}"
+            ),
+            Self::Geometry(error) => error.fmt(f),
+            Self::UnsupportedCurve => write!(
+                f,
+                "the curve is of a type the p-curve fit has no derivative bound for"
+            ),
+            Self::UnsupportedSurface => write!(
+                f,
+                "the surface is of a type the p-curve fit has no derivative bound for"
+            ),
+            Self::PcurveDomainMismatch { curve, pcurve } => write!(
+                f,
+                "the p-curve's parameters [{}, {}] are not the curve's [{}, {}]",
+                pcurve.start(),
+                pcurve.end(),
+                curve.start(),
+                curve.end()
             ),
             Self::NotInterpolated {
                 index,
