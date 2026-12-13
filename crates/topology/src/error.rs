@@ -39,6 +39,9 @@ pub enum TopologyError {
     /// The operation needs an edge with one loop on both sides, and the sides
     /// of this one are in different loops.
     EdgeBetweenLoops,
+    /// The operation needs a halfedge on a face, and this one is free: it has
+    /// no loop and no p-curve.
+    FreeHalfEdge,
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
@@ -66,6 +69,7 @@ impl fmt::Display for TopologyError {
             Self::NotAnotherHole => write!(f, "corner is not in another hole of the face"),
             Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
             Self::EdgeBetweenLoops => write!(f, "sides of the edge are in different loops"),
+            Self::FreeHalfEdge => write!(f, "halfedge is free, not on a face"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),

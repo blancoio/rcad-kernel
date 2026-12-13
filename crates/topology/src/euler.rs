@@ -7,6 +7,7 @@
 //! They guarantee structure, not geometry. That a curve really joins its
 //! edge's vertices, or that a p-curve matches it, is for validation to check.
 
+use crate::entities::HalfEdgeSide;
 use crate::{Body, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, TopologyError, Vertex};
 use geometry::{Curve, Curve2, Point3, Surface};
 use std::sync::Arc;
@@ -141,9 +142,9 @@ impl Body {
     /// before its twin.
     ///
     /// Fails with [`TopologyError::LoopHasEdges`] if `corner` is the lone
-    /// vertex of a loop that has edges, or if the body has no room for more
-    /// entities, or with [`TopologyError::NonFinitePosition`] if `position`
-    /// is not finite.
+    /// vertex of a loop that has edges, [`TopologyError::FreeHalfEdge`] if it
+    /// is before a free halfedge, [`TopologyError::NonFinitePosition`] if
+    /// `position` is not finite, or if the body has no room for more entities.
     pub fn make_edge_vertex(
         &mut self,
         corner: Corner,
@@ -176,13 +177,14 @@ impl Body {
     /// KEV, the inverse of [`make_edge_vertex`](Self::make_edge_vertex):
     /// removes the edge of `halfedge` and the vertex `halfedge` points to.
     ///
-    /// Fails with [`TopologyError::ClosedEdge`] if both ends of the edge are
-    /// one vertex, or [`TopologyError::VertexHasOtherEdges`] if that vertex is
-    /// the end of any other edge.
+    /// Fails with [`TopologyError::FreeHalfEdge`] if `halfedge` is free,
+    /// [`TopologyError::ClosedEdge`] if both ends of the edge are one vertex,
+    /// or [`TopologyError::VertexHasOtherEdges`] if that vertex is the end of
+    /// any other edge.
     pub fn kill_edge_vertex(&mut self, halfedge: Handle<HalfEdge>) -> Result<(), TopologyError> {
         let out = self.halfedges.get(halfedge)?;
         let (start, twin) = (out.origin, out.twin);
-        let (edge, parent_loop) = (out.edge, out.parent_loop);
+        let (edge, parent_loop) = (out.edge, out.require_loop()?);
         let end = self.halfedges.get(twin)?.origin;
         if end == start {
             return Err(TopologyError::ClosedEdge);
@@ -227,8 +229,8 @@ impl Body {
     /// halfedges that move keep their p-curves.
     ///
     /// Fails with [`TopologyError::CornersInDifferentLoops`],
-    /// [`TopologyError::LoopHasEdges`] as for
-    /// [`make_edge_vertex`](Self::make_edge_vertex),
+    /// [`TopologyError::LoopHasEdges`] or [`TopologyError::FreeHalfEdge`] as
+    /// for [`make_edge_vertex`](Self::make_edge_vertex),
     /// [`TopologyError::WrongPcurveCount`] if `face` does not have one p-curve
     /// for each halfedge that moves, or if the body has no room for more
     /// entities.
@@ -288,7 +290,7 @@ impl Body {
             self.attach(&from, back, out)?;
             self.attach(&to, out, back)?;
         }
-        self.halfedges.get_mut(back)?.parent_loop = old_loop;
+        self.halfedges.get_mut(back)?.set_loop(old_loop)?;
         self.reassign(&moved, new_loop, pcurves)?;
         // What it named before may have moved.
         self.loops.get_mut(old_loop)?.boundary = LoopBoundary::HalfEdges(back);
@@ -305,9 +307,10 @@ impl Body {
     /// With `None` they keep the ones they have, which is right only if both
     /// faces are on one surface.
     ///
-    /// Fails with [`TopologyError::EdgeInsideLoop`] if both sides of the edge
-    /// are in one loop, [`TopologyError::FaceHasOtherLoops`] if the face to be
-    /// removed has holes, or [`TopologyError::WrongPcurveCount`].
+    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge
+    /// is free, [`TopologyError::EdgeInsideLoop`] if both are in one loop,
+    /// [`TopologyError::FaceHasOtherLoops`] if the face to be removed has
+    /// holes, or [`TopologyError::WrongPcurveCount`].
     pub fn kill_edge_face(
         &mut self,
         halfedge: Handle<HalfEdge>,
@@ -315,9 +318,9 @@ impl Body {
     ) -> Result<(), TopologyError> {
         let out = self.halfedges.get(halfedge)?;
         let (vertex, twin, next) = (out.origin, out.twin, out.next);
-        let (edge, old_loop) = (out.edge, out.parent_loop);
+        let (edge, old_loop) = (out.edge, out.require_loop()?);
         let back = self.halfedges.get(twin)?;
-        let (kept_loop, twin_next) = (back.parent_loop, back.next);
+        let (kept_loop, twin_next) = (back.require_loop()?, back.next);
         if kept_loop == old_loop {
             return Err(TopologyError::EdgeInsideLoop);
         }
@@ -361,18 +364,19 @@ impl Body {
     /// Which part is really the hole depends on the geometry, so it is for
     /// the caller to choose `halfedge` or its twin.
     ///
-    /// Fails with [`TopologyError::EdgeBetweenLoops`] if the sides of the edge
-    /// are in different loops, or if the body has no room for another loop.
+    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge
+    /// is free, [`TopologyError::EdgeBetweenLoops`] if they are in different
+    /// loops, or if the body has no room for another loop.
     pub fn kill_edge_make_hole(
         &mut self,
         halfedge: Handle<HalfEdge>,
     ) -> Result<Handle<Loop>, TopologyError> {
         let out = self.halfedges.get(halfedge)?;
         let (start, twin, next) = (out.origin, out.twin, out.next);
-        let (edge, old_loop) = (out.edge, out.parent_loop);
+        let (edge, old_loop) = (out.edge, out.require_loop()?);
         let back = self.halfedges.get(twin)?;
         let end = back.origin;
-        if back.parent_loop != old_loop {
+        if back.require_loop()? != old_loop {
             return Err(TopologyError::EdgeBetweenLoops);
         }
         let moved = self.run(next, twin)?;
@@ -401,9 +405,9 @@ impl Body {
     ///
     /// Fails with [`TopologyError::NotAnotherHole`] if `hole` is not in an
     /// inner loop of the face, or is in the loop of `from`,
-    /// [`TopologyError::LoopHasEdges`] as for
-    /// [`make_edge_vertex`](Self::make_edge_vertex), or if the body has no room
-    /// for more entities.
+    /// [`TopologyError::LoopHasEdges`] or [`TopologyError::FreeHalfEdge`] as
+    /// for [`make_edge_vertex`](Self::make_edge_vertex), or if the body has no
+    /// room for more entities.
     pub fn make_edge_kill_hole(
         &mut self,
         from: Corner,
@@ -441,7 +445,8 @@ impl Body {
     }
 
     /// Fails with [`TopologyError::LoopHasEdges`] if `corner` is the lone
-    /// vertex of a loop that has edges.
+    /// vertex of a loop that has edges, or [`TopologyError::FreeHalfEdge`] if
+    /// it is before a free halfedge.
     fn place(&self, corner: Corner) -> Result<Place, TopologyError> {
         match corner {
             Corner::LoneVertex(parent_loop) => match self.loops.get(parent_loop)?.boundary {
@@ -456,7 +461,7 @@ impl Body {
                 let halfedge = self.halfedges.get(next)?;
                 Ok(Place {
                     vertex: halfedge.origin,
-                    parent_loop: halfedge.parent_loop,
+                    parent_loop: halfedge.require_loop()?,
                     neighbours: Some((halfedge.prev, next)),
                 })
             }
@@ -487,10 +492,13 @@ impl Body {
         pcurves: Option<Vec<Arc<dyn Curve2 + Send + Sync>>>,
     ) -> Result<(), TopologyError> {
         for &halfedge in moved {
-            self.halfedges.get_mut(halfedge)?.parent_loop = parent_loop;
+            self.halfedges.get_mut(halfedge)?.set_loop(parent_loop)?;
         }
         for (&halfedge, pcurve) in moved.iter().zip(pcurves.into_iter().flatten()) {
-            self.halfedges.get_mut(halfedge)?.pcurve = pcurve;
+            self.halfedges.get_mut(halfedge)?.side = HalfEdgeSide::OnFace {
+                parent_loop,
+                pcurve,
+            };
         }
         Ok(())
     }
@@ -559,8 +567,10 @@ impl Body {
             next: out,
             prev: out,
             edge,
-            parent_loop,
-            pcurve,
+            side: HalfEdgeSide::OnFace {
+                parent_loop,
+                pcurve,
+            },
         };
         self.halfedges.insert(halfedge(start, geometry.along))?;
         let back = match self.halfedges.insert(halfedge(end, geometry.against)) {
@@ -681,7 +691,7 @@ pub(crate) mod tests {
     fn state(body: &Body) -> String {
         let halfedges = body.halfedges.iter();
         let links: Vec<_> = halfedges
-            .map(|(h, e)| (h, e.next, e.prev, e.parent_loop))
+            .map(|(h, e)| (h, e.next, e.prev, e.parent_loop()))
             .collect();
         let loops = body.loops.iter();
         let loops: Vec<_> = loops.map(|(h, l)| (h, l.face, l.boundary)).collect();
@@ -722,7 +732,7 @@ pub(crate) mod tests {
             .make_edge_face(corner, corner, segment(), None)
             .unwrap();
         let hole = body.make_vertex_face_shell(END, plane()).unwrap();
-        let bound = body.halfedges.get(out).unwrap().parent_loop;
+        let bound = body.halfedges.get(out).unwrap().parent_loop().unwrap();
         let face = body.loops.get(bound).unwrap().face;
         body.faces.get_mut(face).unwrap().inner.push(hole);
         let before = counts(&body);
@@ -781,5 +791,108 @@ pub(crate) mod tests {
 
         assert_eq!(counts(&body), [2, 0, 0, 2, 2, 2]);
         assert_eq!(body.kill_vertex_face_shell(outer), Ok(()));
+    }
+
+    /// A face with a free halfedge on its boundary, and a hole to join to.
+    struct HalfFree {
+        body: Body,
+        free: Handle<HalfEdge>,
+        /// The twin of `free`, on the face that has the hole.
+        held: Handle<HalfEdge>,
+        /// A lone vertex.
+        hole: Handle<Loop>,
+    }
+
+    fn half_free() -> HalfFree {
+        let mut body = Body::new(IdSource::new());
+        let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+        let ab = body
+            .make_edge_vertex(Corner::LoneVertex(outer), END, segment())
+            .unwrap();
+        let ba = body.halfedges.get(ab).unwrap().twin;
+        let free = body
+            .make_edge_face(Corner::Before(ab), Corner::Before(ba), segment(), None)
+            .unwrap();
+        let spur = body
+            .make_edge_vertex(Corner::Before(ab), END, segment())
+            .unwrap();
+        let hole = body.kill_edge_make_hole(spur).unwrap();
+        let halfedge = body.halfedges.get_mut(free).unwrap();
+        halfedge.side = HalfEdgeSide::Free;
+        let held = halfedge.twin;
+        HalfFree {
+            body,
+            free,
+            held,
+            hole,
+        }
+    }
+
+    #[test]
+    fn operators_refuse_a_free_halfedge_and_change_nothing() {
+        type Call = fn(&mut HalfFree) -> Result<(), TopologyError>;
+        fn mev(f: &mut HalfFree, position: Point3) -> Result<(), TopologyError> {
+            let made = f
+                .body
+                .make_edge_vertex(Corner::Before(f.free), position, segment());
+            made.map(|_| ())
+        }
+        fn mef(body: &mut Body, from: Corner, to: Corner) -> Result<(), TopologyError> {
+            body.make_edge_face(from, to, segment(), None).map(|_| ())
+        }
+        fn mekh(body: &mut Body, from: Corner, hole: Corner) -> Result<(), TopologyError> {
+            body.make_edge_kill_hole(from, hole, segment()).map(|_| ())
+        }
+        use Corner::{Before, LoneVertex};
+        use TopologyError::{FreeHalfEdge, NonFinitePosition, VertexHasOtherEdges};
+        let calls: [(&str, TopologyError, Call); 14] = [
+            ("MEV", FreeHalfEdge, |f| mev(f, END)),
+            ("MEV at NaN", NonFinitePosition, |f| {
+                mev(f, Point3::new(0.0, f64::NAN, 0.0))
+            }),
+            ("MEF free, free", FreeHalfEdge, |f| {
+                mef(&mut f.body, Before(f.free), Before(f.free))
+            }),
+            ("MEF free, held", FreeHalfEdge, |f| {
+                mef(&mut f.body, Before(f.free), Before(f.held))
+            }),
+            ("MEF held, free", FreeHalfEdge, |f| {
+                mef(&mut f.body, Before(f.held), Before(f.free))
+            }),
+            ("MEKH free, hole", FreeHalfEdge, |f| {
+                mekh(&mut f.body, Before(f.free), LoneVertex(f.hole))
+            }),
+            ("MEKH held, free", FreeHalfEdge, |f| {
+                mekh(&mut f.body, Before(f.held), Before(f.free))
+            }),
+            ("MEKH free, free", FreeHalfEdge, |f| {
+                mekh(&mut f.body, Before(f.free), Before(f.free))
+            }),
+            ("KEV free", FreeHalfEdge, |f| {
+                f.body.kill_edge_vertex(f.free)
+            }),
+            ("KEF free", FreeHalfEdge, |f| {
+                f.body.kill_edge_face(f.free, None)
+            }),
+            ("KEMH free", FreeHalfEdge, |f| {
+                f.body.kill_edge_make_hole(f.free).map(|_| ())
+            }),
+            // The other side of the edge has to be on a face too.
+            ("KEF held", FreeHalfEdge, |f| {
+                f.body.kill_edge_face(f.held, None)
+            }),
+            ("KEMH held", FreeHalfEdge, |f| {
+                f.body.kill_edge_make_hole(f.held).map(|_| ())
+            }),
+            ("KEV held", VertexHasOtherEdges, |f| {
+                f.body.kill_edge_vertex(f.held)
+            }),
+        ];
+        for (name, expected, call) in calls {
+            let mut fixture = half_free();
+            let before = state(&fixture.body);
+            assert_eq!(call(&mut fixture), Err(expected), "{name}");
+            assert_eq!(state(&fixture.body), before, "{name}");
+        }
     }
 }

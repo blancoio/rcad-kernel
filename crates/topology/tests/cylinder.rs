@@ -191,14 +191,14 @@ fn cycle(body: &Body, first: Handle<HalfEdge>) -> Vec<Handle<HalfEdge>> {
 fn trace(body: &Body, halfedge: Handle<HalfEdge>, steps: usize) -> Vec<Point2> {
     let h = body.halfedges().get(halfedge).unwrap();
     let edge = body.edges().get(h.edge()).unwrap();
-    let domain = h.pcurve().domain();
+    let domain = h.pcurve().unwrap().domain();
     let forward = edge.halfedge() == halfedge;
     (0..steps)
         .map(|i| {
             let s = i as f64 / steps as f64;
             let s = if forward { s } else { 1.0 - s };
             let t = domain.start() + s * domain.length();
-            h.pcurve().evaluate(t).unwrap()
+            h.pcurve().unwrap().evaluate(t).unwrap()
         })
         .collect()
 }
@@ -246,11 +246,11 @@ fn check_cylinder(body: &Body, spec: &Spec) {
         for &h in &halfedges {
             let halfedge = body.halfedges().get(h).unwrap();
             let curve = body.edges().get(halfedge.edge()).unwrap().curve();
-            assert_eq!(halfedge.pcurve().domain(), curve.domain());
+            assert_eq!(halfedge.pcurve().unwrap().domain(), curve.domain());
             let domain = curve.domain();
             for i in 0..=16 {
                 let t = domain.start() + domain.length() * i as f64 / 16.0;
-                let p = halfedge.pcurve().evaluate(t).unwrap();
+                let p = halfedge.pcurve().unwrap().evaluate(t).unwrap();
                 let gap = surface.evaluate(p.u, p.v).unwrap() - curve.evaluate(t).unwrap();
                 assert!(tolerance().is_zero(gap.length()), "off by {}", gap.length());
             }
@@ -273,7 +273,7 @@ fn check_cylinder(body: &Body, spec: &Spec) {
     let faces: Vec<_> = [seam, twin(body, seam)]
         .iter()
         .map(|&h| {
-            let bound = body.halfedges().get(h).unwrap().parent_loop();
+            let bound = body.halfedges().get(h).unwrap().parent_loop().unwrap();
             body.loops().get(bound).unwrap().face()
         })
         .collect();
@@ -283,6 +283,7 @@ fn check_cylinder(body: &Body, spec: &Spec) {
             .get(h)
             .unwrap()
             .pcurve()
+            .unwrap()
             .evaluate(0.0)
             .unwrap()
             .u
