@@ -594,12 +594,14 @@ impl Surface for NurbsSurface {
         transform: &RigidTransform,
     ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
         Ok(Arc::new(Self {
+            u_knots: self.u_knots.clone(),
+            v_knots: self.v_knots.clone(),
             points: self
                 .points
                 .iter()
                 .map(|p| transform.apply_point(*p))
                 .collect::<Result<_, _>>()?,
-            ..self.clone()
+            weights: self.weights.clone(),
         }))
     }
 }
