@@ -8,10 +8,11 @@
 #[path = "../../topology/examples/shared/bodies.rs"]
 mod bodies;
 
-use geometry::{Point2, Point3, Vector2, Vector3};
+use geometry::{Point2, Point3, Vector2, Vector3, Winding};
 use numeric::Tolerance;
-use records::{Curve2Record, CurveRecord, SurfaceRecord};
+use records::{Curve2Record, CurveRecord, RangeRecord, SurfaceRecord};
 use std::collections::BTreeSet;
+use std::f64::consts::TAU;
 use step::{IdOrigin, ImportError, ImportOptions, ImportedBody, import_body};
 use topology::{Body, BodyRecord, BoundaryRecord, Fault, IdSource, LoopBoundary, StableId};
 
@@ -341,6 +342,41 @@ fn the_cylinder_imports_to_the_body_it_was_written_from() {
 }
 
 // An open shell in a surface model, as the export writes a sheet.
+// The bottom cap's plane is turned, so that the circle's reference direction
+// (1, 0, 0) has a part along both of the plane's axes, (0.6, 0.8, 0) and
+// (0.8, -0.6, 0). Its p-curve then starts at the radius times (0.6, 0.8).
+#[test]
+fn a_circle_on_a_turned_plane_has_its_radius_along_both_axes() {
+    for radius in [0.5, 2.0] {
+        let text = CYLINDER
+            .replace("(1.0,0.0,2.0));", &format!("({radius:?},0.0,2.0));"))
+            .replace(
+                "CARTESIAN_POINT('',(1.0,0.0,0.0));",
+                &format!("CARTESIAN_POINT('',({radius:?},0.0,0.0));"),
+            )
+            .replace("#20,1.0);", &format!("#20,{radius:?});"))
+            .replace("#35,1.0);", &format!("#35,{radius:?});"))
+            .replace("#45,1.0);", &format!("#45,{radius:?});"));
+        let text = edit(
+            &text,
+            "#53=DIRECTION('',(1.0,0.0,0.0));",
+            "#53=DIRECTION('',(0.6,0.8,0.0));",
+        );
+        let record = imported(&text).body.record().expect("records");
+        let on_cap = record.halfedges.iter().find(|h| h.id.get() == 7).unwrap();
+        let want = Curve2Record::Circle2 {
+            centre: Point2::new(0.0, 0.0),
+            start: Vector2::new(0.6 * radius, 0.8 * radius),
+            winding: Winding::CounterClockwise,
+            domain: RangeRecord {
+                start: 0.0,
+                end: TAU,
+            },
+        };
+        assert!(same_pcurve(&on_cap.pcurve, &want), "{:?}", on_cap.pcurve);
+    }
+}
+
 #[test]
 fn the_sheet_imports_to_the_body_it_was_written_from() {
     let import = imported(SHEET);
@@ -865,6 +901,33 @@ fn an_edge_not_used_once_each_way_fails() {
         import_error(&text),
         ImportError::EdgeNotPaired { instance: 23 }
     );
+}
+
+// A line's vector must have a magnitude above zero (`>`). Its size is not
+// used: the line's parameter is a length. One that is not finite cannot be
+// read from a file.
+#[test]
+fn a_line_whose_vector_has_no_magnitude_above_zero_is_malformed() {
+    let with = |magnitude: f64| {
+        let real = step::encode_real(magnitude).expect("a finite real");
+        edit(
+            CYLINDER,
+            "#28=VECTOR('',#27,1.0);",
+            &format!("#28=VECTOR('',#27,{real});"),
+        )
+    };
+    let smallest = f64::from_bits(1);
+    for magnitude in [0.0, -0.0, -smallest, -1.0] {
+        match import_error(&with(magnitude)) {
+            ImportError::Malformed {
+                keyword, instance, ..
+            } => assert_eq!((keyword.as_str(), instance), ("VECTOR", 28), "{magnitude}"),
+            other => panic!("{magnitude}: {other:?}"),
+        }
+    }
+    for magnitude in [smallest, 2.5] {
+        assert_same_body(&corpus("cylinder"), &imported(&with(magnitude)).body);
+    }
 }
 
 // A body that fails `validate()` is named by the instance the fault is on.

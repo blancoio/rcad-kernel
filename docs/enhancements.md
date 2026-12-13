@@ -153,14 +153,27 @@ accepted" branch. For a small shape far from the origin, rounding of the
 position dominates the derivative limit, so the check is only about 1e-6
 relative there.
 
-**When it matters.** For very small features, or small features far from the
-origin, in shape tests.
+The derivative limit can also be too tight, and report a fault on a right
+shape. It allows for rounding by the size of the point, not of the terms that
+add up to it. On a thin rotated plane that passes near the origin, with its
+frame's origin far along it, large terms cancel to a small point. A face of a
+rotated 1000 x 10000 x 5.6e-5 mm block with a corner at the origin is reported
+2.1e-5 off where 1.6e-7 is allowed. The same plane passes with its frame's
+origin at the origin, or 1000 mm away from it.
 
-**Option.** Scale the normal check's limit to the shape, as the derivative
-check does. For offset shapes, also test them centred at the origin, as the
-wrong-derivative tests already do.
+**When it matters.** For very small features, small features far from the
+origin, or thin rotated faces that pass near it, in shape tests.
 
-**Source.** PR #85.
+**Options**
+
+1. **Scale each limit to what it measures.** Recommended: the normal check's
+   to the shape, as the derivative check does, and the derivative check's
+   rounding to the largest term of the point, not the point alone.
+2. **Choose where shapes are tested.** Test offset shapes centred at the
+   origin as well, as the wrong-derivative tests already do, and thin planes
+   with their frame's origin at the origin.
+
+**Source.** PR #85. Stress test of 88de55b.
 
 ### An exact extent predicate
 
@@ -619,6 +632,62 @@ which no current operation makes on purpose.
 **Cost.** Small for any option; option 1 needs a decision on the `v` range.
 
 **Source.** Stress test of aa7f2c2.
+
+### Short edges the exporter writes and import refuses
+
+**Limit.** The kernel accepts an edge longer than its own tolerance, 1e-5 mm,
+and `export_body` writes it. `import_body` at its default tolerance refuses a
+line shorter than 1e-4 mm ("extent ... is zero within tolerance"); one of
+exactly 1e-4 mm is read. So a valid block 5e-5 mm thick does not read back.
+With the kernel's tolerance in `ImportOptions` it does.
+
+**When it matters.** For bodies with edges between 1e-5 and 1e-4 mm, such as
+slivers left by an operation.
+
+**Options**
+
+1. **Document it** on `export_body` and `ImportOptions`: read a file this
+   kernel wrote at the kernel's tolerance. Recommended, since it works today.
+2. **Let the caller ask import to use the file's own uncertainty** when it is
+   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
+   this only for a larger one.
+3. **Refuse such a body at export.** This would stop files that other systems
+   may read.
+
+**Cost.** Small for any option. Test an edge at, just under and just over
+1e-4 mm.
+
+**Source.** Stress test of 88de55b.
+
+### An arc with the wrong sense is accepted
+
+**Limit.** An `EDGE_CURVE` on a circle whose `same_sense` is wrong names the
+other arc between the same two vertices. For a line, import sees that the
+vertices run against it. For an arc both choices fit, so import can accept the
+wrong one. On a half-cylinder, changing the top arc's `.T.` to `.F.` puts that
+arc on the wrong side, and `validate()` passes. The bottom arc's is refused,
+for the winding of the side face.
+
+**When it matters.** For files from other systems that get this flag wrong on
+part of a circle.
+
+**Options**
+
+1. **Wait for the planned checks** (S3 and S8 in plan.md), and have import run
+   them. Recommended. Either would catch the half-cylinder:
+   - S3b, on the side face: the p-curves do not meet. The loop ends a full
+     turn in `u` from where it starts.
+   - S8a, on the top face: its loop of a line and an arc runs the wrong way
+     round.
+
+   S3a would not: the p-curve is made from the wrong arc, so the two agree.
+2. **Check in import alone** that each loop on a cylinder closes in `u`. This
+   is less work, but repeats part of S3b and does not cover planes.
+
+**Cost.** Option 1 adds a call in import and a test with this file, once
+either task is done.
+
+**Source.** Stress test of 88de55b.
 
 ### Plane origins far from the face
 
