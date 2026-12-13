@@ -762,9 +762,9 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 - "Equal body" in the round-trip test: under the same stable IDs, the same entities of each kind; every link the same (outgoing halfedges and loops' first halfedges compared by what they must satisfy, since any of several is right); vertex positions bit for bit; curves, p-curves and surface frames and radii within 1e-12; surface domains not compared, since the file has none, but every p-curve end lies in its surface's domain.
 - usage.md's Reading STEP example cannot run as a `topology` doctest, so it is a `text` block there and runs from the `step` crate docs; `tests/usage.rs` keeps the copies equal. Rejected: an `ignore` block, which shows as a skipped test.
 
-Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #TBD.
+Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
 
-## PR #TBD — 2026-12-12
+## PR #92 — 2026-12-12
 
 Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from ISO 10303-42's `build_axes`/`first_proj_axis` and this crate's code; no other reader was read.
 - **"Full turn within tolerance" as an angle:** the linear tolerance over the cylinder's radius, so a face accepted is one that overlaps itself by an arc strictly under the linear tolerance (`<`, as gaps are); a span of a turn plus that angle or more is refused by `Cylinder::new` as before. Rejected: the angular tolerance (1e-11 rad), which is for directions, and would refuse a seam vertex 1e-6 mm off at radius 1 that the gap check accepts. A span within it of a full turn gets a domain of exactly one turn, and p-curves ending past it are moved back.
