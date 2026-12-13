@@ -57,7 +57,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 5 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -69,7 +69,13 @@ stands is in [usage.md](usage.md).
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
   spline surface, each with the map from the profile's parameter and the
-  distance to the surface's `(u, v)`
+  distance to the surface's `(u, v)`. P4-8 is done: it also turns a line, a
+  circle or a spline about an axis, up to a full turn. A line parallel to the
+  axis gives a cylinder, one perpendicular to it a plane, anything else a spline
+  surface with `u` round the axis (the turn spline's own parameter, not the
+  angle) and `v` along the profile, each with the map from the profile's
+  parameter and the angle to `(u, v)`, and which ends of the profile are on
+  the axis
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -90,6 +96,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `revolve_line`, `revolve_circle` and `revolve_spline` are new,
+  with `Revolution`, `RevolvedSurface`, `RevolutionMap` and `CollapsedSides`.
+  Breaking for a `match` that lists every variant: `ConstructError` gains
+  `InvalidAngle`, `ProfileOnAxis`, `ProfileNotInAxisPlane` and
+  `ProfileCrossesAxis`. Nothing else changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.
