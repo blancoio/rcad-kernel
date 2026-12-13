@@ -39,7 +39,8 @@ pub enum GeometryError {
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
     /// A result had a coordinate or length too large for an `f64`, though
-    /// every input was finite.
+    /// every input was finite. A rational spline also gives this for a
+    /// derivative that its very uneven weights leave no sure digits for.
     Overflow,
 }
 

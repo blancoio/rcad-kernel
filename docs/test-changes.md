@@ -175,3 +175,19 @@ expects the point and derivatives of the same line. Its `derivatives` call
 returned `Overflow` only because the point failed first. No other assertion
 changed.
 
+## The kernel's own default reference direction — 2026-12-12
+
+`a_downward_axis_with_no_reference_direction_takes_x` in
+`crates/step/tests/import_placement.rs` is renamed `..._takes_minus_x` and
+expects -x, not +x, since the default is now the kernel's own rule (PR #94). The
+plane is the same; only its parameters turn. The other cases keep their
+expected frames, and only their comments change. A new test covers the point
+where the choice changes.
+
+## Derivatives for weights of any spread — 2026-12-12
+
+`derivatives_are_right_or_refused_when_the_weights_at_u_are_negligible` in
+`crates/nurbs/tests/uneven_weights.rs` is renamed
+`derivatives_are_right_when_the_weights_at_u_are_negligible`. It expected
+`Overflow` for four sets of weights whose derivative is exactly 6, and now
+expects 6 to the same 1e-12. Nothing it checked before is checked less.

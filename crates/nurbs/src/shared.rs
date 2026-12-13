@@ -2,6 +2,7 @@
 //! [`NurbsCurve2`](crate::NurbsCurve2): storage, checks, evaluation and
 //! derivatives, for control points of any dimension `N`.
 
+use crate::wide::{Real, Wide};
 use crate::{KnotVector, MAX_DEGREE, NurbsError, deboor};
 use geometry::{GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Side};
 
@@ -47,6 +48,12 @@ pub(crate) trait Coords<const N: usize>: Copy {
 /// One entry per derivative order, `0..=MAX_DERIVATIVE_ORDER`; index 0 is
 /// unused.
 pub(crate) type Derivatives<const N: usize> = [[f64; N]; MAX_DERIVATIVE_ORDER + 1];
+
+/// The smallest local weight, beside the largest, for which derivatives are
+/// worked out in `f64`: 2^-100. Knots reach 2^20, so a product of a scaled
+/// weight this small with 16 quotients by a span's length, and one of two
+/// such, stays far inside the range of an `f64`.
+const FAST_RATIO_MIN: f64 = f64::from_bits((1023 - 100) << 52);
 
 /// A rational B-spline with control points of type `P`, which has `N`
 /// coordinates.
@@ -197,38 +204,67 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
     /// `C^(k) = (A^(k) - sum_{i=1..k} binom(k, i) W^(i) C^(k-i)) / W`.
     ///
     /// Two changes leave `C`'s derivatives as they are while keeping the
-    /// numbers small: the local weights are divided by their largest, so
-    /// none of the sums can overflow or underflow from the weights' scale,
-    /// and the local points are taken relative to the first, which only
-    /// moves `C`.
+    /// numbers small: the local weights are divided by their largest, and the
+    /// local points are taken relative to the first, which only moves `C`.
+    ///
+    /// Where the weights are further apart than [`FAST_RATIO_MIN`], or an
+    /// `f64` overflows on the way, the same steps are taken in [`Wide`]
+    /// numbers. So this fails only if a derivative, or the rounding error of the
+    /// terms it is summed from, is too large for an `f64`.
     fn derivatives(&self, u: f64, order: usize, side: Side) -> Result<Derivatives<N>, EvalError> {
-        let mut out = [[0.0; N]; MAX_DERIVATIVE_ORDER + 1];
         if order == 0 {
-            return Ok(out);
+            return Ok([[0.0; N]; MAX_DERIVATIVE_ORDER + 1]);
         }
-        let knots = &self.knots;
-        let t = knots.as_slice();
-        let p = knots.degree();
-        let span = knots.span_from(u, side)?;
-        let first = span - p;
+        let p = self.knots.degree();
+        let span = self.knots.span_from(u, side)?;
         let (d, w) = self.local(span);
+        let finite = |out: &Derivatives<N>| out[1..=order].iter().flatten().all(|c| c.is_finite());
+
+        let largest = w[..=p].iter().fold(0.0, |a: f64, &b| a.max(b));
+        if w[..=p].iter().all(|&w| w / largest >= FAST_RATIO_MIN) {
+            let out = self.derivatives_in::<f64>(u, order, span, &d, &w, largest);
+            if finite(&out) {
+                return Ok(out);
+            }
+        }
+        let out = self.derivatives_in::<Wide>(u, order, span, &d, &w, largest);
+        if finite(&out) {
+            Ok(out)
+        } else {
+            Err(EvalError::Overflow)
+        }
+    }
+
+    /// The steps of [`derivatives`](Self::derivatives), in `R`. `d` and `w` are
+    /// the points and weights that act on `span`, `largest` the largest of `w`.
+    fn derivatives_in<R: Real>(
+        &self,
+        u: f64,
+        order: usize,
+        span: usize,
+        d: &[[f64; N]; MAX_DEGREE + 1],
+        w: &[f64; MAX_DEGREE + 1],
+        largest: f64,
+    ) -> Derivatives<N> {
+        let t = self.knots.as_slice();
+        let p = self.knots.degree();
+        let first = span - p;
 
         // Homogeneous local control points, scaled and moved as above.
-        let largest = w[..=p].iter().fold(0.0, |a: f64, &b| a.max(b));
-        let mut a = [[0.0; N]; MAX_DEGREE + 1];
-        let mut b = [0.0; MAX_DEGREE + 1];
+        let mut a = [[R::ZERO; N]; MAX_DEGREE + 1];
+        let mut b = [R::ZERO; MAX_DEGREE + 1];
         for j in 0..=p {
-            b[j] = w[j] / largest;
+            b[j] = R::of(w[j]).div(R::of(largest));
             for c in 0..N {
-                a[j][c] = b[j] * (d[j][c] - d[0][c]);
+                a[j][c] = b[j].mul(R::of(d[j][c]).sub(R::of(d[0][c])));
             }
         }
 
-        let rows = knots.basis_rows(span, u);
+        let rows = self.knots.basis_rows::<R>(span, u);
         let top = order.min(p);
         // `A^(k)` and `W^(k)` for `k <= top`; above the degree both are 0.
-        let mut ak = [[0.0; N]; MAX_DERIVATIVE_ORDER + 1];
-        let mut wk = [0.0; MAX_DERIVATIVE_ORDER + 1];
+        let mut ak = [[R::ZERO; N]; MAX_DERIVATIVE_ORDER + 1];
+        let mut wk = [R::ZERO; MAX_DERIVATIVE_ORDER + 1];
         for k in 0..=top {
             if k > 0 {
                 // The control points of the `k`-th derivative, from those of
@@ -236,14 +272,14 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
                 // times the difference of neighbours. `first + i + k <= span` and
                 // `first + i + p + 1 >= span + 1`, so the knot interval
                 // holds the non-empty span and the divisor is positive.
-                let q = (p - k + 1) as f64;
+                let q = R::of((p - k + 1) as f64);
                 for i in 0..=p - k {
                     let g = first + i;
-                    let scale = q / (t[g + p + 1] - t[g + k]);
+                    let scale = q.div(R::of(t[g + p + 1] - t[g + k]));
                     for c in 0..N {
-                        a[i][c] = scale * (a[i + 1][c] - a[i][c]);
+                        a[i][c] = scale.mul(a[i + 1][c].sub(a[i][c]));
                     }
-                    b[i] = scale * (b[i + 1] - b[i]);
+                    b[i] = scale.mul(b[i + 1].sub(b[i]));
                 }
             }
             // `rows[p - k][i]` is `N[first + k + i, p - k](u)`, the basis
@@ -251,18 +287,19 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
             let basis = &rows[p - k];
             for i in 0..=p - k {
                 for c in 0..N {
-                    ak[k][c] += basis[i] * a[i][c];
+                    ak[k][c] = ak[k][c].add(basis[i].mul(a[i][c]));
                 }
-                wk[k] += basis[i] * b[i];
+                wk[k] = wk[k].add(basis[i].mul(b[i]));
             }
         }
 
         let w0 = wk[0];
-        let mut c0 = [0.0; N];
+        // `C`'s derivatives, with the moved point itself at 0.
+        let mut ck = [[R::ZERO; N]; MAX_DERIVATIVE_ORDER + 1];
         for c in 0..N {
-            c0[c] = ak[0][c] / w0;
+            ck[0][c] = ak[0][c].div(w0);
         }
-        out[0] = c0;
+        let mut out = [[0.0; N]; MAX_DERIVATIVE_ORDER + 1];
         // Row `k` of Pascal's triangle, exact in f64 up to order 16.
         let mut binom = [0.0; MAX_DERIVATIVE_ORDER + 1];
         binom[0] = 1.0;
@@ -270,22 +307,18 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
             for i in (1..=k).rev() {
                 binom[i] += binom[i - 1];
             }
-            let mut v = if k <= top { ak[k] } else { [0.0; N] };
+            let mut v = if k <= top { ak[k] } else { [R::ZERO; N] };
             for i in 1..=k.min(top) {
-                let f = binom[i] * wk[i];
+                let f = R::of(binom[i]).mul(wk[i]);
                 for c in 0..N {
-                    v[c] -= f * out[k - i][c];
+                    v[c] = v[c].sub(f.mul(ck[k - i][c]));
                 }
             }
             for c in 0..N {
-                out[k][c] = v[c] / w0;
+                ck[k][c] = v[c].div(w0);
+                out[k][c] = ck[k][c].to_f64();
             }
         }
-        out[0] = [0.0; N];
-        if out[1..=order].iter().flatten().all(|c| c.is_finite()) {
-            Ok(out)
-        } else {
-            Err(EvalError::Overflow)
-        }
+        out
     }
 }

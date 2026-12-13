@@ -185,6 +185,26 @@ fn a_tilted_circle_is_off_its_plane() {
     );
 }
 
+// The same circle with its flat face checked first. The circle's centre is in
+// the plane, so only its tilt takes it off: by 0.001 at radius 1.
+#[test]
+fn a_circle_centred_in_its_plane_is_off_it_by_its_tilt() {
+    let text = edit(
+        CYLINDER,
+        "#18=DIRECTION('',(0.0,0.0,-1.0));",
+        "#18=DIRECTION('',(0.0,0.001,-1.0));",
+    );
+    let text = edit(
+        &text,
+        "#66=CLOSED_SHELL('rcad:3',(#47,#56,#65));",
+        "#66=CLOSED_SHELL('rcad:3',(#56,#47,#65));",
+    );
+    assert_eq!(
+        refused(&text),
+        ImportError::CurveOffSurface { edge: 22, face: 56 }
+    );
+}
+
 /// The cylinder with its radius changed by `gap`, and the side's loop
 /// started at the seam if `seam_first`, so that the seam is checked against
 /// the cylinder before the rims are.

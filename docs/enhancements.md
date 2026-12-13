@@ -89,7 +89,9 @@ or add an option for a strict load.
 **Limit.** `validate_structure()` decides coincidence pair by pair, so k
 distinct vertices all within the tolerance of each other cost about k^2 exact
 comparisons: 16000 take about 2 s in release. Vertices at the same position
-cost one, and spread-out vertices a constant each.
+cost one, and spread-out vertices a constant each, unless a coordinate over
+twice the tolerance overflows an `f64` (about 1e303 mm at the default): those
+share one grid cell, and 2000 take about 5 s.
 
 **When it matters.** A crafted or degenerate record with tens of thousands of
 distinct vertices packed inside one tolerance, which no modelling operation
@@ -266,6 +268,55 @@ above some threshold, or a check against a derivative computed in
 double-double arithmetic.
 
 **Source.** PR #88 (task 25).
+
+### Points at extreme weights, parameters and coordinates
+
+**Limit.** `point_at` can be wrong, without an error, in three corners:
+- **Beside a knot, with uneven weights.** The place of `u` in its span is
+  rounded, as if `u` moved by under an ulp. With weights in a ratio R that shows
+  as an error of about R * 4e-17 of the control points' spread, in the last
+  1e-12 or so of a span: 4e-14 for a ratio of 1e3, 4e-5 for 1e12.
+- **At a subnormal distance from a knot.** The place can round to 0, so with
+  weights such as 1e-100 and 1e300 the curve jumps from one control point to
+  the next at `u` = 5e-324.
+- **Control points about 2^970 times apart,** with weights near the bottom and
+  top of the range: the larger point's small share is dropped.
+
+**When it matters.** Not for modelling: the first is an ulp of the parameter,
+and the others need coordinates, weights or parameters far outside the model
+range.
+
+**Options**
+
+1. **Leave them.** Recommended.
+2. **Form both shares of a span from their own differences** on the fast path
+   too, which fixes the first for spans that don't start at 0, but changes the
+   bits of ordinary results.
+3. **Keep the place in the span, and the blend, as wide numbers** on the slow
+   path, which fixes the other two there.
+
+**Source.** Stress test of 28f4e6a.
+
+### Derivatives where one weight dominates
+
+**Limit.** A derivative is worked out to within rounding of the terms that are
+summed for it, not of itself. Where one weight far outweighs the rest, the curve
+is almost still and the terms nearly cancel, so a tiny derivative can have few
+right digits. If the terms are over about 2^1075, `NurbsCurve` and `NurbsCurve2`
+return `Overflow`, though the exact derivative may be finite.
+
+**When it matters.** For relative accuracy of derivatives that are negligible
+beside the curve's size over its span. Weights a modelling operation makes lose
+only a few digits.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Take the points relative to the point at `u`,** not the first control
+   point, which removes most of the cancellation but changes the bits of
+   ordinary results.
+
+**Source.** PR #99.
 
 ## STEP
 
@@ -444,3 +495,49 @@ that large.
 **Cost.** Small for option 1.
 
 **Source.** Stress test of aa7f2c2.
+
+### Cylinder faces near the import tolerance
+
+**Limit.** Import checks each gap alone, and places p-curves by rounding, so on
+a cylinder:
+- gaps that are each under the tolerance can add up: a circle centre and a seam
+  vertex both off left p-curves up to 1.6 tolerances from their edge curves;
+- seam vertices off to opposite sides, more than a tolerance apart in all, are
+  refused as "longer than a full turn", which is a misleading message. Whether
+  such a face is refused can depend on the edge its loop starts at; one that
+  is accepted is sound;
+- a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
+  face is refused;
+- a band bounded by two circles with no seam edge is refused;
+- from a radius of about 3e10 mm, far outside the model range, the 2^-47 rad
+  grid makes valid circles fail, and a few pass with p-curves over tolerance.
+
+**When it matters.** Files from systems that write periodic faces without a
+seam edge, and parts with several loose gaps on one face.
+
+**Options**
+
+1. **Add the missing seam** to a band with two rims on import. Recommended
+   first, since such files are valid STEP.
+2. **Check each p-curve against its edge curve** after import, with the
+   geometric validity check once there is one, which bounds the total gap.
+3. **Refuse a radius past the model range** by name.
+
+**Source.** Stress test of c8c4d0b.
+
+### The default reference direction is the kernel's own
+
+**Limit.** A placement that leaves out its reference direction gets one that
+the kernel picks. That is right for planes, cylinders and circles, whose shape
+does not depend on it. It would be wrong for an ellipse, or anything else that
+is not round about its axis.
+
+**When it matters.** When import gains ellipses or other such shapes.
+
+**Options**
+
+1. **Refuse an ellipse that leaves it out,** by name. Recommended until the
+   format's own default can be taken from a source whose terms allow it.
+2. **Use the format's default** once there is such a source.
+
+**Source.** PR #94.

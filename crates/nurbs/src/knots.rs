@@ -1,5 +1,6 @@
 use crate::NurbsError;
 use crate::shared::EvalError;
+use crate::wide::Real;
 use geometry::{ParameterRange, Side};
 
 /// The highest degree accepted, as OpenCascade allows.
@@ -204,7 +205,7 @@ impl KnotVector {
     pub fn basis_functions(&self, u: f64) -> Result<BasisValues, NurbsError> {
         let span = self.find_span(u)?;
         let p = self.degree;
-        let rows = self.basis_rows(span, u);
+        let rows = self.basis_rows::<f64>(span, u);
         Ok(BasisValues {
             span,
             values: rows[p][..=p].to_vec(),
@@ -216,28 +217,28 @@ impl KnotVector {
     /// recurrence in The NURBS Book (algorithm A2.2), keeping each degree.
     ///
     /// `span` must be a non-empty span whose closure holds `u`.
-    pub(crate) fn basis_rows(
+    pub(crate) fn basis_rows<R: Real>(
         &self,
         span: usize,
         u: f64,
-    ) -> [[f64; MAX_DEGREE + 1]; MAX_DEGREE + 1] {
+    ) -> [[R; MAX_DEGREE + 1]; MAX_DEGREE + 1] {
         let p = self.degree;
-        let mut rows = [[0.0; MAX_DEGREE + 1]; MAX_DEGREE + 1];
-        let mut n = [0.0; MAX_DEGREE + 1];
+        let mut rows = [[R::ZERO; MAX_DEGREE + 1]; MAX_DEGREE + 1];
+        let mut n = [R::ZERO; MAX_DEGREE + 1];
         let mut left = [0.0; MAX_DEGREE + 1];
         let mut right = [0.0; MAX_DEGREE + 1];
-        n[0] = 1.0;
+        n[0] = R::of(1.0);
         rows[0] = n;
         for j in 1..=p {
             left[j] = u - self.knots[span + 1 - j];
             right[j] = self.knots[span + j] - u;
-            let mut saved = 0.0;
+            let mut saved = R::ZERO;
             for r in 0..j {
                 // The denominator is a span width of the knots, positive
                 // because `knots[span] < knots[span + 1]`.
-                let temp = n[r] / (right[r + 1] + left[j - r]);
-                n[r] = saved + right[r + 1] * temp;
-                saved = left[j - r] * temp;
+                let temp = n[r].div(R::of(right[r + 1] + left[j - r]));
+                n[r] = saved.add(R::of(right[r + 1]).mul(temp));
+                saved = R::of(left[j - r]).mul(temp);
             }
             n[j] = saved;
             rows[j] = n;

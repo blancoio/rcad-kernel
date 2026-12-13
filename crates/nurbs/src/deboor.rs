@@ -1,4 +1,5 @@
 use crate::shared::EvalError;
+use crate::wide::{Real, Wide};
 use crate::{KnotVector, MAX_DEGREE};
 
 /// The smallest local weight that de Boor's step handles as written: 2^-500.
@@ -9,8 +10,9 @@ const FAST_WEIGHT_MIN: f64 = 3.054936363499605e-151;
 
 /// De Boor's algorithm on a rational curve of any dimension `N`, in affine
 /// form: each step is a convex combination of points, so the result stays
-/// inside the control points' hull, no weighted sum can overflow, and an
-/// end parameter gives its control point exactly.
+/// inside the control points' hull to within rounding, no weighted sum can
+/// overflow, and an end parameter gives its control point, except that a
+/// coordinate of -0.0 can come back as 0.0.
 ///
 /// With weights `w0`, `w1` and the usual blend `alpha`, a step takes
 /// `w = (1 - alpha) w0 + alpha w1` and `beta = alpha w1 / w`, then
@@ -20,13 +22,11 @@ const FAST_WEIGHT_MIN: f64 = 3.054936363499605e-151;
 /// that falls into the subnormal range loses its digits or becomes 0, and
 /// `beta` comes out as a wrong number or `0 / 0`. A blend never leaves the
 /// range of its inputs, so only the smallest local weight matters. Weights
-/// down to `FAST_WEIGHT_MIN` use the step as written; below it, the local
-/// weights are first divided by their largest (a uniform scale, which the
-/// curve does not notice) and each step is formed from its two weights
-/// divided by the larger, so neither the blend nor `beta` can underflow to a
-/// wrong value. A weight so small beside the largest that it divides to 0 is
-/// negligible beside it, and a step whose two weights both divide to 0 takes
-/// `beta = alpha`, which only moves a point that no later step gives weight.
+/// down to `FAST_WEIGHT_MIN` use the step as written; below it, the weights
+/// are carried as [`Wide`] numbers, whose exponent cannot run out. Scaling the
+/// weights instead is not enough: they can differ by more than an `f64` can
+/// hold, and a weight that is negligible beside the largest still decides the
+/// point where the largest one's basis function is 0 or tiny.
 ///
 /// `d` and `w` hold the `degree + 1` control points and weights that act on
 /// `span`, which must be a non-empty span whose closure holds `u`.
@@ -40,28 +40,19 @@ pub(crate) fn evaluate<const N: usize>(
     let p = knots.degree();
     let t = knots.as_slice();
     let smallest = w[..=p].iter().copied().fold(f64::INFINITY, f64::min);
-    let scaled = smallest < FAST_WEIGHT_MIN;
-    if scaled {
-        let largest = w[..=p].iter().copied().fold(0.0, f64::max);
-        for x in &mut w[..=p] {
-            *x /= largest;
-        }
-    }
-    for r in 1..=p {
-        for j in (r..=p).rev() {
-            let i = j + span - p;
-            // `t[i + p + 1 - r] > t[i]` within a non-empty span.
-            let alpha = (u - t[i]) / (t[i + p + 1 - r] - t[i]);
-            let (beta, wj) = if scaled {
-                scaled_step(alpha, w[j - 1], w[j])
-            } else {
+    if smallest < FAST_WEIGHT_MIN {
+        evaluate_wide(knots, span, &mut d, &w, u);
+    } else {
+        for r in 1..=p {
+            for j in (r..=p).rev() {
+                let i = j + span - p;
+                // `t[i + p + 1 - r] > t[i]` within a non-empty span.
+                let alpha = (u - t[i]) / (t[i + p + 1 - r] - t[i]);
                 let wj = (1.0 - alpha) * w[j - 1] + alpha * w[j];
-                (alpha * w[j] / wj, wj)
-            };
-            for k in 0..N {
-                d[j][k] = (1.0 - beta) * d[j - 1][k] + beta * d[j][k];
+                let beta = alpha * w[j] / wj;
+                blend(&mut d, j, beta);
+                w[j] = wj;
             }
-            w[j] = wj;
         }
     }
     let result = d[p];
@@ -72,23 +63,37 @@ pub(crate) fn evaluate<const N: usize>(
     }
 }
 
-/// One step's `(beta, w)` for weights `w0` and `w1` in `[0, 1]`, formed from
-/// the weights divided by the larger so that nothing underflows to a wrong
-/// value. `beta` is exactly 0 at `alpha` 0 and exactly 1 at `alpha` 1.
-fn scaled_step(alpha: f64, w0: f64, w1: f64) -> (f64, f64) {
-    if alpha == 0.0 {
-        return (0.0, w0);
+/// `d[j] = (1 - beta) d[j - 1] + beta d[j]`.
+fn blend<const N: usize>(d: &mut [[f64; N]; MAX_DEGREE + 1], j: usize, beta: f64) {
+    for k in 0..N {
+        d[j][k] = (1.0 - beta) * d[j - 1][k] + beta * d[j][k];
     }
-    if alpha == 1.0 {
-        return (1.0, w1);
+}
+
+/// The same steps as [`evaluate`] for weights of any positive finite size,
+/// leaving the point in `d[degree]`.
+fn evaluate_wide<const N: usize>(
+    knots: &KnotVector,
+    span: usize,
+    d: &mut [[f64; N]; MAX_DEGREE + 1],
+    weights: &[f64; MAX_DEGREE + 1],
+    u: f64,
+) {
+    let p = knots.degree();
+    let t = knots.as_slice();
+    let mut w = weights.map(Wide::of);
+    for r in 1..=p {
+        for j in (r..=p).rev() {
+            let i = j + span - p;
+            let (lo, hi) = (t[i], t[i + p + 1 - r]);
+            // Each share is formed from its own difference: `1 - alpha` would
+            // have few digits for an `alpha` near 1, and a large `w[j - 1]`
+            // would show it.
+            let low = w[j - 1].mul(Wide::of((hi - u) / (hi - lo)));
+            let high = w[j].mul(Wide::of((u - lo) / (hi - lo)));
+            let sum = low.add(high);
+            blend(d, j, high.over(sum));
+            w[j] = sum;
+        }
     }
-    let m = w0.max(w1);
-    if m == 0.0 {
-        return (alpha, 0.0);
-    }
-    let (a, b) = (w0 / m, w1 / m);
-    // One of `a`, `b` is exactly 1 and `0 < alpha < 1`, so `blend > 0`, and it
-    // is at least `alpha * b`, so `beta <= 1`.
-    let blend = (1.0 - alpha) * a + alpha * b;
-    (alpha * b / blend, m * blend)
 }

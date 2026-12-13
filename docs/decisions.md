@@ -776,6 +776,8 @@ Fixes from a stress test of aa7f2c2: tiny weights in `point_at`, oversized solve
 - `RankDeficient` names the first column among tied smallest diagonals (`<`, not `<=`); documented and pinned.
   Revisit: none expected.
 
+Edit (2026-12-12): dividing the local weights by their largest was wrong: a weight that divides to 0 can still decide the point where the largest one's basis function is 0 or tiny. PR #93 replaces it; the 2^-500 threshold and the arithmetic above it stay.
+
 ## PR #91 — 2026-12-12
 - Coincidence transitivity is checked once per distinct position (equal positions have equal neighbours, so the first vertex there is the one named), and a neighbour of a position already found transitive passes exactly when it has as many neighbours, which needs no pairwise check. Positions checked pair by pair are pairwise at least the tolerance apart, so at most 27 cover any point and the cost is O(n + candidate pairs), plus one quadratic check at the fault. Every decision is still `coincides_with`; no candidate list is kept, so memory is O(n).
 - Rejected: union-find components with an edge count per component, which still stores every coincident pair and needs this search anyway to name the same vertex; comparing against one representative per component, which is unsound because coincidence is not transitive; an `f64` diameter test that accepts a cluster without pairwise checks, which could change an answer near the tolerance.
@@ -793,6 +795,53 @@ Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from I
 - **Omitted placement axes:** `$` axis means +z; `$` reference direction means +x, or +y when the normalized axis is exactly ±x, with its part along the axis removed and normalized, as ISO 10303-42's `first_proj_axis` does (read on the STEP Tools AIM pages). A given reference direction is used as before, not projected. Rejected: refusing `$`, which turns valid files away, and taking +x for every axis, which fails when the axis is along x.
   Revisit: if a file gives a reference direction not square to its axis, project it as the standard does.
 - The moved-cylinder round trip compares frames within 1e-12, not re-exported text, since the exporter writes each frame's axes as the kernel normalized them, which can differ from the file in the last place.
+
+Edit (2026-12-12): the default for an omitted reference direction is replaced in PR #94 by the kernel's own rule. The code described here followed the steps of a function in ISO 10303-42, and no licence for that use had been checked.
+
+## PR #93 — 2026-12-12
+
+NURBS weights further apart than an `f64` ratio can hold, from a stress test of c8c4d0b.
+- Below the 2^-500 threshold, de Boor's step carries weights as a mantissa and an integer exponent. Rejected: dividing by the largest (PR #90), which loses weights that decide the point; scaling by a power of two, which still can't hold a subnormal and a near-`MAX` weight at once; and refusing uneven weights at construction, since the curve is well defined.
+  Revisit: if such weights matter for speed; the change stays inside `deboor.rs`.
+- Derivatives return `Overflow` when the weight sum is under 2^-969 of the largest local weight (`<`), where subnormal rounding could reach the answer. Rejected: leaving it to a non-finite result, which let wrong numbers through; and the wide exponent for derivatives too, for weights no operation makes.
+  Revisit: if a real curve hits the limit (see enhancements.md); the change would be in `Core::derivatives`.
+
+Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High orders over a long parameter span can still be wrong without an error for weights over about 250 decades apart (PR #96, enhancements.md).
+
+Edit (2026-12-12): derivatives now use the wide exponent too, and the 2^-969 limit is gone (PR #99).
+
+## PR #94 — 2026-12-12
+
+- A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
+  Revisit: when import gains ellipses or another shape that is not round about its axis, which needs the format's own default from a source whose terms allow it (see enhancements.md). The change is one function in `import/model.rs`.
+
+## PR #95 — 2026-12-12
+
+- The three corners where `point_at` is still off at extreme weights, parameters or coordinates are recorded as limits (see enhancements.md). Rejected: forming both shares of a span from their own differences on the fast path, which changes the bits of ordinary results for an error of an ulp of the parameter; and carrying the place in the span as a wide number, for inputs far outside the model range.
+  Revisit: if a real curve has weights over about 1e6 apart and is evaluated right beside a knot.
+- `shape-checks` probes the end of a range as `end()` itself and clamps the fractions before it. Rejected: letting shapes accept a parameter an ulp past their domain, which would loosen an exact contract to suit a test helper.
+  Revisit: if a shape's domain stops being exact at its ends.
+
+## PR #96 — 2026-12-12
+
+- Wrong high-order derivatives for weights over about 250 decades apart are recorded as a limit. Rejected: carrying the derivative sums with a wide exponent, for weights no operation makes; and refusing each order that underflows, which also refuses some that are right today.
+  Revisit: if a real curve has such weights, or derivatives of order 5 and up are used on imported curves.
+- The whole-turn shift of a hole in a cylinder face stays untested. Rejected: building a holed cylinder for it now, which no operation makes yet.
+  Revisit: when an operation or an imported file gives a cylinder face a hole.
+
+Edit (2026-12-12): the wrong high-order derivatives are fixed in PR #99, not left as a limit.
+
+Edit (2026-12-12): a hole in a cylinder face is now tested (PR #100), since other systems' files have them whether or not an operation here makes them.
+
+## PR #99 — 2026-12-12
+
+- Derivatives run on numbers with a separate exponent where the local weights are over 2^100 apart, or where `f64` overflows on the way. Rejected: keeping the 2^-969 limit, which let wrong answers through; refusing each order that underflows, which also refuses right ones; and wide numbers for every curve, which are slower for no gain.
+  Revisit: if the switch at 2^-100 shows up in a profile; it is one constant in `nurbs/src/shared.rs`.
+- The derivative steps are written once over a private trait with two implementations, `f64` and `Wide`. Rejected: a second copy of the steps, as points have, since these are long and the copies could drift apart.
+
+## PR #100 — 2026-12-12
+
+- The test files are built from the golden cylinder by editing its text. Rejected: a new golden file, which would fix one position of the hole, where the risk is in how the position relates to the seam; and building the body with Euler operators and exporting it, which would test import only against our own exporter.
 
 ## PR #TBD — 2026-12-12
 
@@ -827,3 +876,4 @@ Design decisions for the work before and through phases 4 and 5, and the feature
   Revisit: its tasks are provisional until phase 5 is done.
 - **Basic tessellation and STL come early,** for planes and cylinders, beside phase 4. Rejected: waiting for phase 7, with no way to look at results until then.
   Revisit: if it takes review time that phase 4 needs.
+- **One report type for every operation,** proposed in the drafts as P6-1, and the merged text for design.md's rendering section, are proposals and not decided here.
