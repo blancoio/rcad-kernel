@@ -1,11 +1,11 @@
-use crate::circle::unit_circle_derivative;
+use crate::circle::{arc_bounding_box, unit_circle_derivative};
 use crate::parameter_range::check_extent;
 use crate::{
     BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
 /// A torus, or a patch of one,
 /// `S(u, v) = origin + (R + r * cos(v)) * (cos(u) * x_axis + sin(u) * y_axis) + r * sin(v) * z_axis`
@@ -246,13 +246,37 @@ impl Surface for Torus {
     }
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
-        // `|P - origin|^2 = R^2 + 2 R r cos(v) + r^2 <= (R + r)^2`, so the
-        // cube of that half-side bounds the torus.
-        let reach = self.major_radius + self.minor_radius;
-        let offset = Vector3::new(reach, reach, reach);
-        BoundingBox::from_corners(
-            (self.frame.origin() - offset).finite()?,
-            (self.frame.origin() + offset).finite()?,
-        )
+        let (x, y, z) = (
+            self.frame.x_axis(),
+            self.frame.y_axis(),
+            self.frame.z_axis(),
+        );
+        let (start, end) = (self.u_domain.start(), self.u_domain.end());
+        // Along a model axis the surface is `rho(v)` times `x * cos(u) + y *
+        // sin(u)`, plus a term in `v` alone, and `rho` is positive. So in
+        // `u` it is extreme only at `atan2(y, x)` and half a turn later,
+        // whatever `v` is. Every extreme of the patch is then on a rim at an
+        // end of `v`, or on a meridian at one of those `u` or at an end of
+        // `u`. Each is an arc of a circle whose box is exact.
+        let mut meridians = vec![start, end];
+        for peak in [y.x.atan2(x.x), y.y.atan2(x.y), y.z.atan2(x.z)] {
+            for extreme in [peak, peak + PI] {
+                // Its first occurrence at or after the start. Rounding can
+                // only misplace one that is next to an end, which is in the
+                // list already.
+                let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
+                if u <= end {
+                    meridians.push(u);
+                }
+            }
+        }
+        let rim = |v: f64| arc_bounding_box(self.u_domain, x, y, |u| self.point_at(u, v));
+        let mut bounds = rim(self.v_domain.start())?.union(rim(self.v_domain.end())?);
+        for u in meridians {
+            let meridian =
+                arc_bounding_box(self.v_domain, self.radial(u), z, |v| self.point_at(u, v))?;
+            bounds = bounds.union(meridian);
+        }
+        Ok(bounds)
     }
 }
