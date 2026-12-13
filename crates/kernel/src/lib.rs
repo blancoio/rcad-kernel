@@ -8,3 +8,6 @@
 //! Euler operators that these operations are made of. Mathematics on bare
 //! curves and surfaces belongs in the crates below, so that it can be tested
 //! without a body.
+
+// Nothing uses it yet. Goes when the first operation does.
+use topology as _;
