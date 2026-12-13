@@ -6,7 +6,7 @@
 use construct::{FrameError, FrameRule, MAX_STEPS, PathFrames};
 use geometry::{
     BoundingBox, Circle, Curve, CurveDerivatives, Frame, GeometryError, Line, ParameterRange,
-    Point3, Vector3,
+    Point3, Side, Vector3,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, find_creases};
@@ -239,6 +239,85 @@ fn the_lowest_crease_is_the_one_named() {
         Some(FrameError::Crease { parameter, .. }) => assert_eq!(parameter, 1.0),
         other => panic!("expected a crease, got {other:?}"),
     }
+}
+
+/// A polyline whose one-sided derivatives fail above `limit`, so the angle of
+/// any break above it cannot be found.
+struct Cracked {
+    inner: NurbsCurve,
+    limit: f64,
+}
+
+impl Curve for Cracked {
+    fn domain(&self) -> ParameterRange {
+        self.inner.domain()
+    }
+
+    fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
+        self.inner.evaluate(u)
+    }
+
+    fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {
+        self.inner.derivatives(u, order)
+    }
+
+    fn derivatives_from(
+        &self,
+        u: f64,
+        order: usize,
+        side: Side,
+    ) -> Result<CurveDerivatives, GeometryError> {
+        if u > self.limit {
+            return Err(GeometryError::Overflow);
+        }
+        self.inner.derivatives_from(u, order, side)
+    }
+
+    fn breaks(&self) -> Vec<f64> {
+        self.inner.breaks()
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.inner.bounding_box()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+#[test]
+fn a_crease_below_a_break_that_fails_is_the_error() {
+    // Breaks at 1 (a crease) and 2 (its angle cannot be found): the lowest
+    // break decides, so the crease at 1 is named and the break at 2 is never
+    // reached.
+    let cracked = Cracked {
+        inner: polyline(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
+        limit: 1.5,
+    };
+    for rule in [
+        rmf(v(0.0, 0.0, 1.0)),
+        FrameRule::FixedDirection(v(0.0, 0.0, 1.0)),
+        FrameRule::Frenet,
+    ] {
+        match PathFrames::new(&cracked, rule, tol()).err() {
+            Some(FrameError::Crease { parameter, .. }) => assert_eq!(parameter, 1.0),
+            other => panic!("expected the crease at 1, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_break_that_fails_below_a_crease_is_the_error() {
+    // The same breaks, now the one at 1 fails and the one at 2 is a crease.
+    let cracked = Cracked {
+        inner: polyline(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]),
+        limit: 0.5,
+    };
+    assert_eq!(
+        PathFrames::new(&cracked, rmf(v(0.0, 0.0, 1.0)), tol()).err(),
+        Some(FrameError::Geometry(GeometryError::Overflow))
+    );
 }
 
 #[test]
