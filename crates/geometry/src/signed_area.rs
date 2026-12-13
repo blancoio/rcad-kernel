@@ -169,14 +169,16 @@ impl SignedArea {
 /// depends on neither the centre nor where the domain starts.
 ///
 /// Bound: `0.5 * gamma(8) * Mk * (|dt| + |sin dt|) + 4 eta`, with
-/// `Mk = |s.u q.v| + |s.v q.u|`. Rounding in `dt` (one `u`), in `sin` (at
-/// most one ulp, so `2u`: libm gives no such promise in Rust, and a target
-/// with a worse `sin` must widen this constant), in the subtraction (`u`), in
-/// `k` (two products and a difference, `3u`) and in the final product (`u`) is
-/// `7u` of `Mk (|dt| + |sin dt|)`, which `gamma(8)` covers with room for the
-/// rounding of the bound itself. `4 eta` covers an underflowing `k`: its error
-/// of up to `eta` is multiplied by `|dt - sin dt| <= 2 pi` and halved, and the
-/// final product adds half of `eta` more.
+/// `Mk = |s.u q.v| + |s.v q.u|`. To first order in `u`, against
+/// `Mk (|dt| + |sin dt|)`: rounding `dt` moves it by `u |dt|` and so `sin dt`
+/// by as much again; `sin` is off by at most one ulp, `2u |sin dt|` (libm
+/// gives no such promise in Rust, and a target with a worse `sin` must widen
+/// this constant); together `2u`. The subtraction adds `u`, `k` two products
+/// and a difference, `2u` of `Mk`, and the final product `u`: `6u` in all.
+/// `gamma(8)` leaves `2u` for the second-order terms and the rounding of the
+/// bound itself. `4 eta` covers an underflowing `k`: its error of up to `eta`
+/// is multiplied by `|dt - sin dt| <= 2 pi` and halved, and the final product
+/// adds half of `eta` more.
 pub(crate) fn arc_chord_area(
     start: Vector2,
     quarter: Vector2,
