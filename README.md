@@ -184,7 +184,7 @@ joins two crates, a direct one is left out.
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves. Curvature at a point, and the mismatch along a shared boundary |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve, spline curves included |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation, derivatives and knot insertion. Splitting of curves, and the curves of a surface at constant `u` or `v`. Lines and circles as splines, with the map to the circle's angle |
-| [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts |
+| [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts. Parameters for a grid of points |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |

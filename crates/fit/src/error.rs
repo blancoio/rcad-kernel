@@ -1,4 +1,4 @@
-use crate::StopReason;
+use crate::{Direction, ParameterFault, StopReason};
 use nurbs::NurbsError;
 use std::fmt;
 
@@ -107,6 +107,16 @@ pub enum FitError {
     /// The parameters of curve `curve` do not start and end exactly where
     /// those of the first curve do.
     DomainMismatch { curve: usize },
+    /// A grid did not have one point for each pair of parameters.
+    GridCountMismatch { expected: usize, found: usize },
+    /// No line of the grid along `direction` has any length, so nothing gives
+    /// that direction its parameters.
+    CollapsedGrid { direction: Direction },
+    /// The parameters of one direction of a grid were at fault.
+    GridParameters {
+        direction: Direction,
+        fault: ParameterFault,
+    },
 }
 
 impl From<NurbsError> for FitError {
@@ -219,6 +229,15 @@ impl fmt::Display for FitError {
                 f,
                 "the parameters of curve {curve} do not start and end with those of the first"
             ),
+            Self::GridCountMismatch { expected, found } => {
+                write!(f, "the grid needs {expected} points, found {found}")
+            }
+            Self::CollapsedGrid { direction } => {
+                write!(f, "no line of the grid along {direction} has any length")
+            }
+            Self::GridParameters { direction, fault } => {
+                write!(f, "in the {direction} direction, {fault}")
+            }
             Self::PointCountMismatch { parameters, points } => {
                 write!(f, "{parameters} parameters do not match {points} points")
             }
