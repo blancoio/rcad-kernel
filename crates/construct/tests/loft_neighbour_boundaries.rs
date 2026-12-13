@@ -30,8 +30,8 @@ use construct::{
 };
 use ends_common::*;
 use geometry::{
-    BoundingBox, Curve2, GeometryError, Line2, ParameterRange, Plane, Point2, Point3, Side, Surface,
-    SurfaceDerivatives, Vector2, Vector3,
+    BoundingBox, Curve2, GeometryError, Line2, ParameterRange, Plane, Point2, Point3, Side,
+    Surface, SurfaceDerivatives, Vector2, Vector3,
 };
 use nurbs::NurbsCurve;
 use std::f64::consts::TAU;
@@ -303,14 +303,24 @@ fn errors_are_reported_for_the_first_segment_that_has_one() {
     // A path of the second segment that does not cover its domain.
     let short = path_over(1.0, 1.5);
     // Segment 0 is off the surface, segment 1 has a path error: segment 0 first.
-    match helper_at(LoftEnd::First, &[first_off, second.clone()], &[&a, &short], up()) {
+    match helper_at(
+        LoftEnd::First,
+        &[first_off, second.clone()],
+        &[&a, &short],
+        up(),
+    ) {
         Err(ConstructError::SectionOffSurface { segment: 0, .. }) => {}
         other => panic!("{other:?}"),
     }
     // Segment 0 is fine, segment 1's path is short: a geometry error.
     let first = line_curve(p(0.0, 0.0, 0.0), p(1.0, 0.0, 0.0), 0.0, 1.0);
     assert!(matches!(
-        helper_at(LoftEnd::First, &[first.clone(), second.clone()], &[&a, &short], up()),
+        helper_at(
+            LoftEnd::First,
+            &[first.clone(), second.clone()],
+            &[&a, &short],
+            up()
+        ),
         Err(ConstructError::Geometry(_))
     ));
     // Both fine.
@@ -331,8 +341,10 @@ fn a_path_that_leaves_the_neighbour_is_a_geometry_error() {
     for end in ENDS {
         assert!(
             matches!(
-                helper_at(end, &[c.clone()], &[&wide], up()),
-                Err(ConstructError::Geometry(GeometryError::ParameterOutOfDomain { .. }))
+                helper_at(end, std::slice::from_ref(&c), &[&wide], up()),
+                Err(ConstructError::Geometry(
+                    GeometryError::ParameterOutOfDomain { .. }
+                ))
             ),
             "{end:?}"
         );
@@ -381,7 +393,11 @@ fn the_side_of_the_neighbour_in_v_follows_across_and_the_end() {
     for (end, domain, across_v, ok) in cases {
         let got = on_sphere(end, domain, 0.0, Vector2::new(0.0, across_v));
         if ok {
-            assert!(got.is_ok(), "{end:?} {domain:?} {across_v}: {:?}", got.err());
+            assert!(
+                got.is_ok(),
+                "{end:?} {domain:?} {across_v}: {:?}",
+                got.err()
+            );
         } else {
             match got {
                 Err(ConstructError::Geometry(GeometryError::SideOutOfDomain { .. })) => {}
@@ -442,7 +458,10 @@ fn a_zero_component_of_either_sign_gives_the_same_vectors() {
         let a = on_sphere(end, domain, 0.0, Vector2::new(0.0, LAMBDA)).unwrap();
         let b = on_sphere(end, domain, 0.0, Vector2::new(-0.0, LAMBDA)).unwrap();
         for (x, y) in a.first[0].iter().zip(&b.first[0]) {
-            assert!(x.x == y.x && x.y == y.y && x.z == y.z, "{end:?}: {x:?} {y:?}");
+            assert!(
+                x.x == y.x && x.y == y.y && x.z == y.z,
+                "{end:?}: {x:?} {y:?}"
+            );
         }
     }
 }
@@ -454,9 +473,8 @@ fn a_zero_component_of_either_sign_gives_the_same_vectors() {
 fn both_ends() -> (Vec<Vec<NurbsCurve>>, LoftEnds) {
     let eq = equator();
     let dom = eq.domain();
-    let path_at = |phi: f64| {
-        Line2::new(Point2::new(dom.start(), phi), Vector2::new(1.0, 0.0), dom).unwrap()
-    };
+    let path_at =
+        |phi: f64| Line2::new(Point2::new(dom.start(), phi), Vector2::new(1.0, 0.0), dom).unwrap();
     let (s0, s1) = (at_latitude(&eq, 0.0), at_latitude(&eq, 1.0));
     let below = Sphere::new(eq.clone(), p(0.0, 0.0, 0.0), R, range(-1.0, 0.0));
     let above = Sphere::new(eq.clone(), p(0.0, 0.0, 0.0), R, range(1.0, 2.0));
@@ -464,7 +482,7 @@ fn both_ends() -> (Vec<Vec<NurbsCurve>>, LoftEnds) {
     let (p0, p1) = (path_at(0.0), path_at(1.0));
     let first = end_derivatives_from_surface(
         LoftEnd::First,
-        &[s0.clone()],
+        std::slice::from_ref(&s0),
         &below,
         &[&p0 as &dyn Curve2],
         across,
@@ -474,7 +492,7 @@ fn both_ends() -> (Vec<Vec<NurbsCurve>>, LoftEnds) {
     .unwrap();
     let last = end_derivatives_from_surface(
         LoftEnd::Last,
-        &[s1.clone()],
+        std::slice::from_ref(&s1),
         &above,
         &[&p1 as &dyn Curve2],
         across,
@@ -500,7 +518,10 @@ fn two_sections_with_the_helpers_tangent_and_curvature_at_both_ends_make_a_loft(
     let dom = surface.u_domain();
     // Both sections are met.
     let eq = equator();
-    for (v, phi) in [(surface.v_domain().start(), 0.0), (surface.v_domain().end(), 1.0)] {
+    for (v, phi) in [
+        (surface.v_domain().start(), 0.0),
+        (surface.v_domain().end(), 1.0),
+    ] {
         let want = at_latitude(&eq, phi);
         for u in spaced(dom.start(), dom.end(), 8) {
             let got = surface.point_at(u, v).unwrap();

@@ -258,8 +258,14 @@ fn cylinder_beside(end: LoftEnd) -> (Cylinder, AnglePath, NurbsCurve) {
         LoftEnd::First => range(-1.0, 0.0),
         LoftEnd::Last => range(0.0, 1.0),
     };
-    let cylinder = Cylinder::new(unit_frame_at(0.0), R, range(0.0, TAU), v_domain, tolerance())
-        .unwrap();
+    let cylinder = Cylinder::new(
+        unit_frame_at(0.0),
+        R,
+        range(0.0, TAU),
+        v_domain,
+        tolerance(),
+    )
+    .unwrap();
     let path = AnglePath::new(s0.clone(), AngleMap::from_circle(&circle0), R, 0.0);
     (cylinder, path, s0)
 }
@@ -268,7 +274,7 @@ fn cylinder_helper(end: LoftEnd, length: f64) -> (EndDerivatives, NurbsCurve) {
     let (cylinder, path, s0) = cylinder_beside(end);
     let got = end_derivatives_from_surface(
         end,
-        &[s0.clone()],
+        std::slice::from_ref(&s0),
         &cylinder,
         &[&path as &dyn Curve2],
         Vector2::new(0.0, length),
@@ -303,15 +309,17 @@ fn the_helper_gives_the_axis_times_l_and_zero_beside_a_cylinder() {
 
 // ---- a plane with a slanted across and joined segments ----
 
+/// One segment of a polyline: its start `(x, y)`, its end `(x, y)`, and its
+/// parameter range `[a, b]`.
+type Piece = ((f64, f64), (f64, f64), f64, f64);
+
 /// Segments of a polyline in the plane `z = 0` (`u = x`, `v = y`), with the
 /// parameters `[a, b]` of each, as curves and as paths on the plane
 /// (`p(t) = origin + t velocity`). All values are dyadic, so the paths meet the
 /// curves exactly (checked with Python's `fractions` while writing: segment `k`
 /// has `velocity = (p1 - p0) / (b - a)` and `origin = p0 - a velocity`, every
 /// one a dyadic rational).
-fn plane_pieces(
-    spec: &[((f64, f64), (f64, f64), f64, f64)],
-) -> (Plane, Vec<NurbsCurve>, Vec<Line2>) {
+fn plane_pieces(spec: &[Piece]) -> (Plane, Vec<NurbsCurve>, Vec<Line2>) {
     let plane = Plane::new(
         unit_frame_at(0.0),
         range(-1.0, 4.0),
@@ -370,7 +378,12 @@ fn a_slanted_across_on_a_plane_gives_constant_vectors_per_segment_and_a_loft_acc
             let got = on_plane(end, &plane, &section, &paths, across);
             assert_eq!(got.first.len(), section.len(), "{name}");
             // D1 = a e_u + b e_v on every control point, D2 = 0.
-            assert_all(&got.first, [0.3, 1.0, 0.0], 1e-12, &format!("{name} {end:?} T1"));
+            assert_all(
+                &got.first,
+                [0.3, 1.0, 0.0],
+                1e-12,
+                &format!("{name} {end:?} T1"),
+            );
             assert_all(
                 got.second.as_ref().unwrap(),
                 [0.0, 0.0, 0.0],
@@ -431,7 +444,13 @@ fn across_scaled_by_a_power_of_two_scales_t1_by_k_and_t2_by_k_squared_bit_for_bi
     }
     // The same on a plane with a slanted across: the scaling is of the pair.
     let (plane, section, paths) = two_pieces();
-    let base = on_plane(LoftEnd::First, &plane, &section, &paths, Vector2::new(0.3, 1.0));
+    let base = on_plane(
+        LoftEnd::First,
+        &plane,
+        &section,
+        &paths,
+        Vector2::new(0.3, 1.0),
+    );
     for k in [2.0, 0.25] {
         let got = on_plane(
             LoftEnd::First,
@@ -440,7 +459,11 @@ fn across_scaled_by_a_power_of_two_scales_t1_by_k_and_t2_by_k_squared_bit_for_bi
             &paths,
             Vector2::new(0.3 * k, k),
         );
-        for (g, w) in got.first.iter().flatten().zip(scale_rows(&base.first, k).iter().flatten())
+        for (g, w) in got
+            .first
+            .iter()
+            .flatten()
+            .zip(scale_rows(&base.first, k).iter().flatten())
         {
             assert!(same_bits(*g, *w), "plane k {k}: {g:?} vs {w:?}");
         }
@@ -624,23 +647,14 @@ fn loft_at(end: LoftEnd, near: NurbsCurve, far: NurbsCurve, given: EndDerivative
 
 /// The sphere loft at `end`: the section at `phi0`, the other at `phi0 + 1`
 /// (`First`) or `phi0 - 1` (`Last`).
-fn sphere_loft(
-    end: LoftEnd,
-    phi0: f64,
-    curvature: bool,
-) -> (NurbsSurface, Sphere, Line2) {
+fn sphere_loft(end: LoftEnd, phi0: f64, curvature: bool) -> (NurbsSurface, Sphere, Line2) {
     let eq = equator();
     let other = match end {
         LoftEnd::First => phi0 + 1.0,
         LoftEnd::Last => phi0 - 1.0,
     };
     let given = helper_on_sphere(phi0, end, curvature);
-    let surface = loft_at(
-        end,
-        at_latitude(&eq, phi0),
-        at_latitude(&eq, other),
-        given,
-    );
+    let surface = loft_at(end, at_latitude(&eq, phi0), at_latitude(&eq, other), given);
     let sphere = Sphere::new(
         eq.clone(),
         p(0.0, 0.0, 0.0),
@@ -763,12 +777,7 @@ fn general_neighbour() -> (NurbsCurve, NurbsCurve, NurbsSurface) {
         vec![1.0; n_u * n_v],
     )
     .unwrap();
-    let bottom = spline_curve(
-        3,
-        top.knots().as_slice().to_vec(),
-        bottom,
-        vec![1.0; n_u],
-    );
+    let bottom = spline_curve(3, top.knots().as_slice().to_vec(), bottom, vec![1.0; n_u]);
     (top, bottom, surface)
 }
 
@@ -804,7 +813,7 @@ fn on_a_general_nurbs_neighbour_the_mismatches_are_measured_and_printed() {
             for curvature in [false, true] {
                 let helper = end_derivatives_from_surface(
                     end,
-                    &[section.clone()],
+                    std::slice::from_ref(&section),
                     &neighbour,
                     &[&path as &dyn Curve2],
                     Vector2::new(0.0, 0.5),
@@ -813,7 +822,12 @@ fn on_a_general_nurbs_neighbour_the_mismatches_are_measured_and_printed() {
                 )
                 .unwrap();
                 assert_eq!(helper.second.is_some(), curvature);
-                let surface = loft_at(end, section.clone(), moved(&section, 0.0, 0.0, drop), helper);
+                let surface = loft_at(
+                    end,
+                    section.clone(),
+                    moved(&section, 0.0, 0.0, drop),
+                    helper,
+                );
                 let m = measure_end(end, &surface, &neighbour, &path);
                 eprintln!(
                     "P4-15b general NURBS neighbour, {end:?}, {rounds} round(s) of knot \
