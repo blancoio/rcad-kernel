@@ -16,6 +16,10 @@ the tool. Confirmed by installing `cargo-deny` locally and re-running
 `cargo deny check licenses` before and after: the `private.ignore` setting
 alone left all three crates failing as unlicensed.
 
+Edit (2026-12-12): This entry is not about PR #11, which added 2D curves and
+has its own entry below. It came with the repository's initial commit, before
+PRs were numbered here.
+
 ## PR #18 — 2026-09-14
 
 `Tolerance::is_parallel` treats antiparallel directions (angle within
@@ -33,6 +37,9 @@ data point yet for what a shared "typed kernel error" needs to represent —
 guessing its shape from one caller risks designing it around the wrong
 case. Revisit once `geometry` or `topology` need their own fallible
 constructors and a real common shape is visible.
+
+Edit (2026-12-12): Like the first PR #11 entry, this came with the initial commit
+and is not about this repository's PR #18.
 
 ## PR #3 — 2026-12-11
 
@@ -279,6 +286,9 @@ second, looser path past the constructors' checks.
 `serde` is an optional feature of `geometry`. Rejected: a required dependency,
 which every user of the kernel would build.
 
+Edit (2026-12-12): The date is in UTC. Entries from #34 on use the local date,
+2026-12-12, so they look older than this one though they came after it.
+
 ## PR #34 — 2026-12-12
 
 A body is saved with each entity's links as stable IDs, and loaded in two
@@ -373,3 +383,11 @@ The usage guide lives in docs/usage.md and runs as doctests of `topology`,
 through `include_str!` on a `#[cfg(doctest)]` item. Rejected: a guide with
 untested snippets, which drifts from the API. Rejected: the same code in
 crate-level rustdoc, which the docs folder and README cannot link to as a page.
+
+## PR #43 — 2026-12-12
+
+`validate()` finds coincidence candidates on a hash grid of cells twice the
+tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
+one axis, which is quadratic when vertices share that coordinate, and a
+k-d tree, which is more code for the same result at this size. Rejected: cells
+one tolerance wide, which rounding far from the origin can split.

@@ -352,30 +352,20 @@ impl Body {
     }
 
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
-        let mut sorted: Vec<_> = self.vertices.iter().map(|(h, v)| (h, v.position)).collect();
-        sorted.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
-        let coincident = |a: usize, b: usize| {
-            let gap = sorted[a].1 - sorted[b].1;
-            tolerance.is_zero(gap.length())
-        };
-        // Coincident vertices are close in x, so only a short run needs
-        // comparing with each.
-        let mut neighbours = vec![Vec::new(); sorted.len()];
-        for a in 0..sorted.len() {
-            for b in a + 1..sorted.len() {
-                if !tolerance.eq_within(sorted[a].1.x, sorted[b].1.x) {
-                    break;
-                }
-                if coincident(a, b) {
-                    neighbours[a].push(b);
-                    neighbours[b].push(a);
-                }
+        let (handles, points): (Vec<_>, Vec<_>) =
+            self.vertices.iter().map(|(h, v)| (h, v.position)).unzip();
+        let coincident = |a: usize, b: usize| tolerance.is_zero((points[a] - points[b]).length());
+        let mut neighbours = vec![Vec::new(); points.len()];
+        for (a, b) in candidate_pairs(&points, tolerance.linear()) {
+            if coincident(a, b) {
+                neighbours[a].push(b);
+                neighbours[b].push(a);
             }
         }
         for (middle, near) in neighbours.iter().enumerate() {
             for (i, &a) in near.iter().enumerate() {
                 let transitive = near[i + 1..].iter().all(|&b| coincident(a, b));
-                let entity = Entity::Vertex(sorted[middle].0);
+                let entity = Entity::Vertex(handles[middle]);
                 require(transitive, Fault::CoincidenceNotTransitive, entity)?;
             }
         }
@@ -425,12 +415,115 @@ fn require(holds: bool, fault: Fault, entity: Entity) -> Result<(), ValidationEr
 }
 
 // Inline because only this crate can build a malformed body.
+/// Every pair of `points`, `(a, b)` with `a < b`, that could be closer than
+/// `linear`, and few others: those in the same or neighbouring cells of a grid
+/// `2 * linear` wide.
+///
+/// Two points closer than `linear` are at most one cell apart on each axis.
+/// Where a coordinate is under `2^52 * linear`, dividing it by the cell width
+/// is off by at most a quarter cell, so the cells of two such points differ by
+/// under one. Beyond that, neighbouring coordinates are at least `linear`
+/// apart, so close points share a coordinate and so a cell. Cells are keyed by
+/// the bits of the floored quotient, so no cast can saturate and merge them.
+fn candidate_pairs(points: &[geometry::Point3], linear: f64) -> Vec<(usize, usize)> {
+    let width = 2.0 * linear;
+    let index = |c: f64| {
+        let q = (c / width).floor();
+        // -0.0 and 0.0 are one cell.
+        if q == 0.0 { 0.0 } else { q }
+    };
+    let cell = |p: geometry::Point3| [index(p.x), index(p.y), index(p.z)];
+    let key = |c: [f64; 3]| c.map(f64::to_bits);
+    let mut grid: HashMap<[u64; 3], Vec<usize>> = HashMap::new();
+    for (i, &p) in points.iter().enumerate() {
+        grid.entry(key(cell(p))).or_default().push(i);
+    }
+    let mut pairs = Vec::new();
+    let mut seen = Vec::with_capacity(27);
+    for (a, &p) in points.iter().enumerate() {
+        let centre = cell(p);
+        seen.clear();
+        for dx in [-1.0, 0.0, 1.0] {
+            for dy in [-1.0, 0.0, 1.0] {
+                for dz in [-1.0, 0.0, 1.0] {
+                    // Far out, q + 1 can round to q; visit each cell once.
+                    let near = key([centre[0] + dx, centre[1] + dy, centre[2] + dz]);
+                    if seen.contains(&near) {
+                        continue;
+                    }
+                    seen.push(near);
+                    for &b in grid.get(&near).into_iter().flatten() {
+                        if b > a {
+                            pairs.push((a, b));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    pairs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::euler::tests::{plane, segment};
     use crate::{Corner, IdSource};
     use geometry::Point3;
+
+    /// Every pair closer than `linear`, found by comparing every pair.
+    fn all_close_pairs(points: &[Point3], linear: f64) -> HashSet<(usize, usize)> {
+        let mut pairs = HashSet::new();
+        for a in 0..points.len() {
+            for b in a + 1..points.len() {
+                if (points[a] - points[b]).length() < linear {
+                    pairs.insert((a, b));
+                }
+            }
+        }
+        pairs
+    }
+
+    // Points spaced a little under and over the tolerance, round cell
+    // boundaries and far from the origin: the candidates must include every
+    // close pair.
+    #[test]
+    fn candidates_include_every_close_pair() {
+        let linear = 1e-5;
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for centre in [0.0, 2e-5, -1e-5, 1e3, 1e6, 4.4e10, 1e12] {
+            let points: Vec<_> = (0..400)
+                .map(|_| {
+                    let mut c = || centre + (next() - 0.5) * 8e-5;
+                    Point3::new(c(), c(), c())
+                })
+                .collect();
+            let candidates: HashSet<_> = candidate_pairs(&points, linear).into_iter().collect();
+            for pair in all_close_pairs(&points, linear) {
+                assert!(candidates.contains(&pair), "{centre}: {pair:?}");
+            }
+        }
+    }
+
+    // A plane of vertices sharing one x used to be compared pair by pair.
+    #[test]
+    fn candidates_grow_with_the_vertices_not_their_square() {
+        let points: Vec<_> = (0..10_000)
+            .map(|i| Point3::new(0.0, f64::from(i), f64::from(i % 7) * 1000.0))
+            .collect();
+        assert!(candidate_pairs(&points, 1e-5).is_empty());
+        let stacked: Vec<_> = (0..1000)
+            .map(|i| Point3::new(0.0, 0.0, f64::from(i) * 3e-5))
+            .collect();
+        // Each is a candidate only with its near neighbours.
+        assert!(candidate_pairs(&stacked, 1e-5).len() < 2 * stacked.len());
+    }
 
     /// Two faces between A and B, joined along both edges, and a lone vertex C
     /// as a hole in the first. All in one shell.
