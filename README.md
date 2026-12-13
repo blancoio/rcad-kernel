@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the empty `kernel` crate and test bodies | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the change report in the `kernel` crate, test bodies and the cone | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
@@ -148,14 +148,14 @@ starts:
 ```mermaid
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
-    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder<br/>p-curves: Line2, Circle2, Ellipse2"]
+    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder, Cone<br/>p-curves: Line2, Circle2, Ellipse2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape, splines too"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>interpolation, least squares<br/>approximation to a tolerance<br/>bound between points<br/>shared knots for lofts<br/>surfaces from point grids<br/>Parameterization"]
     construct["<b>construct</b> 🚧<br/>extruded lines, circles, splines"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
-    kernel["<b>kernel</b> 🚧<br/>empty for now"]
+    kernel["<b>kernel</b> 🚧<br/>change report"]
     checks["<b>shape-checks</b><br/>test support, never published"]
     bodies["<b>test-bodies</b><br/>test support, never published"]
     numeric --> geometry --> records --> topology
@@ -192,7 +192,7 @@ joins two crates, a direct one is left out.
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
-| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, and its checker |
 
 Every crate sets `publish = false`; none is released. Planned crates: `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 

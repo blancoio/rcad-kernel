@@ -290,6 +290,32 @@ that assumes `v` is the distance for a plane is wrong for oblique pushes.
 
 **Source.** P4-7 design, 2026-12-13.
 
+### Cone: bounding box, and the normal near the apex
+
+**Limit.** `Cone::bounding_box` works out its own rim extremes, though G3's
+shared `arc_bounding_box` now exists. That routine needs one positive
+multiple of `x * cos(u) + y * sin(u)` for the whole curve, and a cone rim can
+have radius zero (at the apex) or a small negative radius (up to the linear
+tolerance past it). The normal is `UndefinedNormal` where the radius is within
+the linear tolerance of the apex, and G6's `check_normal` in shape-checks does
+not yet accept that error.
+
+**When it matters.** The two copies of the extreme search must be changed
+together if the rule ever changes. A face reaching the apex would be reported
+by `check_normal` as a failure.
+
+**Options**
+
+1. **Let `arc_bounding_box` take a signed radius,** and call it once per rim.
+   Recommended once G6 and G7 need the same for the sphere and torus.
+2. **Leave it.** The cone's copy is tested on its own.
+3. **For the normal,** G6 makes `check_normal` accept `UndefinedNormal` up to
+   the tolerance. Recommended; no trait change.
+
+**Cost.** Small for option 1; G6 owns option 3.
+
+**Source.** PR #167, task G5.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
@@ -1221,3 +1247,100 @@ instead of reversing back.
 
 **Source.** PR 161, from the pre-freeze stress run.
 
+### Reversing a curve with many knots drifts its parameters
+
+**Limit.** `reversed()` gives each interior knot `k` the value `fl(fl(a + b) - k)`,
+and each such step rounds. Measured against the exact reversed knots, the
+parameters of a curve with about 500 knots were off by up to about 1206 ulps
+(degree 1, weights 0.2 to 5; the median was about 145), and a curve with 256
+knots by about 240. With 64 knots or fewer the error stayed small. The
+curve is the same curve to rounding at every parameter; what drifts is where
+its knots sit.
+
+**When it matters.** In a long chain of reverses and joins, as a loft or a
+sweep over many sections may make, where the drift of each step can add to the
+next and knots packed closely can collide (see the entry above).
+
+**Options**
+
+1. **Compute the reversed knots relative to the domain ends, in compensated
+   arithmetic.** Recommended. `b - (k - a)` for a knot in the lower half and
+   `a + (b - k)` in the upper, with the sum of the pair kept exact by a
+   two-sum, so the error no longer grows with the number of knots. It changes
+   the formula recorded for P4-2 and can move knots by an ulp.
+2. **Accept and document it.** The error is far under the linear tolerance for
+   any length of curve in use.
+
+**Source.** This session's measurement of reversed curves of 1 to 500 knots at
+degrees 1 to 25 (task P4-2).
+
+### Long chains of knot operations lose digits at a high degree
+
+**Limit.** In a chain of 64 operations that repeats insert, split, join,
+reverse and the removal of a knot's `p` copies, the curve drifted by up to
+about 3e9 ulps of its size at degree 25, 7.6e4 at degree 16 and 1.8e3 at
+degree 12. At degree 8 or less it stayed under about 1.2e3 ulps. The
+measurement did not separate the steps, so how much comes from the removals
+and how much from the reversals (see "Reversing a curve with many knots drifts
+its parameters") is not known. The bound `remove_knot` returned stayed honest: it was above
+the true change in every measured run.
+
+**When it matters.** For P4-10, compatible sections, which raises curves to a
+common degree: `elevate_degree` takes each added knot out again, so it meets
+this at high degree (see "Degree elevation loses digits at a high degree").
+The bound still tells a caller the result is poor, but a wide bound is of no
+use to a loft.
+
+**Options**
+
+1. **Cap the degree P4-10 elevates to**, and record the cap in decisions.md.
+   Recommended while no task needs a higher degree.
+2. **Use a better-conditioned removal formulation**, for example one that
+   solves for the removed control points from the nearer side of the knot, so
+   that the large cancelling terms do not appear.
+
+**Source.** A measurement of chains of knot operations at degrees 1 to 25,
+made during the freeze before the release of PRs #158 to #168 (tasks P4-3 and
+P4-4).
+
+## Operations
+
+### The change report names faces, edges and vertices only
+
+**Limit.** A report has no entries for loops, halfedges and shells, so a
+caller cannot ask what became of a loop.
+
+**When it matters.** When a feature needs to follow a loop, for example the
+inner profile of a sketch through an edit.
+
+**Options**
+
+1. **Work it out from the faces and edges** when asked. Recommended, since a
+   loop is a face and its edges in order.
+2. **Entries for loops**, which every operation would then have to write.
+
+**Cost.** Option 1 is a function beside the report. Option 2 changes
+design.md and every operation.
+
+**Source.** PR 164.
+
+### A change report is checked by IDs, not by geometry
+
+**Limit.** `Report::check` proves that every entity is accounted for. It does
+not check that a piece lies on the entity it names, or that a kept entity is
+unchanged.
+
+**When it matters.** When an operation has a bug that writes a wrong but
+complete report.
+
+**Options**
+
+1. **A geometric check in each operation's own tests.** Recommended.
+2. **A checker that takes the bodies** and compares shapes. It needs a
+   tolerance, where the check is now exact, and the operands, which the
+   operation has consumed.
+
+**Cost.** Option 1 is part of testing each operation. Option 2 is a task of
+its own.
+
+**Source.** PR 164.
