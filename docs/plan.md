@@ -128,7 +128,7 @@ compatibility obligations. Split in two to keep each review small:
 **14. Near-degenerate test corpus.** Split in two, because phase 1 had no
 orientation predicate for the corpus to exercise:
 
-- [ ] **14a. `numeric`: `f64` orientation predicates.**
+- [x] **14a. `numeric`: `f64` orientation predicates.**
   `orient2d` and `orient3d` over plain `f64`, as the crate layout in the
   design doc describes for phase 1, with the signature phase 2 keeps.
   _Depends on: 13._
