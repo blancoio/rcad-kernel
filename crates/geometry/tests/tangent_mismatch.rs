@@ -87,6 +87,13 @@ fn check_side(domain: ParameterRange, x: f64, side: Side) -> Result<(), Geometry
 }
 
 impl Surface for Fx {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

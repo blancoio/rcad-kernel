@@ -51,6 +51,13 @@ impl Curve for Helix {
 struct Cone;
 
 impl Surface for Cone {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

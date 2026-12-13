@@ -5,10 +5,11 @@ use crate::shared::{EvalError, FAST_RATIO_MIN, check_points};
 use crate::wide::{Real, Wide};
 use crate::{KnotVector, MAX_DEGREE, NurbsCurve, NurbsError};
 use geometry::{
-    BoundingBox, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3, Side, Surface,
-    SurfaceDerivatives, Vector3,
+    BoundingBox, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3, RigidTransform, Side,
+    Surface, SurfaceDerivatives, Vector3,
 };
 use std::any::Any;
+use std::sync::Arc;
 
 /// One more than the highest order: how many there are, with 0.
 const ORDERS: usize = MAX_DERIVATIVE_ORDER + 1;
@@ -583,5 +584,22 @@ impl Surface for NurbsSurface {
     /// The box of all the control points, exactly. It is not padded.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         control_box(&self.points)
+    }
+
+    /// Each control point is moved, in index order, and the weights and
+    /// knots are kept, which moves a rational surface exactly. The only error
+    /// is [`GeometryError::Overflow`].
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            points: self
+                .points
+                .iter()
+                .map(|p| transform.apply_point(*p))
+                .collect::<Result<_, _>>()?,
+            ..self.clone()
+        }))
     }
 }

@@ -1218,6 +1218,13 @@ impl Curve for Anonymous {
 struct AnonymousPlane(Plane);
 
 impl Surface for AnonymousPlane {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }

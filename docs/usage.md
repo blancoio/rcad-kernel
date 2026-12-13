@@ -166,6 +166,57 @@ assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. 
 # Ok::<(), geometry::GeometryError>(())
 ```
 
+### Moving shapes
+
+A `RigidTransform` is a rotation followed by a translation, stored as the
+`Frame` that the world frame is taken onto: the frame's axes are the rotation
+and its origin is the translation. It cannot mirror or scale, since a `Frame` is
+always right-handed and orthonormal. `apply_point`, `apply_vector` and
+`apply_frame` move a point, a direction (rotation only) and a frame;
+`a.compose(&b)` does `b` first and then `a`; `inverse` undoes a transform.
+`Curve::moved` and `Surface::moved` return the shape moved, as the same type with
+the same parameter, domains and breaks, so `moved.evaluate(u)` is the transform
+of `shape.evaluate(u)`. P-curves are in the parameters, so they are not moved,
+and `Curve2` has no such method. The only error is `GeometryError::Overflow`, for
+a coordinate too large for an `f64`.
+
+```rust
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let world = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let circle = Circle::new(world, 2.0, ParameterRange::FULL_TURN, t)?;
+
+// A quarter turn about z, then 10 mm along x: the x axis becomes the y axis.
+let turn = RigidTransform::new(Frame::new(
+    Point3::new(10.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?);
+assert_eq!(turn.apply_point(Point3::new(1.0, 2.0, 3.0))?, Point3::new(8.0, 1.0, 3.0));
+
+let moved = circle.moved(&turn)?;
+// The point at u = 0 was (2, 0, 0).
+assert_eq!(moved.evaluate(0.0)?, Point3::new(10.0, 2.0, 0.0));
+// Still a circle, with the same radius and domain.
+let moved_circle = moved.as_any().downcast_ref::<Circle>().unwrap();
+assert_eq!(moved_circle.radius(), 2.0);
+assert_eq!(moved_circle.frame().origin(), Point3::new(10.0, 0.0, 0.0));
+assert_eq!(moved.domain(), circle.domain());
+
+// A transform and its inverse take a point back, to within rounding.
+let back = turn.inverse()?.apply_point(turn.apply_point(Point3::new(1.0, 2.0, 3.0))?)?;
+assert!((back.x - 1.0).abs() < 1e-12 && (back.y - 2.0).abs() < 1e-12 && (back.z - 3.0).abs() < 1e-12);
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Curvature across a boundary
 
 `curvature_mismatch` takes two surfaces that meet along a boundary, and gives

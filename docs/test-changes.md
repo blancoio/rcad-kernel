@@ -377,3 +377,21 @@ assertion or expected value changed. The types:
 - `Unrecorded` in `crates/records/tests/records.rs`
 - `Spline` and `Wrong` in `crates/shape-checks/tests/splines.rs`
 - `Anonymous` in `crates/step/tests/export.rs`
+
+## Surface mocks and G1, `Surface::moved` — 2026-12-13
+
+`Surface` has a new required method, `moved`. Each of the fifteen test types that implement `Surface`
+gains a body of `unimplemented!("not moved in this test")`. No assertion or expected value changed.
+The types:
+
+- `Fx` in `crates/geometry/tests/curvature_boundary.rs`, `crates/geometry/tests/tangent_mismatch.rs` and
+  `crates/geometry/tests/tangent_mismatch_boundaries.rs`
+- `Cone` (a test type, not `geometry::Cone`) in `crates/geometry/tests/shapes/fixtures.rs`
+- `Pinch` in `crates/geometry/tests/undefined_normal.rs`
+- `Sphere` in `crates/nurbs/tests/curvature_boundary.rs` and `crates/nurbs/tests/tangent_mismatch.rs`
+- `Unlisted` in `crates/nurbs/tests/surface/contract.rs`
+- `Fold` in `crates/nurbs/tests/surface_creases.rs`
+- `UnrecordedSurface` in `crates/records/tests/records.rs`
+- `Extrusion`, `WrongSurface` and `Torn` in `crates/shape-checks/tests/splines.rs`
+- `AnonymousPlane` in `crates/step/tests/export.rs`
+- `Unrecorded` in `crates/topology/tests/records.rs`

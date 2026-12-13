@@ -1,8 +1,10 @@
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, RigidTransform, Surface,
+    SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// A flat rectangle, `S(u, v) = origin + u * x_axis + v * y_axis` in its
 /// frame, with the frame's z axis as its normal.
@@ -90,5 +92,15 @@ impl Surface for Plane {
             self.evaluate(u.end(), v.start())?,
         )?;
         Ok(diagonal.union(other_diagonal))
+    }
+
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        }))
     }
 }

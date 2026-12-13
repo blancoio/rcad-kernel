@@ -322,6 +322,13 @@ fn a_lone_vertex_boundary_survives() {
 struct Unrecorded;
 
 impl Surface for Unrecorded {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

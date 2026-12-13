@@ -1147,7 +1147,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     file's uncertainty.
   _Depends on: T2._
 
-- [ ] **G1. Rigid transforms of shapes.** _Decision._
+- [x] **G1. Rigid transforms of shapes.** _Decision._
   - `RigidTransform` in `geometry`: rotation and translation, stored as a
     `Frame`. Composition and inverse.
   - A required method on `Curve` and `Surface` returns the moved shape, with
