@@ -13,7 +13,7 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, all also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -100,6 +100,75 @@ assert_eq!(line.evaluate(5.0)?, Point3::new(3.0, 4.0, 0.0));
 assert!(line.evaluate(6.0).is_err());
 # Ok::<(), geometry::GeometryError>(())
 ```
+
+### Curvature across a boundary
+
+`curvature_mismatch` takes two surfaces that meet along a boundary, and gives
+the largest difference between their normal curvatures at sample points, in
+1/mm. Each side is a `BoundarySide`: the surface, the boundary as a path in its
+parameter space, the side of the path that the surface is used on, and the
+scale for the undefined-normal rule. The two paths share one parameter, as the
+p-curves of an edge do.
+
+```rust
+use geometry::{
+    BoundarySide, Cylinder, Frame, Line2, NormalScale, ParameterRange, PathSide, Plane, Point2,
+    Point3, Vector2, Vector3, curvature_mismatch,
+};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let x = Vector3::new(1.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+let length = ParameterRange::new(0.0, 10.0)?;
+let width = ParameterRange::new(-1.0, 1.0)?;
+
+// A cylinder of radius 4, and the plane that touches it along (4, 0, z).
+let cylinder = Cylinder::new(Frame::new(Point3::new(0.0, 0.0, 0.0), z, x, t)?, 4.0, width, length, t)?;
+let plane = Plane::new(Frame::new(Point3::new(4.0, 0.0, 0.0), x, z, t)?, length, width, t)?;
+
+// That line on each. Both run up, with z as the parameter.
+let on_cylinder = Line2::new(Point2::new(0.0, 0.0), Vector2::new(0.0, 1.0), length)?;
+let on_plane = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), length)?;
+
+// The cylinder is used on the side of +u, to the right of its path, and the
+// plane on the side of +v, to the left of its path. The plane's v runs
+// along -y, so the two carry on from each other.
+let a = BoundarySide {
+    surface: &cylinder,
+    path: &on_cylinder,
+    interior: PathSide::Right,
+    scale: NormalScale::new(4.0, 4.0, 1.0)?,
+};
+let b = BoundarySide {
+    surface: &plane,
+    path: &on_plane,
+    interior: PathSide::Left,
+    scale: NormalScale::new(4.0, 1.0, 1.0)?,
+};
+let found = curvature_mismatch(&a, &b, length, 16, t)?;
+
+// Across the line the cylinder bends by 1/4 and the plane not at all.
+let worst = found.worst.expect("a normal exists all along this line");
+assert!((worst.value - 0.25).abs() < 1e-12);
+assert_eq!((found.compared, found.skipped), (16, 0));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+- **It is a sampled maximum,** so it can be too small. The boundary is cut where
+  a path has a break or crosses a break of its surface, and each piece gets the
+  given number of samples.
+- **It does not check the normals.** Zero is G2 only where the normals match
+  too. Two faces of a box give 0 at their edge.
+- **`worst` is `None`** where no sample could be compared, as along a side that is
+  collapsed to a point. That is not a match.
+- **A gap** of the linear tolerance or more is `GeometryError::BoundaryGap`.
+- **Rounding sets a floor.** Nearly flat surfaces far from the origin do not give
+  exactly 0: allow about `1e-15 * (distance from the origin + size) / size^2`, with
+  `size` the patch's.
+
+`NormalCurvatures` gives the curvatures of one surface at one point, along a
+direction, across it, and the twist.
 
 ## NURBS curves and p-curves
 
