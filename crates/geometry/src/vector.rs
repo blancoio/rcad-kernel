@@ -32,6 +32,19 @@ impl Point3 {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 
+    /// Whether `self` and `other` are strictly less than the linear tolerance
+    /// apart, decided exactly by [`numeric::coincident`]. A non-finite point
+    /// coincides with nothing, itself included.
+    ///
+    /// Every coincidence decision in the kernel goes through here, so that
+    /// [`Line::between`](crate::Line::between) and topology's `validate()`
+    /// cannot disagree.
+    pub fn coincides_with(self, other: Point3, tolerance: numeric::Tolerance) -> bool {
+        let a = [self.x, self.y, self.z];
+        let b = [other.x, other.y, other.z];
+        numeric::coincident(a, b, tolerance) == Some(true)
+    }
+
     /// `self`, or [`GeometryError::Overflow`] if computing it overflowed.
     pub(crate) fn finite(self) -> Result<Self, GeometryError> {
         if self.is_finite() {

@@ -1,4 +1,3 @@
-use crate::parameter_range::check_extent;
 use crate::{
     BoundingBox, Curve, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3,
     Vector3,
@@ -57,10 +56,17 @@ impl Line {
         if !length.is_finite() {
             return Err(GeometryError::Overflow);
         }
-        // Before building the range, which would report coincident points as
-        // an invalid range instead.
-        check_extent(length, tolerance)?;
-        Self::new(start, span, ParameterRange::new(0.0, length)?, tolerance)
+        // Decided exactly, as `validate()` decides it. Not `Self::new`, which
+        // would re-check the rounded length: exactly apart points can round
+        // to a length just under the tolerance.
+        if start.coincides_with(end, tolerance) {
+            return Err(GeometryError::ExtentBelowTolerance { extent: length });
+        }
+        Ok(Self {
+            origin: start,
+            direction: span.normalized()?,
+            domain: ParameterRange::new(0.0, length)?,
+        })
     }
 }
 

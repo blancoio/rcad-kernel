@@ -93,3 +93,13 @@ Task 16 made `orient2d` and `orient3d` exact, so tests that recorded wrong
     documented limit. Now `a_sliver_spanning_the_whole_range_is_not_flat`,
     expecting the true positive sign.
   - The module comment now describes exact predicates.
+
+## Exact coincidence — 2026-12-12
+
+Phase 1 decided coincidence by computing the distance in `f64`. Tasks 17 and 18 decide it exactly, which plan.md asks for, so the near-coincident corpus now expects the exact answers:
+- `crates/topology/tests/degenerate.rs`:
+  - The `phase1` answers are now `kernel` answers, which equal `exact` in every case.
+  - `the_exact_test_is_strict_at_the_tolerance`: one ulp inside a 3-4-5 triangle with tolerance 5 is now refused by `Line::between`. Before, it was made.
+  - `just_under_the_tolerance_reads_as_apart` → `just_under_the_tolerance_is_coincident`: (6e-6, 8e-6) is coincident with the origin, so `Line::between` now fails.
+  - `a_valid_body_is_rejected_as_not_transitive` → `the_three_four_five_body_validates`: the body now validates, as plan.md task 18 says it should. The transitivity check itself is still tested in `tests/validate.rs`.
+  - `near_coincident_sweep`: the table is now `[[40, 0], [0, 41]]`. The one misread case is gone.

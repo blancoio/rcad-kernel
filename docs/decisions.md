@@ -507,3 +507,7 @@ Task 21:
 Chose the AP242 Edition 4 schema name with its long-form identifier `{ 1 0 10303 442 7 1 4 }` in `FILE_SCHEMA`. Rejected the bare name without an identifier: the owner picked name plus Edition 4, and readers that ignore the identifier still accept it.
 Chose the largest of the body's tolerances as the file's length uncertainty. Rejected the smallest and a fixed default: a reader that merges within the stated uncertainty must not see two of our vertices as apart when we treated them as one.
 Chose a writer that refuses a reference to an id it hasn't written. Rejected allowing forward references: Part 21 permits them, but our writers always know their targets first, so a forward reference is a bug.
+
+## PR #67 — 2026-12-12
+- Coincidence is |a − b| < tol decided exactly: an `f64` filter with a 16ε margin, used only within 2^±300, then bigint. Rejected: keeping the `f64` distance and documenting the error band, which lets `validate()` reject valid bodies.
+- `Point3::coincides_with` is the single decision point; `Line::between` builds the line directly instead of through `Line::new`. Rejected: going through `new`, which re-checks the rounded length and can refuse points that are exactly apart.

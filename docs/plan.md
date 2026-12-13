@@ -230,7 +230,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   tessellation, not here.)
   _Depends on: 15._
 
-- [ ] **17. `numeric`: exact coincidence.**
+- [x] **17. `numeric`: exact coincidence.**
   A predicate that decides from coordinates, exactly, whether two points are
   closer than the linear tolerance: the sum of squared differences against
   the tolerance squared, without rounding. It is strict `<`, as now. `numeric`
@@ -240,7 +240,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   own expansion arithmetic, reuse it.
   _Depends on: 15._
 
-- [ ] **18. Use exact coincidence in `validate()` and `Line::between`.**
+- [x] **18. Use exact coincidence in `validate()` and `Line::between`.**
   Both decide whether two points coincide, and they must agree. In the same
   PR, update `crates/topology/tests/degenerate.rs` to the exact answers. The
   3-4-5 body, recorded as wrongly rejected, should now validate. The
