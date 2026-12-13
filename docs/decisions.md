@@ -614,7 +614,11 @@ Revisit: if a platform's runner time becomes a burden, drop it to a nightly sche
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
 
-## PR #TBD — 2026-12-12
+## PR #79 — 2026-12-12
+- A PR that completes a phase or track updates the README's markers in the same PR. Rejected: leaving it to the PR into `main`, which is how phase 2 reached main still marked 🚧.
+Revisit: if markers keep drifting, check them in CI against STATUS.md's milestones.
+
+## PR #82 — 2026-12-12
 
 Task 36, the Part 21 reader. Written from the Part 21 grammar and this crate's writer; no other parser was read.
 - The reader reuses `Value`. A `Reference` holds an `InstanceId`, which the reader builds with the crate-private constructor; the public API still has no way to make one, so ids from a file and from a writer are the same type. Rejected: a separate reader value type with a plain `u32` reference, which would need a conversion to feed task 37's output back through the writer and duplicates every other variant.
