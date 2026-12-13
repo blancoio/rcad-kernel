@@ -386,3 +386,46 @@ mod json {
         assert!(serde_json::from_str::<BodyRecord>(&broken).is_err());
     }
 }
+
+/// The senses of a body's faces, in the order of its record.
+fn senses(record: &BodyRecord) -> Vec<bool> {
+    record.faces.iter().map(|f| f.same_sense).collect()
+}
+
+#[test]
+fn a_face_with_sense_false_survives_saving_and_loading() {
+    let mut body = sample();
+    let (face, _) = body.faces().iter().nth(1).unwrap();
+    body.set_face_sense(face, false).unwrap();
+    let saved = body.record().unwrap();
+    assert_eq!(senses(&saved).iter().filter(|&&s| !s).count(), 1);
+    let loaded = load(&saved).unwrap();
+    let again = loaded.record().unwrap();
+    assert_eq!(senses(&again), senses(&saved));
+    assert!(!loaded.faces().get(face).is_ok_and(|f| f.same_sense()));
+}
+
+#[cfg(feature = "serde")]
+mod sense_json {
+    use super::*;
+
+    // A face with sense true leaves no trace in the JSON, so files from before
+    // faces had a sense are unchanged, and load as true.
+    #[test]
+    fn json_leaves_out_sense_true_and_keeps_false() {
+        let mut body = sample();
+        let text = serde_json::to_string(&body.record().unwrap()).unwrap();
+        assert!(!text.contains("same_sense"));
+        let read: BodyRecord = serde_json::from_str(&text).unwrap();
+        assert!(senses(&read).iter().all(|&s| s));
+
+        let (face, _) = body.faces().iter().next().unwrap();
+        body.set_face_sense(face, false).unwrap();
+        let text = serde_json::to_string(&body.record().unwrap()).unwrap();
+        assert_eq!(text.matches("\"same_sense\":false").count(), 1);
+        let read: BodyRecord = serde_json::from_str(&text).unwrap();
+        assert_eq!(senses(&read).iter().filter(|&&s| !s).count(), 1);
+        let again = serde_json::to_string(&read).unwrap();
+        assert_eq!(again, text);
+    }
+}

@@ -403,3 +403,20 @@ fn a_box_survives_json() {
     assert_eq!(again.loops, saved.loops);
     assert_eq!(again.shells, saved.shells);
 }
+
+// Task 20: every face of the box has its outward normal out, so the box
+// passes the winding check with the senses it was built with.
+#[test]
+fn a_box_winds_outward() {
+    for spec in [
+        &UNIT,
+        &Spec {
+            min: Point3::new(1000.0, -500.0, 250.0),
+            size: [300.0, 20.0, 0.5],
+        },
+    ] {
+        let body = build(spec);
+        assert!(body.faces().iter().all(|(_, face)| face.same_sense()));
+        assert_eq!(body.validate_winding(tolerance()), Ok(()));
+    }
+}

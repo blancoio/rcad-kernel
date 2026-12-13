@@ -90,6 +90,23 @@ pub struct FaceRecord {
     pub outer: StableId,
     pub inner: Vec<StableId>,
     pub surface: SurfaceRecord,
+    /// Left out of JSON when `true`, and `true` when left out, so that files
+    /// written before faces had a sense still load, and say the same.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default = "same_sense_default", skip_serializing_if = "is_true")
+    )]
+    pub same_sense: bool,
+}
+
+#[cfg(feature = "serde")]
+fn same_sense_default() -> bool {
+    true
+}
+
+#[cfg(feature = "serde")]
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// A saved [`Shell`].
@@ -228,6 +245,7 @@ impl Body {
                         .map(|&h| self.loops.id(h))
                         .collect::<Result<_, _>>()?,
                     surface: face.surface.record().ok_or(no_record)?,
+                    same_sense: face.same_sense,
                 })
             })?,
             shells: records(&self.shells, |id, shell| {
@@ -315,6 +333,7 @@ impl Body {
                 outer: unlinked(),
                 inner: Vec::new(),
                 surface: r.surface.build(tolerance)?,
+                same_sense: r.same_sense,
             };
             body.faces.insert_with_id(face, r.id)?;
         }
