@@ -30,8 +30,8 @@ pub enum NurbsError {
         multiplicity: usize,
         max: usize,
     },
-    /// A knot to insert, or a parameter to split at, was at an end of the
-    /// domain, outside it, or NaN. The ends of a clamped knot vector already
+    /// A knot to insert or remove, or a parameter to split at, was at an end of
+    /// the domain, outside it, or NaN. The ends of a clamped knot vector already
     /// hold all the knots they may.
     KnotNotInside { knot: f64, domain: ParameterRange },
     /// The number of control points did not match the knots.
@@ -89,6 +89,8 @@ pub enum NurbsError {
     /// radians, which is not under the angular tolerance. Moving the start
     /// would put this crease inside the curve.
     Crease { angle: f64 },
+    /// The largest change a knot removal may make was negative or NaN.
+    InvalidTolerance { distance: f64 },
 }
 
 impl fmt::Display for NurbsError {
@@ -193,6 +195,9 @@ impl fmt::Display for NurbsError {
                 f,
                 "the curve has a crease of {angle} radians where its end meets its start"
             ),
+            Self::InvalidTolerance { distance } => {
+                write!(f, "tolerance {distance} is not a distance of zero or more")
+            }
         }
     }
 }
