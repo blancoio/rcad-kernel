@@ -92,8 +92,8 @@ impl<'a> PathFrames<'a> {
     ///    or fixed direction;
     /// 2. [`FrameError::Crease`] for the lowest break at which the tangents of
     ///    the two sides meet at `tol.angular()` or more (a reversal is a
-    ///    crease), for any rule; or [`FrameError::Geometry`] if a break's angle
-    ///    cannot be found;
+    ///    crease), for any rule; or [`FrameError::Geometry`] if the angle of a
+    ///    break below any crease cannot be found;
     /// 3. [`FrameError::DirectionAlongTangent`] if `start` is parallel or
     ///    antiparallel to the tangent at the start of the path (rotation
     ///    minimising only);
@@ -167,17 +167,16 @@ impl<'a> PathFrames<'a> {
     }
 }
 
-/// Fails with the lowest crease of `path`, or with the error of a break whose
-/// angle cannot be found, whichever the breaks have.
+/// Fails at the lowest break that is a crease or whose angle cannot be found,
+/// with that crease or that error. Breaks above it are not looked at.
 fn check_creases(path: &dyn Curve, tol: Tolerance) -> Result<(), FrameError> {
-    let mut lowest = None;
     for parameter in path.breaks() {
         let angle = break_angle(path, parameter, tol)?;
-        if angle >= tol.angular() && lowest.is_none() {
-            lowest = Some(FrameError::Crease { parameter, angle });
+        if angle >= tol.angular() {
+            return Err(FrameError::Crease { parameter, angle });
         }
     }
-    lowest.map_or(Ok(()), Err)
+    Ok(())
 }
 
 /// The tangent's smallest coordinate axis, the lowest index on a tie.
