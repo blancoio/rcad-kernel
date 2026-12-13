@@ -403,7 +403,7 @@ only a few digits.
 1. **Leave it,** and let the caller step in from the pole. Recommended.
 2. **Take the limit from higher partials** where it is the same from every direction, and refuse the rest.
 
-**Source.** PR #PRNUM.
+**Source.** PR #121.
 
 ### Normals where a partial has lost its digits
 
@@ -420,7 +420,7 @@ the exact partials are parallel and the rounded ones are not quite.
 1. **Leave it.** Recommended.
 2. **Scale the guard by the size of the terms** summed for each partial.
 
-**Source.** PR #PRNUM.
+**Source.** PR #121.
 
 ### The shape checks reject a right surface whose partial is zero along a line
 
@@ -433,7 +433,7 @@ the exact partials are parallel and the rounded ones are not quite.
 1. **Leave it,** and pick test surfaces without one. Recommended.
 2. **Scale the rounding bound by the size of the terms** the difference is made from.
 
-**Source.** PR #PRNUM.
+**Source.** PR #121.
 
 ## STEP
 
