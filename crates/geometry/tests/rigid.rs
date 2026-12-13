@@ -368,7 +368,7 @@ fn cube_rotations_are_closed_under_compose() {
     for a in &all {
         for b in &all {
             let c = a.compose(b).unwrap();
-            assert!(all.iter().any(|t| *t == c), "product left the group: {c:?}");
+            assert!(all.contains(&c), "product left the group: {c:?}");
         }
     }
 }
