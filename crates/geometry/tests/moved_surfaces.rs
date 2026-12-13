@@ -71,7 +71,11 @@ fn q1() -> RigidTransform {
 /// is in the comment above it or in CARD.md; anything else is computed.
 fn assert_within(got: [f64; 3], want: [f64; 3], k: f64, m: f64, what: &str) {
     let d = dist(got, want);
-    assert!(d <= k * EPS * m, "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})", k * EPS * m);
+    assert!(
+        d <= k * EPS * m,
+        "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})",
+        k * EPS * m
+    );
 }
 
 /// Spec section 3 `M_k` for a partial of total order >= 1: an upper bound on
@@ -100,12 +104,27 @@ fn plane(o: [f64; 3]) -> Plane {
     Plane::new(std_frame(o), range(-10.0, 10.0), range(-10.0, 10.0), tol()).unwrap()
 }
 fn cylinder_at_origin() -> Cylinder {
-    Cylinder::new(std_frame([0.0; 3]), 6.0, ParameterRange::FULL_TURN, range(-10.0, 10.0), tol()).unwrap()
+    Cylinder::new(
+        std_frame([0.0; 3]),
+        6.0,
+        ParameterRange::FULL_TURN,
+        range(-10.0, 10.0),
+        tol(),
+    )
+    .unwrap()
 }
 /// Radius 2 at v = 0, half-angle 0.5 rad (slope 0.546), v in [0, 4]: the
 /// apex is at v = -3.66, outside the domain, so every normal is defined.
 fn cone_at_origin() -> Cone {
-    Cone::new(std_frame([0.0; 3]), 2.0, 0.5, ParameterRange::FULL_TURN, range(0.0, 4.0), tol()).unwrap()
+    Cone::new(
+        std_frame([0.0; 3]),
+        2.0,
+        0.5,
+        ParameterRange::FULL_TURN,
+        range(0.0, 4.0),
+        tol(),
+    )
+    .unwrap()
 }
 
 /// Each surface under test, with its size `M` and a list of interior (u, v).
@@ -121,7 +140,12 @@ fn shapes() -> Vec<(&'static str, Shared, f64, Vec<(f64, f64)>)> {
             30.0,
             uv,
         ),
-        ("cylinder", Arc::new(cylinder_at_origin()), 20.0, arc.clone()),
+        (
+            "cylinder",
+            Arc::new(cylinder_at_origin()),
+            20.0,
+            arc.clone(),
+        ),
         (
             "cylinder tilted arc",
             Arc::new(Cylinder::new(tilted, 6.5, range(0.5, 2.8), range(-3.0, 9.0), tol()).unwrap()),
@@ -129,11 +153,18 @@ fn shapes() -> Vec<(&'static str, Shared, f64, Vec<(f64, f64)>)> {
             arc.clone(),
         ),
         // Size: |origin| + 2 r_max. r_max = 2 + 4 tan(0.5) = 4.19 here.
-        ("cone", Arc::new(cone_at_origin()), 20.0, vec![(0.5, 0.0), (1.7, 1.3), (2.5, 4.0)]),
+        (
+            "cone",
+            Arc::new(cone_at_origin()),
+            20.0,
+            vec![(0.5, 0.0), (1.7, 1.3), (2.5, 4.0)],
+        ),
         // r_max = 2 + 3 tan(0.5) = 3.64; |origin| 3.74.
         (
             "cone tilted arc",
-            Arc::new(Cone::new(tilted, 2.0, 0.5, range(0.5, 2.8), range(-1.0, 3.0), tol()).unwrap()),
+            Arc::new(
+                Cone::new(tilted, 2.0, 0.5, range(0.5, 2.8), range(-1.0, 3.0), tol()).unwrap(),
+            ),
             30.0,
             vec![(0.5, -1.0), (1.7, 1.3), (2.5, 3.0)],
         ),
@@ -148,18 +179,57 @@ fn plane_moved_matches_oracle() {
     // (4,8,3) to (25/3, 86/3, 80/3), S(0,0) to (31/3, 71/3, 92/3); S_u, S_v,
     // normal are Q1's columns X, Y, Z.
     let m = plane([1.0, 2.0, 3.0]).moved(&q1()).unwrap();
-    let p = m.as_any().downcast_ref::<Plane>().expect("a Plane moves to a Plane");
-    assert_within(arr(p.frame().origin()), [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0], 32.0, 60.0, "origin");
-    assert_within(arr(m.evaluate(3.0, 6.0).unwrap()), [25.0 / 3.0, 86.0 / 3.0, 80.0 / 3.0], 32.0, 60.0, "S(3,6)");
+    let p = m
+        .as_any()
+        .downcast_ref::<Plane>()
+        .expect("a Plane moves to a Plane");
+    assert_within(
+        arr(p.frame().origin()),
+        [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0],
+        32.0,
+        60.0,
+        "origin",
+    );
+    assert_within(
+        arr(m.evaluate(3.0, 6.0).unwrap()),
+        [25.0 / 3.0, 86.0 / 3.0, 80.0 / 3.0],
+        32.0,
+        60.0,
+        "S(3,6)",
+    );
     let d = m.derivatives(3.0, 6.0, 1).unwrap();
-    assert_within(varr(d.get(1, 0).unwrap()), [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0], 8.0, 1.0, "S_u");
-    assert_within(varr(d.get(0, 1).unwrap()), [-2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0], 8.0, 1.0, "S_v");
-    assert_within(varr(m.normal(3.0, 6.0).unwrap()), [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], 16.0, 1.0, "normal");
+    assert_within(
+        varr(d.get(1, 0).unwrap()),
+        [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0],
+        8.0,
+        1.0,
+        "S_u",
+    );
+    assert_within(
+        varr(d.get(0, 1).unwrap()),
+        [-2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0],
+        8.0,
+        1.0,
+        "S_v",
+    );
+    assert_within(
+        varr(m.normal(3.0, 6.0).unwrap()),
+        [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0],
+        16.0,
+        1.0,
+        "normal",
+    );
 }
 
 #[test]
 fn plane_domains_are_unchanged_bitwise() {
-    let orig = Plane::new(std_frame([1.0, 2.0, 3.0]), range(-10.0, 12.5), range(-5.0, 15.0), tol()).unwrap();
+    let orig = Plane::new(
+        std_frame([1.0, 2.0, 3.0]),
+        range(-10.0, 12.5),
+        range(-5.0, 15.0),
+        tol(),
+    )
+    .unwrap();
     let m = orig.moved(&q1()).unwrap();
     assert_eq!(m.u_domain(), orig.u_domain());
     assert_eq!(m.v_domain(), orig.v_domain());
@@ -173,7 +243,13 @@ fn far_frame_origin_plane_keeps_its_precision() {
     // Frame at the origin, u in [1000, 1010], v in [2000, 2010]; oracle
     // S(1005, 2005) = (1005, 2005, 0) -> Q1 -> (-1970/3, 5075/3, -3925/3).
     // M = |t.origin| + |u| + |v| ~ 3060, the terms of the sum, not |S(u,v)|.
-    let thin = Plane::new(std_frame([0.0; 3]), range(1000.0, 1010.0), range(2000.0, 2010.0), tol()).unwrap();
+    let thin = Plane::new(
+        std_frame([0.0; 3]),
+        range(1000.0, 1010.0),
+        range(2000.0, 2010.0),
+        tol(),
+    )
+    .unwrap();
     let m = thin.moved(&q1()).unwrap();
     assert_within(
         arr(m.evaluate(1005.0, 2005.0).unwrap()),
@@ -192,18 +268,52 @@ fn cylinder_moved_matches_oracle() {
     // S_u(0,3) = 6 Y -> (-4,4,-2); S_v = Z -> (1,2,2)/3; the outward normal
     // at u=0 is +x -> X = (2,1,-2)/3.
     let m = cylinder_at_origin().moved(&q1()).unwrap();
-    let c = m.as_any().downcast_ref::<Cylinder>().expect("a Cylinder moves to a Cylinder");
+    let c = m
+        .as_any()
+        .downcast_ref::<Cylinder>()
+        .expect("a Cylinder moves to a Cylinder");
     assert_eq!(c.radius(), 6.0);
-    assert_within(arr(m.evaluate(0.0, 3.0).unwrap()), [15.0, 24.0, 28.0], 32.0, 60.0, "S(0,3)");
+    assert_within(
+        arr(m.evaluate(0.0, 3.0).unwrap()),
+        [15.0, 24.0, 28.0],
+        32.0,
+        60.0,
+        "S(0,3)",
+    );
     let d = m.derivatives(0.0, 3.0, 1).unwrap();
-    assert_within(varr(d.get(1, 0).unwrap()), [-4.0, 4.0, -2.0], 32.0, 6.0, "S_u");
-    assert_within(varr(d.get(0, 1).unwrap()), [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], 32.0, 1.0, "S_v");
-    assert_within(varr(m.normal(0.0, 3.0).unwrap()), [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0], 16.0, 1.0, "normal");
+    assert_within(
+        varr(d.get(1, 0).unwrap()),
+        [-4.0, 4.0, -2.0],
+        32.0,
+        6.0,
+        "S_u",
+    );
+    assert_within(
+        varr(d.get(0, 1).unwrap()),
+        [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0],
+        32.0,
+        1.0,
+        "S_v",
+    );
+    assert_within(
+        varr(m.normal(0.0, 3.0).unwrap()),
+        [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0],
+        16.0,
+        1.0,
+        "normal",
+    );
 }
 
 #[test]
 fn cylinder_radius_and_domains_are_unchanged_bitwise() {
-    let orig = Cylinder::new(std_frame([0.0; 3]), 6.5, range(0.5, 2.8), range(-3.0, 9.0), tol()).unwrap();
+    let orig = Cylinder::new(
+        std_frame([0.0; 3]),
+        6.5,
+        range(0.5, 2.8),
+        range(-3.0, 9.0),
+        tol(),
+    )
+    .unwrap();
     let m = orig.moved(&q1()).unwrap();
     assert_eq!(m.as_any().downcast_ref::<Cylinder>().unwrap().radius(), 6.5);
     assert_eq!(m.u_domain(), orig.u_domain());
@@ -216,17 +326,45 @@ fn cylinder_radius_and_domains_are_unchanged_bitwise() {
 fn cylinder_frame_origin_stays_on_the_moved_section() {
     // The frame's origin is on the section at v = 0 (not the centre of the
     // v range): the moved frame keeps that meaning.
-    let c = Cylinder::new(std_frame([0.0, 0.0, 5.0]), 6.0, ParameterRange::FULL_TURN, range(-3.0, 9.0), tol()).unwrap();
+    let c = Cylinder::new(
+        std_frame([0.0, 0.0, 5.0]),
+        6.0,
+        ParameterRange::FULL_TURN,
+        range(-3.0, 9.0),
+        tol(),
+    )
+    .unwrap();
     let t = q1();
     let m = c.moved(&t).unwrap();
-    let moved_origin = arr(m.as_any().downcast_ref::<Cylinder>().unwrap().frame().origin());
+    let moved_origin = arr(m
+        .as_any()
+        .downcast_ref::<Cylinder>()
+        .unwrap()
+        .frame()
+        .origin());
     // Spec M: |t.origin| + |frame origin| (+ r for the section point).
     let m_origin = mag(arr(t.frame().origin())) + 5.0;
-    assert_within(moved_origin, arr(t.apply_point(c.frame().origin()).unwrap()), 32.0, m_origin, "origin");
+    assert_within(
+        moved_origin,
+        arr(t.apply_point(c.frame().origin()).unwrap()),
+        32.0,
+        m_origin,
+        "origin",
+    );
     // v = 0 is the frame's own section: S(0,0) = origin + r x.
     let on_section = arr(m.evaluate(0.0, 0.0).unwrap());
-    let x = varr(m.as_any().downcast_ref::<Cylinder>().unwrap().frame().x_axis());
-    let want = [moved_origin[0] + 6.0 * x[0], moved_origin[1] + 6.0 * x[1], moved_origin[2] + 6.0 * x[2]];
+    let x = varr(
+        m.as_any()
+            .downcast_ref::<Cylinder>()
+            .unwrap()
+            .frame()
+            .x_axis(),
+    );
+    let want = [
+        moved_origin[0] + 6.0 * x[0],
+        moved_origin[1] + 6.0 * x[1],
+        moved_origin[2] + 6.0 * x[2],
+    ];
     // Was 16 EPS with a literal 70; now the spec's 32 EPS M.
     assert_within(on_section, want, 32.0, m_origin + 6.0, "S(0,0)");
 }
@@ -243,22 +381,48 @@ fn cone_moved_matches_plain_arithmetic() {
     let c = cone_at_origin();
     let t = q1();
     let m = c.moved(&t).unwrap();
-    let g = m.as_any().downcast_ref::<Cone>().expect("a Cone moves to a Cone");
-    let (o, x, z) = (arr(g.frame().origin()), varr(g.frame().x_axis()), varr(g.frame().z_axis()));
-    assert_within(o, [10.0, 20.0, 30.0], 32.0, mag([10.0, 20.0, 30.0]), "apex-side origin");
+    let g = m
+        .as_any()
+        .downcast_ref::<Cone>()
+        .expect("a Cone moves to a Cone");
+    let (o, x, z) = (
+        arr(g.frame().origin()),
+        varr(g.frame().x_axis()),
+        varr(g.frame().z_axis()),
+    );
+    assert_within(
+        o,
+        [10.0, 20.0, 30.0],
+        32.0,
+        mag([10.0, 20.0, 30.0]),
+        "apex-side origin",
+    );
     assert_within(x, [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0], 8.0, 1.0, "x");
     assert_within(z, [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], 8.0, 1.0, "z");
     for v in [0.0, 1.3, 4.0] {
         let r = c.radius_at(v).unwrap();
-        let want = [o[0] + r * x[0] + v * z[0], o[1] + r * x[1] + v * z[1], o[2] + r * x[2] + v * z[2]];
+        let want = [
+            o[0] + r * x[0] + v * z[0],
+            o[1] + r * x[1] + v * z[1],
+            o[2] + r * x[2] + v * z[2],
+        ];
         let m_spec = mag(o) + r + v;
-        assert_within(arr(m.evaluate(0.0, v).unwrap()), want, 32.0, m_spec, &format!("S(0,{v})"));
+        assert_within(
+            arr(m.evaluate(0.0, v).unwrap()),
+            want,
+            32.0,
+            m_spec,
+            &format!("S(0,{v})"),
+        );
     }
     // The normal makes the same angle with the moved axis everywhere:
     // n . Z1 = -sin(0.5), within the unit-vector bound.
     for (u, v) in [(0.0, 0.0), (1.7, 1.3), (4.0, 4.0)] {
         let n = varr(m.normal(u, v).unwrap());
-        assert!((dot(n, z) + 0.5f64.sin()).abs() <= 16.0 * EPS, "cone normal angle at ({u},{v})");
+        assert!(
+            (dot(n, z) + 0.5f64.sin()).abs() <= 16.0 * EPS,
+            "cone normal angle at ({u},{v})"
+        );
     }
 }
 
@@ -268,11 +432,24 @@ fn cone_keeps_radius_half_angle_domains_and_tolerance() {
     let orig = Cone::new(f, 2.0, 0.5, range(0.5, 2.8), range(-1.0, 3.0), tol()).unwrap();
     let m = orig.moved(&q1()).unwrap();
     let g = m.as_any().downcast_ref::<Cone>().unwrap();
-    assert_eq!((g.radius(), g.half_angle()), (orig.radius(), orig.half_angle()));
-    assert_eq!((m.u_domain(), m.v_domain()), (orig.u_domain(), orig.v_domain()));
-    assert_eq!((m.u_breaks(), m.v_breaks()), (orig.u_breaks(), orig.v_breaks()));
+    assert_eq!(
+        (g.radius(), g.half_angle()),
+        (orig.radius(), orig.half_angle())
+    );
+    assert_eq!(
+        (m.u_domain(), m.v_domain()),
+        (orig.u_domain(), orig.v_domain())
+    );
+    assert_eq!(
+        (m.u_breaks(), m.v_breaks()),
+        (orig.u_breaks(), orig.v_breaks())
+    );
     for v in [-1.0, 0.0, 1.5, 3.0] {
-        assert_eq!(g.radius_at(v), orig.radius_at(v), "radius_at({v}) is copied, not recomputed");
+        assert_eq!(
+            g.radius_at(v),
+            orig.radius_at(v),
+            "radius_at({v}) is copied, not recomputed"
+        );
     }
 }
 
@@ -284,10 +461,21 @@ fn cone_normal_is_undefined_at_the_same_apex_parameters_after_a_move() {
     // defined where r is well above the tolerance.
     let half: f64 = 0.5;
     let apex = -2.0 / half.tan();
-    let c = Cone::new(std_frame([0.0; 3]), 2.0, half, ParameterRange::FULL_TURN, range(apex, 4.0), tol()).unwrap();
+    let c = Cone::new(
+        std_frame([0.0; 3]),
+        2.0,
+        half,
+        ParameterRange::FULL_TURN,
+        range(apex, 4.0),
+        tol(),
+    )
+    .unwrap();
     let m = c.moved(&q1()).unwrap();
     let start = c.v_domain().start();
-    assert!(matches!(c.normal(1.0, start), Err(GeometryError::UndefinedNormal { .. })));
+    assert!(matches!(
+        c.normal(1.0, start),
+        Err(GeometryError::UndefinedNormal { .. })
+    ));
     assert_eq!(m.normal(1.0, start).err(), c.normal(1.0, start).err());
     assert!(m.normal(1.0, 0.0).is_ok());
     // The boundary itself: the v where r(v) is exactly the linear tolerance
@@ -296,7 +484,11 @@ fn cone_normal_is_undefined_at_the_same_apex_parameters_after_a_move() {
     // the same (u, v), sampled across the apex band.
     for i in 0..=20 {
         let v = start + 1e-4 * (i as f64);
-        assert_eq!(m.normal(0.3, v).is_ok(), c.normal(0.3, v).is_ok(), "v = {v}");
+        assert_eq!(
+            m.normal(0.3, v).is_ok(),
+            c.normal(0.3, v).is_ok(),
+            "v = {v}"
+        );
     }
 }
 
@@ -304,8 +496,12 @@ fn cone_normal_is_undefined_at_the_same_apex_parameters_after_a_move() {
 
 fn cube(t: [f64; 3]) -> Vec<RigidTransform> {
     let axes: [[f64; 3]; 6] = [
-        [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
-        [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
     ];
     let mut out = Vec::new();
     for z in axes {
@@ -329,14 +525,22 @@ fn aligned_shapes() -> Vec<(&'static str, Shared, Vec<(f64, f64)>)> {
     let arc = vec![(0.5, 0.0), (1.7, 1.3), (2.5, -2.5)];
     vec![
         ("plane", Arc::new(plane([1.0, 2.0, 3.0])), uv.clone()),
-        ("plane side", Arc::new(Plane::new(side, range(-10.0, 10.0), range(-5.0, 15.0), tol()).unwrap()), uv),
+        (
+            "plane side",
+            Arc::new(Plane::new(side, range(-10.0, 10.0), range(-5.0, 15.0), tol()).unwrap()),
+            uv,
+        ),
         ("cylinder", Arc::new(cylinder_at_origin()), arc.clone()),
         (
             "cylinder side arc",
             Arc::new(Cylinder::new(side, 6.5, range(0.5, 2.8), range(-3.0, 9.0), tol()).unwrap()),
             arc,
         ),
-        ("cone", Arc::new(cone_at_origin()), vec![(0.5, 0.0), (1.7, 1.3), (2.5, 4.0)]),
+        (
+            "cone",
+            Arc::new(cone_at_origin()),
+            vec![(0.5, 0.0), (1.7, 1.3), (2.5, 4.0)],
+        ),
         (
             "cone side arc",
             Arc::new(Cone::new(side, 2.0, 0.5, range(0.5, 2.8), range(-1.0, 3.0), tol()).unwrap()),
@@ -359,13 +563,24 @@ fn pure_cube_rotation_moves_axis_aligned_surfaces_bitwise() {
             for &(u, v) in &uvs {
                 let want = t.apply_point(s.evaluate(u, v).unwrap()).unwrap();
                 assert_eq!(m.evaluate(u, v).unwrap(), want, "{name} at ({u},{v})");
-                let (od, md) = (s.derivatives(u, v, 2).unwrap(), m.derivatives(u, v, 2).unwrap());
+                let (od, md) = (
+                    s.derivatives(u, v, 2).unwrap(),
+                    m.derivatives(u, v, 2).unwrap(),
+                );
                 for (i, j) in [(1, 0), (0, 1), (2, 0), (1, 1), (0, 2)] {
                     let want = t.apply_vector(od.get(i, j).unwrap()).unwrap();
-                    assert_eq!(md.get(i, j).unwrap(), want, "{name} partial ({i},{j}) at ({u},{v})");
+                    assert_eq!(
+                        md.get(i, j).unwrap(),
+                        want,
+                        "{name} partial ({i},{j}) at ({u},{v})"
+                    );
                 }
                 let n_want = t.apply_vector(s.normal(u, v).unwrap()).unwrap();
-                assert_eq!(m.normal(u, v).unwrap(), n_want, "{name} normal at ({u},{v})");
+                assert_eq!(
+                    m.normal(u, v).unwrap(),
+                    n_want,
+                    "{name} normal at ({u},{v})"
+                );
             }
         }
     }
@@ -378,11 +593,26 @@ fn tilted_surfaces_under_cube_rotations_are_held_to_the_bound_not_bitwise() {
             let m = s.moved(&t).unwrap();
             for (u, v) in uvs {
                 let want = arr(t.apply_point(s.evaluate(u, v).unwrap()).unwrap());
-                assert_within(arr(m.evaluate(u, v).unwrap()), want, 32.0, size + u.abs() + v.abs(), name);
-                let (od, md) = (s.derivatives(u, v, 2).unwrap(), m.derivatives(u, v, 2).unwrap());
+                assert_within(
+                    arr(m.evaluate(u, v).unwrap()),
+                    want,
+                    32.0,
+                    size + u.abs() + v.abs(),
+                    name,
+                );
+                let (od, md) = (
+                    s.derivatives(u, v, 2).unwrap(),
+                    m.derivatives(u, v, 2).unwrap(),
+                );
                 for (i, j) in [(1, 0), (0, 1), (2, 0), (1, 1), (0, 2)] {
                     let want = varr(t.apply_vector(od.get(i, j).unwrap()).unwrap());
-                    assert_within(varr(md.get(i, j).unwrap()), want, 32.0, partial_terms(&s), name);
+                    assert_within(
+                        varr(md.get(i, j).unwrap()),
+                        want,
+                        32.0,
+                        partial_terms(&s),
+                        name,
+                    );
                 }
                 let n_want = varr(t.apply_vector(s.normal(u, v).unwrap()).unwrap());
                 let n_got = varr(m.normal(u, v).unwrap());
@@ -398,8 +628,16 @@ fn identity_keeps_axis_aligned_surfaces_bitwise() {
     for (name, s, uvs) in aligned_shapes() {
         let m = s.moved(&RigidTransform::IDENTITY).unwrap();
         for (u, v) in uvs {
-            assert_eq!(m.evaluate(u, v).unwrap(), s.evaluate(u, v).unwrap(), "{name}");
-            assert_eq!(m.normal(u, v).unwrap(), s.normal(u, v).unwrap(), "{name} normal");
+            assert_eq!(
+                m.evaluate(u, v).unwrap(),
+                s.evaluate(u, v).unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                m.normal(u, v).unwrap(),
+                s.normal(u, v).unwrap(),
+                "{name} normal"
+            );
         }
     }
 }
@@ -411,7 +649,11 @@ fn moving_there_and_back_returns_the_surface_within_bound() {
     let mo = mag(arr(t.frame().origin())) + mag(arr(inv.frame().origin()));
     for (name, s, size, uvs) in shapes() {
         let back = s.moved(&t).unwrap().moved(&inv).unwrap();
-        assert_eq!((back.u_domain(), back.v_domain()), (s.u_domain(), s.v_domain()), "{name}");
+        assert_eq!(
+            (back.u_domain(), back.v_domain()),
+            (s.u_domain(), s.v_domain()),
+            "{name}"
+        );
         for (u, v) in uvs {
             assert_within(
                 arr(back.evaluate(u, v).unwrap()),
@@ -429,7 +671,13 @@ fn far_frame_origin_plane_under_a_tilted_move_at_a_kilometre() {
     // PR #85 again, with a general rotation and a 1e6 mm translation: the
     // frame origin is 1000 mm from the face, and the bound uses the terms of
     // the sum (|t.origin|, |u|, |v|), not the small |S(u,v)| it could reach.
-    let thin = Plane::new(std_frame([0.0; 3]), range(1000.0, 1010.0), range(2000.0, 2010.0), tol()).unwrap();
+    let thin = Plane::new(
+        std_frame([0.0; 3]),
+        range(1000.0, 1010.0),
+        range(2000.0, 2010.0),
+        tol(),
+    )
+    .unwrap();
     for shift in [0.0, 1e3, 1e6] {
         let t = xf([shift, -shift, shift], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
         let m = thin.moved(&t).unwrap();
@@ -437,7 +685,11 @@ fn far_frame_origin_plane_under_a_tilted_move_at_a_kilometre() {
         for (u, v) in [(1000.0, 2000.0), (1005.0, 2005.0), (1010.0, 2010.0)] {
             let want = arr(t.apply_point(thin.evaluate(u, v).unwrap()).unwrap());
             let got = arr(m.evaluate(u, v).unwrap());
-            assert!(dist(got, want) <= 1e-7, "{:e} mm at shift {shift}", dist(got, want));
+            assert!(
+                dist(got, want) <= 1e-7,
+                "{:e} mm at shift {shift}",
+                dist(got, want)
+            );
             assert_within(got, want, 32.0, size, "thin plane");
         }
     }
@@ -462,7 +714,10 @@ fn integer_cube_move_keeps_the_stored_frame_exact() {
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64 / (1u64 << 52) as f64) - 1.0
     }
     fn triple(&mut self, s: f64) -> [f64; 3] {
@@ -489,7 +744,13 @@ fn sweep_moved_points_equal_transformed_points_within_bound() {
             let m = s.moved(&t).unwrap();
             for (u, v) in uvs {
                 let want = arr(t.apply_point(s.evaluate(u, v).unwrap()).unwrap());
-                assert_within(arr(m.evaluate(u, v).unwrap()), want, 32.0, mt + size + u.abs() + v.abs(), name);
+                assert_within(
+                    arr(m.evaluate(u, v).unwrap()),
+                    want,
+                    32.0,
+                    mt + size + u.abs() + v.abs(),
+                    name,
+                );
             }
         }
     }
@@ -503,10 +764,19 @@ fn sweep_moved_partials_and_normals_follow_apply_vector() {
         for (name, s, _, uvs) in shapes() {
             let m = s.moved(&t).unwrap();
             for (u, v) in uvs {
-                let (od, md) = (s.derivatives(u, v, 2).unwrap(), m.derivatives(u, v, 2).unwrap());
+                let (od, md) = (
+                    s.derivatives(u, v, 2).unwrap(),
+                    m.derivatives(u, v, 2).unwrap(),
+                );
                 for (i, j) in [(1, 0), (0, 1), (2, 0), (1, 1), (0, 2)] {
                     let want = varr(t.apply_vector(od.get(i, j).unwrap()).unwrap());
-                    assert_within(varr(md.get(i, j).unwrap()), want, 32.0, partial_terms(&s), name);
+                    assert_within(
+                        varr(md.get(i, j).unwrap()),
+                        want,
+                        32.0,
+                        partial_terms(&s),
+                        name,
+                    );
                 }
                 let want = varr(t.apply_vector(s.normal(u, v).unwrap()).unwrap());
                 let got = varr(m.normal(u, v).unwrap());
@@ -528,9 +798,21 @@ fn moved_shape_has_the_same_type_domains_and_breaks() {
         assert_eq!(m.v_domain(), s.v_domain(), "{name}");
         assert_eq!(m.u_breaks(), s.u_breaks(), "{name}");
         assert_eq!(m.v_breaks(), s.v_breaks(), "{name}");
-        assert_eq!(m.as_any().is::<Plane>(), s.as_any().is::<Plane>(), "{name} is Plane");
-        assert_eq!(m.as_any().is::<Cylinder>(), s.as_any().is::<Cylinder>(), "{name} is Cylinder");
-        assert_eq!(m.as_any().is::<Cone>(), s.as_any().is::<Cone>(), "{name} is Cone");
+        assert_eq!(
+            m.as_any().is::<Plane>(),
+            s.as_any().is::<Plane>(),
+            "{name} is Plane"
+        );
+        assert_eq!(
+            m.as_any().is::<Cylinder>(),
+            s.as_any().is::<Cylinder>(),
+            "{name} is Cylinder"
+        );
+        assert_eq!(
+            m.as_any().is::<Cone>(),
+            s.as_any().is::<Cone>(),
+            "{name} is Cone"
+        );
     }
 }
 
@@ -555,15 +837,29 @@ fn out_of_domain_parameters_fail_identically_at_and_past_the_end() {
         assert!(m.evaluate(ue, ve).is_ok(), "{name}: corner is inside");
         let up = next_up(ue);
         let vp = next_up(ve);
-        assert_eq!(m.evaluate(up, vs).err(), s.evaluate(up, vs).err(), "{name}: u past end");
-        assert!(matches!(m.evaluate(up, vs), Err(GeometryError::ParameterOutOfDomain { .. })));
-        assert_eq!(m.evaluate(us, vp).err(), s.evaluate(us, vp).err(), "{name}: v past end");
+        assert_eq!(
+            m.evaluate(up, vs).err(),
+            s.evaluate(up, vs).err(),
+            "{name}: u past end"
+        );
+        assert!(matches!(
+            m.evaluate(up, vs),
+            Err(GeometryError::ParameterOutOfDomain { .. })
+        ));
+        assert_eq!(
+            m.evaluate(us, vp).err(),
+            s.evaluate(us, vp).err(),
+            "{name}: v past end"
+        );
     }
 }
 
 #[test]
 fn moving_twice_equals_moving_by_the_composition() {
-    let (a, b) = (q1(), xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]));
+    let (a, b) = (
+        q1(),
+        xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]),
+    );
     let ab = a.compose(&b).unwrap();
     // M = |a.origin| + |b.origin| + size + |u| + |v|; 64 EPS: two computed
     // images of one point, each within 32 EPS M (spec section 3).
@@ -586,11 +882,20 @@ fn moving_twice_equals_moving_by_the_composition() {
 #[test]
 fn identity_move_is_bitwise_for_axis_aligned_shapes() {
     let (p, c) = (plane([1.0, 2.0, 3.0]), cylinder_at_origin());
-    let (mp, mc) = (p.moved(&RigidTransform::IDENTITY).unwrap(), c.moved(&RigidTransform::IDENTITY).unwrap());
+    let (mp, mc) = (
+        p.moved(&RigidTransform::IDENTITY).unwrap(),
+        c.moved(&RigidTransform::IDENTITY).unwrap(),
+    );
     assert_eq!(mp.as_any().downcast_ref::<Plane>(), Some(&p));
     // Cone derives PartialEq over every field, the stored tolerance too.
     let k = cone_at_origin();
-    assert_eq!(k.moved(&RigidTransform::IDENTITY).unwrap().as_any().downcast_ref::<Cone>(), Some(&k));
+    assert_eq!(
+        k.moved(&RigidTransform::IDENTITY)
+            .unwrap()
+            .as_any()
+            .downcast_ref::<Cone>(),
+        Some(&k)
+    );
     for (u, v) in [(0.5, 1.0), (1.7, -4.0), (6.0, 9.5)] {
         assert_eq!(mc.evaluate(u, v).unwrap(), c.evaluate(u, v).unwrap());
     }
@@ -622,12 +927,23 @@ fn moved_bounding_box_holds_every_moved_sample() {
 fn line2_on_a_plane_still_traces_the_moved_edge() {
     // oracle: p(s) = (0,0) + s (1,2) on the plane at (1,2,3): S(p(2)) =
     // (3,6,3) -> Q1 -> (9,27,28). The p-curve object is not touched.
-    let line2 = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 2.0), range(0.0, 4.0)).unwrap();
+    let line2 = Line2::new(
+        Point2::new(0.0, 0.0),
+        Vector2::new(1.0, 2.0),
+        range(0.0, 4.0),
+    )
+    .unwrap();
     let before = line2;
     let p = plane([1.0, 2.0, 3.0]);
     let m = p.moved(&q1()).unwrap();
     let uv = line2.evaluate(2.0).unwrap();
-    assert_within(arr(m.evaluate(uv.u, uv.v).unwrap()), [9.0, 27.0, 28.0], 32.0, 60.0, "S(p(2))");
+    assert_within(
+        arr(m.evaluate(uv.u, uv.v).unwrap()),
+        [9.0, 27.0, 28.0],
+        32.0,
+        60.0,
+        "S(p(2))",
+    );
     assert_eq!(line2, before);
 }
 
@@ -635,27 +951,56 @@ fn line2_on_a_plane_still_traces_the_moved_edge() {
 fn circle2_on_a_plane_still_traces_the_moved_edge() {
     // oracle: Circle2 centre (2,3), start (4,0), CCW; p(0) = (6,3) on the
     // plane at (1,2,3) is S = (7,5,3) -> Q1 -> (37/3, 83/3, 77/3).
-    let c2 = Circle2::new(Point2::new(2.0, 3.0), Vector2::new(4.0, 0.0), Winding::CounterClockwise, ParameterRange::FULL_TURN).unwrap();
+    let c2 = Circle2::new(
+        Point2::new(2.0, 3.0),
+        Vector2::new(4.0, 0.0),
+        Winding::CounterClockwise,
+        ParameterRange::FULL_TURN,
+    )
+    .unwrap();
     let m = plane([1.0, 2.0, 3.0]).moved(&q1()).unwrap();
     let uv = c2.evaluate(0.0).unwrap();
-    assert_within(arr(m.evaluate(uv.u, uv.v).unwrap()), [37.0 / 3.0, 83.0 / 3.0, 77.0 / 3.0], 32.0, 60.0, "S(p(0))");
+    assert_within(
+        arr(m.evaluate(uv.u, uv.v).unwrap()),
+        [37.0 / 3.0, 83.0 / 3.0, 77.0 / 3.0],
+        32.0,
+        60.0,
+        "S(p(0))",
+    );
 }
 
 #[test]
 fn line2_on_a_cylinder_still_traces_the_moved_seam_edge() {
     // oracle: p(s) = (0,0) + s (0,1) on the origin cylinder, r=6: S(p(4)) =
     // (6,0,4) -> Q1 -> (46/3, 74/3, 86/3). Sampled across the sweep too.
-    let line2 = Line2::new(Point2::new(0.0, 0.0), Vector2::new(0.0, 1.0), range(0.0, 8.0)).unwrap();
+    let line2 = Line2::new(
+        Point2::new(0.0, 0.0),
+        Vector2::new(0.0, 1.0),
+        range(0.0, 8.0),
+    )
+    .unwrap();
     let c = cylinder_at_origin();
     let t = q1();
     let m = c.moved(&t).unwrap();
     let uv = line2.evaluate(4.0).unwrap();
-    assert_within(arr(m.evaluate(uv.u, uv.v).unwrap()), [46.0 / 3.0, 74.0 / 3.0, 86.0 / 3.0], 32.0, 60.0, "S(p(4))");
+    assert_within(
+        arr(m.evaluate(uv.u, uv.v).unwrap()),
+        [46.0 / 3.0, 74.0 / 3.0, 86.0 / 3.0],
+        32.0,
+        60.0,
+        "S(p(4))",
+    );
     for i in 0..=16 {
         let s = 8.0 * (i as f64) / 16.0;
         let uv = line2.evaluate(s).unwrap();
         let want = arr(t.apply_point(c.evaluate(uv.u, uv.v).unwrap()).unwrap());
-        assert_within(arr(m.evaluate(uv.u, uv.v).unwrap()), want, 32.0, 60.0 + s, "sweep");
+        assert_within(
+            arr(m.evaluate(uv.u, uv.v).unwrap()),
+            want,
+            32.0,
+            60.0 + s,
+            "sweep",
+        );
     }
 }
 
@@ -670,13 +1015,38 @@ fn moves_keep_micron_precision_at_a_kilometre() {
     for &place in &[0.0, 1e6] {
         for &shift in &sizes {
             for sign in [1.0, -1.0] {
-                let t = xf([sign * shift, -sign * shift, sign * shift], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
-                let p = Plane::new(std_frame([place, -place, place / 2.0]), range(-10.0, 10.0), range(-10.0, 10.0), tol()).unwrap();
-                let c = Cylinder::new(std_frame([place, -place, place / 2.0]), 6.0, ParameterRange::FULL_TURN, range(-10.0, 10.0), tol()).unwrap();
+                let t = xf(
+                    [sign * shift, -sign * shift, sign * shift],
+                    [1.0, 2.0, 3.0],
+                    [-3.0, 1.0, 0.5],
+                );
+                let p = Plane::new(
+                    std_frame([place, -place, place / 2.0]),
+                    range(-10.0, 10.0),
+                    range(-10.0, 10.0),
+                    tol(),
+                )
+                .unwrap();
+                let c = Cylinder::new(
+                    std_frame([place, -place, place / 2.0]),
+                    6.0,
+                    ParameterRange::FULL_TURN,
+                    range(-10.0, 10.0),
+                    tol(),
+                )
+                .unwrap();
                 let size = mag(arr(t.frame().origin())) + mag([place, place, place / 2.0]) + 30.0;
                 for (name, s, uvs) in [
-                    ("plane", Arc::new(p) as Shared, vec![(0.0, 0.0), (3.0, -6.0)]),
-                    ("cylinder", Arc::new(c) as Shared, vec![(0.0, 0.0), (1.0, 4.0)]),
+                    (
+                        "plane",
+                        Arc::new(p) as Shared,
+                        vec![(0.0, 0.0), (3.0, -6.0)],
+                    ),
+                    (
+                        "cylinder",
+                        Arc::new(c) as Shared,
+                        vec![(0.0, 0.0), (1.0, 4.0)],
+                    ),
                 ] {
                     let m = s.moved(&t).unwrap();
                     for (u, v) in uvs {
@@ -697,7 +1067,15 @@ fn moved_surface_is_not_rechecked_against_the_default_tolerance() {
     // refused under the default; it moves, with its domains bitwise intact.
     let fine = Tolerance::new(1e-8, 1e-11).unwrap();
     let p = Plane::new(std_frame([0.0; 3]), range(0.0, 1e-6), range(0.0, 1.0), fine).unwrap();
-    assert!(Plane::new(std_frame([0.0; 3]), range(0.0, 1e-6), range(0.0, 1.0), tol()).is_err());
+    assert!(
+        Plane::new(
+            std_frame([0.0; 3]),
+            range(0.0, 1e-6),
+            range(0.0, 1.0),
+            tol()
+        )
+        .is_err()
+    );
     let m = p.moved(&q1()).unwrap();
     assert_eq!(m.u_domain(), p.u_domain());
 }
