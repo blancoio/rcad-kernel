@@ -194,3 +194,81 @@ fn a_break_one_ulp_before_the_end_is_sampled_inside_its_span() {
     let pieces = surface.split_at_creases(0.1, &scale(), tol()).unwrap();
     assert_eq!(pieces.len(), 2);
 }
+
+/// `s` with `u` and `v` swapped: knots and degrees exchanged, control point
+/// `(i, j)` moved to `(j, i)`.
+fn transposed(s: &NurbsSurface) -> NurbsSurface {
+    let (nu, nv) = (
+        s.u_knots().control_point_count(),
+        s.v_knots().control_point_count(),
+    );
+    let at = |k: usize| (k % nu) * nv + k / nu;
+    NurbsSurface::new(
+        s.v_knots().clone(),
+        s.u_knots().clone(),
+        (0..nu * nv).map(|k| s.control_points()[at(k)]).collect(),
+        (0..nu * nv).map(|k| s.weights()[at(k)]).collect(),
+    )
+    .unwrap()
+}
+
+/// The same surface with its parameters swapped has the same creases, each on
+/// the other parameter, with the same angle and position bit for bit: the two
+/// normals change sign together, which leaves their angle as it was. The
+/// skipped count is the same too, so a collapsed side counts in either
+/// direction. Creases are listed `u` lines first, so the order changes.
+#[test]
+fn swapping_u_and_v_swaps_the_directions() {
+    let flip = |d| match d {
+        SurfaceDirection::U => SurfaceDirection::V,
+        SurfaceDirection::V => SurfaceDirection::U,
+    };
+    let bits = |c: &SurfaceCrease| {
+        (
+            c.direction,
+            c.parameter.to_bits(),
+            c.angle.to_bits(),
+            c.at.to_bits(),
+        )
+    };
+    let collapsed = {
+        let q = [[-1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 1.0]];
+        let points = q
+            .iter()
+            .flat_map(|p| [Point3::new(0.0, 0.0, 0.0), Point3::new(p[0], p[1], p[2])])
+            .collect();
+        NurbsSurface::new(
+            knots(1, &[0.0, 0.0, 1.0, 2.0, 2.0]),
+            knots(1, &[0.0, 0.0, 1.0, 1.0]),
+            points,
+            vec![1.0; 6],
+        )
+        .unwrap()
+    };
+    let folds = translational(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]],
+        [[0.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 2.0, 1.0]],
+    );
+    for (surface, angle, count, skipped) in [
+        (folds, FRAC_PI_4 - 1e-12, 2, 0),
+        (collapsed, FRAC_PI_2, 1, 1),
+    ] {
+        let found = find_surface_creases(&surface, angle, &scale(), tol()).unwrap();
+        let swapped = find_surface_creases(&transposed(&surface), angle, &scale(), tol()).unwrap();
+        assert_eq!((found.creases.len(), found.skipped), (count, skipped));
+        assert_eq!(swapped.skipped, found.skipped);
+        let mut expected: Vec<_> = found
+            .creases
+            .iter()
+            .map(|c| SurfaceCrease {
+                direction: flip(c.direction),
+                ..*c
+            })
+            .collect();
+        expected.sort_by_key(|c| c.direction == SurfaceDirection::V);
+        assert_eq!(
+            swapped.creases.iter().map(bits).collect::<Vec<_>>(),
+            expected.iter().map(bits).collect::<Vec<_>>()
+        );
+    }
+}
