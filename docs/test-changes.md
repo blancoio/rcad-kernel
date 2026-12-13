@@ -175,3 +175,11 @@ expects the point and derivatives of the same line. Its `derivatives` call
 returned `Overflow` only because the point failed first. No other assertion
 changed.
 
+## The kernel's own default reference direction — 2026-12-12
+
+`a_downward_axis_with_no_reference_direction_takes_x` in
+`crates/step/tests/import_placement.rs` is renamed `..._takes_minus_x` and
+expects -x, not +x, since the default is now the kernel's own rule (PR #94). The
+plane is the same; only its parameters turn. The other cases keep their
+expected frames, and only their comments change. A new test covers the point
+where the choice changes.

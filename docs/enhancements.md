@@ -489,3 +489,20 @@ seam edge, and parts with several loose gaps on one face.
 3. **Refuse a radius past the model range** by name.
 
 **Source.** Stress test of c8c4d0b.
+
+### The default reference direction is the kernel's own
+
+**Limit.** A placement that leaves out its reference direction gets one that
+the kernel picks. That is right for planes, cylinders and circles, whose shape
+does not depend on it. It would be wrong for an ellipse, or anything else that
+is not round about its axis.
+
+**When it matters.** When import gains ellipses or other such shapes.
+
+**Options**
+
+1. **Refuse an ellipse that leaves it out,** by name. Recommended until the
+   format's own default can be taken from a source whose terms allow it.
+2. **Use the format's default** once there is such a source.
+
+**Source.** PR #94.

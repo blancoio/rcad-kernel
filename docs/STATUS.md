@@ -27,13 +27,14 @@ stands is in [usage.md](usage.md).
   instances, and imports the bodies it exports, with p-curves worked out
   and gaps checked at a 1e-4 mm import tolerance. Import now accepts
   full-turn cylinders whose seam is off by rounding or a gap under the
-  tolerance, and placements with an omitted (`$`) axis or reference direction
+  tolerance, and placements with an omitted (`$`) axis or reference direction,
+  which gets the kernel's own default
 - [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
   briefs in docs/drafts/, not approved
 
 ## Latest numbers
 
-- 882 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 883 tests pass with `cargo test --all-features --workspace`, which CI runs.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
