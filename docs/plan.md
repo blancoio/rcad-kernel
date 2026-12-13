@@ -119,7 +119,7 @@ compatibility obligations. Split in two to keep each review small:
   through JSON. First end-to-end proof the stack composes.
   _Depends on: 11b._
 
-- [ ] **13. Construct a cylinder.**
+- [x] **13. Construct a cylinder.**
   Same, but exercising curved geometry: two planar caps, one cylindrical
   lateral face, circular edges, and the seam from task 5. This is the task
   that actually tests whether the `Surface` trait boundary holds up.

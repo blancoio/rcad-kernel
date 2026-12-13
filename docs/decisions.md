@@ -303,3 +303,10 @@ that the operators compose, not for a box primitive. Rejected: a public
 P-curves are worked out from the geometry (the face with the box on a
 halfedge's left), not read back from the operators. Rejected: taking each
 halfedge's face from the body, which would let a misplaced halfedge pass.
+
+## PR #36 — 2026-12-12
+
+The cylinder's rims are closed edges, one vertex each, made by closed MEFs;
+the side is the first face. Rejected: splitting each rim into two arcs at a
+second vertex, which avoids closed edges but doubles the rim edges, and the
+operators already handle closed edges.
