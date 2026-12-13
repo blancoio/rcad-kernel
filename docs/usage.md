@@ -226,6 +226,63 @@ assert!(gap < 1e-14);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## NURBS surfaces
+
+`NurbsSurface` is a rational tensor-product B-spline surface in model space,
+with its own knot vector in `u` and in `v`. Give it the two knot vectors, the
+control net and one strictly positive weight per control point. Point `(i, j)`
+is at index `i * nv + j`, so `v` runs fastest. Only the number of points is
+checked, so a net given with `u` and `v` exchanged is not noticed. Weights of
+any positive finite size work.
+
+It is a `Surface`: every distinct interior knot is a break, partials of any
+order up to 16 are available, and the bounding box is the box of the control
+points. `normal` is the unit vector along `S_u x S_v`. Where either partial is
+zero, or the two are nearly parallel, it fails with `UndefinedNormal`. That is
+a statement about the numbers, not a modelling decision: whether a face is
+degenerate within a tolerance is `checked_normal`.
+
+```rust
+use geometry::{Point3, Surface, Vector3};
+use nurbs::{KnotVector, NurbsSurface};
+
+// A quarter cylinder of radius 1 and height 2: a quarter circle in u,
+// a straight line in v.
+let u_knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let v_knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?;
+let w = std::f64::consts::FRAC_1_SQRT_2;
+let cylinder = NurbsSurface::new(
+    u_knots,
+    v_knots,
+    vec![
+        Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0),
+        Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 2.0),
+        Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 1.0, 2.0),
+    ],
+    vec![1.0, 1.0, w, w, 1.0, 1.0],
+)?;
+
+// The corners are control points, and the middle is on the cylinder.
+assert_eq!(cylinder.point_at(0.0, 1.0)?, Point3::new(1.0, 0.0, 2.0));
+let p = cylinder.point_at(0.5, 0.5)?;
+assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-15);
+assert!((p.z - 1.0).abs() < 1e-15);
+
+// The normal at u = 0 points away from the axis.
+let n = cylinder.normal(0.0, 0.5)?;
+assert!((n - Vector3::new(1.0, 0.0, 0.0)).length() < 1e-15);
+
+// S_v is the line's direction, 2 along z.
+let d = cylinder.derivatives(0.5, 0.5, 1)?;
+assert!((d.get(0, 1).unwrap() - Vector3::new(0.0, 0.0, 2.0)).length() < 1e-15);
+// Outside the domain it fails.
+assert!(cylinder.point_at(1.5, 0.0).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A `NurbsSurface` can be a face's surface in a `Body`. It has no record yet, so a
+body that holds one cannot be saved, and `export_body` cannot write it.
+
 ## Fitting
 
 `interpolate_curve` gives the curve of a chosen degree through every point, with

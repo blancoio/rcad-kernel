@@ -33,8 +33,8 @@ const BINOMIAL: [[f64; ORDERS]; ORDERS] = {
 };
 
 /// The largest sine of the angle between `S_u` and `S_v` for which the normal
-/// is undefined. Each partial is off by a few units in the last place, so
-/// below this no digit of the direction of `S_u x S_v` is sure.
+/// is undefined. Each partial is off by at least a few units in the last
+/// place, so below this no digit of the direction of `S_u x S_v` is sure.
 const PARALLEL_SINE: f64 = 16.0 * f64::EPSILON;
 
 /// A rational tensor-product B-spline surface in model space.
@@ -370,7 +370,8 @@ impl Surface for NurbsSurface {
     }
 
     /// The partials from `After` in each parameter, and from `Before` at that
-    /// parameter's end.
+    /// parameter's end. The point is the one that
+    /// [`evaluate`](Surface::evaluate) gives, to the bit, at every order.
     ///
     /// Checks `u`, `v` and then the order. Fails with
     /// [`GeometryError::Overflow`] if any partial of total order up to `order`,
@@ -387,7 +388,8 @@ impl Surface for NurbsSurface {
     }
 
     /// Checks `u` and its side, `v` and its side, and then the order.
-    /// Overflows as [`derivatives`](Surface::derivatives) does.
+    /// Overflows as [`derivatives`](Surface::derivatives) does, and gives the
+    /// same point.
     fn derivatives_from(
         &self,
         u: f64,
@@ -418,6 +420,12 @@ impl Surface for NurbsSurface {
     /// equal, and where the sine of the angle between them is at most
     /// `16 * f64::EPSILON`, since then no digit of the direction is sure.
     /// Before that it fails wherever `derivatives` does.
+    ///
+    /// The direction is only as good as `S_u` and `S_v`. Each loses digits
+    /// where the terms it is summed from cancel, most of all where one weight
+    /// far outweighs the others. Two parallel partials can then look as if they
+    /// were not, as on a surface whose points all lie on one line, and the
+    /// direction returned is noise.
     ///
     /// This says whether there is a direction to return, not whether a face is
     /// degenerate within a modelling tolerance. For that, use

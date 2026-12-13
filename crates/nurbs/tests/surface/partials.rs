@@ -255,6 +255,37 @@ fn partials_of_a_saddle_are_right_at_any_degrees() {
 }
 
 #[test]
+fn partials_past_the_eighth_are_right_at_high_degrees() {
+    // (u, v, u^12 v^11) as one polynomial piece: of the z coordinates only the
+    // last is not 0.
+    let (p, q) = (12, 11);
+    let z = |i, j| if (i, j) == (p, q) { 1.0 } else { 0.0 };
+    let points = (0..=p)
+        .flat_map(|i| (0..=q).map(move |j| (i, j)))
+        .map(|(i, j)| Point3::new(i as f64 / p as f64, j as f64 / q as f64, z(i, j)))
+        .collect();
+    let (ku, kv) = (piece(p, (0.0, 1.0)), piece(q, (0.0, 1.0)));
+    let s = NurbsSurface::new(ku, kv, points, vec![1.0; (p + 1) * (q + 1)]).unwrap();
+    // The k-th derivative of t^n at t, and at 1, where it is largest.
+    let power = |n: usize, k: usize, t: f64| {
+        if k > n {
+            return (0.0, 0.0);
+        }
+        let most = factorial(n) / factorial(n - k);
+        (most * t.powi((n - k) as i32), most)
+    };
+    for (u, v) in [(0.75, 0.625), (0.3, 0.4), (1.0, 1.0), (0.0, 0.9)] {
+        let d = s.derivatives(u, v, MAX_DERIVATIVE_ORDER).unwrap();
+        for (i, j) in orders(MAX_DERIVATIVE_ORDER) {
+            let ((a, most_a), (b, most_b)) = (power(p, i, u), power(q, j, v));
+            let off = (get(&d, i, j).z - a * b).abs();
+            let limit = 1e-13 * most_a * most_b;
+            assert!(off <= limit, "({i}, {j}) at ({u}, {v}): {off:e}, {limit:e}");
+        }
+    }
+}
+
+#[test]
 fn the_point_is_the_same_at_every_order_and_side() {
     let s = net(1.0, 1.0);
     for u in [0.0, 0.4, 0.75, 1.5] {
