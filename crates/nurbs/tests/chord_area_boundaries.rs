@@ -57,7 +57,7 @@ fn pow2(e: i32) -> f64 {
 fn uniform_clamped(degree: usize, spans: usize) -> Vec<f64> {
     let mut knots = vec![0.0; degree + 1];
     knots.extend((1..spans).map(|i| i as f64));
-    knots.extend(std::iter::repeat(spans as f64).take(degree + 1));
+    knots.extend(std::iter::repeat_n(spans as f64, degree + 1));
     knots
 }
 

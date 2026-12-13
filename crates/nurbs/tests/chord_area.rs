@@ -36,9 +36,9 @@ fn pts(raw: &[(f64, f64)]) -> Vec<Point2> {
 fn clamped(degree: usize, interior: &[(f64, usize)], end: f64) -> Vec<f64> {
     let mut knots = vec![0.0; degree + 1];
     for &(k, times) in interior {
-        knots.extend(std::iter::repeat(k).take(times));
+        knots.extend(std::iter::repeat_n(k, times));
     }
-    knots.extend(std::iter::repeat(end).take(degree + 1));
+    knots.extend(std::iter::repeat_n(end, degree + 1));
     knots
 }
 
@@ -692,4 +692,3 @@ fn the_bound_is_within_2_to_the_6_of_the_measured_error() {
         );
     }
 }
-

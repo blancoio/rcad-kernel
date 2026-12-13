@@ -693,6 +693,30 @@ first. It stays banded.
 
 ## NURBS
 
+### The bound of a spline's chord area grows with its cuts
+
+**Limit.** `NurbsCurve2::chord_area` of a curve with several spans cuts it into
+Bézier pieces in `f64`, and carries a bound for each cut through. The cuts
+round at the size of the points, a few ulps each, so the bound of a spline
+with many spans or a high degree is much larger than that of one piece, whose
+arithmetic is done in double-double and bounded to a few ulps of the area. A
+sliver of area a few ulps of the size of the curve, on a spline with several
+spans, is refused (`LoopTooThin` in a loop) where one piece would be judged.
+
+**When it matters.** A thin loop of a multi-span spline p-curve.
+
+**Options**
+
+1. **Do the cuts in double-double** as well, which brings the bound to the
+   size of the single-piece bound for the cuts. Recommended if such a loop is
+   refused in practice. One function in `crates/nurbs/src/chord_area.rs`
+   (`insert_point`).
+2. **Leave it.** The refusal is safe.
+
+**Cost.** Small for option 1: the point and its error become double-doubles.
+
+**Source.** PR #N (S8, part 3).
+
 ### A tighter box for NURBS curves and surfaces
 
 **Limit.** `NurbsCurve::bounding_box` is the box of the control points. It

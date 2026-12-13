@@ -74,6 +74,7 @@
 
 mod analytic;
 mod angle_map;
+mod chord_area;
 mod crease;
 mod curve;
 mod curve2;

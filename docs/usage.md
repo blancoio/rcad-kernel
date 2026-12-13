@@ -406,6 +406,34 @@ assert_eq!(pcurve.point_at(0.5)?, Point2::new(1.0, 1.0));
 A curve with a zero or negative weight, or the wrong number of points, is
 refused with a `NurbsError`.
 
+`NurbsCurve2::chord_area()` is the signed area between a p-curve and the
+straight line from its end back to its start, as a `geometry::SignedArea`:
+positive if the curve runs anticlockwise about its chord. It cuts the curve
+into Bézier pieces and adds the polygon through their joints to each piece's
+area, which for a polynomial piece (all weights equal) it works out in closed
+form in double-double arithmetic, so the bound on rounding is a few ulps of
+the area for a single piece. The bound covers the arithmetic on the stored
+points and knots, and the rounding of the cuts, not `evaluate`. It fails with
+`NurbsError::Overflow` if the area is too large for an `f64`. For now a curve
+whose weights are not all equal fails with `NurbsError::WeightsTooFarApart`.
+
+```rust
+use geometry::{Point2, Winding};
+use nurbs::{KnotVector, NurbsCurve2};
+
+// The parabola from (0, 0) to (2, 0) with control point (1, 2) encloses
+// 4/3 with its chord, and runs clockwise about it.
+let pcurve = NurbsCurve2::new(
+    KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 2.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let area = pcurve.chord_area()?;
+assert!((area.value() + 4.0 / 3.0).abs() <= area.bound());
+assert_eq!(area.winding(), Some(Winding::Clockwise));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
 `validate()` skips the winding of a loop with a NURBS p-curve (see
 [Checking a body](#checking-a-body)). Both have records, so a body that holds
