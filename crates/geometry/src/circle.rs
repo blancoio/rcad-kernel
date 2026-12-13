@@ -1,7 +1,8 @@
 use crate::parameter_range::check_extent;
 use crate::{BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, ParameterRange};
-use crate::{CurveRecord, Point3, Vector3};
+use crate::{Point3, Vector3};
 use numeric::Tolerance;
+use std::any::Any;
 use std::f64::consts::{PI, TAU};
 
 /// A circle or an arc of one,
@@ -44,11 +45,13 @@ impl Circle {
         })
     }
 
-    pub(crate) fn frame(&self) -> &Frame {
+    /// The frame whose origin is the centre and whose z axis is the normal.
+    pub fn frame(&self) -> &Frame {
         &self.frame
     }
 
-    pub(crate) fn radius(&self) -> f64 {
+    /// The radius.
+    pub fn radius(&self) -> f64 {
         self.radius
     }
 
@@ -84,12 +87,8 @@ pub(crate) fn unit_circle_derivative(angle: f64, k: usize) -> (f64, f64) {
 }
 
 impl Curve for Circle {
-    fn record(&self) -> Option<CurveRecord> {
-        Some(CurveRecord::Circle {
-            frame: (&self.frame).into(),
-            radius: self.radius,
-            domain: self.domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn domain(&self) -> ParameterRange {

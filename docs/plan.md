@@ -336,7 +336,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
   rejected options. Task 23a does the move.
   _Depends on: phase 1._
 
-- [ ] **23a. Move records to a `records` crate.** _Decision._
+- [x] **23a. Move records to a `records` crate.** _Decision._
   - New crate `records`, over `geometry`, holding `CurveRecord`,
     `SurfaceRecord`, `Curve2Record`, `RangeRecord` and `FrameRecord`, their
     `build`, and the `serde` feature.

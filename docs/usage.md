@@ -187,7 +187,7 @@ records the cases where it does.
 ## Saving and loading
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each
-curve and surface as a geometry record. `Body::from_record(&record, ids,
+curve and surface as a record from the `records` crate. `Body::from_record(&record, ids,
 tolerance)` rebuilds the body with the same IDs and checks its structure.
 
 ```rust
@@ -210,8 +210,9 @@ through the constructor. Lines and frames normalize their directions there,
 so one that is not along an axis can come back with its last bit changed,
 and again on each reload. Compare such geometry within tolerance.
 
-Only the shapes listed above have records. A body that uses another `Curve`
-or `Surface` cannot be saved, and `record()` fails with
+Only the shapes listed above have records: `records` recognises a shape by
+downcasting it through `as_any()`, and a shape it does not know has none.
+A body that uses another `Curve`, `Curve2` or `Surface` cannot be saved, and `record()` fails with
 `TopologyError::NoGeometryRecord`.
 
 ## Examples

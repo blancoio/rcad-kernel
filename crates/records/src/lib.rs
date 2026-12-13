@@ -1,5 +1,10 @@
 //! Records: plain data naming a shape, for saving and loading geometry.
 //!
+//! This crate sits above `geometry`, so a shape cannot name its own record.
+//! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
+//! through `as_any()` to the types this crate knows. A shape it does not
+//! know has no record.
+//!
 //! A record holds what the shape's constructor takes, not what the shape
 //! stores, so building one goes through that constructor and its checks.
 //! Nothing is checked when a record is made or read; everything is checked
@@ -7,7 +12,7 @@
 //! as [`Line`]'s direction, come back equal within tolerance rather than bit
 //! for bit.
 
-use crate::{
+use geometry::{
     Circle, Circle2, Curve, Curve2, Cylinder, Frame, GeometryError, Line, Line2, ParameterRange,
     Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
@@ -80,6 +85,24 @@ pub enum CurveRecord {
 }
 
 impl CurveRecord {
+    /// The record of `curve`, or `None` for a curve this crate does not know.
+    pub fn of(curve: &dyn Curve) -> Option<Self> {
+        let any = curve.as_any();
+        if let Some(line) = any.downcast_ref::<Line>() {
+            return Some(Self::Line {
+                origin: line.origin(),
+                direction: line.direction(),
+                domain: line.domain().into(),
+            });
+        }
+        let circle = any.downcast_ref::<Circle>()?;
+        Some(Self::Circle {
+            frame: circle.frame().into(),
+            radius: circle.radius(),
+            domain: circle.domain().into(),
+        })
+    }
+
     /// The curve this record names. Fails as its constructor would.
     pub fn build(
         &self,
@@ -122,6 +145,26 @@ pub enum SurfaceRecord {
 }
 
 impl SurfaceRecord {
+    /// The record of `surface`, or `None` for a surface this crate does not
+    /// know.
+    pub fn of(surface: &dyn Surface) -> Option<Self> {
+        let any = surface.as_any();
+        if let Some(plane) = any.downcast_ref::<Plane>() {
+            return Some(Self::Plane {
+                frame: plane.frame().into(),
+                u_domain: plane.u_domain().into(),
+                v_domain: plane.v_domain().into(),
+            });
+        }
+        let cylinder = any.downcast_ref::<Cylinder>()?;
+        Some(Self::Cylinder {
+            frame: cylinder.frame().into(),
+            radius: cylinder.radius(),
+            u_domain: cylinder.u_domain().into(),
+            v_domain: cylinder.v_domain().into(),
+        })
+    }
+
     /// The surface this record names. Fails as its constructor would.
     pub fn build(
         &self,
@@ -171,6 +214,26 @@ pub enum Curve2Record {
 }
 
 impl Curve2Record {
+    /// The record of `curve`, or `None` for a p-curve this crate does not
+    /// know.
+    pub fn of(curve: &dyn Curve2) -> Option<Self> {
+        let any = curve.as_any();
+        if let Some(line) = any.downcast_ref::<Line2>() {
+            return Some(Self::Line2 {
+                origin: line.origin(),
+                velocity: line.velocity(),
+                domain: line.domain().into(),
+            });
+        }
+        let circle = any.downcast_ref::<Circle2>()?;
+        Some(Self::Circle2 {
+            centre: circle.centre(),
+            start: circle.start(),
+            winding: circle.winding(),
+            domain: circle.domain().into(),
+        })
+    }
+
     /// The p-curve this record names. Fails as its constructor would.
     pub fn build(&self) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
         Ok(match *self {

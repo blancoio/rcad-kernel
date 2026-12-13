@@ -372,6 +372,10 @@ impl Kinked {
 }
 
 impl Curve for Kinked {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         range(0.0, 2.0)
     }

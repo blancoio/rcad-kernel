@@ -1,8 +1,6 @@
-use crate::{
-    BoundingBox, Curve, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3,
-    Vector3,
-};
+use crate::{BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
+use std::any::Any;
 
 /// A straight segment, `C(u) = origin + u * direction`.
 ///
@@ -15,6 +13,16 @@ pub struct Line {
 }
 
 impl Line {
+    /// The point at `u = 0`.
+    pub fn origin(&self) -> Point3 {
+        self.origin
+    }
+
+    /// The unit vector the line runs along.
+    pub fn direction(&self) -> Vector3 {
+        self.direction
+    }
+
     /// The part of the line through `origin` along `direction` that `domain`
     /// covers. `direction` is normalized, so its length does not scale the
     /// parameter.
@@ -71,12 +79,8 @@ impl Line {
 }
 
 impl Curve for Line {
-    fn record(&self) -> Option<CurveRecord> {
-        Some(CurveRecord::Line {
-            origin: self.origin,
-            direction: self.direction,
-            domain: self.domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn domain(&self) -> ParameterRange {

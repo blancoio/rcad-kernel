@@ -1,7 +1,6 @@
 use crate::circle::unit_circle_derivative;
-use crate::{
-    Curve2, Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Vector2,
-};
+use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use std::any::Any;
 
 /// Which way a curve turns in parameter space, seen with `u` to the right and
 /// `v` up.
@@ -27,6 +26,26 @@ pub struct Circle2 {
 }
 
 impl Circle2 {
+    /// The centre.
+    pub fn centre(&self) -> Point2 {
+        self.centre
+    }
+
+    /// The vector from the centre to the point at `t = 0`.
+    pub fn start(&self) -> Vector2 {
+        self.start
+    }
+
+    /// Which way the circle turns as `t` grows.
+    pub fn winding(&self) -> Winding {
+        // `new` turned the winding into `quarter`; this reads it back.
+        if self.quarter == Vector2::new(-self.start.v, self.start.u) {
+            Winding::CounterClockwise
+        } else {
+            Winding::Clockwise
+        }
+    }
+
     /// `start` is the vector from `centre` to the point at `t = 0`, so its
     /// length is the radius. `domain` need not contain 0.
     ///
@@ -66,19 +85,8 @@ impl Circle2 {
 }
 
 impl Curve2 for Circle2 {
-    fn record(&self) -> Option<Curve2Record> {
-        // `new` turned the winding into `quarter`; this reads it back.
-        let winding = if self.quarter == Vector2::new(-self.start.v, self.start.u) {
-            Winding::CounterClockwise
-        } else {
-            Winding::Clockwise
-        };
-        Some(Curve2Record::Circle2 {
-            centre: self.centre,
-            start: self.start,
-            winding,
-            domain: self.domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn domain(&self) -> ParameterRange {

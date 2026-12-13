@@ -11,6 +11,7 @@ use geometry::{
     Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
+use records::CurveRecord;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use topology::{
@@ -265,9 +266,7 @@ fn check_cylinder(body: &Body, spec: &Spec) {
         .edges()
         .iter()
         .find(|(_, edge)| {
-            edge.curve()
-                .record()
-                .is_some_and(|r| matches!(r, geometry::CurveRecord::Line { .. }))
+            CurveRecord::of(edge.curve()).is_some_and(|r| matches!(r, CurveRecord::Line { .. }))
         })
         .map(|(_, edge)| edge.halfedge())
         .unwrap();

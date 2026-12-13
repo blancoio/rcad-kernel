@@ -10,9 +10,7 @@ numeric.workspace = true
 serde = { version = "1", features = ["derive"], optional = true }
 
 [features]
-# Lets records be saved and loaded. Off by default, so the kernel builds with
-# no third-party code unless a caller asks for it.
+# Lets the value types (points, vectors, `Winding`) be saved and loaded, for
+# the `records` crate. Off by default, so the kernel builds with no
+# third-party code unless a caller asks for it.
 serde = ["dep:serde"]
-
-[dev-dependencies]
-serde_json = { version = "1", features = ["float_roundtrip"] }

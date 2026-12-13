@@ -86,6 +86,10 @@ impl Poly {
 }
 
 impl Curve for Poly {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
@@ -117,6 +121,10 @@ impl Curve for Poly {
 struct Poly2(Poly);
 
 impl Curve2 for Poly2 {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         self.0.domain
     }
@@ -143,6 +151,10 @@ impl Curve2 for Poly2 {
 struct Corner;
 
 impl Curve for Corner {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         range(0.0, 2.0)
     }

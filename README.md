@@ -142,18 +142,19 @@ starts:
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
-    topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
-    numeric --> geometry --> topology
+    records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape"]
+    topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
+    numeric --> geometry --> records --> topology
 ```
 
 | Crate | Holds |
 |---|---|
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
-| [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
+| [`records`](crates/records) | The saved form of each curve, surface and p-curve |
+| [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 
-Planned crates: `nurbs`, `fit` and `records` (phase 3), `step` (STEP track),
-then
+Planned crates: `nurbs` and `fit` (phase 3), `step` (STEP track), then
 `kernel` and `tessellate`.
 
 ## Roadmap

@@ -13,6 +13,10 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 struct Helix;
 
 impl Curve for Helix {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, TAU).unwrap()
     }
@@ -40,6 +44,10 @@ impl Curve for Helix {
 struct Cone;
 
 impl Surface for Cone {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn u_domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, TAU).unwrap()
     }

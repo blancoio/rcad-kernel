@@ -1,8 +1,9 @@
 use crate::{
     BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Surface,
-    SurfaceDerivatives, SurfaceRecord, Vector3,
+    SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
+use std::any::Any;
 
 /// The lateral surface of a circular cylinder, or a strip of it,
 /// `S(u, v) = C(u) + v * z_axis` where `C` is the [`Circle`] of the same
@@ -27,6 +28,17 @@ pub struct Cylinder {
 }
 
 impl Cylinder {
+    /// The frame whose z axis is the cylinder's axis, with its origin on the
+    /// section at `v = 0`.
+    pub fn frame(&self) -> &Frame {
+        self.section.frame()
+    }
+
+    /// The radius.
+    pub fn radius(&self) -> f64 {
+        self.section.radius()
+    }
+
     /// The part of the cylinder about the frame's z axis that the domains
     /// cover; [`ParameterRange::FULL_TURN`] in `u` to go all the way round.
     ///
@@ -53,13 +65,8 @@ impl Cylinder {
 }
 
 impl Surface for Cylinder {
-    fn record(&self) -> Option<SurfaceRecord> {
-        Some(SurfaceRecord::Cylinder {
-            frame: self.section.frame().into(),
-            radius: self.section.radius(),
-            u_domain: self.section.domain().into(),
-            v_domain: self.v_domain.into(),
-        })
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 
     fn u_domain(&self) -> ParameterRange {
