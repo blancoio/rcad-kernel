@@ -56,7 +56,12 @@ fn two_skew_lines_agree_with_the_closed_form_on_an_11_by_11_grid() {
     for u in spaced(1.0, 3.0, 10) {
         for v in spaced(0.0, 1.0, 10) {
             let got = s.surface.point_at(u, v).unwrap();
-            assert_point(got, skew_closed_form(u, v), rounding(4.0), &format!("({u}, {v})"));
+            assert_point(
+                got,
+                skew_closed_form(u, v),
+                rounding(4.0),
+                &format!("({u}, {v})"),
+            );
         }
     }
 }
@@ -71,13 +76,28 @@ fn two_parallel_coplanar_lines_give_a_flat_strip() {
         for v in spaced(0.0, 1.0, 10) {
             let t = (u - 1.0) / 2.0;
             let got = s.surface.point_at(u, v).unwrap();
-            assert_point(got, [4.0 * t, 2.0 * v, 0.0], rounding(4.0), &format!("({u}, {v})"));
+            assert_point(
+                got,
+                [4.0 * t, 2.0 * v, 0.0],
+                rounding(4.0),
+                &format!("({u}, {v})"),
+            );
             assert_eq!(got.z, 0.0, "flat at ({u}, {v})");
         }
     }
     // oracle "strip": S(1.5, 0.5) = (1, 1, 0); S(2.5, 0.25) = (3, 0.5, 0).
-    assert_point(s.surface.point_at(1.5, 0.5).unwrap(), [1.0, 1.0, 0.0], rounding(4.0), "strip");
-    assert_point(s.surface.point_at(2.5, 0.25).unwrap(), [3.0, 0.5, 0.0], rounding(4.0), "strip");
+    assert_point(
+        s.surface.point_at(1.5, 0.5).unwrap(),
+        [1.0, 1.0, 0.0],
+        rounding(4.0),
+        "strip",
+    );
+    assert_point(
+        s.surface.point_at(2.5, 0.25).unwrap(),
+        [3.0, 0.5, 0.0],
+        rounding(4.0),
+        "strip",
+    );
 }
 
 #[test]
@@ -136,8 +156,18 @@ fn assert_cone(
             // Distance from the axis: r1 + (r2 - r1) v; height h1 + (h2 - h1) v.
             let want_r = r1 + (r2 - r1) * v;
             let want_z = h1 + (h2 - h1) * v;
-            assert_near(radial(point), want_r, 1e-12 * r1.max(r2), &format!("{what} radius ({u}, {v})"));
-            assert_near(point.z, want_z, rounding(size), &format!("{what} height ({u}, {v})"));
+            assert_near(
+                radial(point),
+                want_r,
+                1e-12 * r1.max(r2),
+                &format!("{what} radius ({u}, {v})"),
+            );
+            assert_near(
+                point.z,
+                want_z,
+                rounding(size),
+                &format!("{what} height ({u}, {v})"),
+            );
         }
     }
 }
@@ -185,8 +215,16 @@ fn the_surface_is_degree_one_in_v_over_zero_to_one_and_has_the_first_curves_u() 
     let (a, b) = skew_lines();
     let s = ruled(&a, &b, tolerance()).unwrap();
     assert_eq!(s.surface.v_degree(), 1);
-    assert_bits_eq(s.surface.v_knots().as_slice(), &[0.0, 0.0, 1.0, 1.0], "v knots");
-    assert_eq!(s.surface.u_domain(), a.domain(), "u runs over the first curve's domain");
+    assert_bits_eq(
+        s.surface.v_knots().as_slice(),
+        &[0.0, 0.0, 1.0, 1.0],
+        "v knots",
+    );
+    assert_eq!(
+        s.surface.u_domain(),
+        a.domain(),
+        "u runs over the first curve's domain"
+    );
     assert_bits_eq(
         s.surface.u_knots().as_slice(),
         s.first.curve.knots().as_slice(),
@@ -210,15 +248,32 @@ fn the_net_rows_are_the_compatible_curves_bit_for_bit() {
     assert_eq!(points.len(), 2 * n);
     assert_eq!(weights.len(), 2 * n);
     for i in 0..n {
-        let (pa, pb) = (s.first.curve.control_points()[i], s.second.curve.control_points()[i]);
-        assert_bits_eq(&[points[2 * i].x, points[2 * i].y, points[2 * i].z], &[pa.x, pa.y, pa.z], "A row");
+        let (pa, pb) = (
+            s.first.curve.control_points()[i],
+            s.second.curve.control_points()[i],
+        );
         assert_bits_eq(
-            &[points[2 * i + 1].x, points[2 * i + 1].y, points[2 * i + 1].z],
+            &[points[2 * i].x, points[2 * i].y, points[2 * i].z],
+            &[pa.x, pa.y, pa.z],
+            "A row",
+        );
+        assert_bits_eq(
+            &[
+                points[2 * i + 1].x,
+                points[2 * i + 1].y,
+                points[2 * i + 1].z,
+            ],
             &[pb.x, pb.y, pb.z],
             "B row",
         );
-        assert_eq!(weights[2 * i].to_bits(), s.first.curve.weights()[i].to_bits());
-        assert_eq!(weights[2 * i + 1].to_bits(), s.second.curve.weights()[i].to_bits());
+        assert_eq!(
+            weights[2 * i].to_bits(),
+            s.first.curve.weights()[i].to_bits()
+        );
+        assert_eq!(
+            weights[2 * i + 1].to_bits(),
+            s.second.curve.weights()[i].to_bits()
+        );
     }
 }
 
@@ -245,7 +300,10 @@ fn curves_of_different_degree_and_knots_give_the_higher_degree_in_u() {
 // ---- properties ------------------------------------------------------------
 
 fn along(s: &construct::RuledSurface, u: f64) -> [Point3; 2] {
-    [s.surface.point_at(u, 0.0).unwrap(), s.surface.point_at(u, 1.0).unwrap()]
+    [
+        s.surface.point_at(u, 0.0).unwrap(),
+        s.surface.point_at(u, 1.0).unwrap(),
+    ]
 }
 
 #[test]
@@ -270,7 +328,10 @@ fn every_ruling_is_a_straight_segment_even_for_rational_input() {
         for v in spaced(0.0, 1.0, 20) {
             let point = s.surface.point_at(t, v).unwrap();
             let off = (point - start).cross(d).length() / length;
-            assert!(off <= rounding(size), "u {t}, v {v}: {off:e} off the ruling");
+            assert!(
+                off <= rounding(size),
+                "u {t}, v {v}: {off:e} off the ruling"
+            );
         }
     }
 }
@@ -326,7 +387,10 @@ fn swapping_the_curves_swaps_the_rows_bit_for_bit_when_the_domains_agree() {
                 "swapped row",
             );
         }
-        assert_eq!(ab.surface.weights()[2 * i].to_bits(), ba.surface.weights()[2 * i + 1].to_bits());
+        assert_eq!(
+            ab.surface.weights()[2 * i].to_bits(),
+            ba.surface.weights()[2 * i + 1].to_bits()
+        );
     }
     // As point sets: S_ba(u, v) = S_ab(u, 1 - v).
     let u = ab.surface.u_domain();
@@ -374,11 +438,19 @@ fn unequal_end_weights_are_refused_and_name_the_curve() {
     let bad = line_with_end_weights(1.0, 2.0);
     assert_eq!(
         ruled(&good, &bad, tolerance()).unwrap_err(),
-        ConstructError::UnequalEndWeights { index: 1, first: 1.0, last: 2.0 }
+        ConstructError::UnequalEndWeights {
+            index: 1,
+            first: 1.0,
+            last: 2.0
+        }
     );
     assert_eq!(
         ruled(&bad, &good, tolerance()).unwrap_err(),
-        ConstructError::UnequalEndWeights { index: 0, first: 1.0, last: 2.0 }
+        ConstructError::UnequalEndWeights {
+            index: 0,
+            first: 1.0,
+            last: 2.0
+        }
     );
 }
 
@@ -393,6 +465,10 @@ fn the_errors_come_in_the_order_make_compatible_gives_them() {
     );
     assert_eq!(
         ruled(&open_bad, &closed, tolerance()).unwrap_err(),
-        ConstructError::UnequalEndWeights { index: 0, first: 1.0, last: 3.0 }
+        ConstructError::UnequalEndWeights {
+            index: 0,
+            first: 1.0,
+            last: 3.0
+        }
     );
 }
