@@ -67,6 +67,26 @@ fn the_radius_at_v_is_radius_plus_v_times_tan() {
 }
 
 #[test]
+fn the_slope_is_tan_of_the_half_angle_bit_for_bit() {
+    // At 3/4 the slope `tan` and `sin / cos` round to the same f64, so the
+    // test above cannot tell them apart. At 0.81 rad they differ by an ulp.
+    let a = 0.81_f64;
+    assert_ne!(
+        a.tan(),
+        a.sin() / a.cos(),
+        "precondition: the slopes differ"
+    );
+    let c = cone(world_frame(), 1.0, a, FULL, range(0.0, 3.0));
+    let mut told_apart = false;
+    for v in [0.5, 1.0, 2.0, 2.7, 3.0] {
+        let expected = 1.0 + v * a.tan();
+        told_apart |= expected != 1.0 + v * (a.sin() / a.cos());
+        assert_eq!(c.radius_at(v), Ok(expected), "v = {v}");
+    }
+    assert!(told_apart, "precondition: some v tells the slopes apart");
+}
+
+#[test]
 fn the_radius_at_v_is_refused_outside_the_domain() {
     // v = 0 is not in [1, 2].
     let c = cone(world_frame(), 2.0, three_four(), FULL, range(1.0, 2.0));
