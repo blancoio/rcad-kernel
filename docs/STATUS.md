@@ -173,7 +173,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 - `construct`: `PathFrames`, `FrameRule`, `frenet_frame`, `fixed_direction_frame`
   and `double_reflection` are new, with `FrameError` and the constants
-  `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. Nothing else changed.
+  `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. `Profile`,
+  `ProfileCurve`, `ProfileEdge`, `ProfileLoop`, `LoopIndex` and
+  `PLANARITY_FRACTION` are new, and `ConstructError` gains `InvalidCreaseAngle`,
+  `EmptyLoop`, `Gap`, `Crease`, `NoPlane` and `NotPlanar`. Nothing else changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains
