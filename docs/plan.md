@@ -431,7 +431,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### `fit`
 
-- [ ] **30. Crate, parameters and solver.** _Decisions._
+- [x] **30. Crate, parameters and solver.** _Decisions._
   - **`FitTolerance`,** its own type. Rejected: reusing `Tolerance`, since fit
     error and coincidence are different concerns.
   - **Parameterization:** a caller-chosen exponent `a` in `[0, 1]`, with

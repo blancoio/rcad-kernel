@@ -114,6 +114,50 @@ same way as `coincident`: a filter, then exact arithmetic.
 
 **Source.** PR #69.
 
+## Fitting
+
+### A rank check that can miss ill-conditioning
+
+**Limit.** The solver's rank check compares the smallest `|R_ii|` with the
+largest. That ratio is never below `1 / cond(A)`, but it can be far above
+it: some triangular matrices have a ratio near 1 and a condition number
+that grows exponentially with their size. So a system can pass the check
+and still be solved inaccurately.
+
+**When it matters.** When a fit passes the check but its coefficients are
+wrong, most likely with many columns and data that barely meets the
+Schoenberg-Whitney condition. B-spline matrices built from well-spread data
+have not shown it.
+
+**Options**
+
+1. **An incremental condition estimate** on `R` (Bischof, 1990), at
+   `O(columns * bandwidth)`, checked against the same threshold.
+   Recommended: it keeps the band and the row-by-row solver.
+2. **Column pivoting**, which makes the diagonal ratio a reliable estimate
+   but breaks the band and the row-by-row scheme.
+3. **Singular values of `R`**: exact, but dense and `O(columns^3)`.
+
+**Source.** Task 30.
+
+### Input the solver and parameters refuse
+
+- **Rows in order.** `BandedLeastSquares` takes rows in order of their first
+  column, which is how a B-spline fit with sorted parameters produces them.
+  Unsorted rows would have to be sorted by the caller.
+- **Repeated points.** A point equal to the one before it is an error for
+  every parameterization. An option to drop repeats would need to say which
+  of the caller's indices survive.
+- **No minimum-norm solution.** A rank-deficient system is an error. A fit
+  that wants to carry on (for example, by fixing a free control point)
+  would need column pivoting or regularisation.
+- **Fit tolerance and model tolerance.** `FitTolerance` is not compared with
+  the model's `Tolerance`. A fit tolerance tighter than the model's linear
+  tolerance cannot be told apart from coincidence and might be refused once
+  fits build edges.
+
+**Source.** Task 30.
+
 ## NURBS
 
 ### A tighter box for NURBS curves

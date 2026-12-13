@@ -148,8 +148,10 @@ flowchart LR
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
+    fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
     numeric --> geometry --> topology
-    geometry --> nurbs
+    geometry --> nurbs --> fit
+    geometry --> fit
 ```
 
 | Crate | Holds |
@@ -157,9 +159,10 @@ flowchart LR
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation and derivatives |
+| [`fit`](crates/fit) 🚧 | Fitting splines to points: parameters, the least-squares solver and its checks |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
 
-Planned crates: `fit` and `records` (phase 3), `step` (STEP track),
+Planned crates: `records` (phase 3), `step` (STEP track),
 then
 `kernel` and `tessellate`.
 

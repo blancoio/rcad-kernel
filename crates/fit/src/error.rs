@@ -1,0 +1,132 @@
+use std::fmt;
+
+/// Error returned by fallible operations in the `fit` crate.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FitError {
+    /// A fit tolerance was zero, negative, NaN or infinite.
+    InvalidTolerance { distance: f64 },
+    /// A parameterization exponent was outside `[0, 1]`, or NaN.
+    InvalidExponent { exponent: f64 },
+    /// Fewer than two points were given.
+    TooFewPoints { count: usize },
+    /// A point had a NaN or infinite coordinate.
+    NonFinitePoint { index: usize },
+    /// A point equalled the one before it.
+    RepeatedPoint { index: usize },
+    /// A parameter came out equal to the one before it although the points
+    /// differ: the step was lost to rounding beside the total.
+    CoincidentParameters { index: usize },
+    /// A distance or a sum of distances was not finite although every point
+    /// was.
+    Overflow,
+    /// A least-squares system had no columns or a zero bandwidth.
+    InvalidShape { columns: usize, bandwidth: usize },
+    /// A row was empty or wider than the bandwidth.
+    InvalidRowWidth {
+        row: usize,
+        width: usize,
+        bandwidth: usize,
+    },
+    /// A row reached past the last column.
+    RowOutOfBounds {
+        row: usize,
+        first: usize,
+        width: usize,
+        columns: usize,
+    },
+    /// A row started at an earlier column than the row before it.
+    RowsOutOfOrder {
+        row: usize,
+        first: usize,
+        previous: usize,
+    },
+    /// A row's values or right-hand side held a NaN or infinity.
+    NonFiniteRow { row: usize },
+    /// The smallest `|R_ii|` over the largest was below
+    /// [`RANK_RATIO_MIN`](crate::RANK_RATIO_MIN); `column` holds the
+    /// smallest.
+    RankDeficient { ratio: f64, column: usize },
+    /// A parameter was smaller than the one before it.
+    ParametersNotSorted { index: usize },
+    /// A parameter was outside the knot vector's domain, or NaN.
+    ParameterOutOfDomain { index: usize, parameter: f64 },
+    /// The Schoenberg-Whitney condition fails: basis function `basis` has no
+    /// parameter of its own inside its support.
+    SchoenbergWhitney { basis: usize },
+}
+
+impl fmt::Display for FitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidTolerance { distance } => {
+                write!(
+                    f,
+                    "fit tolerance {distance} is not a positive finite distance"
+                )
+            }
+            Self::InvalidExponent { exponent } => {
+                write!(f, "parameterization exponent {exponent} is not in [0, 1]")
+            }
+            Self::TooFewPoints { count } => {
+                write!(f, "{count} points are too few; at least 2 are needed")
+            }
+            Self::NonFinitePoint { index } => {
+                write!(f, "point {index} has a coordinate that is not finite")
+            }
+            Self::RepeatedPoint { index } => {
+                write!(f, "point {index} equals the point before it")
+            }
+            Self::CoincidentParameters { index } => write!(
+                f,
+                "parameter {index} equals the one before it: the step was lost to rounding"
+            ),
+            Self::Overflow => write!(f, "a distance was not finite"),
+            Self::InvalidShape { columns, bandwidth } => write!(
+                f,
+                "a system needs at least one column and a bandwidth of at least 1, \
+                 not {columns} columns and bandwidth {bandwidth}"
+            ),
+            Self::InvalidRowWidth {
+                row,
+                width,
+                bandwidth,
+            } => write!(f, "row {row} has {width} values; it needs 1 to {bandwidth}"),
+            Self::RowOutOfBounds {
+                row,
+                first,
+                width,
+                columns,
+            } => write!(
+                f,
+                "row {row} starts at column {first} with {width} values, past the last of {columns} columns"
+            ),
+            Self::RowsOutOfOrder {
+                row,
+                first,
+                previous,
+            } => write!(
+                f,
+                "row {row} starts at column {first}, before the previous row's {previous}"
+            ),
+            Self::NonFiniteRow { row } => write!(f, "row {row} holds a value that is not finite"),
+            Self::RankDeficient { ratio, column } => write!(
+                f,
+                "the system is nearly singular: min |R_ii| / max |R_ii| is {ratio}, \
+                 smallest at column {column}"
+            ),
+            Self::ParametersNotSorted { index } => {
+                write!(f, "parameter {index} is smaller than the one before it")
+            }
+            Self::ParameterOutOfDomain { index, parameter } => write!(
+                f,
+                "parameter {index} is {parameter}, outside the knots' domain"
+            ),
+            Self::SchoenbergWhitney { basis } => write!(
+                f,
+                "basis function {basis} has no parameter of its own inside its support"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for FitError {}
