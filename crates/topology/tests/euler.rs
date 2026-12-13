@@ -113,7 +113,7 @@ fn check(body: &Body) {
                 LoopBoundary::HalfEdges(first) => {
                     for halfedge in cycle(body, first) {
                         let parent = body.halfedges().get(halfedge).unwrap().parent_loop();
-                        assert_eq!(parent, bound);
+                        assert_eq!(parent, Some(bound));
                         assert!(reached.insert(halfedge), "in two loops");
                     }
                 }
@@ -288,7 +288,7 @@ fn each_side_of_an_edge_keeps_its_own_pcurve() {
         .unwrap();
     check(&body);
     for (halfedge, u) in [(up, TAU), (twin(&body, up), 0.0)] {
-        let pcurve = body.halfedges().get(halfedge).unwrap().pcurve();
+        let pcurve = body.halfedges().get(halfedge).unwrap().pcurve().unwrap();
         assert_eq!(pcurve.evaluate(1.0), Ok(Point2::new(u, 1.0)));
     }
 }
@@ -532,7 +532,7 @@ fn shape(body: &Body) -> Vec<String> {
 }
 
 fn pcurve_start(body: &Body, halfedge: Handle<HalfEdge>) -> Point2 {
-    let pcurve = body.halfedges().get(halfedge).unwrap().pcurve();
+    let pcurve = body.halfedges().get(halfedge).unwrap().pcurve().unwrap();
     pcurve.evaluate(pcurve.domain().start()).unwrap()
 }
 
@@ -583,7 +583,11 @@ fn split(body: &mut Body, from: Corner, to: Corner) -> Handle<HalfEdge> {
 }
 
 fn loop_of(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<Loop> {
-    body.halfedges().get(halfedge).unwrap().parent_loop()
+    body.halfedges()
+        .get(halfedge)
+        .unwrap()
+        .parent_loop()
+        .unwrap()
 }
 
 fn face_of(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<Face> {
@@ -1093,7 +1097,7 @@ fn random_sequences_of_all_operators_keep_every_invariant() {
         }
         let separating = |body: &Body| {
             let mut all = body.halfedges().iter();
-            all.find(|(_, h)| loop_of(body, h.twin()) != h.parent_loop())
+            all.find(|(_, h)| Some(loop_of(body, h.twin())) != h.parent_loop())
                 .map(|(h, _)| h)
         };
         while let Some(halfedge) = separating(&body) {

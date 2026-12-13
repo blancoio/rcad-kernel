@@ -1,4 +1,4 @@
-> Note (2026-12-12): phase 1 and phase 2 are done, and tasks 21 and 23 of phase 3 are done. The snapshot below, and its Q1 (which chose a two-valued field on `Face`: now `Face::same_sense`), are from before that. See docs/STATUS.md.
+> Note (2026-12-12): phase 1 and phase 2 are done, and in phase 3 tasks 21 to 26, 23a and 30 are done. The snapshot below, and its Q1 (which chose a two-valued field on `Face`: now `Face::same_sense`), are from before that. See docs/STATUS.md.
 
 # Planning brief: phase 3 (NURBS and fitting)
 

@@ -1,7 +1,8 @@
 # Possible enhancements
 
 Things that work today but could be better, and limits we know about. None of
-these is a task yet. An item becomes a task only when the owner adds it to
+these is a task yet, except where an entry says that plan.md has a task that
+covers it. An item becomes a task only when the owner adds it to
 [plan.md](plan.md), and one that changes the design needs a
 [design.md](design.md) change first.
 
@@ -47,15 +48,38 @@ a body meant to be a solid has a gap.
 means changes to design.md, the Euler operators, `validate()` and the record
 format.
 
+**Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
+add free halfedges, their operators and a body kind, B5 and B6 read and write
+open shells with boundary edges, and B7 replaces the STEP export rule below.
+B1 is done: a halfedge's type can hold no face, but nothing can make one yet.
+The rest is not done.
+
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
 
+### `kill_edge_vertex` on the face side of an open edge has no name of its own
+
+**Limit.** With a free twin, `kill_edge_vertex` on the face-side halfedge fails
+with `VertexHasOtherEdges` or `ClosedEdge`, which do not say that the edge is on
+an open boundary. `make_edge_vertex` at a face-side corner of such an edge works.
+Neither was designed for open boundaries.
+
+**When it matters.** When B3 adds operators on boundaries.
+
+**Options**
+
+1. **Decide in B3** whether those cases need names of their own. Recommended.
+2. **Keep the current errors.**
+
+**Source.** PR #120.
+
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. It also skips p-curves with no record, and lone
-vertices.
+and circular p-curves. It also skips loops with a NURBS
+p-curve, even a straight one, loops with a p-curve that has no record, and
+lone vertices.
 
 **When it matters.** On faces whose loops mix lines and arcs, such as a slot.
 
@@ -64,13 +88,16 @@ form for arcs. The sign needs care where arcs nearly cancel.
 
 **Source.** PRs #72 and #73.
 
+**Plan.** Task S8 in plan.md, not done yet.
+
 ### Self-intersecting loops
 
 **Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer
 for a bow-tie loop, but the answer means nothing.
 
 **Option.** A separate check that a loop does not cross itself. That needs
-segment intersection, which phase 3 brings.
+segment intersection, which phase 5 brings. S3 in plan.md leaves the check
+out for that reason.
 
 **Source.** Stress test of the phase 2 freeze, against PR #75.
 
@@ -104,6 +131,70 @@ cap the vertices per grid cell in `from_record` and refuse the record.
 
 **Source.** Stress test of the topology freeze (coincidence speed fix).
 
+### No test body has a hole right through it
+
+**Limit.** `test-bodies` builds a block with a blind hole, not a through hole.
+Every Euler operator keeps a shell's genus, and a through hole has genus 1.
+
+**When it matters.** When a test needs a solid of genus 1 built by operators.
+
+**Option.** Add it once the genus operator exists (P4-20 in plan.md).
+
+**Source.** Task S2.
+
+## Geometry
+
+### The curvature mismatch is a sampled maximum
+
+**Limit.** `curvature_mismatch` looks at sample points only.
+- A peak between samples is missed.
+- A path that crosses a break and comes back within 1/64 of a stretch is not cut there.
+- Breaks closer together than 1e-10 times the larger end of the domain are not told apart.
+
+**When it matters.** When a loft (P4-15) must prove G2 and not only show it.
+
+**Options**
+
+1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
+2. **A bound from Bezier pieces.** It works for splines only.
+
+**Source.** PR #134.
+
+### A curvature jump where breaks nearly line up
+
+**Limit.** `curvature_mismatch` can report a jump that is only there over a sliver.
+- If two surfaces have the same jump at places slightly apart, the sliver between them is a piece of its own and shows the whole jump. A jump from 1 to 9 placed 1e-9 apart gives 8.
+- If a path crosses a break in `u` and one in `v` between about 1e-12 and 1e-10 apart, the short piece between them can be read from a neighbouring patch that the path does not enter.
+
+Both make the result too large, not too small.
+
+**When it matters.** For imported or fitted surfaces whose knots agree only to a tolerance.
+
+**Options**
+
+1. **Leave it,** and look at the parameter that is reported. Recommended until a case turns up.
+2. **Ignore pieces shorter than the linear tolerance** in model space. It also hides a real narrow span.
+
+**Source.** PR #134.
+
+### Rounding in a small curvature
+
+**Limit.** The error of a curvature is about 2e-16 times the size of the second partials over the first squared, not 2e-16 times the curvature. Measured on nearly flat bicubic patches, the error in 1/mm is:
+
+| Patch size | At the origin | 1 m away | 1 km away |
+|---|---|---|---|
+| 0.01 mm | 2e-13 | 5e-8 | 5e-5 |
+| 1 mm | 2e-15 | 5e-12 | 5e-9 |
+| 100 mm | 2e-17 | 5e-16 | 4e-13 |
+
+It is about the same for a true curvature from 0 to 1e-3. It comes from rounding of the stored control points and the partials, so a better formula would not remove it.
+
+**When it matters.** When a mismatch is compared with a limit below these numbers: tiny faces far from the origin.
+
+**Option.** Choose the limit with the size and position in mind, or move the body near the origin.
+
+**Source.** PR #134.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
@@ -115,14 +206,27 @@ accepted" branch. For a small shape far from the origin, rounding of the
 position dominates the derivative limit, so the check is only about 1e-6
 relative there.
 
-**When it matters.** For very small features, or small features far from the
-origin, in shape tests.
+The derivative limit can also be too tight, and report a fault on a right
+shape. It allows for rounding by the size of the point, not of the terms that
+add up to it. On a thin rotated plane that passes near the origin, with its
+frame's origin far along it, large terms cancel to a small point. A face of a
+rotated 1000 x 10000 x 5.6e-5 mm block with a corner at the origin is reported
+2.1e-5 off where 1.6e-7 is allowed. The same plane passes with its frame's
+origin at the origin, or 1000 mm away from it.
 
-**Option.** Scale the normal check's limit to the shape, as the derivative
-check does. For offset shapes, also test them centred at the origin, as the
-wrong-derivative tests already do.
+**When it matters.** For very small features, small features far from the
+origin, or thin rotated faces that pass near it, in shape tests.
 
-**Source.** PR #85.
+**Options**
+
+1. **Scale each limit to what it measures.** Recommended: the normal check's
+   to the shape, as the derivative check does, and the derivative check's
+   rounding to the largest term of the point, not the point alone.
+2. **Choose where shapes are tested.** Test offset shapes centred at the
+   origin as well, as the wrong-derivative tests already do, and thin planes
+   with their frame's origin at the origin.
+
+**Source.** PR #85. Stress test of 88de55b.
 
 ### An exact extent predicate
 
@@ -177,6 +281,36 @@ have not shown it.
 rank-deficient systems: about 13 in 160k random cases, with ratios from
 1.3e-12 to 8.9e-10, all just above the 1e-12 threshold.
 
+### Interpolating very uneven parameters
+
+**Limit.** Interpolation is an error (`NotInterpolated`) when the control points
+grow so far past the data that rounding alone misses a point by more than 1e-12 of
+the data's size. Two parameters much closer together than their values do this,
+and so does a high degree.
+
+**When it matters.** When real data has nearly repeated points. In 18,000 random
+walks with centripetal parameters and degree 2, 3 or 5, none was refused.
+
+**Options**
+
+1. **Fit by least squares** with fewer control points. `approximate_curve` (task 32) chooses them, but it fits to a tolerance and does not interpolate.
+2. **Refine the solution** once, with the residual in higher precision.
+
+**Source.** Task 31.
+
+### An end with a derivative but no position
+
+**Limit.** A fit can fix an end's position, or its position and derivatives. It
+can't fix a derivative and leave the position free.
+
+**When it matters.** When noisy data has a known direction at an end but no known
+end point.
+
+**Option.** Write the second control point in terms of the first, and solve for the
+first. It stays banded.
+
+**Source.** Task 31.
+
 ### Input the solver and parameters refuse
 
 - **Rows in order.** `BandedLeastSquares` takes rows in order of their first
@@ -192,18 +326,136 @@ rank-deficient systems: about 13 in 160k random cases, with ratios from
   the model's `Tolerance`. A fit tolerance tighter than the model's linear
   tolerance cannot be told apart from coincidence and might be refused once
   fits build edges.
+- **Parameters near the smallest `f64`.** Ten parameters one subnormal step apart
+  (`i * 5e-324`) are refused with `Overflow`, because a basis value over so short
+  a span is not finite. The error is right but does not say that the span is the
+  cause.
 
 **Source.** Task 30.
 
+### Approximation adds one knot at a time, at data parameters only
+
+**Limit.** Each pass adds one knot and fits again, so a curve that needs `k` knots is fitted `k` times, and the time grows about with the square of the rows when many knots are needed: 0.39 s, 1.6 s and 6.8 s for 1000, 2000 and 4000 noisy rows at degree 1 with no limit on knots. Every knot is a data parameter, so the knots are not placed where an optimiser would put them. A true corner in the data at degree 2 or more is made by many knots, where one knot repeated `degree` times would be exact; to a tolerance far under the spacing of the data it can be out of reach (degree 2, spacing 1/400: 1.4e-4).
+
+**When it matters.** For thousands of rows with a loose budget, or for data with sharp corners at a high degree.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Insert a knot in every span over the tolerance at once.** Fewer passes, at the cost of more knots.
+3. **Repeat a knot** at a corner that is found, which needs a rule for finding one.
+
+**Source.** PR #130.
+
+### One tolerance for all points
+
+**Limit.** The tolerance is one number for the whole fit. There is none for a single point, or one at each end.
+
+**When it matters.** When some points are known to be more exact than others, such as a data point that a neighbouring edge shares.
+
+**Option.** A weight or tolerance for each point, which the stopping test and the least squares would both have to take.
+
+**Source.** PR #130.
+
+### The bound between points measures the data's polyline
+
+**Limit.** `curve_sag_bound` compares the curve with the straight lines between the data points, not with the shape the data came from. A curve fitted to a coarse sampling of a bulge passes it while the source is far away. The bound is also not tight: about twice the true distance at degree 2, 4/3 at degree 3 and 6/5 at degree 5 on a smooth curve through close data.
+
+**When it matters.** When the data is sampled coarsely compared with the source's curvature. S7 (the p-curve fit) has its own bound on the source's error.
+
+**Options**
+
+1. **Leave it,** and add the source's own distance to its chords where it is known. Recommended.
+2. **Make the bound tighter,** by cutting each piece again, at the cost of more work.
+
+**Source.** PR #131.
+
+### An error in one set of a shared fit does not name the set
+
+**Limit.** A fault in the data of one set (a non-finite point, parameters out of order, too many derivatives) is returned without the set's index. Only `DomainMismatch` names one. A set with too few rows for the shared knots stops all the curves with `SchoenbergWhitney`, and the error does not say which set it was.
+
+**When it matters.** For a loft with many sections, where the caller has to find the one at fault.
+
+**Options**
+
+1. **Leave it.** The caller fits each set alone to find it. Recommended.
+2. **A wrapper error holding the set's index and the error,** at the cost of a larger error type that is no longer `Copy`.
+
+**Source.** PR #132.
+
+### A fitted surface has free boundaries
+
+**Limit.** `least_squares_surface` fixes no corner, edge or tangent. The surface is near the grid's boundary and not on it, so two surfaces fitted to grids that share a line of points do not share an edge.
+
+**When it matters.** When a fitted surface has to meet another face, or pass through its corners.
+
+**Options**
+
+1. **Leave it.** Lofts take their boundaries from curves. Recommended until a caller needs more.
+2. **Fit the four boundary curves first** with fixed ends, then the inside with them held. Each step splits into the two directions, but the result is not the nearest surface of all that have those corners.
+3. **The whole system with constraints,** which needs a sparse solver.
+
+**Source.** PR #138.
+
+### Surface approximation makes two fits for each knot
+
+**Limit.** Each step fits the whole surface twice, with one more knot in `u` and one more in `v`, and keeps one. A diagonal ridge to 1e-3 at degree 3, about 17 interior knots each way, takes 0.25 s for 101 by 101 points and 1.7 s for 201 by 201. The choice looks one knot ahead, so the knots are not the fewest possible, and a feature that runs diagonally takes many knots in both directions. The largest residual can rise with a knot, and a stop reports the last fit. Where two choices tie exactly, rounding decides between them.
+
+**When it matters.** For grids of hundreds of points each way that need many knots.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Keep one direction's factorisation** while the other is tried, since only one changes.
+3. **Add several knots in a step.** Fewer passes, at the cost of more knots.
+
+**Source.** PR #139.
+
+### No bound on a fitted surface between the grid points
+
+**Limit.** `approximate_surface` is within its tolerance at the grid points. Between them nothing is promised. On one smooth surface sampled 21 by 21 the distance to the source stayed under the tolerance, but that is a measurement.
+
+**When it matters.** When the grid is coarse, or the tolerance has to hold everywhere.
+
+**Option.** The control points of each Bezier patch against the bilinear patch of the four grid points around it, as `curve_sag_bound` does with segments.
+
+**Source.** PR #139.
+
+### Parameters from distances can fit badly
+
+**Limit.** Parameters are worked out from the distances between points, and know nothing of the shape. Where the spacing is very uneven the fit can be poor with no warning. Data that is exactly a quadratic surface, with 25 lines spaced geometrically, is missed by 0.065 with centripetal parameters and fitted exactly with its own. A fit on given knots does not report a miss; `approximate_surface` does.
+
+**When it matters.** For data with strongly uneven spacing whose own parameters are not known.
+
+**Options**
+
+1. **Leave it.** A caller who knows the parameters gives them. Recommended.
+2. **Correct the parameters** by projecting each point on the fit and fitting again (Hoschek, 1988), at the cost of several fits.
+
+**Source.** PR #140, case S1 of `crates/fit/tests/corpus_hard_inputs.rs`.
+
+### A fitted surface does not keep a pole
+
+**Limit.** Where one side of a grid is one point, the fit leaves the control points of that side a little apart. On three quarters of a cap they differ by 1.8e-3, the surface misses the data by 0.036, and it runs just past the pole, so the normal there is defined and points into the sphere.
+
+**When it matters.** For any grid with a pole or a tip, once a face is built on the surface.
+
+**Options**
+
+1. **Leave it** until phase 4 decides how a collapsed side is represented. Recommended.
+2. **Hold the side at the point** when all its points are equal, which is a fixed boundary.
+
+**Source.** PR #140, case S2 of `crates/fit/tests/corpus_hard_inputs.rs`.
+
 ## NURBS
 
-### A tighter box for NURBS curves
+### A tighter box for NURBS curves and surfaces
 
 **Limit.** `NurbsCurve::bounding_box` is the box of the control points. It
 always holds the curve, since weights are positive, but can be much larger
 than the curve: a control point pulled far out by a small weight (an arc
-near half a turn) stretches it. `NurbsCurve2` has no box at all, as `Curve2`
-asks for none.
+near half a turn) stretches it. `NurbsSurface` has the same limit. `NurbsCurve2`
+has no box at all, as `Curve2` asks for none.
 
 **When it matters.** When boxes start to prune intersection or proximity
 searches, which phase 3 does not yet do.
@@ -211,12 +463,13 @@ searches, which phase 3 does not yet do.
 **Options**
 
 1. **Split at the knots into Bezier pieces** and take the union of their
-   control boxes. Recommended once knot insertion exists (task 26).
+   control boxes. Recommended. Task 26 has what it needs for
+   curves, and PR #128 for surfaces.
 2. **Subdivide** each piece until its box is within a tolerance of the curve.
 3. **Solve for the extremes** of each coordinate, the roots of a polynomial
    per span: exact, but needs a polynomial root finder.
 
-**Cost.** Option 1 is a few lines over task 26's knot insertion.
+**Cost.** Option 1 is a few lines over task 26's splitting.
 
 **Source.** PR #88 (task 25).
 
@@ -232,7 +485,8 @@ and something iterates over its breaks.
 
 **Option.** Knot removal (The NURBS Book, ch. 5) at import or after fitting,
 within a tolerance, rather than a smoothness test inside `breaks()`, which
-would make the break list depend on a tolerance.
+would make the break list depend on a tolerance. P4-3 in plan.md writes knot
+removal; nothing calls it after import or fitting yet.
 
 **Source.** PR #88 (task 25).
 
@@ -282,6 +536,8 @@ double-double arithmetic.
 - **Control points about 2^970 times apart,** with weights near the bottom and
   top of the range: the larger point's small share is dropped.
 
+`NurbsSurface` points have the same three corners.
+
 **When it matters.** Not for modelling: the first is an ulp of the parameter,
 and the others need coordinates, weights or parameters far outside the model
 range.
@@ -297,38 +553,109 @@ range.
 
 **Source.** Stress test of 28f4e6a.
 
-### Derivatives where the weights that count are negligible
+### Derivatives where one weight dominates
 
-**Limit.** `NurbsCurve` and `NurbsCurve2` return `Overflow` for derivatives at a
-parameter where the weighted sum of basis functions is under 2^-969 (about
-2e-292) of the largest weight acting on the span, though the exact derivative
-may be an ordinary number. Near that limit and past it:
-- **High orders can be wrong, without an error.** Each order divides by the
-  span's length, so over a long span the small weights' part can underflow while
-  the weight sum does not. Degree 8, a span of 1e6 and weights of 1 and 3e-292
-  give 0 for an order 7 derivative of about 1e-33, and an error of 5e-6 in order
-  6. At degrees 12 to 25 and a span of 1e6 it starts at weights about 250
-  decades apart; a span of 100 showed none.
-- **A very short span can overflow.** With knots 1e-198 apart, orders 2 and up
-  return `Overflow`, and order 1 can come back as 0, though the exact values are
-  finite.
-- **The limit is an ulp wide.** A sum of exactly 2^-969 can round to just under
-  it, and is then refused.
+**Limit.** A derivative is worked out to within rounding of the terms that are
+summed for it, not of itself. Where one weight far outweighs the rest, the curve
+is almost still and the terms nearly cancel, so a tiny derivative can have few
+right digits. If the terms are over about 2^1075, `NurbsCurve`, `NurbsCurve2` and
+`NurbsSurface` return `Overflow`, though the exact derivative may be finite. `NurbsSurface`
+takes its partials relative to the control point with the largest share, which
+removes most of this. Points around 1e-300 apart are a corner of their own: with
+uneven weights the ordinary numbers underflow, and a first derivative or partial
+can come out as exactly 0.
 
-**When it matters.** Only for weights more than about 250 decades apart in one
-span, or knots about 1e-198 apart, which no modelling operation makes. A hostile
-or broken file could.
+**When it matters.** For relative accuracy of derivatives that are negligible
+beside the curve's size over its span. Weights a modelling operation makes lose
+only a few digits.
 
 **Options**
 
 1. **Leave it.** Recommended.
-2. **Carry the sums with a wide exponent,** as de Boor's step now does, which
-   fixes all three. The recurrence subtracts, so it also needs care with
-   cancellation.
-3. **Refuse earlier,** by checking each order for underflow. Cheaper, but it
-   refuses some derivatives that are right today.
+2. **Take the points relative to the point at `u`,** not the first control
+   point, which removes most of the cancellation but changes the bits of
+   ordinary results.
 
-**Source.** Stress tests of c8c4d0b and 28f4e6a.
+**Source.** PR #99.
+
+### A normal at a collapsed side or a pole
+
+**Limit.** `NurbsSurface::normal` is `UndefinedNormal` wherever `S_u` or `S_v` is exactly zero, and where the sine of the angle between them is 16 EPSILON or less. A sphere's pole has a normal as a limit, but at a general collapsed side the limit differs with the direction of approach.
+
+**When it matters.** A loft whose end is a point, or a revolved profile that reaches the axis.
+
+**Options**
+
+1. **Leave it,** and let the caller step in from the pole. Recommended.
+2. **Take the limit from higher partials** where it is the same from every direction, and refuse the rest.
+
+**Source.** PR #121.
+
+### Normals where a partial has lost its digits
+
+**Limit.** The guard of 16 EPSILON assumes that each first partial is right to a
+few units in the last place. Where the terms of one cancel, it has lost more
+digits, and `normal` can return a direction that is noise. That happens with one
+weight far above the rest, and on a net whose points all lie on one line, where
+the exact partials are parallel and the rounded ones are not quite.
+
+**When it matters.** For surfaces that are degenerate, and for weights that an ordinary modelling operation does not make. `checked_normal` with a tolerance is the way to find such a place.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Scale the guard by the size of the terms** summed for each partial.
+
+**Source.** PR #121.
+
+### The shape checks reject a right surface whose partial is zero along a line
+
+**Limit.** The finite-difference check in `surface_fault` compares a partial with a difference of lower ones. Where a partial is exactly zero along a whole line, such as `S_uv` along the equator of a sphere patch, the difference holds only rounding, and the check calls a right answer wrong. `NurbsSurface`'s tests use a patch that starts above the equator for this reason.
+
+**When it matters.** For a test of any surface with such a line.
+
+**Options**
+
+1. **Leave it,** and pick test surfaces without one. Recommended.
+2. **Scale the rounding bound by the size of the terms** the difference is made from.
+
+**Source.** PR #121.
+
+### Strict order of the angle map at neighbouring values
+
+**Limit.** `AngleMap` increases, but only to rounding. Between two adjacent `f64` values the computed map sometimes steps back: 0.2% of 2.3 million pairs tried. The error against the exact map stays under 1.3 EPSILON of the angle's size (at least 1).
+
+**When it matters.** Only to a caller that relies on strict order between adjacent values, for example a root finder bracketing at the last digit.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Clamp each result to its neighbour's,** which costs a second evaluation per call.
+
+**Source.** PR #123.
+
+### A tilted arc refused for its corner
+
+**Limit.** The distance from the plane is tested at the control points. A corner of an arc is up to `sqrt(2)` times as far out as the arc itself, so a tilted arc whose points are all within the tolerance can be refused.
+
+**When it matters.** For an imported circle tilted off its plane by nearly the tolerance. Not for modelling.
+
+**Options**
+
+1. **Leave it,** and let the caller pass a looser `Tolerance`. Recommended.
+2. **Measure the curve itself,** a closed form per shape, to accept the exact band.
+
+**Source.** PR #124.
+
+### Surfaces cannot be split or restricted
+
+**Limit.** A surface takes knots and gives its curves at a constant parameter, but cannot be split, restricted to a range, or made from unclamped knots. A curve can do all three.
+
+**When it matters.** When an operation wants a smaller surface for a trimmed face, or a file has a surface with unclamped knots.
+
+**Option.** The curve operations of task 26, in each direction. The weights must be scaled over the whole net, as for insertion.
+
+**Source.** PR #128.
 
 ## STEP
 
@@ -379,6 +706,9 @@ Boolean between them (phase 5).
 
 **Cost.** Option 1 changes the entity types, the records and `validate()`.
 
+**Plan.** T1 and T2 in plan.md store and check it, and T3 sets it on import. None
+is done yet.
+
 **Source.** PR #89 (task 37).
 
 ### What import accepts beyond the exporter's output
@@ -399,7 +729,7 @@ built.
 
 **Option.** Add each form with a file that needs it and a test for it, as
 the corpus grows. Converting units is a scale on every length read, in
-`import/model.rs`.
+`import/model.rs`; X2 in plan.md is that task, and is not done yet.
 
 **Source.** PR #89 (task 37).
 
@@ -485,6 +815,62 @@ which no current operation makes on purpose.
 
 **Source.** Stress test of aa7f2c2.
 
+### Short edges the exporter writes and import refuses
+
+**Limit.** The kernel accepts an edge longer than its own tolerance, 1e-5 mm,
+and `export_body` writes it. `import_body` at its default tolerance refuses a
+line shorter than 1e-4 mm ("extent ... is zero within tolerance"); one of
+exactly 1e-4 mm is read. So a valid block 5e-5 mm thick does not read back.
+With the kernel's tolerance in `ImportOptions` it does.
+
+**When it matters.** For bodies with edges between 1e-5 and 1e-4 mm, such as
+slivers left by an operation.
+
+**Options**
+
+1. **Document it** on `export_body` and `ImportOptions`: read a file this
+   kernel wrote at the kernel's tolerance. Recommended, since it works today.
+2. **Let the caller ask import to use the file's own uncertainty** when it is
+   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
+   this only for a larger one.
+3. **Refuse such a body at export.** This would stop files that other systems
+   may read.
+
+**Cost.** Small for any option. Test an edge at, just under and just over
+1e-4 mm.
+
+**Source.** Stress test of 88de55b.
+
+### An arc with the wrong sense is accepted
+
+**Limit.** An `EDGE_CURVE` on a circle whose `same_sense` is wrong names the
+other arc between the same two vertices. For a line, import sees that the
+vertices run against it. For an arc both choices fit, so import can accept the
+wrong one. On a half-cylinder, changing the top arc's `.T.` to `.F.` puts that
+arc on the wrong side, and `validate()` passes. The bottom arc's is refused,
+for the winding of the side face.
+
+**When it matters.** For files from other systems that get this flag wrong on
+part of a circle.
+
+**Options**
+
+1. **Wait for the planned checks** (S3 and S8 in plan.md), and have import run
+   them. Recommended. Either would catch the half-cylinder:
+   - S3b, on the side face: the p-curves do not meet. The loop ends a full
+     turn in `u` from where it starts.
+   - S8a, on the top face: its loop of a line and an arc runs the wrong way
+     round.
+
+   S3a would not: the p-curve is made from the wrong arc, so the two agree.
+2. **Check in import alone** that each loop on a cylinder closes in `u`. This
+   is less work, but repeats part of S3b and does not cover planes.
+
+**Cost.** Option 1 adds a call in import and a test with this file, once
+either task is done.
+
+**Source.** Stress test of 88de55b.
+
 ### Plane origins far from the face
 
 **Limit.** A plane whose placement origin is very far along the plane (about
@@ -532,8 +918,12 @@ seam edge, and parts with several loose gaps on one face.
 1. **Add the missing seam** to a band with two rims on import. Recommended
    first, since such files are valid STEP.
 2. **Check each p-curve against its edge curve** after import, with the
-   geometric validity check once there is one, which bounds the total gap.
+   geometric validity check (S3 in plan.md, not done yet), which bounds the
+   total gap.
 3. **Refuse a radius past the model range** by name.
+
+PR #100 tests that a hole is moved by a whole turn when it should be. The hole
+close to the seam line is still open.
 
 **Source.** Stress test of c8c4d0b.
 
@@ -553,3 +943,15 @@ is not round about its axis.
 2. **Use the format's default** once there is such a source.
 
 **Source.** PR #94.
+
+### Splines in STEP
+
+**Limit.** Export refuses a body with a `NurbsCurve` edge or a `NurbsSurface`
+face, and import refuses spline entities. A body with only spline p-curves
+exports, since p-curves are not written.
+
+**When it matters.** As soon as a body has a fitted or lofted edge.
+
+**Plan.** Tasks S4 to S6 in plan.md, not done yet.
+
+**Source.** PR #126 and PR #129.

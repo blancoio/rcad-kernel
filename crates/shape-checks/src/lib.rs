@@ -170,6 +170,16 @@ fn side_in(piece: ParameterRange, u: f64) -> Side {
     }
 }
 
+/// The side before `u`, except at the start of `domain`, which nothing in the
+/// domain is before.
+fn before_in(domain: ParameterRange, u: f64) -> Side {
+    if u > domain.start() {
+        Side::Before
+    } else {
+        Side::After
+    }
+}
+
 /// Just outside, and a whole domain length outside: where a periodic shape
 /// that wrapped its parameter instead of rejecting it would succeed.
 fn outside(range: ParameterRange) -> [f64; 7] {
@@ -589,18 +599,8 @@ fn check_surface_breaks(
         places.extend((0..=SAMPLES).map(|i| (at(u_domain, f64::from(i) / f64::from(SAMPLES)), b)));
     }
     for (u, v) in places {
-        let (ue, ve) = (u == u_domain.end(), v == v_domain.end());
-        let sides = |before: bool| {
-            let pick = |end: bool| {
-                if before || end {
-                    Side::Before
-                } else {
-                    Side::After
-                }
-            };
-            (pick(ue), pick(ve))
-        };
-        let (b, a) = (sides(true), sides(false));
+        let b = (before_in(u_domain, u), before_in(v_domain, v));
+        let a = (side_in(u_domain, u), side_in(v_domain, v));
         let before = shape(s.derivatives_from(u, v, 0, b.0, b.1), || {
             "break".to_string()
         })?;

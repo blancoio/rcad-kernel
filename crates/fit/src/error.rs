@@ -1,3 +1,5 @@
+use crate::{Direction, ParameterFault, StopReason};
+use nurbs::NurbsError;
 use std::fmt;
 
 /// Error returned by fallible operations in the `fit` crate.
@@ -16,8 +18,7 @@ pub enum FitError {
     /// A parameter came out equal to the one before it although the points
     /// differ: the step was lost to rounding beside the total.
     CoincidentParameters { index: usize },
-    /// A distance or a sum of distances was not finite although every point
-    /// was.
+    /// A result was not finite although every input was.
     Overflow,
     /// A least-squares system had no columns or a zero bandwidth.
     InvalidShape { columns: usize, bandwidth: usize },
@@ -56,6 +57,96 @@ pub enum FitError {
     /// The Schoenberg-Whitney condition fails: basis function `basis` has no
     /// parameter of its own inside its support.
     SchoenbergWhitney { basis: usize },
+    /// There was not one point for each parameter.
+    PointCountMismatch { parameters: usize, points: usize },
+    /// More derivatives were prescribed at one end than the degree allows.
+    TooManyDerivatives { count: usize, max: usize },
+    /// The two ends together fix more control points than there are.
+    TooManyEndConditions { count: usize, max: usize },
+    /// What is prescribed at the start had a NaN or infinite coordinate: the
+    /// position for order 0, otherwise the derivative of that order.
+    NonFiniteStart { order: usize },
+    /// As [`NonFiniteStart`](Self::NonFiniteStart), at the end.
+    NonFiniteEnd { order: usize },
+    /// The knots or the curve could not be made.
+    Nurbs(NurbsError),
+    /// A parameter was NaN or infinite.
+    NonFiniteParameter { index: usize },
+    /// A parameter equalled the one before it.
+    RepeatedParameter { index: usize },
+    /// The points and end derivatives together were fewer than the degree
+    /// plus one.
+    TooFewConditions { count: usize, needed: usize },
+    /// The points and end derivatives together were not as many as the
+    /// knots' control points.
+    ConditionCountMismatch { expected: usize, found: usize },
+    /// The first or last parameter was not exactly the first or last knot.
+    EndParameterMismatch { parameter: f64, knot: f64 },
+    /// An interpolating curve missed row `index` by up to `residual` in some
+    /// column, its rounding error included, more than the `limit` for that
+    /// column: see
+    /// [`interpolate_control_points`](crate::interpolate_control_points).
+    NotInterpolated {
+        index: usize,
+        residual: f64,
+        limit: f64,
+    },
+    /// The first and last parameter were equal, which leaves no domain.
+    EmptyDomain { parameter: f64 },
+    /// An approximation stopped for `reason` before every point was within
+    /// `tolerance`. The last fit it made had `interior_knots` interior knots,
+    /// and `achieved` is its largest residual.
+    ToleranceNotMet {
+        reason: StopReason,
+        achieved: f64,
+        tolerance: f64,
+        interior_knots: usize,
+    },
+    /// No curves were given to approximate.
+    NoCurves,
+    /// The parameters of curve `curve` do not start and end exactly where
+    /// those of the first curve do.
+    DomainMismatch { curve: usize },
+    /// A grid did not have one point for each pair of parameters.
+    GridCountMismatch { expected: usize, found: usize },
+    /// No line of the grid along `direction` has any length, so nothing gives
+    /// that direction its parameters.
+    CollapsedGrid { direction: Direction },
+    /// The parameters of one direction of a grid were at fault.
+    GridParameters {
+        direction: Direction,
+        fault: ParameterFault,
+    },
+    /// A surface approximation stopped for `reason` before every point was
+    /// within `tolerance`. `direction` is the one whose next knot would not
+    /// fit, for the reasons that are about one knot, and `None` for the
+    /// others. `achieved` is the largest residual of the last fit made, which
+    /// had the two counts of interior knots.
+    SurfaceToleranceNotMet {
+        reason: StopReason,
+        direction: Option<Direction>,
+        achieved: f64,
+        tolerance: f64,
+        u_interior_knots: usize,
+        v_interior_knots: usize,
+    },
+}
+
+impl From<NurbsError> for FitError {
+    fn from(error: NurbsError) -> Self {
+        Self::Nurbs(error)
+    }
+}
+
+/// What an end prescribes at `order`, for a message.
+fn write_not_finite(f: &mut fmt::Formatter<'_>, end: &str, order: usize) -> fmt::Result {
+    match order {
+        0 => write!(f, "the {end} position has a coordinate that is not finite"),
+        _ => write!(
+            f,
+            "{end} derivative {order} has a coordinate that is not finite"
+        ),
+    }
 }
 
 impl fmt::Display for FitError {
@@ -83,7 +174,7 @@ impl fmt::Display for FitError {
                 f,
                 "parameter {index} equals the one before it: the step was lost to rounding"
             ),
-            Self::Overflow => write!(f, "a distance was not finite"),
+            Self::Overflow => write!(f, "a result was not finite"),
             Self::InvalidShape { columns, bandwidth } => write!(
                 f,
                 "a system needs at least one column and a bandwidth of at least 1, \
@@ -131,6 +222,91 @@ impl fmt::Display for FitError {
             Self::SchoenbergWhitney { basis } => write!(
                 f,
                 "basis function {basis} has no parameter of its own inside its support"
+            ),
+            Self::EmptyDomain { parameter } => write!(
+                f,
+                "the first and last parameter are both {parameter}, which leaves no domain"
+            ),
+            Self::ToleranceNotMet {
+                reason,
+                achieved,
+                tolerance,
+                interior_knots,
+            } => write!(
+                f,
+                "with {interior_knots} interior knots the largest residual is {achieved}, \
+                 over the tolerance {tolerance}: {reason}"
+            ),
+            Self::NoCurves => write!(f, "no curves were given"),
+            Self::DomainMismatch { curve } => write!(
+                f,
+                "the parameters of curve {curve} do not start and end with those of the first"
+            ),
+            Self::GridCountMismatch { expected, found } => {
+                write!(f, "the grid needs {expected} points, found {found}")
+            }
+            Self::CollapsedGrid { direction } => {
+                write!(f, "no line of the grid along {direction} has any length")
+            }
+            Self::GridParameters { direction, fault } => {
+                write!(f, "in the {direction} direction, {fault}")
+            }
+            Self::SurfaceToleranceNotMet {
+                reason,
+                direction,
+                achieved,
+                tolerance,
+                u_interior_knots,
+                v_interior_knots,
+            } => {
+                write!(
+                    f,
+                    "with {u_interior_knots} interior knots in u and {v_interior_knots} in v \
+                     the largest residual is {achieved}, over the tolerance {tolerance}: "
+                )?;
+                if let Some(direction) = direction {
+                    write!(f, "in the {direction} direction, ")?;
+                }
+                write!(f, "{reason}")
+            }
+            Self::PointCountMismatch { parameters, points } => {
+                write!(f, "{parameters} parameters do not match {points} points")
+            }
+            Self::TooManyDerivatives { count, max } => write!(
+                f,
+                "{count} derivatives at one end are too many; at most {max} are allowed"
+            ),
+            Self::TooManyEndConditions { count, max } => write!(
+                f,
+                "the two ends fix {count} control points, but there are only {max}"
+            ),
+            Self::NonFiniteStart { order } => write_not_finite(f, "start", *order),
+            Self::NonFiniteEnd { order } => write_not_finite(f, "end", *order),
+            Self::Nurbs(error) => error.fmt(f),
+            Self::NonFiniteParameter { index } => write!(f, "parameter {index} is not finite"),
+            Self::RepeatedParameter { index } => {
+                write!(f, "parameter {index} equals the one before it")
+            }
+            Self::TooFewConditions { count, needed } => write!(
+                f,
+                "{count} points and derivatives are too few; the degree needs {needed}"
+            ),
+            Self::ConditionCountMismatch { expected, found } => write!(
+                f,
+                "the knots need {expected} points and derivatives, found {found}"
+            ),
+            Self::EndParameterMismatch { parameter, knot } => write!(
+                f,
+                "the parameters must start and end where the knots do, \
+                 but one end is at {parameter} and its knot at {knot}"
+            ),
+            Self::NotInterpolated {
+                index,
+                residual,
+                limit,
+            } => write!(
+                f,
+                "the curve misses row {index} by {residual}, more than {limit}"
             ),
         }
     }

@@ -9,6 +9,7 @@ use geometry::{
 };
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2};
 use shape_checks::{check_curve, curve_fault};
+use std::any::Any;
 
 /// Shape size and parameter scale, as in the shape-checks spline tests.
 const SIZES: [(f64, f64); 7] = [
@@ -188,6 +189,11 @@ fn lift(d: geometry::Curve2Derivatives, order: usize) -> Result<CurveDerivatives
 }
 
 impl Curve for Flat<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn domain(&self) -> ParameterRange {
         Curve2::domain(self.0)
     }
@@ -228,6 +234,11 @@ impl Curve for Flat<'_> {
 struct Unbroken<'a>(&'a NurbsCurve);
 
 impl Curve for Unbroken<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn domain(&self) -> ParameterRange {
         self.0.domain()
     }

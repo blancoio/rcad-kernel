@@ -1,7 +1,7 @@
 //! The entity types. Their fields are visible only inside this crate, so that
 //! Euler operators are the only code that can link them together.
 
-use crate::Handle;
+use crate::{Handle, TopologyError};
 use geometry::{Curve, Curve2, Point3, Surface};
 use std::sync::Arc;
 
@@ -23,15 +23,27 @@ impl Vertex {
     }
 }
 
-/// One side of an edge, running along the boundary of one loop.
+/// What is on a halfedge's side of its edge.
+pub(crate) enum HalfEdgeSide {
+    /// A face: the loop the halfedge is in, and its p-curve on that face.
+    OnFace {
+        parent_loop: Handle<Loop>,
+        pcurve: Arc<dyn Curve2 + Send + Sync>,
+    },
+    /// Nothing: the halfedge is on an open boundary.
+    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make one so far"))]
+    Free,
+}
+
+/// One side of an edge. It runs along the boundary of one loop, or, if it is
+/// free, along an open boundary. Nothing can make a free halfedge yet.
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
     pub(crate) next: Handle<HalfEdge>,
     pub(crate) prev: Handle<HalfEdge>,
     pub(crate) edge: Handle<Edge>,
-    pub(crate) parent_loop: Handle<Loop>,
-    pub(crate) pcurve: Arc<dyn Curve2 + Send + Sync>,
+    pub(crate) side: HalfEdgeSide,
 }
 
 impl HalfEdge {
@@ -46,12 +58,14 @@ impl HalfEdge {
         self.twin
     }
 
-    /// The halfedge after this one in its loop.
+    /// The halfedge after this one in its loop, or round the opening if it is
+    /// free.
     pub fn next(&self) -> Handle<HalfEdge> {
         self.next
     }
 
-    /// The halfedge before this one in its loop.
+    /// The halfedge before this one in its loop, or round the opening if it is
+    /// free.
     pub fn prev(&self) -> Handle<HalfEdge> {
         self.prev
     }
@@ -60,17 +74,44 @@ impl HalfEdge {
         self.edge
     }
 
-    pub fn parent_loop(&self) -> Handle<Loop> {
-        self.parent_loop
+    /// The loop this halfedge is in, or `None` for a free halfedge: one with
+    /// no face on its side of the edge, on an open boundary.
+    pub fn parent_loop(&self) -> Option<Handle<Loop>> {
+        match self.side {
+            HalfEdgeSide::OnFace { parent_loop, .. } => Some(parent_loop),
+            HalfEdgeSide::Free => None,
+        }
     }
 
-    /// The edge's path in the (u, v) space of this halfedge's face.
+    /// The edge's path in the (u, v) space of this halfedge's face, or `None`
+    /// for a free halfedge. There is one exactly when there is a
+    /// [`parent_loop`](Self::parent_loop).
     ///
     /// Shares the parameter of the edge's curve, so it runs the way that
     /// curve does and not necessarily the way this halfedge does. See
     /// [`Curve2`].
-    pub fn pcurve(&self) -> &(dyn Curve2 + Send + Sync) {
-        &*self.pcurve
+    pub fn pcurve(&self) -> Option<&(dyn Curve2 + Send + Sync)> {
+        match &self.side {
+            HalfEdgeSide::OnFace { pcurve, .. } => Some(&**pcurve),
+            HalfEdgeSide::Free => None,
+        }
+    }
+
+    /// The loop, or [`TopologyError::FreeHalfEdge`] for a free halfedge.
+    pub(crate) fn require_loop(&self) -> Result<Handle<Loop>, TopologyError> {
+        self.parent_loop().ok_or(TopologyError::FreeHalfEdge)
+    }
+
+    /// Moves to another loop, keeping the p-curve. Fails with
+    /// [`TopologyError::FreeHalfEdge`], changing nothing, if it is free.
+    pub(crate) fn set_loop(&mut self, to: Handle<Loop>) -> Result<(), TopologyError> {
+        match &mut self.side {
+            HalfEdgeSide::OnFace { parent_loop, .. } => {
+                *parent_loop = to;
+                Ok(())
+            }
+            HalfEdgeSide::Free => Err(TopologyError::FreeHalfEdge),
+        }
     }
 }
 
@@ -165,5 +206,44 @@ impl Shell {
     /// The shell's faces, in no meaningful order.
     pub fn faces(&self) -> &[Handle<Face>] {
         &self.faces
+    }
+}
+
+// Inline because the public API cannot make a free halfedge.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::euler::tests::{plane, segment};
+    use crate::{Body, Corner, IdSource};
+
+    #[test]
+    fn a_halfedge_has_a_loop_and_a_pcurve_or_neither() {
+        let mut body = Body::new(IdSource::new());
+        let start = Point3::new(0.0, 0.0, 0.0);
+        let end = Point3::new(1.0, 0.0, 0.0);
+        let outer = body.make_vertex_face_shell(start, plane()).unwrap();
+        let other = body.make_vertex_face_shell(start, plane()).unwrap();
+        let geometry = segment();
+        let along = geometry.along.clone();
+        let made = body
+            .make_edge_vertex(Corner::LoneVertex(outer), end, geometry)
+            .unwrap();
+        let halfedge = body.halfedges.get_mut(made).unwrap();
+        let is_along = |h: &HalfEdge| std::ptr::addr_eq(h.pcurve().unwrap(), &*along);
+        assert_eq!(halfedge.parent_loop(), Some(outer));
+        assert_eq!(halfedge.require_loop(), Ok(outer));
+        assert!(is_along(halfedge));
+
+        assert_eq!(halfedge.set_loop(other), Ok(()));
+        assert_eq!(halfedge.parent_loop(), Some(other));
+        assert!(is_along(halfedge));
+
+        halfedge.side = HalfEdgeSide::Free;
+        assert_eq!(halfedge.parent_loop(), None);
+        assert!(halfedge.pcurve().is_none());
+        assert_eq!(halfedge.require_loop(), Err(TopologyError::FreeHalfEdge));
+        assert_eq!(halfedge.set_loop(outer), Err(TopologyError::FreeHalfEdge));
+        assert_eq!(halfedge.parent_loop(), None);
+        assert!(halfedge.pcurve().is_none());
     }
 }

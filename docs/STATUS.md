@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 6 of 14 tasks done. Shapes can report
+- [x] Phase 3, NURBS and fitting: 14 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -20,7 +20,24 @@ stands is in [usage.md](usage.md).
   (`NurbsCurve` is a `Curve` and the p-curve `NurbsCurve2` a `Curve2`, with a
   break at each interior knot), and the `fit` crate has its tolerance,
   parameterization, a banded Givens QR solver with a rank check, and the
-  Schoenberg-Whitney check; next: the records crate
+  Schoenberg-Whitney check. The records live in their own `records` crate.
+  A curve can have knots inserted, be split, be restricted to a range, and be
+  made from unclamped knots. The shape checks accept a correct surface with
+  breaks, which NURBS surfaces need. A curve can be fitted through
+  every point, or near points by least squares on given knots, with its ends fixed.
+  A curve can also be fitted to a tolerance: knots are added where it is worst
+  until every point is within it, or the error says why it stopped. Its distance
+  from the chords between its data points can be bounded, and several curves can
+  be fitted to a tolerance on shared knots, as a loft needs.
+  A NURBS surface can be built, gives points, partials to order 16 and a
+  normal, takes weights of any size, and is a `Surface`, so it can be a face's
+  surface. It takes a knot in `u` or `v` without changing shape, and gives its
+  curve at constant `u` or `v`. A body with spline curves, p-curves and surfaces
+  saves and loads, bit for bit for the splines. The largest difference in
+  curvature between two surfaces along a shared boundary can be measured at sample
+  points. A surface can be fitted to a grid of points, on given knots or to a
+  tolerance. A corpus of hard inputs for fitting records what the fits do now,
+  wrong answers included
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -29,12 +46,26 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
-  briefs in docs/drafts/, not approved
+- [ ] Shared tracks, for phases 4 and 5: 3 of 35 tasks done. The
+  empty `kernel` crate is in place, where operations on whole bodies will go.
+  The test-support crate `test-bodies` (S2) builds a block, a block with a
+  blind hole, a cylinder and half a cylinder, with their counts, area and volume.
+  B1 lets a halfedge have no face: the type and its callers change, but no
+  operator can make one yet
+- [ ] Phase 4, construction operations: P4-1 is done: lines and circles
+  become splines with their p-curves on a plane, and the map between a
+  circle's spline parameter and its angle is public. No operation on bodies is
+  written yet
+- [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
+  started
+- [ ] Later phases (features, feature tree, tessellation): designed in
+  design.md, not yet broken into tasks in plan.md. They have draft briefs in
+  docs/drafts/
 
 ## Latest numbers
 
-- 893 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 1409 tests pass with `cargo test --all-features --workspace`, which CI runs
+  (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -45,25 +76,83 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
-- New crate `fit`: `FitTolerance`, `Parameterization` (`UNIFORM`,
-  `CENTRIPETAL`, `CHORD_LENGTH`, `parameters`, `parameters_2d`),
-  `BandedLeastSquares`, `Solution`, `RANK_RATIO_MIN`,
-  `check_schoenberg_whitney`, `FitError`. Nothing else changed.
-- `step::import_body(&Part21File, &ImportOptions, IdSource)` is new: it builds
-  the body in a file and returns an `ImportedBody` (the body, its tolerance,
-  and an `IdOrigin` saying whether its stable IDs were restored from the file
-  or fresh), or an `ImportError` naming an entity's keyword and instance. Also
-  new: `ImportOptions`, `IMPORT_LINEAR_TOLERANCE_MM`. `step` now depends on
-  `numeric` directly.
+- `fit`: `approximate_surface` and `approximate_surface_control_points` are new,
+  with `SurfaceLimits`, `SurfaceApproximation` and `GridApproximation`. They add
+  knots in either direction until a surface is within a tolerance of every point
+  of a grid. Breaking for a `match` that lists every variant: `FitError` gains
+  `SurfaceToleranceNotMet`, and `ParameterFault` gains `NonFinite` and
+  `EmptyDomain`. Nothing else changed.
+- `fit`: `least_squares_surface` and `least_squares_surface_control_points` are
+  new: the surface on given knots nearest to a grid of points. Breaking for a
+  `match` that lists every case: `ParameterFault` gains `NotSorted`,
+  `OutOfDomain`, `SchoenbergWhitney` and `RankDeficient`. Nothing else changed.
+- `fit`: `grid_parameters` is new, with `GridParameters`, `Direction` and
+  `ParameterFault`. It gives a grid of points one list of parameters in each
+  direction. Breaking for a `match` that lists every variant: `FitError` gains
+  `GridCountMismatch`, `CollapsedGrid` and `GridParameters`. Nothing else changed.
+- `geometry`: new `curvature_mismatch`, with `BoundarySide`, `PathSide`,
+  `CurvatureMismatch` and `WorstSample`: the largest difference in normal
+  curvature found along a shared boundary. Breaking for a `match` that lists
+  every variant: `GeometryError` gains `BoundaryGap`. Nothing else changed.
+- `geometry`: new `NormalCurvatures` (`new`, `reversed`, `largest_difference`):
+  the normal curvatures of a surface at a point. Nothing else changed.
+- `fit`: `approximate_curves_shared`, `approximate_curves_shared_2d` and
+  `approximate_shared_control_points` are new, with `PointSet3`, `PointSet2`,
+  `RowSet`, `SharedCurves`, `SharedCurves2` and `SharedApproximation`. They fit
+  several curves on one knot vector, each to its own points. `FitError` gains
+  nothing: `NoCurves` and `DomainMismatch` (added with the approximation) can now
+  be returned. Nothing else changed.
+- `fit`: `curve_sag_bound` and `curve_sag_bound_2d` are new: an upper bound, to
+  rounding, on how far a curve is from the straight lines between its data
+  points. It is separate from the approximation, and does not decide whether one
+  succeeds. Nothing else changed.
+- `fit`: `approximate_curve`, `approximate_curve_2d` and
+  `approximate_control_points` are new, with `ApproximationLimits`,
+  `CurveApproximation`, `CurveApproximation2`, `RowApproximation` and
+  `StopReason`. They add knots where a fit is worst until every point is within
+  a tolerance. Breaking for a `match` that lists every variant: `FitError` gains
+  `EmptyDomain`, `ToleranceNotMet`, `NoCurves` and `DomainMismatch`. Nothing else
+  changed.
+- `records`: new `SurfaceRecord::NurbsSurface`, with JSON kind `NurbsSurface`.
+  Breaking: a `match` that lists every variant needs one more arm, and
+  `SurfaceRecord` is no longer `Copy`. Existing JSON is unchanged, and a program
+  from before this change refuses a file with one. `step`: a face on a
+  `NurbsSurface` now gives `ExportError::Unsupported`, not `NoRecord`. Nothing
+  else changed.
+- `nurbs`: `NurbsSurface::{insert_knot_u, insert_knot_v, curve_at_u, curve_at_v}`
+  are new. The first two add a knot and leave the shape alone; the others give
+  the `NurbsCurve` at a constant parameter. No new error variant. Nothing else
+  changed.
+- Breaking: `CurveRecord::build`, `SurfaceRecord::build` and
+  `Curve2Record::build` return `RecordError`, not `GeometryError`. New
+  `records::RecordError` (`Geometry`, `Nurbs`; non-exhaustive), with `Display`,
+  `Error` and `From` for both. `topology::LoadError::Geometry` holds a
+  `RecordError` and converts from it; its text is unchanged. `CurveRecord`,
+  `Curve2Record`, `EdgeRecord` and `HalfEdgeRecord` are no longer `Copy`.
+  `records` now depends on `nurbs`.
+- `records`: new `KnotVectorRecord`, `CurveRecord::NurbsCurve` and
+  `Curve2Record::NurbsCurve2`. A `match` that lists every variant needs one more
+  arm. JSON: new kinds `NurbsCurve` and `NurbsCurve2`; existing JSON is
+  unchanged, and a program from before this change refuses a file with one.
+- `step`: new `ExportError::Unsupported { kind, shape, id }`, for a shape that is
+  saved but that export cannot write yet. A `NurbsCurve` edge now gives it.
+  Nothing else changed.
+- Breaking: `CurveRecord`, `SurfaceRecord`, `Curve2Record`, `RangeRecord` and
+  `FrameRecord` move from `geometry` to the new `records` crate (import path
+  only; names, fields and JSON are unchanged). `Curve::record()`,
+  `Curve2::record()` and `Surface::record()` are gone, replaced by
+  `CurveRecord::of(&dyn Curve)`, `Curve2Record::of` and `SurfaceRecord::of`,
+  which return `None` for a shape they do not know. Each shape trait has a
+  required method `as_any(&self) -> &dyn Any`, so implementors must be
+  `'static`; a shape from outside the crate must add it. `geometry`'s `serde`
+  feature now covers only points, vectors and `Winding`; `topology`'s `serde`
+  feature turns on `records/serde`. Added: `Line::{origin, direction}`,
+  `Line2::{origin, velocity}`, `Circle2::{centre, start, winding}`,
+  `Plane::frame`, `Cylinder::{frame, radius}`, and `Circle::{frame, radius}`
+  are now public.
 - `topology`: `StableId::new(u64)`, `IdSource::last()` and
   `IdSource::next_id()` are new or newly public, so that import can restore
   IDs and give fresh ones. Nothing else changed.
-- New crate `nurbs`: `KnotVector`, `NurbsCurve` (`point_at`), `BasisValues`, `NurbsError`, `MAX_DEGREE`, `MAX_KNOT`. Nothing else changed.
-- `nurbs`: `NurbsCurve` implements `Curve` (derivatives to order 16, a break at
-  each distinct interior knot, the control points' box). New `NurbsCurve2`, the
-  p-curve, with the same constructor and accessors, implements `Curve2` only.
-  Evaluation errors become `GeometryError` through the traits. Nothing else
-  changed.
 - `Face::same_sense()` and `Body::set_face_sense()` are new, and `FaceRecord`
   has a new `same_sense` field, left out of JSON when `true` and read as `true`
   when absent (`#[serde(default, skip_serializing_if)]`), so existing JSON is
@@ -72,8 +161,50 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `nurbs`: added `NurbsSurface`, with `new`, accessors and `point_at`.
+- `fit`: added `interpolate_curve`, `interpolate_curve_2d`,
+  `interpolate_control_points`, `interpolation_knots` and
+  `INTERPOLATION_RESIDUAL_MAX`. `FitError` gains `NonFiniteParameter`,
+  `RepeatedParameter`, `TooFewConditions`, `ConditionCountMismatch`,
+  `EndParameterMismatch` and `NotInterpolated`.
+- `fit`: added `least_squares_curve`, `least_squares_curve_2d`,
+  `least_squares_control_points` and `EndCondition`. Breaking for a `match` that
+  lists every variant: `FitError` gains `PointCountMismatch`,
+  `TooManyDerivatives`, `TooManyEndConditions`, `NonFiniteStart`, `NonFiniteEnd`
+  and `Nurbs`.
+- New crate `fit`: `FitTolerance`, `Parameterization` (`UNIFORM`,
+  `CENTRIPETAL`, `CHORD_LENGTH`, `parameters`, `parameters_2d`),
+  `BandedLeastSquares`, `Solution`, `RANK_RATIO_MIN`,
+  `check_schoenberg_whitney`, `FitError`. Nothing else changed.
 - `step::export_body(&Body, &ExportOptions)` is new: it writes a body as an
   AP242 file, and fails with `ExportError` on a shape with no record, or a body
   that is not exactly one shell. `step` now depends on `topology` and
   `geometry`. `StableId::get()` is new, so that IDs can be written into names.
-- `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives give `Overflow` where the weights that count are under 2^-969 of the span's largest; high orders can still be wrong without an error for weights over about 250 decades apart (see enhancements.md). `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
+- `step::import_body(&Part21File, &ImportOptions, IdSource)` is new: it builds
+  the body in a file and returns an `ImportedBody` (the body, its tolerance,
+  and an `IdOrigin` saying whether its stable IDs were restored from the file
+  or fresh), or an `ImportError` naming an entity's keyword and instance. Also
+  new: `ImportOptions`, `IMPORT_LINEAR_TOLERANCE_MM`. `step` now depends on
+  `numeric` directly.
+- New crate `nurbs`: `KnotVector`, `NurbsCurve` (`point_at`), `BasisValues`, `NurbsError`, `MAX_DEGREE`, `MAX_KNOT`. Nothing else changed.
+- `nurbs`: `NurbsCurve` implements `Curve` (derivatives to order 16, a break at
+  each distinct interior knot, the control points' box). New `NurbsCurve2`, the
+  p-curve, with the same constructor and accessors, implements `Curve2` only.
+  Evaluation errors become `GeometryError` through the traits. Nothing else
+  changed.
+- `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives now do too, where they gave `Overflow` or a wrong number for weights over about 250 decades apart; `Overflow` now means a derivative, or the terms it is summed from, is too large for an `f64`. `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
+- `nurbs`: `NurbsCurve::insert_knot(u, times)` and `NurbsCurve2::insert_knot` are new. `NurbsError` gains `KnotNotInside` and `WeightsTooFarApart`, so a `match` that lists every variant needs two more. Nothing else changed.
+- `nurbs`: `NurbsCurve::{split, restrict, from_unclamped}` and the same on `NurbsCurve2` are new. `NurbsError` gains `EmptyDomain`, so a `match` that lists every variant needs one more. Nothing else changed.
+- New crate `kernel`, over `topology`. It is empty. Nothing else changed.
+- New crate `test-bodies`, for tests, never published: `block`, `block_with_blind_hole`,
+  `cylinder` and `half_cylinder` each give a `TestBody`: a body and its `Facts`
+  (counts, area and volume), at a placement given as a `Frame` and a `Tolerance`.
+  Sizes go up to `MAX_MM`. Nothing else changed.
+- Breaking: `HalfEdge::parent_loop()` and `HalfEdge::pcurve()` return `Option`,
+  `None` for a free halfedge (one with no face on its side), which nothing can
+  make yet. `TopologyError::FreeHalfEdge` is new; the Euler operators and
+  `Body::record` return it for a free halfedge. Records and JSON are unchanged.
+- `nurbs`: `NurbsSurface` implements `Surface`. Partials to order 16 for any degrees, a break at each distinct interior knot, `normal` along `S_u x S_v` (`UndefinedNormal` at a zero partial or a sine of 16 EPSILON or less), and the control points' box. `checked_normal` is the trait's own. At first, weights more than 2^100 apart gave `Overflow`; the next entry removes that. The record came later too (see `SurfaceRecord::NurbsSurface`, above). Nothing else changed.
+- `nurbs`: `NurbsSurface` derivatives and normals now handle any positive finite weights, including subnormal and near-`MAX` ones and weights further apart than an `f64` ratio can hold; ordinary weights give the same bits as before. They returned `Overflow` for weights over 2^100 apart; now `Overflow` means a partial, or the terms it is summed from, is too large for an `f64`. Nothing else changed.
+- `nurbs`: `NurbsCurve::from_line` and `NurbsCurve::from_circle` are new, and so is `AngleMap` (`from_circle`, `domain`, `joins`, `angle_at`, `parameter_at`). A circle's spline has the circle's domain but not its angle as parameter; `AngleMap` converts. `nurbs` uses `numeric` in its tests. Nothing else changed.
+- `nurbs`: `NurbsCurve::from_line_on_plane` and `NurbsCurve::from_circle_on_plane` are new: they give a line or circle as a spline with its p-curve on a plane, from a `Frame` and a `Tolerance`. Breaking for a `match` that lists every variant: `NurbsError` gains `NotOnPlane`. `nurbs` now depends on `numeric` directly. Nothing else changed.

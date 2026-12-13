@@ -3,9 +3,10 @@
 
 use geometry::{
     BoundingBox, Curve, Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3,
-    Surface, SurfaceDerivatives, SurfaceRecord, Vector2, Vector3,
+    Surface, SurfaceDerivatives, Vector2, Vector3,
 };
 use numeric::Tolerance;
+use records::{RecordError, SurfaceRecord};
 use std::sync::Arc;
 use topology::{
     Body, BodyRecord, Corner, EdgeGeometry, Fault, HalfEdge, Handle, IdSource, LoadError, Loop,
@@ -279,9 +280,9 @@ fn geometry_its_constructor_refuses_is_refused() {
     }
     assert!(matches!(
         load(&record).err(),
-        Some(LoadError::Geometry(
+        Some(LoadError::Geometry(RecordError::Geometry(
             GeometryError::InvalidParameterRange { .. }
-        ))
+        )))
     ));
 }
 
@@ -321,6 +322,10 @@ fn a_lone_vertex_boundary_survives() {
 struct Unrecorded;
 
 impl Surface for Unrecorded {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn u_domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 1.0).unwrap()
     }

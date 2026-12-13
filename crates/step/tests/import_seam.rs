@@ -7,7 +7,8 @@
 //! by which the face would overlap itself is then under the tolerance, as a
 //! gap is. At or over that angle the face is refused.
 
-use geometry::{Curve2Record, GeometryError, Point2, SurfaceRecord, Vector3};
+use geometry::{GeometryError, Point2, Vector3};
+use records::{Curve2Record, SurfaceRecord};
 use std::f64::consts::TAU;
 use step::{ImportError, ImportOptions, ImportedBody, encode_real, import_body};
 use topology::{Body, BodyRecord, HalfEdgeRecord, IdSource};
@@ -97,6 +98,7 @@ fn point_at(pcurve: &Curve2Record, t: f64) -> Point2 {
             origin, velocity, ..
         } => origin + velocity * t,
         Curve2Record::Circle2 { .. } => panic!("no circle p-curve on a cylinder"),
+        Curve2Record::NurbsCurve2 { .. } => panic!("no spline p-curve on a cylinder"),
     }
 }
 
@@ -105,6 +107,7 @@ fn pcurve_ends(record: &BodyRecord, h: &HalfEdgeRecord) -> (Point2, Point2) {
     let edge = record.edges.iter().find(|e| e.id == h.edge).unwrap();
     let domain = match h.pcurve {
         Curve2Record::Line2 { domain, .. } | Curve2Record::Circle2 { domain, .. } => domain,
+        Curve2Record::NurbsCurve2 { .. } => panic!("no spline p-curve on a cylinder"),
     };
     let (a, b) = (
         point_at(&h.pcurve, domain.start),
@@ -162,9 +165,9 @@ fn assert_full_turn(body: &Body, gap: f64) {
 /// Every p-curve's ends lie in its face's surface domain.
 fn assert_pcurves_inside_surfaces(body: &Body) {
     for (_, halfedge) in body.halfedges().iter() {
-        let bound = body.loops().get(halfedge.parent_loop()).unwrap();
+        let bound = body.loops().get(halfedge.parent_loop().unwrap()).unwrap();
         let surface = body.faces().get(bound.face()).unwrap().surface();
-        let pcurve = halfedge.pcurve();
+        let pcurve = halfedge.pcurve().unwrap();
         for t in [pcurve.domain().start(), pcurve.domain().end()] {
             let p = pcurve.evaluate(t).unwrap();
             assert!(
@@ -374,6 +377,7 @@ fn moved_cylinders_import_and_round_trip() {
         for (x, y) in a.faces.iter().zip(&b.faces) {
             let frame = |s: &SurfaceRecord| match *s {
                 SurfaceRecord::Plane { frame, .. } | SurfaceRecord::Cylinder { frame, .. } => frame,
+                SurfaceRecord::NurbsSurface { .. } => panic!("no spline surface on a cylinder"),
             };
             let (f, g) = (frame(&x.surface), frame(&y.surface));
             assert!((f.origin - g.origin).length() <= 1e-9, "case {case}");

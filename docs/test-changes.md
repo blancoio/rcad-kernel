@@ -183,3 +183,146 @@ expects -x, not +x, since the default is now the kernel's own rule (PR #94). The
 plane is the same; only its parameters turn. The other cases keep their
 expected frames, and only their comments change. A new test covers the point
 where the choice changes.
+
+## Derivatives for weights of any spread — 2026-12-12
+
+`derivatives_are_right_or_refused_when_the_weights_at_u_are_negligible` in
+`crates/nurbs/tests/uneven_weights.rs` is renamed
+`derivatives_are_right_when_the_weights_at_u_are_negligible`. It expected
+`Overflow` for four sets of weights whose derivative is exactly 6, and now
+expects 6 to the same 1e-12. Nothing it checked before is checked less.
+
+## Records crate — 2026-12-12
+
+The records moved to the `records` crate, and shapes no longer have `record()`; `records` finds a shape's record by downcasting through `as_any()`. The JSON fixtures in `crates/topology/examples/data/` are byte for byte the same, regenerated with the `make_bodies` and `modify` examples. No assertion was weakened or removed. Changes, by cause:
+
+**A. Moved from `crates/geometry/tests/records.rs` to `crates/records/tests/records.rs`.** The file moved as a whole, with its imports now from `records` and each `shape.record()` now `XRecord::of(&shape)`. Same inputs, same assertions:
+- `a_line_rebuilds_from_its_record`, `an_arc_in_a_tilted_frame_rebuilds_from_its_record`, `a_plane_rebuilds_from_its_record`, `a_full_cylinder_rebuilds_from_its_record`;
+- `a_parameter_space_line_rebuilds_exactly`, `a_parameter_space_circle_rebuilds_exactly_either_way_round` (the rebuilt shape's record is read with `Curve2Record::of(&*rebuilt)`);
+- `a_shape_without_a_record_has_none` (`CurveRecord::of(&Unrecorded) == None`; the test shape gains `as_any`);
+- `a_record_breaking_a_constructor_rule_is_refused`, `a_line_record_as_short_as_the_tolerance_is_accepted`, `a_surface_record_breaking_a_constructor_rule_is_refused`, `a_parameter_space_record_breaking_a_constructor_rule_is_refused`;
+- `json::every_kind_of_record_survives_json_exactly`, `json::a_record_names_its_kind`.
+
+New tests in the same file: `a_surface_or_p_curve_without_a_record_has_none`, `a_shape_behind_a_trait_object_is_recognised`, `a_record_of_a_shape_names_what_built_it`.
+
+**B. Test shapes gain `as_any`.** Every test implementor of `Curve`, `Curve2` or `Surface` adds `fn as_any(&self) -> &dyn Any { self }`, which the trait now requires: `Poly`, `Poly2` and `Corner` in `geometry/tests/tangent.rs`; `Kinked` in `geometry/tests/breaks.rs`; `Pinch` in `geometry/tests/undefined_normal.rs`; `Helix` and `Cone` in `geometry/tests/shapes/fixtures.rs`; `Unrecorded` in `topology/tests/records.rs`. No test body changed.
+
+**C. `Flat` in `crates/geometry/tests/shapes/curve2.rs` owns its curve.** It held `&dyn Curve2`, which is not `'static` and so cannot give `as_any`. It is now `Flat<T>(T)`, built with `Flat(l)` and `Flat(c)` (both `Copy`). `line_and_circle_meet_the_curve_contract` checks the same curves the same way.
+
+**D. `Segment2` in `crates/topology/tests/winding.rs` presents a `Line2`.** `validate()` used to ask a p-curve's own `record()` whether it is straight, and `Segment2` said it was. It now asks `records`, which knows only the types it downcasts to, so `Segment2::as_any` returns a stand-in `Line2` (unit velocity for a zero-length segment, which a `Line2` cannot have). Evaluation, and so every assertion, is unchanged; all 20 winding tests pass as before.
+
+**E. Imports and calls.** `topology/tests/cylinder.rs` (`CurveRecord::of(edge.curve())` for `edge.curve().record()`), `topology/tests/records.rs` (`SurfaceRecord` imported from `records`) and `topology/examples/shared/split.rs` (`SurfaceRecord::of`). Same checks.
+
+**F. Test shapes in `nurbs`, `shape-checks` and `step`.** `Spline` and `Extrusion` in `shape-checks/tests/splines.rs`, and `Anonymous` and `AnonymousPlane` in `step/tests/export.rs`, add the same `as_any` as in B. `Wrong` and `WrongSurface` in `shape-checks/tests/splines.rs`, and `Flat` and `Unbroken` in `nurbs/tests/contract.rs`, borrow the shape they wrap, so they cannot return `self` and return `&()`, which `records` does not know. None of these tests reads a record from them. No test body changed.
+
+**G. Imports in `step`'s tests.** `import.rs`, `import_holes.rs`, `import_placement.rs` and `import_seam.rs` import the record types from `records`. Same checks.
+
+## One-sided partials at a domain start — 2026-12-13
+
+`check_surface_breaks` in `crates/shape-checks` asked for the side before a point
+in both parameters, also where one of them was at the start of its domain. The
+`Surface` trait refuses that side there, so every correct surface with breaks
+failed the check. It now asks for the side after in that case.
+
+The bug went unnoticed because the one test surface with breaks, `Extrusion` in
+`crates/shape-checks/tests/splines.rs`, ignored its `v` side. It now refuses a side
+that leaves the domain in either parameter, as the trait requires, and fails with
+the old check. No assertion changed.
+
+## A halfedge may have no face (B1) — 2026-12-13
+
+`HalfEdge::parent_loop()` and `pcurve()` now return `Option`, and the loop and
+p-curve are one private field, `side`. Every edit below only follows that. No
+case, expected value or assertion was removed or weakened.
+
+**A. `.unwrap()` added.** Every halfedge in these bodies is on a face, so a
+`None` would fail the test. `topology/tests/box.rs` (`pcurve()`),
+`topology/tests/cylinder.rs` (`pcurve()` five times, `parent_loop()` once),
+`topology/tests/winding.rs` (`parent_loop()`), `topology/tests/euler.rs` (two
+`pcurve()`, one `parent_loop()`), `step/tests/export.rs` (`parent_loop()`),
+`step/tests/import.rs`, `import_holes.rs` and `import_seam.rs` (`parent_loop()`
+and `pcurve()`), `test-bodies/tests/measure/mod.rs` (`parent_loop()` once,
+`pcurve()` four times), and the inline tests in `topology/src/body.rs` (three reads),
+`euler.rs` (one read) and `validate.rs` (three reads). rustfmt reflowed
+some of the lines.
+
+**B. Compared as an `Option`.** `topology/tests/euler.rs` now asserts
+`parent == Some(bound)` where it compared the handle, and compares
+`Some(loop_of(..))` with `h.parent_loop()`; `body.rs` compares with
+`Some(outer)`. Same checks, no weaker.
+
+**C. Same text, new output.** Two strings in `topology/tests/euler.rs` print
+`parent_loop()` with `{:?}`, so they now show `Some(..)`. They are compared only
+with each other. The inline `state()` in `euler.rs` does the same.
+
+**D. Inline tests that used the private fields.** The two `HalfEdge` literals in
+`topology/src/body.rs` use `side: HalfEdgeSide::OnFace { .. }`. Four writes in
+`validate.rs` use `set_loop(..).unwrap()`.
+
+**E. Code that tests are built on.** `topology/examples/shared/bodies.rs` takes
+`parent_loop()` with `.ok_or("the back of the sheet has no face")?`, and
+`test-bodies/src/blind_hole.rs` with `.ok_or(TopologyError::FreeHalfEdge)?`.
+
+## A surface test that pinned `Overflow` — 2026-12-13
+
+`weights_over_2_to_the_100_apart_are_an_error` in `crates/nurbs/tests/surface/partials.rs` (added in PR #121) checked that `derivatives` and `normal` return `Overflow` where the weights that act are more than 2^100 apart, and that `evaluate` still works. That `Overflow` was a stopgap of PR #121: an error, rather than a wrong number, until the retry in wide numbers existed. It exists now, so the test is replaced by `a_huge_weight_with_no_influence_does_not_matter`. It keeps the two cases at the limit and above it, drops the three assertions of `Overflow`, and checks the right partials there instead, adding the case just under the limit and cases with weights `f64::MAX` against 5e-324. Nothing was loosened: what was an error is compared with an exact value.
+
+## The example in `fit`'s crate docs — 2026-12-13
+
+PR #118 extended the example at the top of `crates/fit/src/lib.rs` to show
+interpolation, and did not say so here. It now has five points where it had
+three, and its expected parameters changed with them, from `[0, 1/3, 1]` to
+`[0, 1/6, 1/2, 2/3, 1]`. Nothing was loosened: `crates/fit/tests/parameters.rs`
+still checks the old values.
+
+## Task 28, first PR — 2026-12-13
+
+The three record builders return `RecordError`. In `crates/records/tests/records.rs`
+each expected `GeometryError` is wrapped in `RecordError::Geometry(..)`, and
+`error_of` unwraps it. In `crates/topology/tests/records.rs`,
+`geometry_its_constructor_refuses_is_refused` expects
+`LoadError::Geometry(RecordError::Geometry(..))`. No expected value changed.
+
+`CurveRecord` and `Curve2Record` have a new variant. In
+`crates/step/tests/import_seam.rs` two helper matches on `Curve2Record` get an
+arm for `NurbsCurve2` that panics, so that they stay exhaustive. No assertion
+changed.
+
+## Rows at equal parameters in a least-squares fit — 2026-12-13
+
+`rows_at_an_equal_parameter_are_averaged` in `crates/fit/tests/least_squares.rs`
+is now `every_row_at_an_equal_parameter_counts`. The old name was wrong in
+general: three rows at one parameter weigh three times as much as one. Its case
+has one parameter for each control point, where both readings give the same
+answer. It is kept unchanged, and a second case is added where they differ.
+
+## Task 28, the surface record — 2026-12-13
+
+`SurfaceRecord` has a new variant. In `crates/step/tests/import_seam.rs`, the
+helper `frame` in `moved_cylinders_import_and_round_trip` matches every surface
+record, so it gets an arm for `NurbsSurface` that panics: the test has only
+cylinders. No assertion or expected value changed.
+
+In `crates/step/tests/nurbs.rs`, `an_unsupported_surface_is_said_to_be_of_a_face`
+(PR #126) built its error by hand, since no surface with a record was refused
+yet. A `NurbsSurface` is now, so `a_nurbs_surface_face_is_unsupported_and_named`
+replaces it and checks the same text on the error that export returns.
+
+## The timing test of the coincidence check — 2026-12-13
+
+`a_cluster_of_distinct_vertices_validates_in_quadratic_time` in
+`crates/topology/tests/coincidence.rs` failed once in CI, on 32-bit Linux in
+PR #139, which does not touch `topology`. It doubled the vertices and allowed less
+than 6 times the time, where quadratic growth gives 4 and cubic 8; the run gave
+6.4. It now takes 4 times the vertices and allows less than 32 times the time,
+where quadratic growth gives 16 and cubic 64, and it times the two sizes in turns.
+Measured in debug and release: 14 for the code, and 63 to 65 for the cubic check it
+guards against, so the test still catches that and has more room for noise.
+
+## Error order of the surface fits — 2026-12-13
+
+`errors_come_in_the_documented_order` in `crates/fit/tests/surface_approximation.rs`
+and in `crates/fit/tests/grid_surface.rs` gain cases where two faults meet: two bad
+degrees, a wrong count where a direction also has too few, a parameter that is both
+infinite and out of order, and two rows that are not finite. A deliberate fault in
+each of those orders passed before. No assertion was removed or changed.

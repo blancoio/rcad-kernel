@@ -42,6 +42,9 @@ pub enum GeometryError {
     /// every input was finite. A rational spline also gives this for a
     /// derivative that its very uneven weights leave no sure digits for.
     Overflow,
+    /// Two surfaces meant to share a boundary were `gap` mm apart at this
+    /// parameter, which is not strictly less than the tolerance.
+    BoundaryGap { parameter: f64, gap: f64 },
 }
 
 impl fmt::Display for GeometryError {
@@ -95,6 +98,10 @@ impl fmt::Display for GeometryError {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }
             Self::Overflow => write!(f, "result is too large for an f64"),
+            Self::BoundaryGap { parameter, gap } => write!(
+                f,
+                "the two sides of the boundary are {gap} mm apart at parameter {parameter}"
+            ),
         }
     }
 }

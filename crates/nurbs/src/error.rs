@@ -15,32 +15,52 @@ pub enum NurbsError {
     /// A knot was smaller than the one before it.
     KnotsDecreasing { index: usize },
     /// The knots are not clamped: each end must hold exactly `degree + 1`
-    /// equal knots, and the two end values must differ. Other forms are
-    /// refused, not converted.
+    /// equal knots, and the two end values must differ. A
+    /// [`KnotVector`](crate::KnotVector) is never converted, since that also
+    /// changes the control points: use
+    /// [`NurbsCurve::from_unclamped`](crate::NurbsCurve::from_unclamped) or
+    /// [`NurbsCurve2::from_unclamped`](crate::NurbsCurve2::from_unclamped).
     NotClamped,
+    /// The domain of an unclamped curve, from knot `degree` to the knot
+    /// `degree` from the last, started and ended at the same knot.
+    EmptyDomain { knot: f64 },
     /// An interior knot was repeated more than `degree` times.
     InteriorMultiplicityTooHigh {
         knot: f64,
         multiplicity: usize,
         max: usize,
     },
+    /// A knot to insert, or a parameter to split at, was at an end of the
+    /// domain, outside it, or NaN. The ends of a clamped knot vector already
+    /// hold all the knots they may.
+    KnotNotInside { knot: f64, domain: ParameterRange },
     /// The number of control points did not match the knots.
     ControlPointCountMismatch { expected: usize, found: usize },
     /// The number of weights did not match the knots.
     WeightCountMismatch { expected: usize, found: usize },
-    /// A control point had a NaN or infinite coordinate.
+    /// A control point had a NaN or infinite coordinate. In a surface's net,
+    /// the index of control point `(i, j)` is `i * nv + j`.
     NonFinitePoint { index: usize },
-    /// A weight was zero, negative, NaN or infinite.
+    /// A weight was zero, negative, NaN or infinite. In a surface's net, the
+    /// index of weight `(i, j)` is `i * nv + j`.
     InvalidWeight { index: usize, weight: f64 },
-    /// A parameter was outside the knot vector's domain, or NaN.
+    /// A control point was not within the linear tolerance of the plane its
+    /// p-curve was asked for on. `distance` is in millimetres and not negative.
+    NotOnPlane { index: usize, distance: f64 },
+    /// A new weight would be subnormal, which has too few digits to keep the
+    /// shape, and the largest weight leaves no room to scale all of them up.
+    /// The new weight can be one that a split, a restriction or a curve at a
+    /// constant parameter would go on to drop. It takes a subnormal weight on
+    /// the same curve or surface as one above about `f64::MAX / 2^52`.
+    WeightsTooFarApart,
+    /// A parameter was outside its knot vector's domain, or NaN.
     ParameterOutOfDomain {
         parameter: f64,
         domain: ParameterRange,
     },
-    /// A result was not finite although every input was, or a derivative was
-    /// asked for where the weights that count are under 2^-969 of the largest
-    /// one acting on the span, too small beside it to give a sure answer.
-    /// Points are computed for weights of any positive finite size.
+    /// A result was not finite although every input was: a point or derivative,
+    /// or the rounding error of the terms it is summed from, is too large for
+    /// an `f64`. Weights of any positive finite size work.
     Overflow,
 }
 
@@ -74,6 +94,9 @@ impl fmt::Display for NurbsError {
                 f,
                 "knots are not clamped: each end needs exactly degree + 1 equal knots"
             ),
+            Self::EmptyDomain { knot } => {
+                write!(f, "the domain is empty: it starts and ends at knot {knot}")
+            }
             Self::InteriorMultiplicityTooHigh {
                 knot,
                 multiplicity,
@@ -99,6 +122,19 @@ impl fmt::Display for NurbsError {
                     f,
                     "weight {index} is {weight}, not a positive finite number"
                 )
+            }
+            Self::NotOnPlane { index, distance } => write!(
+                f,
+                "control point {index} is {distance} mm from the plane, not within the linear tolerance"
+            ),
+            Self::KnotNotInside { knot, domain } => write!(
+                f,
+                "knot {knot} is not strictly inside the domain [{}, {}]",
+                domain.start(),
+                domain.end()
+            ),
+            Self::WeightsTooFarApart => {
+                write!(f, "the weights are too far apart to store a blend of them")
             }
             Self::ParameterOutOfDomain { parameter, domain } => write!(
                 f,

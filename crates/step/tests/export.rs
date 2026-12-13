@@ -15,6 +15,7 @@ use geometry::{
     Point2, Point3, Surface, SurfaceDerivatives, Vector2, Vector3,
 };
 use numeric::Tolerance;
+use std::any::Any;
 use std::collections::HashSet;
 use std::sync::Arc;
 use step::{ExportError, ExportOptions, ShapeKind, StepError, export_body};
@@ -1058,7 +1059,7 @@ fn twin(body: &Body, h: Handle<HalfEdge>) -> Handle<HalfEdge> {
 }
 
 fn face_of(body: &Body, h: Handle<HalfEdge>) -> Handle<Face> {
-    let bound = body.halfedges().get(h).unwrap().parent_loop();
+    let bound = body.halfedges().get(h).unwrap().parent_loop().unwrap();
     body.loops().get(bound).unwrap().face()
 }
 
@@ -1185,10 +1186,13 @@ fn a_hole_is_a_face_bound_after_the_outer_bound() {
 
 // Shapes the file has no entity for.
 
-/// A line that does not say how to rebuild itself.
+/// A line of a type `records` doesn't know.
 struct Anonymous(Line);
 
 impl Curve for Anonymous {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
     fn domain(&self) -> ParameterRange {
         self.0.domain()
     }
@@ -1203,10 +1207,13 @@ impl Curve for Anonymous {
     }
 }
 
-/// A plane that does not say how to rebuild itself.
+/// A plane of a type `records` doesn't know.
 struct AnonymousPlane(Plane);
 
 impl Surface for AnonymousPlane {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
     fn u_domain(&self) -> ParameterRange {
         self.0.u_domain()
     }

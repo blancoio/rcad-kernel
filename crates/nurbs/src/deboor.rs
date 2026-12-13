@@ -1,4 +1,5 @@
 use crate::shared::EvalError;
+use crate::wide::{Real, Wide};
 use crate::{KnotVector, MAX_DEGREE};
 
 /// The smallest local weight that de Boor's step handles as written: 2^-500.
@@ -37,145 +38,78 @@ pub(crate) fn evaluate<const N: usize>(
     u: f64,
 ) -> Result<[f64; N], EvalError> {
     let p = knots.degree();
-    let t = knots.as_slice();
-    let smallest = w[..=p].iter().copied().fold(f64::INFINITY, f64::min);
-    if smallest < FAST_WEIGHT_MIN {
-        evaluate_wide(knots, span, &mut d, &w, u);
+    if need_wide(&w[..=p]) {
+        run(knots, span, &mut d, &mut w.map(Wide::of), u);
     } else {
-        for r in 1..=p {
-            for j in (r..=p).rev() {
-                let i = j + span - p;
-                // `t[i + p + 1 - r] > t[i]` within a non-empty span.
-                let alpha = (u - t[i]) / (t[i + p + 1 - r] - t[i]);
-                let wj = (1.0 - alpha) * w[j - 1] + alpha * w[j];
-                let beta = alpha * w[j] / wj;
-                blend(&mut d, j, beta);
-                w[j] = wj;
-            }
-        }
+        run(knots, span, &mut d, &mut w, u);
     }
-    let result = d[p];
-    if result.iter().all(|c| c.is_finite()) {
-        Ok(result)
+    finite(d[p])
+}
+
+/// Whether de Boor's step needs [`Wide`] weights for these.
+pub(crate) fn need_wide(weights: &[f64]) -> bool {
+    weights.iter().any(|&w| w < FAST_WEIGHT_MIN)
+}
+
+/// `point`, or an error if it has a coordinate that is not finite.
+pub(crate) fn finite<const N: usize>(point: [f64; N]) -> Result<[f64; N], EvalError> {
+    if point.iter().all(|c| c.is_finite()) {
+        Ok(point)
     } else {
         Err(EvalError::Overflow)
     }
 }
 
-/// `d[j] = (1 - beta) d[j - 1] + beta d[j]`.
-fn blend<const N: usize>(d: &mut [[f64; N]; MAX_DEGREE + 1], j: usize, beta: f64) {
-    for k in 0..N {
-        d[j][k] = (1.0 - beta) * d[j - 1][k] + beta * d[j][k];
+/// A weight in the arithmetic that de Boor's step carries it in.
+pub(crate) trait Weight: Real {
+    /// The blend of the weights `low` and `high` at `u` in `[lo, hi]`, which
+    /// is not empty, and the share `beta` that the point of `high` then has.
+    fn blend(low: Self, high: Self, u: f64, lo: f64, hi: f64) -> (Self, f64);
+}
+
+impl Weight for f64 {
+    fn blend(low: Self, high: Self, u: f64, lo: f64, hi: f64) -> (Self, f64) {
+        let alpha = (u - lo) / (hi - lo);
+        let w = (1.0 - alpha) * low + alpha * high;
+        (w, alpha * high / w)
     }
 }
 
-/// The same steps as [`evaluate`] for weights of any positive finite size,
-/// leaving the point in `d[degree]`.
-fn evaluate_wide<const N: usize>(
+impl Weight for Wide {
+    fn blend(low: Self, high: Self, u: f64, lo: f64, hi: f64) -> (Self, f64) {
+        // Each share is formed from its own difference: `1 - alpha` would
+        // have few digits for an `alpha` near 1, and a large `low` would
+        // show it. It is divided as a `Wide`, since a quotient of tiny
+        // parameters can be too small for an `f64`.
+        let width = Wide::of(hi - lo);
+        let low = low.mul(Wide::of(hi - u).div(width));
+        let high = high.mul(Wide::of(u - lo).div(width));
+        let sum = low.add(high);
+        (sum, high.over(sum))
+    }
+}
+
+/// The steps of [`evaluate`], in the arithmetic of `W`. They leave the point
+/// in `d[degree]` and its weight, the sum of the local weights times their
+/// basis functions, in `w[degree]`.
+pub(crate) fn run<W: Weight, const N: usize>(
     knots: &KnotVector,
     span: usize,
     d: &mut [[f64; N]; MAX_DEGREE + 1],
-    weights: &[f64; MAX_DEGREE + 1],
+    w: &mut [W; MAX_DEGREE + 1],
     u: f64,
 ) {
     let p = knots.degree();
     let t = knots.as_slice();
-    let mut w = weights.map(Wide::new);
     for r in 1..=p {
         for j in (r..=p).rev() {
             let i = j + span - p;
-            let (lo, hi) = (t[i], t[i + p + 1 - r]);
-            // Each share is formed from its own difference: `1 - alpha` would
-            // have few digits for an `alpha` near 1, and a large `w[j - 1]`
-            // would show it.
-            let low = w[j - 1].times((hi - u) / (hi - lo));
-            let high = w[j].times((u - lo) / (hi - lo));
-            let sum = low.plus(high);
-            blend(d, j, high.over(sum));
+            // `t[i + p + 1 - r] > t[i]` within a non-empty span.
+            let (sum, beta) = W::blend(w[j - 1], w[j], u, t[i], t[i + p + 1 - r]);
+            for k in 0..N {
+                d[j][k] = (1.0 - beta) * d[j - 1][k] + beta * d[j][k];
+            }
             w[j] = sum;
         }
     }
-}
-
-/// A number `m * 2^e` that is 0 or has `1 <= m < 2`. A product or a sum of
-/// non-negative ones keeps full precision however large or small it is, so
-/// long as `e` fits: from `f64`s, through at most `MAX_DEGREE` steps, `|e|`
-/// stays under 30,000.
-#[derive(Clone, Copy)]
-struct Wide {
-    m: f64,
-    e: i32,
-}
-
-impl Wide {
-    /// `x`, exactly. `x` is finite and not negative.
-    fn new(x: f64) -> Self {
-        if x == 0.0 {
-            return Self { m: 0.0, e: 0 };
-        }
-        // A subnormal is first made normal, by 2^64, exactly.
-        let (x, shift) = if x < f64::MIN_POSITIVE {
-            (x * 18_446_744_073_709_551_616.0, -64)
-        } else {
-            (x, 0)
-        };
-        let bits = x.to_bits();
-        Self {
-            m: f64::from_bits((bits & FRACTION_BITS) | 1.0_f64.to_bits()),
-            e: (bits >> 52) as i32 - 1023 + shift,
-        }
-    }
-
-    /// The product with a finite `x` that is not negative.
-    fn times(self, x: f64) -> Self {
-        let x = Self::new(x);
-        // A product in [1, 4), or 0.
-        let m = Self::new(self.m * x.m);
-        Self {
-            m: m.m,
-            e: m.e + self.e + x.e,
-        }
-    }
-
-    fn plus(self, other: Self) -> Self {
-        if self.m == 0.0 {
-            return other;
-        }
-        if other.m == 0.0 {
-            return self;
-        }
-        let (big, small) = if self.e >= other.e {
-            (self, other)
-        } else {
-            (other, self)
-        };
-        let m = Self::new(big.m + scale_down(small.m, big.e - small.e));
-        Self {
-            m: m.m,
-            e: m.e + big.e,
-        }
-    }
-
-    /// `self / sum` as an `f64`, for a `sum` that has `self` as a part and is
-    /// not 0. It is in `[0, 1]`.
-    fn over(self, sum: Self) -> f64 {
-        if self.m == 0.0 {
-            return 0.0;
-        }
-        // `self <= sum`, so `self.e <= sum.e`.
-        scale_down(self.m / sum.m, sum.e - self.e)
-    }
-}
-
-/// The fraction bits of an `f64`.
-const FRACTION_BITS: u64 = (1 << 52) - 1;
-
-/// `x * 2^-n` for `x` in `[0, 2)` and `n >= 0`; 0 for an `n` past the range
-/// of a normal power of two, where the result is below 2^-1021. That shows
-/// only in a point blended with one about 2^970 times larger or more.
-fn scale_down(x: f64, n: i32) -> f64 {
-    if n > 1022 {
-        return 0.0;
-    }
-    x * f64::from_bits(((1023 - n) as u64) << 52)
 }

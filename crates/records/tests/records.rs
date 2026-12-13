@@ -2,11 +2,12 @@
 //! rebuilds it through the shape's own constructor.
 
 use geometry::{
-    BoundingBox, Circle, Circle2, Curve, Curve2, Curve2Record, CurveDerivatives, CurveRecord,
-    Cylinder, Frame, FrameRecord, GeometryError, Line, Line2, ParameterRange, Plane, Point2,
-    Point3, RangeRecord, Surface, SurfaceRecord, Vector2, Vector3, Winding,
+    BoundingBox, Circle, Circle2, Curve, Curve2, Curve2Derivatives, CurveDerivatives, Cylinder,
+    Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface,
+    SurfaceDerivatives, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
 use std::f64::consts::TAU;
 
 fn tolerance() -> Tolerance {
@@ -59,21 +60,21 @@ fn assert_same_surface(a: &dyn Surface, b: &dyn Surface) {
 fn a_line_rebuilds_from_its_record() {
     let start = Point3::new(1.0, 2.0, 3.0);
     let line = Line::between(start, Point3::new(-4.0, 0.5, 7.0), tolerance()).unwrap();
-    let record = line.record().unwrap();
+    let record = CurveRecord::of(&line).unwrap();
     assert_same_curve(&line, record.build(tolerance()).unwrap().as_ref());
 }
 
 #[test]
 fn an_arc_in_a_tilted_frame_rebuilds_from_its_record() {
     let arc = Circle::new(frame(), 2.5, range(0.5, 2.0), tolerance()).unwrap();
-    let record = arc.record().unwrap();
+    let record = CurveRecord::of(&arc).unwrap();
     assert_same_curve(&arc, record.build(tolerance()).unwrap().as_ref());
 }
 
 #[test]
 fn a_plane_rebuilds_from_its_record() {
     let plane = Plane::new(frame(), range(-1.0, 4.0), range(0.0, 2.0), tolerance()).unwrap();
-    let record = plane.record().unwrap();
+    let record = SurfaceRecord::of(&plane).unwrap();
     assert_same_surface(&plane, record.build(tolerance()).unwrap().as_ref());
 }
 
@@ -81,7 +82,7 @@ fn a_plane_rebuilds_from_its_record() {
 fn a_full_cylinder_rebuilds_from_its_record() {
     let full = ParameterRange::FULL_TURN;
     let cylinder = Cylinder::new(frame(), 3.0, full, range(-1.0, 5.0), tolerance()).unwrap();
-    let record = cylinder.record().unwrap();
+    let record = SurfaceRecord::of(&cylinder).unwrap();
     assert_same_surface(&cylinder, record.build(tolerance()).unwrap().as_ref());
 }
 
@@ -92,8 +93,9 @@ fn a_full_cylinder_rebuilds_from_its_record() {
 fn a_parameter_space_line_rebuilds_exactly() {
     let origin = Point2::new(0.25, -1.0);
     let line = Line2::new(origin, Vector2::new(0.1, 3.0), range(0.0, 7.0)).unwrap();
-    let record = line.record().unwrap();
-    assert_eq!(record.build().unwrap().record(), Some(record));
+    let record = Curve2Record::of(&line).unwrap();
+    let rebuilt = record.build().unwrap();
+    assert_eq!(Curve2Record::of(&*rebuilt), Some(record));
 }
 
 #[test]
@@ -101,12 +103,9 @@ fn a_parameter_space_circle_rebuilds_exactly_either_way_round() {
     for winding in [Winding::CounterClockwise, Winding::Clockwise] {
         let start = Vector2::new(0.3, -0.4);
         let circle = Circle2::new(Point2::new(1.0, 2.0), start, winding, range(1.0, 4.0));
-        let record = circle.unwrap().record().unwrap();
-        assert_eq!(
-            record.build().unwrap().record(),
-            Some(record),
-            "{winding:?}"
-        );
+        let record = Curve2Record::of(&circle.unwrap()).unwrap();
+        let rebuilt = record.build().unwrap();
+        assert_eq!(Curve2Record::of(&*rebuilt), Some(record), "{winding:?}");
     }
 }
 
@@ -115,6 +114,10 @@ fn a_parameter_space_circle_rebuilds_exactly_either_way_round() {
 struct Unrecorded;
 
 impl Curve for Unrecorded {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         range(0.0, 1.0)
     }
@@ -137,7 +140,104 @@ impl Curve for Unrecorded {
 
 #[test]
 fn a_shape_without_a_record_has_none() {
-    assert_eq!(Unrecorded.record(), None);
+    assert_eq!(CurveRecord::of(&Unrecorded), None);
+}
+
+struct UnrecordedSurface;
+
+impl Surface for UnrecordedSurface {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        range(0.0, 1.0)
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        range(0.0, 1.0)
+    }
+
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        Ok(Point3::new(u, v, 0.0))
+    }
+
+    fn derivatives(&self, _: f64, _: f64, _: usize) -> Result<SurfaceDerivatives, GeometryError> {
+        Err(GeometryError::UnsupportedDerivativeOrder {
+            requested: 0,
+            max: 0,
+        })
+    }
+
+    fn normal(&self, _: f64, _: f64) -> Result<Vector3, GeometryError> {
+        Ok(Vector3::new(0.0, 0.0, 1.0))
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        Err(GeometryError::NonFiniteBoundingBox)
+    }
+}
+
+struct UnrecordedCurve2;
+
+impl Curve2 for UnrecordedCurve2 {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
+    fn domain(&self) -> ParameterRange {
+        range(0.0, 1.0)
+    }
+
+    fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
+        Ok(Point2::new(t, 0.0))
+    }
+
+    fn derivatives(&self, _: f64, _: usize) -> Result<Curve2Derivatives, GeometryError> {
+        Err(GeometryError::UnsupportedDerivativeOrder {
+            requested: 0,
+            max: 0,
+        })
+    }
+}
+
+#[test]
+fn a_surface_or_p_curve_without_a_record_has_none() {
+    assert_eq!(SurfaceRecord::of(&UnrecordedSurface), None);
+    assert_eq!(Curve2Record::of(&UnrecordedCurve2), None);
+}
+
+// A record is found through the trait object, as topology holds shapes.
+#[test]
+fn a_shape_behind_a_trait_object_is_recognised() {
+    let line = Line::between(
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        tolerance(),
+    );
+    let curve: std::sync::Arc<dyn Curve + Send + Sync> = std::sync::Arc::new(line.unwrap());
+    assert!(matches!(
+        CurveRecord::of(&*curve),
+        Some(CurveRecord::Line { .. })
+    ));
+    let plane = Plane::new(frame(), range(0.0, 1.0), range(0.0, 1.0), tolerance());
+    let surface: std::sync::Arc<dyn Surface + Send + Sync> = std::sync::Arc::new(plane.unwrap());
+    assert!(matches!(
+        SurfaceRecord::of(&*surface),
+        Some(SurfaceRecord::Plane { .. })
+    ));
+}
+
+// What `of` reads is what the constructor was given, so the record names the
+// same shape bit for bit.
+#[test]
+fn a_record_of_a_shape_names_what_built_it() {
+    let arc = Circle::new(frame(), 2.5, range(0.5, 2.0), tolerance()).unwrap();
+    let Some(CurveRecord::Circle { radius, domain, .. }) = CurveRecord::of(&arc) else {
+        panic!("a circle has a circle record");
+    };
+    assert_eq!(radius, 2.5);
+    assert_eq!((domain.start, domain.end), (0.5, 2.0));
 }
 
 // A record is checked when it is built, by the same rules as the constructor.
@@ -151,7 +251,10 @@ fn line_record(direction: Vector3, end: f64) -> CurveRecord {
 }
 
 fn error_of(record: &CurveRecord) -> Option<GeometryError> {
-    record.build(tolerance()).err()
+    match record.build(tolerance()).err()? {
+        RecordError::Geometry(error) => Some(error),
+        other => panic!("expected a geometry error, got {other:?}"),
+    }
 }
 
 #[test]
@@ -236,7 +339,9 @@ fn a_surface_record_breaking_a_constructor_rule_is_refused() {
     };
     assert!(matches!(
         plane.build(tolerance()).err(),
-        Some(GeometryError::InvalidParameterRange { .. })
+        Some(RecordError::Geometry(
+            GeometryError::InvalidParameterRange { .. }
+        ))
     ));
 }
 
@@ -250,7 +355,10 @@ fn a_parameter_space_record_breaking_a_constructor_rule_is_refused() {
             end: 1.0,
         },
     };
-    assert_eq!(line.build().err(), Some(GeometryError::InvalidDirection));
+    assert_eq!(
+        line.build().err(),
+        Some(RecordError::Geometry(GeometryError::InvalidDirection))
+    );
 }
 
 // Through JSON, a record comes back bit for bit, awkward values included.

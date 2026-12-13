@@ -1,10 +1,13 @@
 //! What the exporter knows about curves and surfaces.
 //!
-//! This is the only module that looks at records. A shape is recognised by
-//! its record, and one with no record has no entity in the file. When the
-//! records move to their own crate (task 23a) only this module changes.
+//! This is the only module of the exporter that looks at records. A shape is
+//! recognised by its record. One with no record, or with a record that export
+//! cannot write yet, has no entity in the file, and is refused by name.
 
-use geometry::{Curve, CurveRecord, FrameRecord, Point3, Surface, SurfaceRecord, Vector3};
+use crate::{ExportError, ShapeKind};
+use geometry::{Curve, Point3, Surface, Vector3};
+use records::{CurveRecord, FrameRecord, SurfaceRecord};
+use topology::StableId;
 
 /// An `AXIS2_PLACEMENT_3D`: where a shape is and which way it faces.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,9 +48,14 @@ pub(crate) enum SurfaceShape {
     Cylinder { placement: Placement, radius: f64 },
 }
 
-/// The curve's shape, or `None` if it has no record.
-pub(crate) fn curve_shape(curve: &dyn Curve) -> Option<CurveShape> {
-    Some(match curve.record()? {
+/// The curve's shape, or why export cannot write it. `id` is that of the edge
+/// that holds the curve.
+pub(crate) fn curve_shape(curve: &dyn Curve, id: StableId) -> Result<CurveShape, ExportError> {
+    let record = CurveRecord::of(curve).ok_or(ExportError::NoRecord {
+        kind: ShapeKind::Curve,
+        id,
+    })?;
+    Ok(match record {
         CurveRecord::Line {
             origin, direction, ..
         } => CurveShape::Line { origin, direction },
@@ -55,17 +63,39 @@ pub(crate) fn curve_shape(curve: &dyn Curve) -> Option<CurveShape> {
             placement: frame.into(),
             radius,
         },
+        CurveRecord::NurbsCurve { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Curve,
+                shape: "NurbsCurve",
+                id,
+            });
+        }
     })
 }
 
-/// The surface's shape, or `None` if it has no record.
-pub(crate) fn surface_shape(surface: &dyn Surface) -> Option<SurfaceShape> {
-    Some(match surface.record()? {
+/// The surface's shape, or why export cannot write it. `id` is that of the
+/// face that holds the surface.
+pub(crate) fn surface_shape(
+    surface: &dyn Surface,
+    id: StableId,
+) -> Result<SurfaceShape, ExportError> {
+    let record = SurfaceRecord::of(surface).ok_or(ExportError::NoRecord {
+        kind: ShapeKind::Surface,
+        id,
+    })?;
+    Ok(match record {
         SurfaceRecord::Plane { frame, .. } => SurfaceShape::Plane(frame.into()),
         SurfaceRecord::Cylinder { frame, radius, .. } => SurfaceShape::Cylinder {
             placement: frame.into(),
             radius,
         },
+        SurfaceRecord::NurbsSurface { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Surface,
+                shape: "NurbsSurface",
+                id,
+            });
+        }
     })
 }
 

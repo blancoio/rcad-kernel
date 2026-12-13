@@ -24,6 +24,10 @@ fn range(start: f64, end: f64) -> ParameterRange {
 struct Pinch;
 
 impl Surface for Pinch {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn u_domain(&self) -> ParameterRange {
         range(0.0, 8.0)
     }

@@ -590,6 +590,8 @@ Task 20, part 1.
 - `Body::set_face_sense(face, bool)` is how tests make a reversed face. Rejected: a sense parameter on `make_vertex_face_shell`, which changes every caller for something almost all faces leave at true.
   Revisit: if STEP import needs to make faces with a given sense up front; add the parameter then, or a builder.
 
+Edit (2026-12-12): reversing one face is not only a flag flip. Its loops then wind the wrong way, and it would no longer pair with its neighbours, so only a whole body can be inverted (PR #104).
+
 ## PR #73 — 2026-12-12
 
 Task 20, part 2.
@@ -808,6 +810,8 @@ NURBS weights further apart than an `f64` ratio can hold, from a stress test of 
 
 Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High orders over a long parameter span can still be wrong without an error for weights over about 250 decades apart (PR #96, enhancements.md).
 
+Edit (2026-12-12): derivatives now use the wide exponent too, and the 2^-969 limit is gone (PR #99).
+
 ## PR #94 — 2026-12-12
 
 - A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
@@ -826,3 +830,392 @@ Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High or
   Revisit: if a real curve has such weights, or derivatives of order 5 and up are used on imported curves.
 - The whole-turn shift of a hole in a cylinder face stays untested. Rejected: building a holed cylinder for it now, which no operation makes yet.
   Revisit: when an operation or an imported file gives a cylinder face a hole.
+
+Edit (2026-12-12): the wrong high-order derivatives are fixed in PR #99, not left as a limit.
+
+Edit (2026-12-12): a hole in a cylinder face is now tested (PR #100), since other systems' files have them whether or not an operation here makes them.
+
+## PR #99 — 2026-12-12
+
+- Derivatives run on numbers with a separate exponent where the local weights are over 2^100 apart, or where `f64` overflows on the way. Rejected: keeping the 2^-969 limit, which let wrong answers through; refusing each order that underflows, which also refuses right ones; and wide numbers for every curve, which are slower for no gain.
+  Revisit: if the switch at 2^-100 shows up in a profile; it is one constant in `nurbs/src/shared.rs`.
+- The derivative steps are written once over a private trait with two implementations, `f64` and `Wide`. Rejected: a second copy of the steps, as points have, since these are long and the copies could drift apart.
+
+## PR #100 — 2026-12-12
+
+- The test files are built from the golden cylinder by editing its text. Rejected: a new golden file, which would fix one position of the hole, where the risk is in how the position relates to the seam; and building the body with Euler operators and exporting it, which would test import only against our own exporter.
+
+## PR #102 — 2026-12-12
+
+Task 23a. `records` recognises a shape by downcasting through `as_any()` to the types it knows; each of `Curve`, `Curve2` and `Surface` has a required `as_any(&self) -> &dyn Any`, and a shape `records` does not know has no record. Rejected: a visitor trait, where each shape calls back into a visitor with its own data. It would need a visitor trait per shape trait in `geometry`, and every shape would write a method that only forwards its fields. It is also open the other way round: a shape outside the crate could implement the visitor and make a record, which breaks the closed record enums that PR #33 chose. Downcasting keeps `geometry` free of records, and a new shape is one more `downcast_ref` arm in `records`.
+- Consequence: a shape must be `'static`, and a wrapper shape can present another type through `as_any` (the winding test's `Segment2` does). Rejected: a default `as_any`, which cannot return `self` for an unsized implementor, and would let a shape silently have no record by forgetting it.
+- Shapes gained public accessors, so that `records` reads what it needs without `geometry` knowing about records. Rejected: a `pub(crate)` or hidden path, which `nurbs` could not use either.
+- `topology` does not re-export the record types. design.md says only that it "saves bodies through `records`", and callers that build a `BodyRecord` by hand need `records` anyway.
+Revisit: task 28 adds the NURBS arms to `of` and `build`; if arms for unknown-type chains grow slow or long, a registry of downcasters in `records` could replace the `if let` chain without changing the public API.
+
+## PR #103 — 2026-12-12
+
+Design decisions for the work before and through phases 4 and 5, and the features phase. The owner accepted them; the wording of design.md and plan.md is approved separately. Details are in docs/drafts/.
+- **Goal:** at least comparable to other kernels, open ones above all, with correctness still first. A typed error for an unsupported case is a stage, and names the task that lifts it. Rejected: permanent refusals.
+  Revisit: per case, when its task is planned.
+- **Plan size:** plan.md takes 23a, the body-kind tasks and phase 4's first version with what it waits for. Rejected: adding every drafted task now, since later sizes depend on code that doesn't exist.
+  Revisit: at the end of each phase.
+- **Extrude and revolve keep exact shapes** where the type exists: planes and cylinders now, more as surfaces are added. Rejected: always NURBS, one code path but a box would lose its planes.
+  Revisit: if the special cases multiply; the change is in the construction code only.
+- **A revolved profile mixing lines and splines** keeps the cylinder and fits the shared edge's p-curve on the spline side. Rejected: making the whole revolution NURBS.
+  Revisit: if fitted p-curves prove too loose there.
+- **A collapsed loft side** is a marker on the loop corner, which the winding check follows. Rejected: a zero-area face, and an edge with no twin; and skipping the marker, which makes a full sphere's loop degenerate.
+  Revisit: costly, since records hold it.
+- **Lofts are strict about section counts,** with a helper that splits sections at given points, and later automatic matching whose choice the caller sees. Rejected: guessing inside the loft, which can twist a surface unnoticed.
+  Revisit: cheap; the helpers sit on top.
+- **Intersection curves** are exact where a closed form exists, else fitted NURBS with the error as the edge's tolerance. Rejected: a procedural curve type, which every algorithm and file format would have to support.
+  Revisit: if refinement is needed; the parent faces are recorded, so a curve can be recomputed.
+- **Tolerance per vertex and edge,** compared at the larger, growing to about 10 times the tolerance of the model worked on (for an import, the import's). Rejected: measuring from the kernel default, which leaves an imported body no room; and 100 times, which is the guard band itself.
+  Revisit: the 10 is provisional until tried on real files.
+- **A boolean consumes its operands;** whole faces and edges keep their IDs, and pieces get new ones and record their parents. Rejected: operands that survive, which puts one ID on two live entities (PR #12).
+  Revisit: costly once the feature tree binds to IDs.
+- **Boolean results are sewn along imprints,** after a short comparison with building shells from known counts. Operands are always validated. Rejected: trusting callers, since the kernel is called over FFI.
+  Revisit: after that comparison; validation, if profiles show it matters.
+- **Crates:** `construct` and `intersect` do geometry, `kernel` builds bodies. Rejected: everything in `kernel`.
+  Revisit: cheap until the crates are published.
+- **Formats:** the roadmap leads to AP242, and every new shape must round-trip through it. AP214 is read and written, AP203 read only, STL and 3MF written. Rejected: writing AP203 now, since its required data can't be confirmed from free sources whose terms allow it; IGES; mesh import.
+  Revisit: AP203 output when such a source, or a purchase the owner approves, exists.
+- **Import repair** is a separate step that reports every change, and strict import stays. Rejected: healing on import, which changes geometry silently; and mesh repair.
+  Revisit: if real files need repairs outside its list.
+- **A features phase** (chamfers, fillets, offsets, draft, shelling) sits between booleans and the feature tree, and face offsets work on imported bodies. Rejected: after the feature tree, which would have nothing to replay.
+  Revisit: its tasks are provisional until phase 5 is done.
+- **Basic tessellation and STL come early,** for planes and cylinders, beside phase 4. Rejected: waiting for phase 7, with no way to look at results until then.
+  Revisit: if it takes review time that phase 4 needs.
+- The merged text for design.md's rendering section is a proposal and not decided here.
+
+Edit (2026-12-13): PR #113 decides the CPU method, the mesh rules and the mesh files for design.md's rendering section. The render layer is still open.
+
+## PR #104 — 2026-12-12
+
+design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.md, groups 1 to 3.
+- Where the draft blocks left an accepted decision unsaid, the text adds it: an imported body's growth limit is measured from its import tolerance, import stores the gap it measured on each entity, a boolean consumes its operands, and a collapsed side is not written to STEP. Rejected: the import tolerance on every entity, which makes every imported edge look as loose as the worst one could be.
+  Revisit: the measured gaps, when real files are tried; the change is in STEP import only.
+- Every operation returns one shared kind of change report, with one entry for each entity of the result and one fate for each entity of the operands. The owner's choice. Rejected: a report type for each operation, which the feature tree would have to know one by one; and adding the shared one after phase 4 starts, which reopens every operation.
+  Revisit: cheap until P4-21 is merged; after that it changes every operation's return type.
+- Groups 4 and 5 (import repair, file formats, rendering) are left for their own PR. Rejected: one PR for all five, which is too long to review and mixes in questions still open.
+
+## PR #105 — 2026-12-12
+
+plan.md takes the shared tasks that phase 4's first version waits for, from docs/drafts/tracks.md.
+- The tasks keep their draft labels (B1, T1, S3). Rejected: continuing plan.md's numbers, since the drafts refer to these tasks hundreds of times and every reader would need a table to match them.
+  Revisit: cheap until tasks are done and cited in merged PRs.
+- B7, which replaces the two-sided sheets, goes in although phase 4 doesn't wait for it, so that the body-kind work ends without two ways to store a sheet. Rejected: leaving it in the drafts.
+- S6 reads only patches bounded by constant-parameter edges, and fits the p-curve of an edge that runs along one with another parameter, such as a circle shared with a cylinder. Rejected: an exact line there, which is the right path at the wrong parameter; and trimmed patches now, which need phase 5's nearest-point search.
+  Revisit: when phase 5 has that search; trimmed patches become a task of their own.
+
+## PR #106 — 2026-12-12
+
+Task 26, first half.
+- Knots are inserted one at a time by Boehm's rule (The NURBS Book, ch. 5), with points and weights blended as a pair, as de Boor's step does. Rejected: blending weighted points `w P` and dividing afterwards, which overflows for large coordinates and loses digits for uneven weights; and inserting all copies at once, which saves little at these degrees.
+- Each new coordinate and weight is clamped between the two it came from, so a shared coordinate stays exact. Rejected: leaving the rounding, which lets a flat curve leave its plane by an ulp.
+- If a new weight would be subnormal, all weights are scaled by 2^52, and if that overflows it is an error. Rejected: rounding the weight, which changes the shape; and always scaling, which changes weights that need no change.
+  Revisit: if fitting or STEP import needs a weight-ratio limit.
+- A knot at an end of the domain is an error even when inserted 0 times. Rejected: accepting it as no change, which makes the answer depend on the count.
+
+## PR #107 — 2026-12-12
+
+plan.md takes phase 4's tasks from docs/drafts/phase-4.md.
+- Only the first version goes in. Rejected: adding the later tasks (`P4-L*`) as well, which depend on code that doesn't exist and can't be sized.
+  Revisit: when P4-32 is done.
+- P4-21 depends on P6-1, so every operation returns the shared change report from the start. Rejected: adding the report afterwards, which reopens every operation.
+
+## PR #109 — 2026-12-12
+
+plan.md takes phase 5's first version from docs/drafts/phase-5.md, at the owner's request.
+- It goes in before phase 4 is done. Rejected: waiting, as plan.md's rule for later phases says. Its first version needs phase 3 and the shared tracks, and at most one task of phase 4.
+  Revisit: the sizes, before starting.
+- Only stages 0 to 3 go in. Rejected: the later stages too, which need spheres, cones, tori, splines in STEP and real files, and can't be sized yet.
+  Revisit: when P5-72 is done.
+- The shared tasks T3, G1, G2, M1, S8, S9 and V2 go in with it. Rejected: leaving them in the drafts, where phase 5 would depend on tasks that aren't in the queue.
+
+## PR #112 — 2026-12-13
+
+Task 26, second half.
+- Unclamped curves come in through `from_unclamped`, which accepts a knot repeated any number of times at an end or outside the domain, and drops control points with no effect inside it. Rejected: refusing such knots, since ordinary unclamped input has points to drop anyway; and converting in `KnotVector::new`, which has no control points.
+- An empty domain there is its own error, `EmptyDomain`. Rejected: `NotClamped`, which tells a caller of the unclamped constructor that the input isn't clamped.
+- `restrict` and `from_unclamped` drop control points that don't act on the range before inserting. Rejected: inserting into the whole curve and then cutting, which fails more often for weights far apart.
+- `split` inserts once and cuts two copies, so both pieces share the cut point and any weight scaling. Rejected: two calls of `restrict`, which could scale them differently.
+- `WeightsTooFarApart` can come from a weight that the cut would drop. Rejected for now: checking only the weights that are kept. It needs a subnormal weight beside one above about `f64::MAX / 2^52`.
+  Revisit: if a real file hits it.
+
+## PR #113 — 2026-12-13
+
+The owner accepted the recommendations for the features phase and phases 6 and 7. design.md has the full text.
+- **IDs:** a trimmed face is a piece and gets a new ID, even when one piece is left; a moved face keeps its ID. Rejected: keeping the ID of a single piece, since a slightly wider cut would then change the names.
+- **Torus:** the tube may reach or pass the ring radius when the domain stays on the outer part. Rejected: refusing it, which refuses ordinary pins; and a spline there. This replaces the rule in G7, G10 and P4-27.
+- **Crates:** `blend`, `history`, `tessellate` and `mesh-files`. Rejected: blend surfaces and the tree inside `kernel`, and mesh files inside `tessellate`.
+- **Blends** are built from their contact curves. Rejected: booleans with a wedge, which lose precision where surfaces are tangent.
+- **Persistent naming:** a reference stores what made the entity, and an unclear one is an error. Rejected: scoring the best match, which can't tell when it is wrong.
+- **Steady IDs:** the document gives a known name its old ID back on replay. Rejected: new IDs on every replay, which discard every mesh and selection.
+- **Saved document:** its own versioned format that holds the steps. Rejected: the debug JSON, which promises no stability; and STEP, which doesn't carry the steps.
+- **Meshing** runs on the CPU in `f64`. Rejected: compute shaders, which work in `f32` and can't share edge points exactly.
+  Revisit: if the CPU proves too slow for display.
+- **Mesh tolerance** has no default. Rejected: picking one now, which is hard to change later.
+- **STL** is an error when `f32` would move a point by more than the limit. Rejected: only reporting it.
+
+## PR #115 — 2026-12-13
+
+Task S2, with PR #114.
+- Test bodies have their own crate, `test-bodies`; the owner approved the name. Rejected: a feature of `topology`, which would be public and become a second modelling API; and copies in `examples/shared/`.
+- A placement is a `Frame`. Rejected: a type of our own, which rigid transforms (G1) would replace.
+- Each builder takes a tolerance. Rejected: always the default one, which makes exact tests at the limits impossible.
+- Sizes go up to 1e6 mm. Rejected: no upper limit, since the closed-form facts stop being true of the rounded body.
+- The hole is blind. Rejected: loading a body of genus 1 from a record, since these bodies are built with Euler operators only.
+  Revisit: when P4-20 adds the genus operator.
+- `topology` uses the crate in its tests, and the crate depends on `topology`. Cargo allows this cycle, as it does for `shape-checks`.
+
+## PR #117 — 2026-12-13
+
+Task 31, first half.
+- The core fits rows of `K` numbers, and the 2D and 3D functions wrap it. Rejected: a 4D point type or weights in `fit`, which would put rational meaning into a linear problem; and one solve with any number of right-hand sides, which needs a second solver interface.
+  Revisit: if a loft's profile shows the repeated work.
+- End conditions are met by elimination: they give the control points beside the ends, and only the others are solved for. Rejected: extra equations, which meet them only approximately; and multipliers, which lose the band.
+- A derivative is a vector with respect to the parameter. Rejected: a tangent direction and a curvature, which leave the speed to a guess.
+- A fixed end carries its own position. Rejected: taking the first data point, since an edge ends at its vertex and not at a noisy sample.
+- Data is taken relative to the fixed start, or to the first row if the start is free, so constant columns stay exact. Rejected: the data as given, which keeps them only to rounding; and always the first row, which can touch only fixed control points and then spoils the fit if it is very large.
+
+## PR #118 — 2026-12-13
+
+Task 31, second half.
+- Interpolation knots are averages of the parameters, with the end parameters repeated once for each derivative. Rejected: knots at the data with natural or not-a-knot ends, which need a special case for each degree.
+- At most `degree - 1` derivatives at an end when the knots are made here, and `degree` when they are given. Rejected: moving a knot that falls on the end, an invented rule with no user.
+- A miss above 1e-12 of a column's size is an error. Rejected: trusting the rank check, which passed a cubic that misses by 1e-5; and a limit chosen by the caller, since a miss here is a numerical failure and not a fit error.
+  Revisit: if real data of degree 3 to 5 trips it.
+- The miss counts the rounding error of its own sum. Rejected: the plain residual, which can cancel to 0 for a curve that misses by 4e-6.
+- The degree is never lowered to suit few points. Rejected: lowering it silently.
+
+## PR #119 — 2026-12-13
+
+Task 27, construction and points of surfaces.
+- The control net is one flat list, with `v` fastest. Rejected: nested lists, which can be ragged and need an allocation a row; and `u` fastest, where a row in `v` is not one slice.
+  Revisit: before surfaces are saved (task 28); after that the order is in files.
+- A surface is a struct of its own over shared private functions. Rejected: one generic core for curves and surfaces, since a surface has two knot vectors and exists only in 3D.
+- Points are evaluated in `v` and then in `u`, always. Rejected: the cheaper direction first, which would change the bits when degrees are exchanged, for at most a factor of two.
+- There is no `control_point(i, j)` yet. Rejected for now: adding it without a caller.
+
+## PR #120 — 2026-12-13
+
+Task B1.
+- A halfedge holds one value, `HalfEdgeSide { OnFace { parent_loop, pcurve }, Free }`, private to the crate. Rejected: two `Option` fields, which could disagree; no twin on a boundary edge, which breaks `twin()` for every caller; a loop with no face round the hole, which makes `Loop::face` optional and creates and destroys a loop ID whenever a boundary splits or joins. Also rejected: `Option<OnFace>`, where `None` does not say "free"; and a public enum, which would fix `Arc` in the API when callers need only the two accessors.
+  Revisit: if a caller has to match on both accessors at once.
+- This changes PR #8's rejection of an optional p-curve only in form: a halfedge on a face still cannot lack one.
+- The name is `HalfEdgeSide`, from design.md's "side of an edge with no face on it". Rejected: `Side`, which `geometry` already uses for one-sided derivatives.
+- A free halfedge is refused by name, with the new `TopologyError::FreeHalfEdge`, in this PR. Rejected: `StaleHandle`, which is untrue; `expect` or `unreachable!`, a panic that B2 would make reachable from a loaded record.
+  Revisit: in B3, if boundary corners need a more specific name.
+- `validate_structure()` refuses any free halfedge, with the existing `LoopNotClosed`. Rejected: a new `Fault` for one PR; letting free halfedges pass, which is a rule change in the PR that has none.
+  Revisit: B2 replaces it.
+- `record()` refuses a free halfedge. Rejected: optional record fields here, which are B2's change and its load errors.
+  Revisit: B2 removes the refusal.
+- `from_record` builds each halfedge `OnFace` with a stand-in loop, not `Free`, so a bad p-curve is still reported before an unknown ID.
+- Prior art: Parasolid attaches SP-curves to fins (PR #8); nothing else was consulted.
+
+## PR #121 — 2026-12-13
+
+Task 27, partials, normal and `Surface` for surfaces.
+- The partials are taken relative to the control point with the largest share `N_i M_j w_ij`. Rejected: the first point, as curves do; the largest basis product without the weight, which has larger errors with uneven weights; and the evaluated point, which is rounded, so a collapsed side would no longer give exact zeros.
+  Revisit: if curves want it too, since it changes their bits (enhancements.md).
+- The weights are divided by the largest that acts, so a common factor changes no bit. Rejected: using them as given.
+- `normal` refuses only an exact zero partial or a sine of 16 EPSILON or less; the trait's default `checked_normal` is task 21's rule. Rejected: task 21's rule inside `normal`, which has no tolerance or face size, so a default would be a hidden modelling choice; and refusing only an exact zero, which returns noise as a direction. This is not the angle test that task 21 rejected: it asks whether a direction has digits, not whether a face is degenerate.
+  Revisit: if a real surface is refused that `checked_normal` accepts.
+- The unit vectors are crossed, not the partials. Rejected: crossing the partials, which can underflow or overflow for a tiny or huge parameterization.
+- The normal at a collapsed side is an error. Rejected: its limit from higher partials, which differs with the direction of approach, and the trait asks for the error.
+  Revisit: phase 4, if a loft's point end needs it.
+- A partial that overflows fails the whole request. Rejected: returning the finite ones, since the trait says never fewer partials than asked.
+- Until the next PR, weights more than 2^100 apart give `Overflow`. Rejected: a wrong number from the fast path.
+- The box is the box of the control points. Rejected: sampling, which misses extremes; and Bezier pieces, which need knot insertion.
+  Revisit: after knot insertion for surfaces.
+- Prior art: the formulas are from Piegl and Tiller, *The NURBS Book*, chapters 3 and 4. No other kernel's code was read.
+
+## PR #122 — 2026-12-13
+
+Task 27, weights of any size for surface partials.
+- The partials are taken again in wide numbers when the weights are further apart than 2^100 or an `f64` overflows on the way. Rejected: wide numbers always, which cost time for no gain; and `Overflow` for uneven weights, which PR #99 removed for curves.
+  Revisit: the limits are shared with curves, so move them together.
+- The retry covers the whole request. Rejected: choosing the arithmetic for each partial, which would mix bits across orders.
+- Task 27 is complete. Constant-parameter curves, knot insertion and the record are task 28, so `SurfaceRecord::of` gives `None` for a `NurbsSurface` until then.
+
+## PR #123 — 2026-12-13
+
+Task P4-1, first half.
+- The parameter of a circle's spline is the spline's, and `AngleMap` gives the angle. Rejected: keeping the angle, which no rational curve can do; and converting one curve of an edge alone, which leaves its p-curves up to 0.016 rad away (0.8 mm at 50 mm radius).
+  Revisit: never for exact splines.
+- Equal arcs, at most four. Rejected: quarter turns and a remainder, which makes the arcs unequal, so that the map's first derivative jumps at the last join, and can leave a sliver; and three arcs a turn, or degree 5 for a full turn, against the plan's quarter-turn rule.
+  Revisit: if fewer knots are wanted on lofted circles.
+- A full turn closes to rounding, not bit for bit. Rejected: copying the first control point to the last, which needs a rule for what a full turn is and makes the end differ from `Circle::evaluate`.
+  Revisit: P4-2 or P4-9, if either needs exact closure.
+- The corner of an arc comes from its two end directions, and the map is measured from the nearer join. Rejected: the middle angle, which rounds to a coarser grid and moved the radius by 346 EPSILON at 8185 rad (2 now); and the bisector form of the map, which loses all digits beside a join.
+- `AngleMap` is a small `Copy` type with both directions as methods, and `joins()` is public. Rejected: two free functions taking a range, which must check on each call that it is at most a turn, and `geometry` keeps that check private.
+  Revisit: when G3 adds `from_ellipse`.
+- The map is only once differentiable at an interior join. The fit in P4-26a needs a break at each, and S7's bound on the second derivative must be taken arc by arc. No plan change is needed.
+
+## PR #124 — 2026-12-13
+
+Task P4-1, second half.
+- The p-curve comes from the 3D curve's rounded control points. Rejected: the circle's centre and radius in the plane's axes, a second rounding path that each new shape would repeat; and from `Circle2`, which adds another shape to match.
+  Revisit: if a p-curve is needed more exact than the 3D coordinates hold.
+- The plane is given by its `Frame`. Rejected: `&Plane`, whose domain must already hold the p-curve, when a planar profile (P4-9) sizes its plane from its p-curves.
+  Revisit: if callers pass the wrong frame in practice.
+- A control point off the plane by `linear` or more is an error (`<` accepts). Rejected: projecting with no check, which returns a p-curve that breaks `Curve2`'s contract in silence; and measuring the curve itself, a closed form per shape, to accept a band up to `sqrt(2)` times as wide. P4-9 wants a tenth of the tolerance and passes a tighter `Tolerance`.
+  Revisit: if an imported tilt is refused wrongly.
+- Every constructor that takes a plane returns the curve and its p-curve together; there is no public p-curve helper. Rejected: converting one alone, which leaves the edge's pair 0.016 rad apart. The helper stays `pub(crate)` until P4-9 needs it.
+- `nurbs` depends on `numeric` directly, so these constructors take a `Tolerance`. Rejected: a bare `f64` distance, where every neighbouring constructor takes a `Tolerance`.
+
+## PR #126 — 2026-12-13
+
+Task 28, first PR: records of curves and p-curves.
+- A spline record holds what the constructor takes: the knots as degree and a flat list, the points, and the weights. Rebuilding goes through `KnotVector::new` and the constructor. Rejected: `from_unclamped`, which would accept a vector that the shape refuses and change its knots; and a normalised form, which breaks the bit-for-bit promise.
+- Splines come back bit for bit, signed zeros included. Rejected: a tolerance, which a spline has no use for and which would make `build` of a tiny curve fail as `Line` does.
+- Weights are always written, even when all are 1. Rejected: leaving them out when equal to 1, which makes two spellings of one record and a default that must never change.
+- The three builders return one `RecordError` that wraps `GeometryError` or `NurbsError`. Rejected: a `GeometryError` variant for spline faults, since `geometry` is below `nurbs` and cannot hold its error; and the error as text.
+  Revisit: when a third crate has shapes to record; it is one more variant.
+- `LoadError::Geometry` holds the `RecordError`. Rejected: a second variant for splines, which would make `topology` depend on `nurbs` only to name an error.
+- The records own their lists, so they lose `Copy`. Rejected: an `Arc` of the shape in the record, which is cheaper to make but is not plain data. The cost is that `of` copies the lists, also where `validate()` and `step` only want the type.
+  Revisit: if that copy shows in a profile; add a function that only names the type.
+- Knots are a small record of their own, with the flat list the constructor takes. Rejected: distinct knots with multiplicities, which need a conversion each way.
+- `records` depends on `nurbs`, and `nurbs` gets no `serde` feature. Rejected: serde on the `nurbs` types, since the saved form is the record and the types would then have two.
+- Export refuses a spline by its name, with no catch-all arm in `shapes.rs`. Rejected: `NoRecord`, whose text would be false, since the spline has a record; and a catch-all arm, which would hide the next shape from the compiler.
+  Revisit: when S4 writes splines.
+- `validate()` still skips the winding of a loop with a `NurbsCurve2`, even a straight one. Rejected: judging splines here, which is task S8b.
+
+## PR #127 — 2026-12-13
+
+Test gaps from the stress test of 88de55b.
+- An arc with the wrong `same_sense` stays accepted on import, and is recorded in enhancements.md. Rejected: a check in import alone, which would repeat part of S3b and not cover planes.
+  Revisit: when S3 or S8 is done; import can then run them.
+- The fault that takes the lowest ID for `last_id` gets no test, since loading moves past every ID in the record anyway. Rejected: asserting the field, which pins a value nothing reads.
+
+## PR #128 — 2026-12-13
+
+Task 28, second PR: knots and constant-parameter curves of surfaces.
+- Curves and surfaces insert knots through one function, which refines any number of control polygons on the same knots. Rejected: a second copy of the step for surfaces, which could drift from the curve's rules for clamping and weights.
+- Weights are scaled by 2^52 over the whole net or not at all. Rejected: scaling each line of the net on its own, as for a lone curve, which changes the surface, since the lines are blended with each other's weights.
+  Revisit: with PR #106's rule, if a limit on the weight ratio is set.
+- A curve at a constant parameter is found by inserting the parameter until it has full multiplicity, and taking the control points there. Rejected: de Boor's algorithm on each line, returning its weight too. It touches only the rows that act, but is a second place for the clamping and scaling rules, which keep a flat patch flat and equal weights equal.
+  Revisit: if these curves are made in a hot loop; cut each line to the rows that act first.
+- At an end of the domain the curve is the side of the net, with nothing computed. Rejected: the same path as inside, since a knot cannot be inserted at an end.
+- A collapsed side gives a curve that stays at one point. Rejected: an error, since the surface is valid there.
+- Two methods for each operation, `_u` and `_v`. The curve methods are named for the parameter held constant. Rejected: one method with a direction argument, which needs a new public enum and reads worse where the direction is fixed.
+  Revisit: if callers loop over both directions.
+
+## PR #129 — 2026-12-13
+
+Task 28, third PR: the surface record. Task 28 is complete.
+- The record holds the net as one flat list in the order `NurbsSurface::new` takes, `v` fastest. Rejected: a list of rows, which is easier to read in JSON but can be ragged and is a second shape for the same data. This settles PR #119's "before surfaces are saved": the order is now in files.
+- The knots of each direction are a `KnotVectorRecord`, as for curves. Rejected: loose degree and knot fields, four of them on a surface.
+- `u` knots are built before `v`, then the surface's own checks run. Rejected: checking both directions together, which would give an error the constructors never give.
+- `SurfaceRecord` loses `Copy`, since it owns its lists. Rejected: an `Arc` of the surface in the record, which is not plain data.
+  Revisit: if copying the lists shows in a profile.
+- Export refuses the surface by name, with no catch-all arm, so the next shape is a compile error there. Rejected: `NoRecord`, which would be untrue.
+  Revisit: S4, which also decides whether faces on one spline surface can enclose a volume.
+
+## PR #130 — 2026-12-13
+
+Task 32, first part: approximation to a tolerance.
+- A new knot goes in the span of the worst residual: at the point, or at the data parameter nearest the middle of the span if the point is in the outer quarter (`>=` a quarter from both ends keeps it). This is not "at the worst residual" as plan.md words it; the owner approved it on 2026-12-13. Rejected: always at the worst point, which on one sine period (401 samples, cubic, free ends, 1e-2) stops at 41 knots with a residual of 0.13, because the worst point of a smooth fit is an end and knots pile up there; always in the middle, which needs 83 knots where 35 do for ten teeth; a knot in every span over the tolerance, which uses more knots than needed. This rule meets that case with 4. The quarter is a choice: an eighth gave similar counts on most shapes.
+  Revisit: if a case turns up that the quarter handles badly.
+- `Stalled` means no data parameter is left in the spans of the points over the tolerance. Rejected: a stop after a few knots that do not bring the residual down by a fixed share, which refused ten periods of a sine and the single period above, since with equal features the largest residual hardly moves until each has knots; and a stop as soon as the single worst point has no place, which gave up on eight bumps that reach 1e-4.
+- A rank-deficient system after a knot was added is a stop reason, beside the plan's budget, tolerance and Schoenberg-Whitney. Rejected: returning the solver's error, which names a column the caller never saw. A failure of the first fit is the caller's data and is returned as it is, not wrapped.
+- Success is a residual `<=` the tolerance. The residual is the curve's distance at the data parameters, and success does not look at the curve between them. Rejected: also requiring the bound between points to be within the tolerance, since a coarse sampling of a curved edge would then never meet any tolerance. The bound is a separate function.
+  Revisit: if S7 needs the two together.
+- The stop is one error, `ToleranceNotMet { reason: StopReason, .. }`. Rejected: one variant per reason, which repeats the residual and the counts in each; and reusing `SchoenbergWhitney`, which loses what was reached.
+- End conditions that fix more control points than a curve with no interior knot has (a cubic with two derivatives at both ends) start the fit with the knots they need, spread over the data parameters. Rejected: refusing them, which rules out a cubic that is G2 at both ends.
+- The loop is written over a slice of curves already, with one in this PR. Rejected: a rewrite in PR C. Per-curve faults carry no curve index, to keep `FitError` `Copy` and small; only `DomainMismatch` names one.
+  Revisit: if callers need to know which set is wrong; a wrapper type with the index is the alternative.
+
+## PR #131 — 2026-12-13
+
+Task 32, second part: the bound between points.
+- The claim is two numbers: `max_residual`, exact at the data points, and a separate bound between them. The bound is against the chords of the data, since there is no source curve to measure against. Rejected: making the tolerance hold on the bound too, since a coarse sampling of a curved edge would then never meet any tolerance, whatever the fit.
+  Revisit: if design.md's "convex-hull bound between them" is meant to be part of success; it is one line in the loop.
+- The bound is the largest distance from a chord to the control points of the curve's Bezier pieces, found from blossoms by the de Boor triangle (Ramshaw, "Blossoms are polar forms", 1989; The NURBS Book, ch. 5), with weights as a weighted mean at each step. Rejected: the B-spline control polygon of the span, which is looser and mixes in data far from the interval; inserting knots in a copy of the curve until each piece is Bezier (`insert_knot`), which copies the curve for every insertion and can fail on weights far apart; and dense sampling, which is not a bound.
+- Points at one parameter are replaced by their mean. Rejected: a chord for each of them, which has no meaning where the curve takes one value.
+- The generic core is private and the two public functions are one for each point type. Rejected: a public function on rows, since no caller has rows for it and it needs the weights.
+
+Edit (2026-12-13): the weights of a piece carry an exponent of their own, so any weights a curve can have give a right bound. Rejected: scaling them by one power of two, since they can be further apart than an `f64` holds; an error for such weights; and making the wide numbers of `nurbs` public.
+
+## PR #132 — 2026-12-13
+
+Task 32, last part: shared knots.
+- Sets keep their own parameters, point counts and ends, and share the knot vector; only the first and last parameters must agree, exactly. Rejected: one parameter list for all sets, since a loft's sections are not sampled at equal parameters; and the caller choosing the knots, which is what task 32 is for.
+  Revisit: if lofts need the sets' domains to differ by rounding.
+- The worst row is sought over all sets (ties: lowest set, then lowest row), and the budget counts a shared knot once. Knots may go to a parameter of any set. Rejected: fitting each set alone and merging the knot vectors, which gives more knots than the worst set needs and no single budget.
+- A set that cannot determine a control point for a shared knot stops the whole fit with `SchoenbergWhitney`. Rejected: dropping the knot for that set, which breaks one knot vector for all.
+- The starting knots are enough for the set whose end conditions need the most. Rejected: the first set's need, which fails for a later set.
+- Faults inside one set carry no set index, except `DomainMismatch`. Rejected: a wrapper error with the index, which makes `FitError` larger and no longer `Copy`.
+  Revisit: if loft callers cannot find the faulty set; fitting each set alone finds it.
+
+## PR #133 — 2026-12-13
+
+Task 29, first PR: normal curvatures at a point.
+- The result is three numbers about a direction: along, twist and across. Rejected: mean and Gaussian curvature, which can agree when two surfaces do not; and principal curvatures, whose directions are undefined on a sphere.
+- The formulas use unit partials. Rejected: the textbook `E, F, G` and `L, M, N`, which square lengths and overflow or underflow for partials an `f64` holds.
+- `new` refuses only what it cannot compute. The caller applies the undefined-normal rule first. Rejected: a tolerance argument, which would be a second place for that rule.
+- A second partial is dotted with the normal before it is divided by the lengths, so one near the smallest `f64` loses digits (partials of about 1e-140). Rejected: dividing first, which can overflow in the part that the dot product removes.
+  Revisit: not expected at model sizes.
+
+## PR #134 — 2026-12-13
+
+Task 29, second PR: the mismatch along a boundary.
+- It is in `geometry`, over the traits. Rejected: `nurbs`, which would leave out planes and cylinders; and test support, since callers want the number too.
+  Revisit: a crate of their own if such measures multiply.
+- The two paths share a parameter, as p-curves do. Rejected: matching by nearest point, which needs phase 5's search and hides paths that disagree; and naming a side of each surface, which leaves out trimmed boundaries.
+  Revisit: when phase 5 has nearest points, for edges with loose p-curves.
+- A gap is an error, strictly under the tolerance as for coincidence. Rejected: measuring anyway, which turns paths that run opposite ways into a believable number.
+- The sign comes from the side each surface is used on. Rejected: turning a normal when the dot product is negative, which calls a cusp smooth.
+- The difference is the largest over all directions. Rejected: only across the boundary, which is the same number where the surfaces are G1, but misses twist where they are not.
+- Samples with no normal are skipped and counted, and `None` means nothing was compared. Rejected: an error, since a loft that closes to a point is a target case; and 0, which reads as a match.
+- The boundary is cut at path breaks and at crossings of surface breaks. Rejected: even samples over the whole range, which miss a narrow span and one-sided values at a knot.
+  Revisit: if a proven bound is needed, from Bezier pieces, for splines only.
+- Along a break, the side comes from the path's speed at the piece's midpoint, or from the step between the piece's ends where that is larger. Rejected: the speed alone, which is zero at the midpoint of `t^3` and then picks the side above whatever was asked; and the step alone, which is zero on a closed path.
+- The result is in 1/mm. Rejected: relative to the curvature, which has no meaning beside a plane.
+
+## PR #135 — 2026-12-13
+
+Task 29, third PR: tests on NURBS surfaces. Task 29 is complete.
+- They are in `nurbs`, which can see both crates. Rejected: in `geometry`, which would need a dev-dependency on a crate above it.
+
+## PR #137 — 2026-12-13
+
+Task 33, first part: parameters for a grid.
+- A step between two lines of a grid counts as its length to the exponent, summed over all lines, and the sums are divided by the total. Rejected: the mean of each line's own parameters, as in The NURBS Book, ch. 9 (cited from memory), which gives a short line the weight of a long one, so that a pole spread by rounding adds noise or fails; the first line's parameters for all, which is wrong where lines differ; and leaving out lines that are exactly one point, which does nothing for those that nearly are.
+- A step that moves no point in any line is an error at every exponent. Rejected: accepting it at exponent 0, where its parameter would differ, since the grid then has one line twice.
+- A fault in the parameters of a grid is one error, `GridParameters { direction, fault }`. Rejected: the curve's variants, which do not name a direction; each of them twice; and a boxed error inside, since `FitError` is `Copy`.
+
+## PR #138 — 2026-12-13
+
+Task 33, second part: the least-squares surface on given knots.
+- The fit is every line along `v`, then every column of the result along `u`, which is the exact minimiser of the whole problem, since its matrix is a Kronecker product. Rejected: one system over all control points, which needs a new solver for the same answer.
+- All boundaries are free. Rejected: fixed corners or boundary curves, since the minimiser with them does not split into two directions, and plan.md asks for none.
+  Revisit: if phase 4 needs a fitted surface to meet its neighbours at an edge.
+- No separate function to interpolate a grid. Rejected: one that chooses the knots too. This function with as many parameters as control points interpolates.
+
+## PR #139 — 2026-12-13
+
+Task 33, third part: a surface to a tolerance.
+- Each step fits with one more knot in `u` and one more in `v`, and keeps the fit with the smaller sum of squared residuals, `u` if equal. Rejected: the smaller largest residual, which does not fall until each of several equal features has its knots, so useless knots go to the other direction (four periods of a sine: 325 control points, not 100); the direction of the worst point, which is arbitrary where points tie along a line; taking turns, which adds a useless knot for each useful one on a ridge; and a knot in both at once.
+  Revisit: if the two fits for each knot are too slow.
+- No progress is required of a knot, as for curves (PR #130), so a direction may use up its places on knots that do not help. Rejected: a stop when the residual does not fall, for the reason given there.
+- A stop reports the last fit, whose largest residual can be higher than an earlier one's. Rejected: keeping the best fit so far, which curves do not do either.
+  Revisit: both together, if a caller uses what a stop reached.
+- Each direction has its own knot budget, and the budget is the reason for a stop only when both are used up. Rejected: one total, which a ridge could spend in the wrong direction.
+- A stop is one error, `SurfaceToleranceNotMet`, with task 32's `StopReason` and a direction where the reason is about one knot. Rejected: `ToleranceNotMet`, which has one knot count and no direction.
+- The tolerance is checked at the grid points only, with no bound between them. Rejected: a surface version of `curve_sag_bound`, which plan.md does not list.
+  Revisit: if design.md's bound between points is meant for surfaces too.
+
+## PR #140 — 2026-12-13
+
+Task 33, last part: the hard-input corpus for fitting. Task 33 is complete.
+- Cases record the current answer, wrong ones included, beside the right one worked from how the input was built. Rejected: recording only cases the fits get right, which hides the limits; and `#[should_panic]` or ignored tests for the wrong ones, which would not notice a change.
+- A recorded number is rewritten with a reason in this file, never loosened. Numbers from sampling or a cancellation have a tolerance stated beside them. Rejected: one wide tolerance for all.
+- The corpus follows the algorithms, where design.md asks for it first, since tasks 31 and 32 were done. Rejected: moving it to phase 4, where lofts need these cases.
+  Revisit: lofts and booleans, whose corpora come before the code.
+
+## PR #141 — 2026-12-13
+
+A free halfedge among those an Euler operator moves.
+- It is refused before anything changes, by the function that collects the halfedges. Rejected: undoing the change after the error, which needs the inverse of each half-done step; and leaving it to B3, since the operators promise today that a failure changes nothing.

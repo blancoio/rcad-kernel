@@ -5,16 +5,23 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API.
+fails if this guide stops matching the API. The STEP example is marked `text`
+here and runs as a doctest of `step` instead.
 
 ## The crates
 
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
+| `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
+| `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
+| `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
@@ -93,6 +100,659 @@ assert_eq!(line.evaluate(5.0)?, Point3::new(3.0, 4.0, 0.0));
 assert!(line.evaluate(6.0).is_err());
 # Ok::<(), geometry::GeometryError>(())
 ```
+
+### Curvature across a boundary
+
+`curvature_mismatch` takes two surfaces that meet along a boundary, and gives
+the largest difference between their normal curvatures at sample points, in
+1/mm. Each side is a `BoundarySide`: the surface, the boundary as a path in its
+parameter space, the side of the path that the surface is used on, and the
+scale for the undefined-normal rule. The two paths share one parameter, as the
+p-curves of an edge do.
+
+```rust
+use geometry::{
+    BoundarySide, Cylinder, Frame, Line2, NormalScale, ParameterRange, PathSide, Plane, Point2,
+    Point3, Vector2, Vector3, curvature_mismatch,
+};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let x = Vector3::new(1.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+let length = ParameterRange::new(0.0, 10.0)?;
+let width = ParameterRange::new(-1.0, 1.0)?;
+
+// A cylinder of radius 4, and the plane that touches it along (4, 0, z).
+let cylinder = Cylinder::new(Frame::new(Point3::new(0.0, 0.0, 0.0), z, x, t)?, 4.0, width, length, t)?;
+let plane = Plane::new(Frame::new(Point3::new(4.0, 0.0, 0.0), x, z, t)?, length, width, t)?;
+
+// That line on each. Both run up, with z as the parameter.
+let on_cylinder = Line2::new(Point2::new(0.0, 0.0), Vector2::new(0.0, 1.0), length)?;
+let on_plane = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), length)?;
+
+// The cylinder is used on the side of +u, to the right of its path, and the
+// plane on the side of +v, to the left of its path. The plane's v runs
+// along -y, so the two carry on from each other.
+let a = BoundarySide {
+    surface: &cylinder,
+    path: &on_cylinder,
+    interior: PathSide::Right,
+    scale: NormalScale::new(4.0, 4.0, 1.0)?,
+};
+let b = BoundarySide {
+    surface: &plane,
+    path: &on_plane,
+    interior: PathSide::Left,
+    scale: NormalScale::new(4.0, 1.0, 1.0)?,
+};
+let found = curvature_mismatch(&a, &b, length, 16, t)?;
+
+// Across the line the cylinder bends by 1/4 and the plane not at all.
+let worst = found.worst.expect("a normal exists all along this line");
+assert!((worst.value - 0.25).abs() < 1e-12);
+assert_eq!((found.compared, found.skipped), (16, 0));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+- **It is a sampled maximum,** so it can be too small. The boundary is cut where
+  a path has a break or crosses a break of its surface, and each piece gets the
+  given number of samples.
+- **It does not check the normals.** Zero is G2 only where the normals match
+  too. Two faces of a box give 0 at their edge.
+- **`worst` is `None`** where no sample could be compared, as along a side that is
+  collapsed to a point. That is not a match.
+- **A gap** of the linear tolerance or more is `GeometryError::BoundaryGap`.
+- **Rounding sets a floor.** Nearly flat surfaces far from the origin do not give
+  exactly 0: allow about `1e-15 * (distance from the origin + size) / size^2`, with
+  `size` the patch's.
+
+`NormalCurvatures` gives the curvatures of one surface at one point, along a
+direction, across it, and the twist.
+
+## NURBS curves and p-curves
+
+`nurbs` holds rational B-spline curves. `KnotVector::new(degree, knots)` checks
+the knots: degree 1 to `MAX_DEGREE` (25), non-decreasing, clamped (the first
+and last `degree + 1` knots are equal), and no interior knot repeated more than
+`degree` times. A curve is a knot vector with one control point and one
+strictly positive weight per basis function. Points are kept as given, not
+multiplied by their weights.
+
+`NurbsCurve` is a model-space `Curve`. `NurbsCurve2` is the same curve in a
+surface's `(u, v)` space, a p-curve, and is a `Curve2`. They are separate
+types, so a p-curve cannot be passed where a model-space curve is expected.
+Both list every distinct interior knot as a break, with one-sided derivatives
+on each side of it.
+
+```rust
+use geometry::{Curve, Curve2, Point2, Point3};
+use nurbs::{KnotVector, NurbsCurve, NurbsCurve2};
+
+// A quarter of the unit circle: a rational quadratic with one span.
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let quarter = NurbsCurve::new(
+    knots,
+    vec![
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+    ],
+    vec![1.0, std::f64::consts::FRAC_1_SQRT_2, 1.0],
+)?;
+let p = quarter.point_at(0.5)?;
+assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-15);
+// Through the trait it can be an edge's curve. Outside the domain it fails.
+assert!(quarter.evaluate(2.0).is_err());
+assert!(Curve::breaks(&quarter).is_empty());
+
+// A p-curve: from (0, 0) to (2, 0), bulging up in v.
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let pcurve = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 2.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+assert_eq!(pcurve.point_at(0.5)?, Point2::new(1.0, 1.0));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A curve with a zero or negative weight, or the wrong number of points, is
+refused with a `NurbsError`.
+
+Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
+`validate()` skips the winding of a loop with a NURBS p-curve (see
+[Checking a body](#checking-a-body)). Both have records, so a body that holds
+one can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
+cannot write an edge on a `NurbsCurve` yet (see [Writing STEP](#writing-step)).
+
+### Inserting knots
+
+`insert_knot(u, times)` returns the same curve with `u` added to its knots
+`times` times, and `times` more control points to describe it. The shape,
+parameter and derivatives stay as they were, to within rounding. `u` must be
+strictly inside the domain, and a knot can be there at most `degree` times.
+The new knot is a break.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let pcurve = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 2.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let finer = pcurve.insert_knot(0.25, 1)?;
+assert_eq!(finer.control_points().len(), 4);
+assert_eq!(Curve2::breaks(&finer), vec![0.25]);
+let (a, b) = (pcurve.point_at(0.6)?, finer.point_at(0.6)?);
+assert!((a.u - b.u).abs() < 1e-14 && (a.v - b.v).abs() < 1e-14);
+// An end of the domain is not inside it, and 0.25 is there once already,
+// so twice more would make three, above the degree.
+assert!(pcurve.insert_knot(0.0, 1).is_err());
+assert!(finer.insert_knot(0.25, 2).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Splitting, restricting and unclamped knots
+
+- `split(u)` returns the parts before and after `u`. They share the control
+  point at `u` exactly.
+- `restrict(range)` returns the part over `range`. There is no separate trim:
+  the result's own domain is the range.
+- `from_unclamped(degree, knots, points, weights)` makes a curve from any
+  non-decreasing knots, such as uniform or periodic ones, which
+  `KnotVector::new` refuses.
+
+All three keep the parameter, so a piece has the same point at the same `u` as
+the whole curve, to within rounding.
+
+```rust
+use geometry::{ParameterRange, Point3};
+use nurbs::NurbsCurve;
+
+// A uniform cubic: defined from knot 3 to knot 5.
+let curve = NurbsCurve::from_unclamped(
+    3,
+    (0..9).map(f64::from).collect(),
+    vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 2.0, 0.0),
+        Point3::new(3.0, 2.0, 0.0),
+        Point3::new(4.0, 0.0, 0.0),
+        Point3::new(6.0, 0.0, 0.0),
+    ],
+    vec![1.0; 5],
+)?;
+assert_eq!(curve.domain(), ParameterRange::new(3.0, 5.0)?);
+
+let (before, after) = curve.split(4.5)?;
+assert_eq!(before.control_points().last(), after.control_points().first());
+let middle = curve.restrict(ParameterRange::new(3.5, 4.5)?)?;
+let gap = (middle.point_at(4.0)? - curve.point_at(4.0)?).length();
+assert!(gap < 1e-14);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Lines and circles as splines
+
+`NurbsCurve::from_line` and `NurbsCurve::from_circle` give the spline with the
+same points and the same domain. For an edge on a planar face, use
+`from_line_on_plane` or `from_circle_on_plane`, which also give the p-curve.
+It has the curve's knots and weights, and the same point at each parameter.
+
+A line keeps its parameter. A circle's spline does not have the angle as its
+parameter, since no rational curve can. `AngleMap` gives one from the other.
+They agree where arcs meet and in the middle of each arc, and differ by at most
+0.0161 rad elsewhere.
+
+```rust
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, Vector3};
+use nurbs::{AngleMap, NurbsCurve};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let circle = Circle::new(frame, 50.0, ParameterRange::new(0.0, 3.0)?, tolerance)?;
+let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &frame, tolerance)?;
+
+// 3 rad is more than a quarter turn and less than two, so there are two arcs.
+let map = AngleMap::from_circle(&circle);
+assert_eq!(map.joins(), [0.0, 1.5, 3.0]);
+assert_eq!(map.angle_at(1.5)?, 1.5);
+
+// Between joins, the spline's point at 0.3 is the circle's at another angle.
+let point = curve.point_at(0.3)?;
+let angle = map.angle_at(0.3)?;
+assert!((point - circle.evaluate(angle)?).length() < 1e-12);
+assert!((point - circle.evaluate(0.3)?).length() > 0.5);
+assert!((map.parameter_at(angle)? - 0.3).abs() < 1e-14);
+
+// This plane is the model's xy plane, so the p-curve's (u, v) is (x, y).
+let flat = pcurve.point_at(0.3)?;
+assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## NURBS surfaces
+
+`NurbsSurface` is a rational tensor-product B-spline surface in model space,
+with its own knot vector in `u` and in `v`. Give it the two knot vectors, the
+control net and one strictly positive weight per control point. Point `(i, j)`
+is at index `i * nv + j`, so `v` runs fastest. Only the number of points is
+checked, so a net given with `u` and `v` exchanged is not noticed. Weights of
+any positive finite size work.
+
+It is a `Surface`: every distinct interior knot is a break, partials of any
+order up to 16 are available, and the bounding box is the box of the control
+points. `normal` is the unit vector along `S_u x S_v`. Where either partial is
+zero, or the two are nearly parallel, it fails with `UndefinedNormal`. That is
+a statement about the numbers, not a modelling decision: whether a face is
+degenerate within a tolerance is `checked_normal`.
+
+```rust
+use geometry::{Point3, Surface, Vector3};
+use nurbs::{KnotVector, NurbsSurface};
+
+// A quarter cylinder of radius 1 and height 2: a quarter circle in u,
+// a straight line in v.
+let u_knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let v_knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?;
+let w = std::f64::consts::FRAC_1_SQRT_2;
+let cylinder = NurbsSurface::new(
+    u_knots,
+    v_knots,
+    vec![
+        Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0),
+        Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 2.0),
+        Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 1.0, 2.0),
+    ],
+    vec![1.0, 1.0, w, w, 1.0, 1.0],
+)?;
+
+// The corners are control points, and the middle is on the cylinder.
+assert_eq!(cylinder.point_at(0.0, 1.0)?, Point3::new(1.0, 0.0, 2.0));
+let p = cylinder.point_at(0.5, 0.5)?;
+assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-15);
+assert!((p.z - 1.0).abs() < 1e-15);
+
+// The normal at u = 0 points away from the axis.
+let n = cylinder.normal(0.0, 0.5)?;
+assert!((n - Vector3::new(1.0, 0.0, 0.0)).length() < 1e-15);
+
+// S_v is the line's direction, 2 along z.
+let d = cylinder.derivatives(0.5, 0.5, 1)?;
+assert!((d.get(0, 1).unwrap() - Vector3::new(0.0, 0.0, 2.0)).length() < 1e-15);
+// Outside the domain it fails.
+assert!(cylinder.point_at(1.5, 0.0).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A `NurbsSurface` can be a face's surface in a `Body`, and has a record, so the
+body can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
+cannot write it yet.
+
+### Knots and curves of a surface
+
+`insert_knot_u(u, times)` returns the same surface with `u` added to its `u`
+knots `times` times, and as many more rows of control points. The shape,
+parameters and partials stay as they were, to within rounding. As for a curve,
+`u` must be strictly inside the domain, and a knot can be there at most as many
+times as the degree. `insert_knot_v` does the same in `v`.
+
+`curve_at_u(u)` is the curve `v -> S(u, v)`, a `NurbsCurve` with the surface's
+`v` knots, and `curve_at_v(v)` is the curve `u -> S(u, v)`. The ends of the
+domain are allowed, and give the side of the control net bit for bit. A side
+that is collapsed to a point gives a curve that stays at that point.
+
+```rust
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsSurface};
+
+// The quarter cylinder again: radius 1, height 2.
+let w = std::f64::consts::FRAC_1_SQRT_2;
+let cylinder = NurbsSurface::new(
+    KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?,
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![
+        Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0),
+        Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 2.0),
+        Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 1.0, 2.0),
+    ],
+    vec![1.0, 1.0, w, w, 1.0, 1.0],
+)?;
+
+// One more row of two control points, and the same surface.
+let finer = cylinder.insert_knot_u(0.25, 1)?;
+assert_eq!(finer.control_points().len(), 8);
+assert_eq!(finer.v_knots(), cylinder.v_knots());
+let (a, b) = (cylinder.point_at(0.6, 0.5)?, finer.point_at(0.6, 0.5)?);
+assert!((a - b).length() < 1e-14);
+
+// Halfway up is a quarter circle in the plane z = 1.
+let arc = cylinder.curve_at_v(0.5)?;
+assert_eq!(arc.knots(), cylinder.u_knots());
+let p = arc.point_at(0.3)?;
+assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-14);
+assert!((p.z - 1.0).abs() < 1e-14);
+
+// At an end of the domain it is the side of the net.
+let side = cylinder.curve_at_u(0.0)?;
+assert_eq!(side.control_points(), &cylinder.control_points()[..2]);
+
+// A knot cannot go in at an end, and a curve cannot be outside.
+assert!(cylinder.insert_knot_u(0.0, 1).is_err());
+assert!(cylinder.curve_at_u(1.5).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Fitting
+
+`interpolate_curve` gives the curve of a chosen degree through every point, with
+optional derivatives at its ends. `interpolate_curve_2d` does the same in a
+surface's `(u, v)`.
+
+```rust
+use fit::{Parameterization, interpolate_curve};
+use geometry::{Point3, Vector3};
+
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 1.5, 0.0),
+    Point3::new(3.0, 1.0, 0.0),
+    Point3::new(4.0, 0.0, 0.0),
+];
+let params = Parameterization::default().parameters(&points)?;
+// A cubic that leaves the first point along (1, 1, 0).
+let start = [Vector3::new(4.0, 4.0, 0.0)];
+let curve = interpolate_curve(3, &params, &points, &start, &[])?;
+for (p, &t) in points.iter().zip(&params) {
+    assert!((curve.point_at(t)? - *p).length() < 1e-11);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Each coordinate is met to `INTERPOLATION_RESIDUAL_MAX`, 1e-12 of the size of the
+data in it. If the parameters are too uneven for that, it is
+`FitError::NotInterpolated`, not a curve that misses. `interpolation_knots` and
+`interpolate_control_points` are the two steps on their own, for rows of any
+number of coordinates, such as weighted points.
+
+`least_squares_curve` gives the curve on your knots that is nearest to your
+points, and `least_squares_curve_2d` does the same in a surface's `(u, v)`. Each
+end is free, or fixed to a position and any number of derivatives up to the
+degree. The curve approximates the points and need not go through them.
+
+```rust
+use fit::{EndCondition, Parameterization, least_squares_curve};
+use geometry::{Point3, Vector3};
+use nurbs::KnotVector;
+
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 1.5, 0.0),
+    Point3::new(3.0, 1.0, 0.0),
+    Point3::new(4.0, 0.0, 0.0),
+];
+let params = Parameterization::default().parameters(&points)?;
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0])?;
+
+// Start at the first point, leaving along (1, 1, 0), and end at the last point.
+let start = EndCondition::Fixed {
+    position: points[0],
+    derivatives: &[Vector3::new(4.0, 4.0, 0.0)],
+};
+let end = EndCondition::Fixed {
+    position: points[4],
+    derivatives: &[],
+};
+let curve = least_squares_curve(knots, &params, &points, start, end)?;
+assert_eq!(curve.point_at(0.0)?, points[0]);
+assert_eq!(curve.point_at(1.0)?, points[4]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A derivative is with respect to the parameter, so its length matters.
+
+`approximate_curve` chooses the knots too. It adds them one at a time, in the
+span of the worst point, until the curve is within a `FitTolerance` of every
+point. `approximate_curve_2d` does the same in a surface's `(u, v)`.
+
+```rust
+use fit::{ApproximationLimits, EndCondition, FitTolerance, approximate_curve};
+use geometry::Point3;
+
+// 41 points on half a circle of radius 10, with the angle as the parameter.
+let params: Vec<f64> = (0..=40)
+    .map(|i| f64::from(i) / 40.0 * std::f64::consts::PI)
+    .collect();
+let points: Vec<Point3> = params
+    .iter()
+    .map(|a| Point3::new(10.0 * a.cos(), 10.0 * a.sin(), 0.0))
+    .collect();
+let limits = ApproximationLimits {
+    tolerance: FitTolerance::new(1e-3)?,
+    max_interior_knots: 10,
+};
+let free = EndCondition::Free;
+let fit = approximate_curve(3, &params, &points, free, free, limits)?;
+assert!(fit.max_residual <= 1e-3);
+for (p, &t) in points.iter().zip(&params) {
+    assert!((fit.curve.point_at(t)? - *p).length() < 1.001e-3);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+If the tolerance cannot be met, the error is `FitError::ToleranceNotMet`, with
+the reason and the largest distance that was left.
+
+`approximate_curves_shared` fits several curves on one knot vector, each to its
+own points, and `approximate_curves_shared_2d` does so in `(u, v)`. All must
+start at one parameter and end at one parameter.
+
+```rust
+use fit::{ApproximationLimits, EndCondition, FitTolerance, PointSet3, approximate_curves_shared};
+use geometry::Point3;
+
+// Two lines with a corner each, at 1/4 and at 3/4.
+let params: Vec<f64> = (0..=8).map(|i| f64::from(i) / 8.0).collect();
+let [low, high] = [0.25, 0.75].map(|corner| -> Vec<Point3> {
+    let point = |&t: &f64| Point3::new(t, (t - corner).abs(), corner);
+    params.iter().map(point).collect()
+});
+let sets = [&low, &high].map(|points| PointSet3 {
+    parameters: &params,
+    points,
+    start: EndCondition::Free,
+    end: EndCondition::Free,
+});
+let limits = ApproximationLimits {
+    tolerance: FitTolerance::new(1e-9)?,
+    max_interior_knots: 7,
+};
+let fit = approximate_curves_shared(1, &sets, limits)?;
+assert!(fit.max_residual <= 1e-9);
+assert_eq!(fit.curves[0].knots(), fit.curves[1].knots());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The tolerance is about the points only. `curve_sag_bound` bounds how far the
+curve strays from the straight lines between them, and `curve_sag_bound_2d` does
+so in `(u, v)`.
+
+```rust
+use fit::curve_sag_bound;
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsCurve};
+
+// A parabola from (0, 0, 0) to (2, 0, 0) that rises to y = 1.
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 0.0, 0.0),
+];
+let control = vec![points[0], Point3::new(1.0, 2.0, 0.0), points[2]];
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let curve = NurbsCurve::new(knots, control, vec![1.0; 3])?;
+// It is at most 0.177 from the two lines. The bound is twice that.
+let bound = curve_sag_bound(&curve, &[0.0, 0.5, 1.0], &points)?;
+assert!((bound - 0.125_f64.sqrt()).abs() < 1e-15);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`least_squares_control_points` is the same fit for rows of any number of
+coordinates. The parts it is made of are public too. This uses them by hand for
+a quadratic with both ends free.
+
+- `Parameterization` gives the points their parameters in `[0, 1]`. The default
+  is centripetal; `UNIFORM`, `CHORD_LENGTH` and `Parameterization::new(a)`
+  for an exponent `a` in `[0, 1]` are the others. A point equal to the one
+  before it is an error.
+- `check_schoenberg_whitney` says whether the parameters can determine a spline
+  on the knots, and names a basis function that has no data if not.
+- `KnotVector::basis_functions(t)` gives the `degree + 1` basis values at `t`
+  and the index of the first control point they belong to.
+- `BandedLeastSquares::<K>` takes one row per point, with `K` coordinates on
+  the right. Add the rows in order of increasing parameter.
+  `solve()` refuses a nearly singular system with
+  `FitError::RankDeficient` instead of returning a bad answer.
+
+```rust
+use fit::{BandedLeastSquares, Parameterization, check_schoenberg_whitney};
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsCurve};
+
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 1.5, 0.0),
+    Point3::new(3.0, 1.0, 0.0),
+    Point3::new(4.0, 0.0, 0.0),
+];
+let params = Parameterization::default().parameters(&points)?;
+// Four control points, one interior knot.
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0])?;
+check_schoenberg_whitney(&knots, &params)?;
+
+let n = knots.control_point_count();
+let mut system = BandedLeastSquares::<3>::new(n, knots.degree() + 1)?;
+for (p, &t) in points.iter().zip(&params) {
+    let basis = knots.basis_functions(t)?;
+    system.add_row(basis.first(), &basis.values, [p.x, p.y, p.z])?;
+}
+let solution = system.solve()?;
+let control = solution
+    .coefficients
+    .iter()
+    .map(|c| Point3::new(c[0], c[1], c[2]))
+    .collect();
+let curve = NurbsCurve::new(knots, control, vec![1.0; n])?;
+// The curve passes within 0.2 of every point.
+for (p, &t) in points.iter().zip(&params) {
+    assert!((curve.point_at(t)? - *p).length() < 0.2);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`FitTolerance` is how far a fit may lie from its data. It is its own type, not
+`numeric::Tolerance`, since fitting closely and deciding that two points are
+one are different questions.
+
+### Surfaces from a grid of points
+
+A grid is a flat list of points, with the point at `u` index `k` and `v` index
+`l` at `k * v_count + l`, so `v` runs fastest, as in a control net.
+`grid_parameters` gives it one list of parameters in each direction. A step from
+one line of points to the next counts as its length (to the power of the
+`Parameterization`'s exponent), summed over the lines. A side that is one point,
+such as a pole, is accepted.
+
+```rust
+use fit::{Parameterization, grid_parameters};
+use geometry::Point3;
+
+// Three lines of four points: x = 0, 1, 4 along u and y = 0, 1, 2, 4 along v.
+let mut points = Vec::new();
+for x in [0.0, 1.0, 4.0] {
+    for y in [0.0, 1.0, 2.0, 4.0] {
+        points.push(Point3::new(x, y, 0.0));
+    }
+}
+let t = grid_parameters(&points, 3, 4, Parameterization::CHORD_LENGTH)?;
+assert_eq!(t.u, [0.0, 0.25, 1.0]);
+assert_eq!(t.v, [0.0, 0.25, 0.5, 1.0]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`least_squares_surface` gives the surface on given knots that is nearest to the
+points. No boundary is fixed, so its corners are near the grid's, not on them.
+An error about the parameters of one direction names it.
+
+```rust
+use fit::least_squares_surface;
+use geometry::Point3;
+use nurbs::KnotVector;
+
+// Seven by seven points of the saddle z = x y, with x and y as parameters.
+let t: Vec<f64> = (0..7).map(|i| f64::from(i) / 6.0).collect();
+let mut points = Vec::new();
+for &x in &t {
+    for &y in &t {
+        points.push(Point3::new(x, y, x * y));
+    }
+}
+// Degree 1 both ways holds it exactly. The knot at 1/2 is not needed.
+let u_knots = KnotVector::new(1, vec![0.0, 0.0, 0.5, 1.0, 1.0])?;
+let v_knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?;
+let surface = least_squares_surface(u_knots, v_knots, &t, &t, &points)?;
+assert_eq!(surface.control_points().len(), 6);
+let p = surface.point_at(0.3, 0.8)?;
+assert!((p - Point3::new(0.3, 0.8, 0.24)).length() < 1e-14);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`approximate_surface` chooses the knots too. It adds them one at a time, in the
+direction where one more knot helps more, until the surface is within a
+`FitTolerance` of every point. Each direction has its own limit on knots.
+
+```rust
+use fit::{FitTolerance, Parameterization, SurfaceLimits, approximate_surface, grid_parameters};
+use geometry::Point3;
+
+// A roof of nine by four points, with its ridge at x = 1/2.
+let mut points = Vec::new();
+for i in 0..9 {
+    for j in 0..4 {
+        let x = f64::from(i) / 8.0;
+        points.push(Point3::new(x, f64::from(j), 0.5 - (x - 0.5).abs()));
+    }
+}
+let t = grid_parameters(&points, 9, 4, Parameterization::default())?;
+let limits = SurfaceLimits {
+    tolerance: FitTolerance::new(1e-9)?,
+    max_u_interior_knots: 5,
+    max_v_interior_knots: 5,
+};
+let fit = approximate_surface(1, 1, &t.u, &t.v, &points, limits)?;
+assert!(fit.max_residual <= 1e-9);
+// One knot across the ridge, and none along it.
+assert_eq!(fit.surface.u_knots().control_point_count(), 3);
+assert_eq!(fit.surface.v_knots().control_point_count(), 2);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The residual is measured at the points only. If the tolerance cannot be met, the
+error is `FitError::SurfaceToleranceNotMet`, with the reason, the largest
+distance that was left and the knots in each direction.
 
 ## Building a body
 
@@ -191,7 +851,7 @@ let front = body.make_edge_face(
 // The other is the back: it winds the other way, so its normal points into
 // the solid, which is what a sense of `false` says.
 let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
-let back = body.loops().get(back)?.face();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
 body.set_face_sense(back, false)?;
 
 assert_eq!(body.vertices().len(), 4);
@@ -213,7 +873,10 @@ that made it. `body.vertices()`, `halfedges()`, `edges()`, `loops()`,
 `faces()` and `shells()` look them up, and each entity's methods follow the
 links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
-`inner_loops()` and `surface()`.
+`inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
+`None` if there is no face on its side of the edge, but nothing makes such a
+halfedge yet. The Euler operators and `Body::record` refuse one with
+`TopologyError::FreeHalfEdge`.
 
 For anything that must outlive a rebuild, use the `StableId` from
 `body.vertices().id(handle)` and the like. IDs come from an `IdSource`, and a
@@ -249,7 +912,7 @@ that should be finished.
 ## Saving and loading
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each
-curve and surface as a geometry record. `Body::from_record(&record, ids,
+curve and surface as a record from the `records` crate. `Body::from_record(&record, ids,
 tolerance)` rebuilds the body with the same IDs and checks its structure with
 `validate_structure`, not its winding.
 
@@ -273,9 +936,66 @@ through the constructor. Lines and frames normalize their directions there,
 so one that is not along an axis can come back with its last bit changed,
 and again on each reload. Compare such geometry within tolerance.
 
-Only the shapes listed above have records. A body that uses another `Curve`
-or `Surface` cannot be saved, and `record()` fails with
-`TopologyError::NoGeometryRecord`.
+Only `Line`, `Circle`, `Plane`, `Cylinder`, `Line2`, `Circle2`, `NurbsCurve`,
+`NurbsCurve2` and `NurbsSurface` have records: `records` recognises a shape by downcasting it
+through `as_any()`, and a shape it does not know has none. A body that uses
+another `Curve`, `Curve2` or `Surface` cannot be saved, and `record()` fails
+with `TopologyError::NoGeometryRecord`.
+
+A spline comes back bit for bit: its degree, knots, points and weights are
+stored as given and rebuilt by the same constructor. `build` fails with a
+`RecordError`, which wraps the `NurbsError` of a bad spline or the
+`GeometryError` of a bad analytic shape.
+
+```rust
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+use records::{CurveRecord, RecordError};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 2.0, 2.0])?;
+let curve = NurbsCurve::new(
+    knots,
+    vec![Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0)],
+    vec![1.0, 0.5],
+)?;
+let record = CurveRecord::of(&curve).expect("a NurbsCurve has a record");
+let rebuilt = record.build(Tolerance::default())?;
+let rebuilt = rebuilt.as_any().downcast_ref::<NurbsCurve>().unwrap();
+assert_eq!(rebuilt.weights(), curve.weights());
+
+// A weight of zero is refused when the record is built.
+let CurveRecord::NurbsCurve { knots, control_points, .. } = record else { unreachable!() };
+let bad = CurveRecord::NurbsCurve { knots, control_points, weights: vec![1.0, 0.0] };
+assert!(matches!(bad.build(Tolerance::default()), Err(RecordError::Nurbs(_))));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A surface is saved the same way. Its record holds the knots in `u` and in `v`,
+and the points and weights in the order `NurbsSurface::new` takes, with `v`
+fastest.
+
+```rust
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsSurface};
+use records::SurfaceRecord;
+
+let surface = NurbsSurface::new(
+    KnotVector::new(1, vec![0.0, 0.0, 3.0, 3.0])?,
+    KnotVector::new(1, vec![0.0, 0.0, 2.0, 2.0])?,
+    vec![
+        Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 2.0, 0.0),
+        Point3::new(3.0, 0.0, 0.0), Point3::new(3.0, 2.0, 1.0),
+    ],
+    vec![1.0, 1.0, 1.0, 0.5],
+)?;
+let record = SurfaceRecord::of(&surface).expect("a NurbsSurface has a record");
+let rebuilt = record.build(Tolerance::default())?;
+let rebuilt = rebuilt.as_any().downcast_ref::<NurbsSurface>().unwrap();
+assert_eq!(rebuilt, &surface);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Writing STEP
 
@@ -294,13 +1014,20 @@ the writer and the `ContextIds` that shapes will refer to; the doctest in the
 crate's `//!` docs shows a complete call.
 
 `export_body(&body, &options)` writes a whole body as an AP242 file. The body
-must have exactly one shell, and every edge and face must have a shape record
-(lines, circles, planes and cylinders). `ExportOptions` carries the product,
+must have exactly one shell, and every edge and face must be a line, circle,
+plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
 file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
 kernel entity is named `rcad:<n>` after its stable ID.
+
+A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
+for each hole, on a plane or a cylinder alike. `export_body` does not validate
+the body, so call `validate()` first. A body with no shell or with several, or
+a shape export cannot write, such as a NURBS curve or surface, fails with an `ExportError`
+before any text is returned: `Unsupported` names the type and the edge or face.
+A NURBS p-curve is not written, so it does not stop the export.
 
 ## Reading STEP
 
@@ -308,6 +1035,31 @@ kernel entity is named `rcad:<n>` after its stable ID.
 instances. `import_body(&file, &options, ids)` builds the body in it, from the
 entities `export_body` writes, and fails with an `ImportError` naming the
 keyword and instance number of the first entity it cannot use.
+
+What it accepts, today:
+
+- one `MANIFOLD_SOLID_BREP` on a `CLOSED_SHELL`, or one
+  `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or `CLOSED_SHELL`;
+- `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
+  `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
+  `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
+- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. So
+  an open shell with a boundary edge is refused for now (task B5 in
+  [plan.md](plan.md));
+- lengths in millimetres.
+
+Anything else that the body uses, such as B-spline curves and surfaces, cones or
+spheres, fails with an `ImportError`. So does a file with several bodies or with
+another kind of body, such as a `BREP_WITH_VOIDS`. Entities that the body doesn't
+refer to, such as colours, are ignored. Nothing is repaired.
+
+A cylinder's side can have holes. On a full-turn face the outer loop covers one
+turn of `u`, and a hole's p-curves are moved by whole turns until the hole is
+inside it, so a window cut in a cylinder's side comes through as an inner
+loop, and the piece cut out as a face of its own. The tests cover windows
+anywhere but across the seam, at any angle and from any starting edge of
+either loop, and a round trip through `export_body`; see
+[`crates/step/tests/import_holes.rs`](../crates/step/tests/import_holes.rs).
 
 The body is built and checked at `options.tolerance`, by default
 `IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
@@ -338,8 +1090,8 @@ assert!(imported.body.validate(imported.tolerance).is_ok());
 
 ## Examples
 
-Two runnable examples in
-[`crates/topology/examples/`](../crates/topology/examples) save and load
+Two of the three runnable examples, in
+[`crates/topology/examples/`](../crates/topology/examples), save and load
 bodies as JSON. Both need the `serde` feature.
 
 `make_bodies` builds a square sheet, a unit box and a cylinder with the Euler
@@ -357,7 +1109,14 @@ writes the result:
 cargo run -p topology --features serde --example modify -- crates/topology/examples/data/square_sheet.json out/split.json
 ```
 
-Their output is checked in under
+`to_step`, in [`crates/step/examples/`](../crates/step/examples), writes the same
+three bodies as STEP files. It needs no feature:
+
+```bash
+cargo run -p step --example to_step -- out
+```
+
+The JSON output is checked in under
 [`crates/topology/examples/data/`](../crates/topology/examples/data), and
 `crates/topology/tests/examples.rs` checks that the examples still write it
 byte for byte.

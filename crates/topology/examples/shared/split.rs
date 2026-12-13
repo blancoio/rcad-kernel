@@ -3,8 +3,9 @@
 //!
 //! Shared by the `modify` example and `tests/examples.rs`.
 
-use geometry::{Curve, Frame, Line, Line2, Point2, Point3, SurfaceRecord, Vector2};
+use geometry::{Curve, Frame, Line, Line2, Point2, Point3, Vector2};
 use numeric::Tolerance;
+use records::SurfaceRecord;
 use std::error::Error;
 use std::sync::Arc;
 use topology::{Body, Corner, EdgeGeometry, HalfEdge, Handle, LoopBoundary};
@@ -18,7 +19,7 @@ pub fn split_a_square_face(body: &mut Body, tolerance: Tolerance) -> Result<(), 
     // Find the face, and its plane's frame.
     let mut found = None;
     for (_, face) in body.faces().iter() {
-        let Some(SurfaceRecord::Plane { frame, .. }) = face.surface().record() else {
+        let Some(SurfaceRecord::Plane { frame, .. }) = SurfaceRecord::of(face.surface()) else {
             continue;
         };
         let LoopBoundary::HalfEdges(first) = body.loops().get(face.outer_loop())?.boundary() else {

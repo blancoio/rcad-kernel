@@ -10,13 +10,32 @@ use super::model::{Boundary, Model, Tag};
 use super::pcurves::{Derived, Pcurve, curve_keyword, surface_keyword};
 use crate::ImportError;
 use crate::shapes::{CurveShape, SurfaceShape};
-use geometry::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord, Winding};
+use geometry::Winding;
 use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
 use std::collections::{HashMap, HashSet};
 use topology::{
     Body, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord, IdSource,
     LoadError, LoopRecord, ShellRecord, StableId, ValidationError, VertexRecord,
 };
+
+/// The import error for a record that its constructor refused, at `instance`
+/// of `keyword`. Only analytic shapes are imported so far, so a spline's error
+/// cannot happen yet.
+fn refused(error: RecordError, keyword: String, instance: u32) -> ImportError {
+    match error {
+        RecordError::Geometry(error) => ImportError::Geometry {
+            keyword,
+            instance,
+            error,
+        },
+        other => ImportError::Malformed {
+            keyword,
+            instance,
+            detail: other.to_string(),
+        },
+    }
+}
 
 fn range((start, end): (f64, f64)) -> RangeRecord {
     RangeRecord { start, end }
@@ -134,13 +153,13 @@ pub(crate) fn assemble(
                 domain,
             },
         };
-        curve
-            .build(tolerance)
-            .map_err(|error| ImportError::Geometry {
-                keyword: curve_keyword(&edge.curve).to_string(),
-                instance: edge.curve_instance,
+        curve.build(tolerance).map_err(|error| {
+            refused(
                 error,
-            })?;
+                curve_keyword(&edge.curve).to_string(),
+                edge.curve_instance,
+            )
+        })?;
         edges.push(EdgeRecord {
             id: e[i],
             halfedge: h[edge.along],
@@ -150,11 +169,9 @@ pub(crate) fn assemble(
     let mut halfedges = Vec::new();
     for (i, halfedge) in model.halfedges.iter().enumerate() {
         let pcurve = curve2(&derived.pcurves[i], derived.edge_domains[halfedge.edge]);
-        pcurve.build().map_err(|error| ImportError::Geometry {
-            keyword: halfedge.tag.keyword.clone(),
-            instance: halfedge.tag.instance,
-            error,
-        })?;
+        pcurve
+            .build()
+            .map_err(|error| refused(error, halfedge.tag.keyword.clone(), halfedge.tag.instance))?;
         halfedges.push(HalfEdgeRecord {
             id: h[i],
             origin: v[halfedge.origin],
@@ -182,13 +199,13 @@ pub(crate) fn assemble(
                 v_domain: range(w),
             },
         };
-        surface
-            .build(tolerance)
-            .map_err(|error| ImportError::Geometry {
-                keyword: surface_keyword(&face.surface).to_string(),
-                instance: face.surface_instance,
+        surface.build(tolerance).map_err(|error| {
+            refused(
                 error,
-            })?;
+                surface_keyword(&face.surface).to_string(),
+                face.surface_instance,
+            )
+        })?;
         let (outer, inner) = face
             .loops
             .split_first()

@@ -46,9 +46,12 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
+| ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the empty `kernel` crate and test bodies | Shared tracks |
+| 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
+| 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
+| 💤 | A feature tree, tessellation | Phases 6–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
 progress lands on `gpullela/dev` first; its
@@ -146,42 +149,69 @@ starts:
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
     geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
-    topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), records"]
-    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
-    fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
+    records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape, splines too"]
+    topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
+    nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]
+    fit["<b>fit</b> 🚧<br/>interpolation, least squares<br/>approximation to a tolerance<br/>bound between points<br/>shared knots for lofts<br/>surfaces from point grids<br/>Parameterization"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
-    numeric --> geometry --> topology
+    kernel["<b>kernel</b> 🚧<br/>empty for now"]
+    checks["<b>shape-checks</b><br/>test support, never published"]
+    bodies["<b>test-bodies</b><br/>test support, never published"]
+    numeric --> geometry --> records --> topology
     geometry --> nurbs --> fit
+    nurbs --> records
     geometry --> fit
+    records --> step
     topology --> step
+    topology --> kernel
+    geometry --> checks
+    checks -.->|tests only| nurbs
+    checks -.->|tests only| geometry
+    nurbs -.->|tests only| topology
+    fit -.->|tests only| topology
+    nurbs -.->|tests only| step
+    topology --> bodies
+    bodies -.->|tests only| topology
+    bodies -.->|tests only| step
 ```
+
+An arrow from a crate means the other uses it. Where a chain of arrows already
+joins two crates, a direct one is left out.
 
 | Crate | Holds |
 |---|---|
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
-| [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
-| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation and derivatives |
-| [`fit`](crates/fit) 🚧 | Fitting splines to points: parameters, the least-squares solver and its checks |
-| [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
+| [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves. Curvature at a point, and the mismatch along a shared boundary |
+| [`records`](crates/records) | The saved form of each curve, surface and p-curve, spline curves included |
+| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation, derivatives and knot insertion. Splitting of curves, and the curves of a surface at constant `u` or `v`. Lines and circles as splines, with the map to the circle's angle |
+| [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts. Surfaces from a grid of points, on given knots or to a tolerance |
+| [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
+| [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
+| [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
 
-Planned crates: `records` (phase 3), then `kernel` and `tessellate`.
+Every crate sets `publish = false`; none is released. Planned crates: `construct`, `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 
 ## Roadmap
 
 ```mermaid
 flowchart LR
     p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates ✅"]
-    p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
+    p1 --> p3["Phase 3<br/>NURBS and fitting ✅"]
+    p1 --> shared["Shared tracks<br/>tolerance, topology, geometry 🚧"]
+    shared --> p4
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
-    p2 --> p5["Phase 5<br/>Booleans"]
-    p3 --> p4["Phase 4<br/>lofts, sweeps"]
+    p2 --> p5["Phase 5<br/>Booleans 🔜"]
+    p3 --> p4["Phase 4<br/>lofts, sweeps 🚧"]
     p4 --> p5
     p5 --> p6["Phase 6<br/>feature tree"]
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phase 2 and the STEP track are done (✅). Phase 3 is in progress (🚧).
+Phases 1, 2 and 3 and the STEP track are done (✅). Phase 4 and the shared
+tracks are in progress (🚧): phase 4 has all its tasks planned but only
+groundwork started. Phase 5 is planned (🔜) and not started.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
@@ -201,8 +231,9 @@ cargo test --all-features --workspace
 ```
 
 Plain `cargo test` skips the tests that need the `serde` feature. CI also runs
-the tests on macOS, Windows and 32-bit Linux (i686), and builds for
-`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`.
+the tests on macOS, Windows and 32-bit Linux (i686), builds for
+`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`,
+and runs `cargo deny` on licences, bans and sources.
 
 ## Contributing and licence
 

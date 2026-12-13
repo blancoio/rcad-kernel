@@ -7,6 +7,7 @@
 //! coordinate along an axis, so the gap is computed without rounding and is
 //! exactly the value written.
 
+use geometry::{Frame, GeometryError, Point3, Vector3};
 use numeric::Tolerance;
 use step::{IMPORT_LINEAR_TOLERANCE_MM, ImportError, ImportOptions, ImportedBody};
 use topology::IdSource;
@@ -205,6 +206,46 @@ fn a_circle_centred_in_its_plane_is_off_it_by_its_tilt() {
     );
 }
 
+// A circle both off its plane's height and tilted is off by the sum of the
+// two, whichever side of the plane its centre is on. Each part is under the
+// tolerance, so only the sum can be refused. The tilt is over half the
+// tolerance, so the height that brings the sum to a given value is computed
+// without rounding, and so is the sum.
+#[test]
+fn a_tilted_circle_either_side_of_its_plane_is_off_by_height_and_tilt_together() {
+    let axis = Vector3::new(0.0, 0.6 * T, -1.0);
+    let x = Vector3::new(1.0, 0.0, 0.0);
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    let circle = Frame::new(origin, axis, x, Tolerance::default()).unwrap();
+    // The radius is 1.
+    let tilt = circle.z_axis().y;
+    let tilted = edit(
+        CYLINDER,
+        "#18=DIRECTION('',(0.0,0.0,-1.0));",
+        &format!("#18=DIRECTION('',(0.0,{},-1.0));", real(axis.y)),
+    );
+    for (gap, ok) in [(T.next_down(), true), (T, false), (T.next_up(), false)] {
+        let height = gap - tilt;
+        assert_eq!(height + tilt, gap);
+        for z in [height, -height] {
+            let text = edit(
+                &tilted,
+                "#51=CARTESIAN_POINT('',(0.0,0.0,0.0));",
+                &format!("#51=CARTESIAN_POINT('',(0.0,0.0,{}));", real(z)),
+            );
+            if ok {
+                accepted(&text);
+            } else {
+                assert_eq!(
+                    refused(&text),
+                    ImportError::CurveOffSurface { edge: 22, face: 56 },
+                    "{gap} with the plane at {z}"
+                );
+            }
+        }
+    }
+}
+
 /// The cylinder with its radius changed by `gap`, and the side's loop
 /// started at the seam if `seam_first`, so that the seam is checked against
 /// the cylinder before the rims are.
@@ -288,6 +329,20 @@ fn a_context_with_no_length_unit_fails() {
     );
     match refused(&text) {
         ImportError::Malformed { instance, .. } => assert_eq!(instance, 14),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_refused_edge_curve_is_named_by_keyword_and_instance() {
+    // The sheet squeezed until two of its sides are far under the tolerance.
+    let squeezed = SHEET.replace(",1.0,0.0));", ",1.E-9,0.0));");
+    match refused(&squeezed) {
+        ImportError::Geometry {
+            keyword,
+            instance,
+            error: GeometryError::ExtentBelowTolerance { .. },
+        } => assert_eq!((keyword.as_str(), instance), ("LINE", 30)),
         other => panic!("{other:?}"),
     }
 }

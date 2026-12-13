@@ -12,6 +12,7 @@ use geometry::{
 use shape_checks::{
     check_curve, check_surface, curve_fault, curve_pieces, curve_slopes, surface_fault,
 };
+use std::any::Any;
 
 /// Spline size (the length of its unit) and parameter scale (the length of
 /// its domain per knot interval). Sizes run from a micrometre-scale part to a
@@ -87,6 +88,10 @@ fn corner(size: f64) -> BoundingBox {
 }
 
 impl Curve for Spline {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 2.0 * self.param).unwrap()
     }
@@ -178,6 +183,11 @@ impl<'a> Wrong<'a> {
 }
 
 impl Curve for Wrong<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn domain(&self) -> ParameterRange {
         self.inner.domain()
     }
@@ -399,6 +409,10 @@ impl Extrusion {
 }
 
 impl Surface for Extrusion {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.spline.domain()
     }
@@ -426,19 +440,19 @@ impl Surface for Extrusion {
         v: f64,
         order: usize,
         u_side: Side,
-        _v_side: Side,
+        v_side: Side,
     ) -> Result<SurfaceDerivatives, GeometryError> {
-        self.u_domain().check(u)?;
-        self.v_domain().check(v)?;
-        let leaves = match u_side {
-            Side::After => u == self.u_domain().end(),
-            Side::Before => u == 0.0,
-        };
-        if leaves {
-            return Err(GeometryError::SideOutOfDomain {
-                parameter: u,
-                side: u_side,
-            });
+        for (domain, parameter, side) in
+            [(self.u_domain(), u, u_side), (self.v_domain(), v, v_side)]
+        {
+            domain.check(parameter)?;
+            let leaves = match side {
+                Side::After => parameter == domain.end(),
+                Side::Before => parameter == domain.start(),
+            };
+            if leaves {
+                return Err(GeometryError::SideOutOfDomain { parameter, side });
+            }
         }
         self.at((u, v), order, u_side == Side::After)
     }
@@ -481,6 +495,11 @@ impl WrongSurface<'_> {
 }
 
 impl Surface for WrongSurface<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.inner.u_domain()
     }
@@ -522,6 +541,73 @@ impl Surface for WrongSurface<'_> {
 
     fn v_breaks(&self) -> Vec<f64> {
         self.inner.v_breaks()
+    }
+
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        self.inner.normal(u, v)
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.inner.bounding_box()
+    }
+}
+
+/// A surface that lists a break in each direction, with its points just before
+/// one of them moved by `gap`.
+struct Torn<'a> {
+    inner: &'a Extrusion,
+    in_v: bool,
+    gap: f64,
+}
+
+impl Surface for Torn<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        self.inner.u_domain()
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        self.inner.v_domain()
+    }
+
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        self.inner.evaluate(u, v)
+    }
+
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.inner.derivatives(u, v, order)
+    }
+
+    fn derivatives_from(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        let d = self.inner.derivatives_from(u, v, order, u_side, v_side)?;
+        let (t, side) = if self.in_v { (v, v_side) } else { (u, u_side) };
+        let torn = t == self.inner.spline.param && side == Side::Before;
+        let gap = Vector3::new(0.0, 0.0, if torn { self.gap } else { 0.0 });
+        SurfaceDerivatives::from_fn(d.point() + gap, order, |i, j| d.get(i, j).unwrap())
+    }
+
+    fn u_breaks(&self) -> Vec<f64> {
+        vec![self.inner.spline.param]
+    }
+
+    fn v_breaks(&self) -> Vec<f64> {
+        vec![self.inner.spline.param]
     }
 
     fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
@@ -579,6 +665,20 @@ fn a_wrong_partial_is_rejected_in_each_direction_at_every_size() {
                 surface_fault(&wrong, 3, 0.1 * size).is_some(),
                 "partial {partial:?}, size {size}, parameter scale {param}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_gap_just_before_a_break_is_rejected_in_each_direction() {
+    for (size, param) in SURFACE_SIZES {
+        let inner = &Extrusion {
+            spline: Spline::new(size, param),
+        };
+        for in_v in [false, true] {
+            let fault = |gap| surface_fault(&Torn { inner, in_v, gap }, 3, 0.1 * size);
+            assert_eq!(fault(0.0), None, "size {size}, in v: {in_v}");
+            assert!(fault(1e-6 * size).is_some(), "size {size}, in v: {in_v}");
         }
     }
 }

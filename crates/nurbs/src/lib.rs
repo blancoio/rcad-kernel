@@ -1,5 +1,5 @@
-//! B-spline and NURBS curves: knot vectors, de Boor evaluation, rational
-//! derivatives, and the basis-function values that fitting needs.
+//! B-spline and NURBS curves and surfaces: knot vectors, de Boor evaluation,
+//! rational derivatives, and the basis-function values that fitting needs.
 //!
 //! [`KnotVector`] checks and indexes a clamped knot list. [`NurbsCurve`] is a
 //! rational curve in model space and implements [`geometry::Curve`];
@@ -8,6 +8,27 @@
 //! private core, so neither can pass for the other. Points come from de
 //! Boor's algorithm; basis functions come from
 //! [`KnotVector::basis_functions`] and are never used to evaluate a point.
+//!
+//! On either curve type, `insert_knot` adds a knot and leaves the shape alone,
+//! `split` cuts the curve in two, and `restrict` keeps the part over a range.
+//! A curve has no domain apart from its knots: a piece is a clamped curve over
+//! its own range, at the original's parameters. `from_unclamped` takes knots
+//! that are not clamped, such as uniform and periodic ones, and returns the
+//! clamped curve with the same shape.
+//!
+//! [`NurbsSurface`] is a rational tensor-product surface in model space, with
+//! its own degree and knots in each parameter. It implements
+//! [`geometry::Surface`]: points by de Boor's algorithm in `v` and then in
+//! `u`, every mixed partial, and the unit normal. `insert_knot_u` and
+//! `insert_knot_v` add a knot in one parameter and leave the shape alone, and
+//! `curve_at_u` and `curve_at_v` give the [`NurbsCurve`] at a constant
+//! parameter.
+//!
+//! [`NurbsCurve::from_line`] and [`NurbsCurve::from_circle`] turn the analytic
+//! shapes into splines. A circle's spline has the circle's points and domain,
+//! but its parameter is not the angle: [`AngleMap`] gives one from the other.
+//! [`NurbsCurve::from_line_on_plane`] and [`NurbsCurve::from_circle_on_plane`]
+//! also give the p-curve on a plane, at the same parameter.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -36,14 +57,22 @@
 //! # Ok::<(), nurbs::NurbsError>(())
 //! ```
 
+mod analytic;
+mod angle_map;
 mod curve;
 mod curve2;
 mod deboor;
 mod error;
+mod insert;
 mod knots;
+mod restrict;
 mod shared;
+mod surface;
+mod wide;
 
+pub use angle_map::AngleMap;
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};
+pub use surface::NurbsSurface;

@@ -2,8 +2,9 @@
 //! structure so; this is a second line of defence.
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use geometry::{Curve2Record, Winding};
+use geometry::Winding;
 use numeric::{Sign, Tolerance, orient2d};
+use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -163,7 +164,9 @@ impl Body {
                 follow(&self.halfedges, other, holder)?;
             }
             follow(&self.edges, halfedge.edge, holder)?;
-            follow(&self.loops, halfedge.parent_loop, holder)?;
+            if let Some(bound) = halfedge.parent_loop() {
+                follow(&self.loops, bound, holder)?;
+            }
         }
         for (handle, edge) in self.edges.iter() {
             follow(&self.halfedges, edge.halfedge, Entity::Edge(handle))?;
@@ -241,7 +244,7 @@ impl Body {
                         let halfedge = follow(&self.halfedges, at, entity)?;
                         // Also ends a walk that never returns to `first`.
                         let once = visited.insert(at);
-                        let here = halfedge.parent_loop == handle;
+                        let here = halfedge.parent_loop() == Some(handle);
                         require(here && once, Fault::LoopNotClosed, entity)?;
                         at = halfedge.next;
                         if at == first {
@@ -367,7 +370,11 @@ impl Body {
                 for bound in loops_of(face) {
                     for halfedge in self.cycle(bound)? {
                         let twin = follow(&self.halfedges, halfedge, entity)?.twin;
-                        let across = follow(&self.halfedges, twin, entity)?.parent_loop;
+                        let twin = follow(&self.halfedges, twin, entity)?;
+                        // No face is across an open edge.
+                        let Some(across) = twin.parent_loop() else {
+                            continue;
+                        };
                         let across = follow(&self.loops, across, entity)?.face;
                         if reached.insert(across) {
                             pending.push(across);
@@ -484,19 +491,23 @@ impl Body {
             let entity = Entity::HalfEdge(handle);
             let halfedge = follow(&self.halfedges, handle, entity)?;
             let edge = follow(&self.edges, halfedge.edge, entity)?;
+            let pcurve = halfedge.pcurve().ok_or(ValidationError {
+                fault: Fault::LoopNotClosed,
+                entity,
+            })?;
             // The p-curve has the edge's parameter, so a halfedge running
             // against the edge starts at the end of its domain.
-            let domain = halfedge.pcurve.domain();
+            let domain = pcurve.domain();
             let at = if edge.halfedge == handle {
                 domain.start()
             } else {
                 domain.end()
             };
-            let start = halfedge.pcurve.evaluate(at).map_err(|_| ValidationError {
+            let start = pcurve.evaluate(at).map_err(|_| ValidationError {
                 fault: Fault::NonFinitePosition,
                 entity,
             })?;
-            match halfedge.pcurve.record() {
+            match Curve2Record::of(pcurve) {
                 Some(Curve2Record::Line2 { .. }) => {}
                 Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
                     // A closed edge on a circle: it winds as the circle
@@ -701,6 +712,7 @@ fn candidate_pairs(points: &[geometry::Point3], linear: f64) -> Vec<(usize, usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entities::HalfEdgeSide;
     use crate::euler::tests::{plane, segment};
     use crate::{Corner, IdSource};
     use geometry::Point3;
@@ -794,7 +806,7 @@ mod tests {
         let spur = spur.unwrap();
         let c = body.halfedges.get(twin(body, spur)).unwrap().origin;
         let hole = body.kill_edge_make_hole(spur).unwrap();
-        let other_loop = body.halfedges.get(made).unwrap().parent_loop;
+        let other_loop = body.halfedges.get(made).unwrap().parent_loop().unwrap();
         let face = body.loops.get(outer).unwrap().face;
         Parts {
             ab,
@@ -885,7 +897,7 @@ mod tests {
             },
             |body, p, gone| {
                 let (h, entity) = halfedge(body, p);
-                h.parent_loop = gone.outer;
+                h.set_loop(gone.outer).unwrap();
                 entity
             },
             |body, p, _| {
@@ -991,7 +1003,8 @@ mod tests {
                 body.halfedges.get_mut(p.ab).unwrap().prev = p.ab;
             }),
             (Fault::LoopNotClosed, |body, p| {
-                body.halfedges.get_mut(p.ab).unwrap().parent_loop = p.other_loop;
+                let halfedge = body.halfedges.get_mut(p.ab).unwrap();
+                halfedge.set_loop(p.other_loop).unwrap();
             }),
             (Fault::TwinNotReciprocal, |body, p| {
                 body.halfedges.get_mut(p.ab).unwrap().twin = p.ba;
@@ -1148,7 +1161,7 @@ mod tests {
         let second = body.make_edge_face(corner, corner, segment(), None);
         let second = second.unwrap();
         for side in [first, second] {
-            let bound = body.halfedges.get(side).unwrap().parent_loop;
+            let bound = body.halfedges.get(side).unwrap().parent_loop().unwrap();
             let face = body.loops.remove(bound).unwrap().face;
             let shell = body.faces.remove(face).unwrap().shell;
             body.shells
@@ -1160,7 +1173,7 @@ mod tests {
         let cycle = [first, second, first_back, twin(body, second)];
         for (i, &halfedge) in cycle.iter().enumerate() {
             let halfedge = body.halfedges.get_mut(halfedge).unwrap();
-            halfedge.parent_loop = outer;
+            halfedge.set_loop(outer).unwrap();
             halfedge.next = cycle[(i + 1) % 4];
             halfedge.prev = cycle[(i + 3) % 4];
         }
@@ -1267,7 +1280,7 @@ mod tests {
         }
         // Each closed edge came with a face of its own, which is not wanted.
         for &out in &forward {
-            let bound = body.halfedges.get(out).unwrap().parent_loop;
+            let bound = body.halfedges.get(out).unwrap().parent_loop().unwrap();
             let face = body.loops.remove(bound).unwrap().face;
             let shell = body.faces.remove(face).unwrap().shell;
             body.shells
@@ -1288,7 +1301,7 @@ mod tests {
         ];
         for (i, &halfedge) in cycle.iter().enumerate() {
             let halfedge = body.halfedges.get_mut(halfedge).unwrap();
-            halfedge.parent_loop = outer;
+            halfedge.set_loop(outer).unwrap();
             halfedge.next = cycle[(i + 1) % 8];
             halfedge.prev = cycle[(i + 7) % 8];
         }
@@ -1302,5 +1315,82 @@ mod tests {
         let mut body = Body::new(IdSource::new());
         genus_two(&mut body, point(0.0));
         assert_eq!(body.validate_structure(Tolerance::default()), Ok(()));
+    }
+
+    fn free(body: &mut Body, halfedge: Handle<HalfEdge>) {
+        body.halfedges.get_mut(halfedge).unwrap().side = HalfEdgeSide::Free;
+    }
+
+    /// Removes the second face and its loop, but none of its halfedges.
+    fn remove_other_face(body: &mut Body, p: &Parts) {
+        body.loops.remove(p.other_loop).unwrap();
+        body.faces.remove(p.other_face).unwrap();
+        let shell = body.shells.get_mut(p.shell).unwrap();
+        shell.faces.retain(|&face| face != p.other_face);
+    }
+
+    #[test]
+    fn a_free_halfedge_in_a_loop_is_found() {
+        let mut entity = None;
+        let found = fault_after(|body, p| {
+            free(body, p.ab);
+            entity = Some(Entity::HalfEdge(p.ab));
+        });
+        let found = found.unwrap();
+        assert_eq!(found.fault, Fault::LoopNotClosed);
+        assert_eq!(Some(found.entity), entity);
+    }
+
+    // One face whose whole outer boundary is open. It is a sound disc with a
+    // lone vertex in it: V = 3, E = 2, F = 1, L = 2 and one boundary cycle.
+    // Refused until there are rules for such cycles. They should accept it,
+    // and replace this expectation.
+    #[test]
+    fn a_cycle_of_free_halfedges_is_refused_for_now() {
+        let mut entity = None;
+        let found = fault_after(|body, p| {
+            for side in [p.ab, p.ba] {
+                let side = twin(body, side);
+                free(body, side);
+            }
+            remove_other_face(body, p);
+            // The first free halfedge in storage order.
+            entity = Some(Entity::HalfEdge(twin(body, p.ab)));
+        });
+        let found = found.unwrap();
+        assert_eq!(found.fault, Fault::LoopNotClosed);
+        assert_eq!(Some(found.entity), entity);
+    }
+
+    #[test]
+    fn faces_are_not_connected_across_a_free_halfedge() {
+        let mut body = Body::new(IdSource::new());
+        let p = two_faces(&mut body);
+        assert_eq!(body.check_shells_connected(), Ok(()));
+        // The faces still meet across the other edge.
+        let side = twin(&body, p.ab);
+        free(&mut body, side);
+        assert_eq!(body.check_shells_connected(), Ok(()));
+        let side = twin(&body, p.ba);
+        free(&mut body, side);
+        let apart = ValidationError {
+            fault: Fault::ShellNotConnected,
+            entity: Entity::Shell(p.shell),
+        };
+        assert_eq!(body.check_shells_connected(), Err(apart));
+        remove_other_face(&mut body, &p);
+        assert_eq!(body.check_shells_connected(), Ok(()));
+    }
+
+    #[test]
+    fn the_winding_of_a_loop_with_a_free_halfedge_is_a_fault() {
+        let mut body = Body::new(IdSource::new());
+        let p = two_faces(&mut body);
+        free(&mut body, p.ab);
+        let expected = ValidationError {
+            fault: Fault::LoopNotClosed,
+            entity: Entity::HalfEdge(p.ab),
+        };
+        assert_eq!(body.winding(p.outer), Err(expected));
     }
 }

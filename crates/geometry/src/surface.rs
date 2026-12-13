@@ -1,8 +1,9 @@
 use crate::side::check_side;
 use crate::{
     BoundingBox, GeometryError, NormalScale, ParameterRange, Point3, Side, SurfaceDerivatives,
-    SurfaceRecord, Vector3, normal_is_undefined,
+    Vector3, normal_is_undefined,
 };
+use std::any::Any;
 
 /// A parametric surface `S(u, v)` in model space, over a rectangular domain.
 ///
@@ -123,10 +124,9 @@ pub trait Surface {
     /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
 
-    /// What to save to rebuild this surface, or `None` for a surface this crate
-    /// cannot rebuild. Saving geometry that has none fails rather than
-    /// guessing.
-    fn record(&self) -> Option<SurfaceRecord> {
-        None
-    }
+    /// This surface as `&dyn Any`, which is `self`. The `records` crate
+    /// downcasts it to the surfaces it can save, and a surface it does not
+    /// know has no record. Implementors write `self`, so they must be
+    /// `'static`.
+    fn as_any(&self) -> &dyn Any;
 }
