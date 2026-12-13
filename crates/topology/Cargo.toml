@@ -16,6 +16,7 @@ serde = ["dep:serde", "geometry/serde", "records/serde"]
 
 [dev-dependencies]
 # For the examples in docs/usage.md, which run as doctests of this crate.
+construct = { path = "../construct", version = "0.1.0" }
 fit = { path = "../fit", version = "0.1.0" }
 nurbs.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }

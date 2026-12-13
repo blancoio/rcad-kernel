@@ -63,8 +63,10 @@ stands is in [usage.md](usage.md).
   curve or p-curve can be reversed on its own domain, two curves that meet end
   to start can be joined into one, and a closed curve can be made to start at
   another point. P4-3 is done: a knot can be removed from a curve within a
-  bound on the change. No operation on bodies is
-  written yet
+  bound on the change. No operation on bodies is written yet. P4-7 (in
+  progress) adds the `construct` crate: a line pushed along a direction gives a
+  plane, with the map from the profile's parameter and distance to the plane's
+  `(u, v)`. Circles and splines follow
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
