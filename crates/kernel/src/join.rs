@@ -58,8 +58,11 @@ impl<R: Clone> Report<R> {
     /// - an operand entity with nothing left in the result is removed.
     ///
     /// Both reports are checked as [`check`](Self::check) does, as far as they
-    /// can be without the bodies. Not noticed are an operand entity that the
-    /// first report forgot, a request index out of range, and a new entity of
+    /// can be without the bodies. The operands are taken to be the entities
+    /// the first report gives a fate, so one that it names only as a source
+    /// of a `Made` entry fails as `First(UnknownSource)`. Not noticed are an
+    /// operand entity that the first report forgot entirely, a request index
+    /// out of range, and a new entity of
     /// the second step with the ID of an operand entity that the first step
     /// dropped. So check the answer against the operands and the result.
     ///

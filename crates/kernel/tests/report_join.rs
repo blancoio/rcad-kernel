@@ -389,6 +389,25 @@ fn the_final_check_finds_a_reused_id_and_a_forgotten_entity() {
     );
 }
 
+/// A forgotten operand entity that the first report names as a source is not
+/// an operand to the join, so the first report fails.
+#[test]
+fn a_forgotten_entity_named_as_a_source_fails_the_first_report() {
+    let mut first = Report::new();
+    first.set(f(5), fill(&[1], &[]));
+    let second = keep_all(&[5]);
+    assert_eq!(
+        Report::join(&first, &second),
+        Err(JoinError::First(ReportError::UnknownSource {
+            entity: f(5),
+            source: f(1)
+        }))
+    );
+    first.mark_removed(f(1));
+    let joined = Report::join(&first, &second).unwrap();
+    assert_eq!(joined.check(&[faces(&[1])], &faces(&[5]), 0), Ok(()));
+}
+
 /// IDs are unique in a body, so only a report made by hand can do this.
 #[test]
 fn an_id_the_first_step_used_twice_is_found_with_the_second_report() {
