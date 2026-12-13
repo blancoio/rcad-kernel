@@ -77,10 +77,12 @@ mod compatible;
 mod error;
 mod extrude;
 mod extrusion;
+mod loft;
 mod ruled;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE, make_compatible};
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
+pub use loft::{Loft, LoftOptions, loft};
 pub use ruled::{RuledSurface, ruled};

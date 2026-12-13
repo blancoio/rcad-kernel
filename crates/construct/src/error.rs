@@ -1,3 +1,4 @@
+use fit::FitError;
 use geometry::GeometryError;
 use nurbs::NurbsError;
 use std::fmt;
@@ -26,6 +27,40 @@ pub enum ConstructError {
     /// An interior knot of curve `index`, mapped to the common domain, is
     /// `knot`, closer than the merge limit to an end of the domain.
     KnotAtEnd { index: usize, knot: f64 },
+    /// A loft was given `count` sections; it needs at least two.
+    TooFewSections { count: usize },
+    /// The first section of a loft has no segments.
+    NoSegments,
+    /// Section `section` has `found` segments; the first section has
+    /// `expected`.
+    SegmentCountMismatch {
+        section: usize,
+        expected: usize,
+        found: usize,
+    },
+    /// The degree across a loft's `sections` sections was `degree`: it must
+    /// be at least 1, at most `sections - 1`, and at most the largest degree a
+    /// spline may have.
+    InvalidDegree { degree: usize, sections: usize },
+    /// Sections `first` and `first + 1` of a loft are `distance` apart, under
+    /// the linear tolerance; `first` is the lowest such index.
+    SectionsTooClose { first: usize, distance: f64 },
+    /// A loft's surface for `segment` would have weight `weight` at control
+    /// point `index` (`i * n_v + j`), which is not positive and finite.
+    NonPositiveWeight {
+        segment: usize,
+        index: usize,
+        weight: f64,
+    },
+    /// In section `section`, the end of segment `joint` and the start of
+    /// segment `joint + 1` are `gap` apart, not under the linear tolerance.
+    SectionNotJoined {
+        section: usize,
+        joint: usize,
+        gap: f64,
+    },
+    /// Parameters, knots or an interpolation could not be computed.
+    Fit(FitError),
 }
 
 impl From<GeometryError> for ConstructError {
@@ -37,6 +72,12 @@ impl From<GeometryError> for ConstructError {
 impl From<NurbsError> for ConstructError {
     fn from(error: NurbsError) -> Self {
         Self::Nurbs(error)
+    }
+}
+
+impl From<FitError> for ConstructError {
+    fn from(error: FitError) -> Self {
+        Self::Fit(error)
     }
 }
 
@@ -63,6 +104,46 @@ impl fmt::Display for ConstructError {
                 f,
                 "a knot of curve {index} is at {knot}, too close to an end of the domain"
             ),
+            Self::TooFewSections { count } => {
+                write!(f, "{count} sections are too few; a loft needs at least 2")
+            }
+            Self::NoSegments => write!(f, "the first section has no segments"),
+            Self::SegmentCountMismatch {
+                section,
+                expected,
+                found,
+            } => write!(
+                f,
+                "section {section} has {found} segments; the first has {expected}"
+            ),
+            Self::InvalidDegree { degree, sections } => write!(
+                f,
+                "degree {degree} is not allowed across {sections} sections"
+            ),
+            Self::SectionsTooClose { first, distance } => write!(
+                f,
+                "sections {first} and {} are only {distance} apart",
+                first + 1
+            ),
+            Self::SectionNotJoined {
+                section,
+                joint,
+                gap,
+            } => write!(
+                f,
+                "in section {section}, segments {joint} and {} are {gap} apart at their joint",
+                joint + 1
+            ),
+            Self::NonPositiveWeight {
+                segment,
+                index,
+                weight,
+            } => write!(
+                f,
+                "the surface for segment {segment} has weight {weight} at control point {index}, \
+                 which is not positive and finite"
+            ),
+            Self::Fit(error) => error.fmt(f),
         }
     }
 }
