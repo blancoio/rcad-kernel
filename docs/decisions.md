@@ -1310,3 +1310,79 @@ P4-5, curves.
 - The join of a closed curve is not examined. Rejected: treating the start as a break, which it is not by the curve's `breaks()`; `with_start` decides it.
 - Cutting returns `Vec<NurbsCurve>`. Rejected: one curve with full-multiplicity knots, since edges and faces need separate curves.
 - Limit: rounding in stored control points can look like a crease at `1e-11` (a 0.1 mm circle 100 m from the origin has join angles near 1e-10). Rejected: an allowance for rounding in the rule; the caller passes a larger angle.
+
+## PR #158 — 2026-12-13
+
+P4-5 part 2, finding surface creases.
+- A surface crease is the angle between one-sided unit normals, the largest over fixed samples. Rejected: the angle between one-sided `S_u`, which flags a pure shear of the parameters. Rejected: sampling only at knots or net corners, which misses a fold that dies out along the line. Rejected: adaptive refinement, whose answer depends on a stopping rule.
+- Limit: a crease between samples is not seen; `CREASE_SAMPLES_PER_SPAN` (8) is public so the limit can be stated.
+- An undefined normal skips its sample and is counted in `skipped`. Rejected: an error, since spline spheres and cones have poles on their break lines.
+- The undefined rule is the shared `normal_is_undefined` with a caller-supplied `NormalScale`. Rejected: a private `16 EPS` rule on unit partials, which would disagree with task 29 and P4-6 near a pole.
+
+Edit (2026-12-13): the rejected `S_u` angle is what design.md's "one-sided tangents" means for a surface; the owner kept one-sided normals. Detection is on `dyn Surface`, as for curves (PR #154). Rejected: `NurbsSurface` only, which surfaces stored as other types could not use. The limit of fixed samples is in enhancements.md.
+Revisit: if a real crease is missed between samples; raising `CREASE_SAMPLES_PER_SPAN` is cheap and keeps the API, adaptive refinement changes results.
+
+## PR #159 — 2026-12-13
+
+P4-5 part 3, cutting surfaces at creases.
+- A partial crease cuts its whole line. Rejected: cutting a part of a line, which leaves pieces that are not rectangles in the parameters.
+- Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices.
+- `split_at_u` and `split_at_v` insert the knot to full multiplicity and cut the net. Rejected: restricting twice, which would not share a row bit for bit.
+
+Edit (2026-12-13): `split_at_u` and `split_at_v` use task 28's `insert_knot_u` and `insert_knot_v`; with the owner's OK, P4-5's dependency line in plan.md now names 28.
+Revisit: a partial crease cutting its whole line, when trimmed or non-rectangular faces exist; `split_at_creases` in `crates/nurbs/src/crease.rs` would cut only the covered range, which changes its return type and its callers. The `out[i][j]` grid is cheap to reverse: a flat list is a wrapper over it.
+
+## PR #161 — 2026-12-13
+
+A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
+Revisit: when a loft or sweep needs to reverse a section back; change `image` in crates/nurbs/src/reverse.rs and the test that pins the refusal. Cheap to reverse: one function and one test.
+
+## PR #162 — 2026-12-13
+
+P4-4: degree elevation.
+- Chosen: the plan's route: Bezier pieces, raise each by blending, then `remove` the added copies (Piegl and Tiller, The NURBS Book, ch. 5.5 and 5.4). Rejected: a direct formula on the whole curve (the plan's reason: harder to review, gains only speed). Not taken for now: averaging polar forms by knot insertion (Prautzsch 1984; Ramshaw 1989; both recalled, not opened). It measured within 2.4e-15 at every degree to 24, where this route loses digits from degree 8 up. Logged in enhancements.md. Revisit: if P4-10 needs degrees above about 8, or many interior knots; add the route in a new module in `crates/nurbs/src`, share the blend of `insert.rs`, change `elevate_degree` to call it. Costs about 130 lines and an edit of the plan's P4-4 entry (the owner's).
+- Chosen: one degree per call, the bound returned. Rejected: a `times` argument (hides how the loss adds up) and a `max_error` argument (every caller would pass infinity or a guess). Cheap to reverse: add a wrapper.
+- Chosen: removal with limit infinity and an exact count `p - m` per knot; a shortfall is `ElevationFailed`. Rejected: accepting fewer copies out, which would return a curve with extra knots.
+- Chosen: the bound is the removals' bounds plus an allowance `32 (p + 1) max(EPS size, 5e-324)`. Rejected: the removals' bounds alone, which is 0 for a polyline raised and was below the true change in 3 of 24 measured rows.
+- Chosen: a new error `ElevationFailed { knot, removed, needed }`. Rejected: `Overflow` (a refused weight is not a non-finite result) and `WeightsTooFarApart` (documented for subnormal weights alone). Breaking for exhaustive matches. Reached at a high degree with several knots and uneven weights; one such curve is a test.
+- Chosen: the whole route inside `with_normal_weights`, the bound passed out through a `Cell`. Rejected: changing it to `FnMut`, which touches `insert.rs` more.
+- Chosen: a blended weight strictly below `f64::MIN_POSITIVE` (`<`) is refused and triggers the 2^52 scaling; exactly `MIN_POSITIVE` is kept, as knot insertion does. Rejected: `<=`, which would scale curves whose weights are all normal. Cheap to reverse.
+
+
+## PR #164 — 2026-12-13
+
+Task P6-1, first half.
+- One generic `Report<R>` with the role as a parameter. Rejected: a type for each operation, which the feature tree would have to know one by one; and a string or trait object for the role, which loses exhaustive matching.
+- The key of an entry is the result entity, and `Kept` and `Moved` carry nothing. Rejected: carrying the operand's ID, which lets a mismatch be written down.
+- Removed entities are listed, not inferred. Rejected: taking every unmentioned operand entity as removed, which makes a forgotten one look right.
+- An operand entity named by a piece and a merge, or by two merges, is in pieces. Rejected: an error, which leaves overlapping faces (P5-38) with no valid report; and two fates, which design.md rules out.
+- Sources and request indices are sets. Rejected: lists, whose order means nothing, which can hold duplicates, and which make two equal reports unequal. What order would tell goes in the role.
+- A `Made` entry may have no sources. Rejected: requiring one, since a cap is named by its role alone.
+- The checker takes `Inventory` lists, not bodies. Rejected: bodies, because an operation consumes its operands and the caller no longer has them.
+- The checker returns the first fault in a fixed order. In a merge, each source is checked before the count. Rejected: collecting all faults, which tests and callers do not need; and counting first, which hides a bad source behind a short merge.
+  Revisit: if a feature tree wants to show every fault of a report at once.
+- IDs in the result are taken to be unique across kinds, as they are in a body. Rejected: another error for it, which only an inventory made by hand can reach. Operands are checked, because two bodies can share IDs.
+  Revisit: if anything but a `Body` becomes the source of an inventory.
+- `Inventory::of` skips an entity whose ID lookup fails. That cannot happen for a live entity of a body, and a test with removed entities and reused slots shows the inventory follows the live ones. Rejected: returning a `Result`, for a fault the public API cannot produce.
+  Revisit: if `Entities` can ever hold a live entity without an ID; `Inventory::of` in `crates/kernel/src/check.rs` would return a `Result` (cheap now, a breaking change once callers exist).
+
+## PR #166 — 2026-12-13
+
+Task G5, part 1, `Cone::new`. The cone records constructor inputs, so a record rebuilds it with the same checks.
+- `v` is the distance along the axis, as the plan says. Rejected: the distance along the surface, which makes a circle's height `v cos a`.
+- Three half-angle errors: `InvalidHalfAngle`, `ConeIsCylinder`, `ConeIsPlane`. Rejected: one `DegenerateCone`, which hides what to build; returning a `Cylinder`.
+- A domain may start past the apex by at most the linear tolerance, measured along the surface. Rejected: refusing any negative start radius, which refuses an apex found by `-R / tan`; comparing the radius, which at a half-angle of 1e-6 rad lets a face run 10 mm past the apex.
+- The shortest domain is measured along the surface (`height / cos a`). Rejected: the height, which refuses a ring 2 mm wide at 1e-6 rad from a plane.
+- The radius at `v = 0` may be zero. Rejected: `Cylinder`'s "radius above the tolerance", which would force a cone from its apex to start just above 0.
+- A domain whose largest radius is `<= linear` is `ExtentBelowTolerance`, since the normal is undefined on all of it. Rejected: accepting a face with no normal anywhere.
+- One side of the apex, widening with `v`, and no negative half-angle; reverse the frame to narrow upwards. Rejected: a signed half-angle, two spellings of one surface.
+- Each shape names its own domain error (`PastApex` here; G6 and G7 add theirs). Rejected: one shared variant whose number would be a radius, a latitude or a distance depending on the shape.
+  Revisit: if G6 and G7 find a shared domain error reads better; replace `PastApex` in crates/geometry/src/error.rs, a breaking change to `GeometryError`.
+
+## PR #167 — 2026-12-13
+
+Task G5, part 2, `Surface for Cone`.
+- The cone stores the linear tolerance, and `normal` returns `UndefinedNormal` when `r(v) <= linear`. Rejected: the exact apex (`cos(pi/2)` is not 0 in `f64`, nor is `R + v tan` at `-R / tan`); inventing a direction at the apex; a tolerance argument on `Surface::normal`, a trait change for every implementor; `normal_is_undefined` with a `NormalScale`, which needs a face size `normal` lacks. G6's sphere follows with `R cos v <= linear`.
+  Revisit: if a face size becomes available to `normal`; replace the stored tolerance in `Cone` (crates/geometry/src/cone.rs) and change the trait for every shape, which is expensive.
+- The bounding box finds its extremes itself, one rim at a time. Rejected: G3's `arc_bounding_box` (crates/geometry/src/circle.rs), which takes one positive radius and cannot hold a rim of radius zero at the apex or slightly negative past it; a `Circle` per rim, for the same reason.
+  Revisit: when G6 and G7 need the same for the sphere and torus; let `arc_bounding_box` take a signed radius and call it once per rim from `Cone::bounding_box`. Cheap to reverse; one method. Listed in docs/enhancements.md.
