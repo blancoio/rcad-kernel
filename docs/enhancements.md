@@ -316,7 +316,7 @@ only a few digits.
    point, which removes most of the cancellation but changes the bits of
    ordinary results.
 
-**Source.** PR #PRNUM.
+**Source.** PR #99.
 
 ## STEP
 

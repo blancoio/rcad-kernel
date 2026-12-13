@@ -808,6 +808,8 @@ NURBS weights further apart than an `f64` ratio can hold, from a stress test of 
 
 Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High orders over a long parameter span can still be wrong without an error for weights over about 250 decades apart (PR #96, enhancements.md).
 
+Edit (2026-12-12): derivatives now use the wide exponent too, and the 2^-969 limit is gone (PR #99).
+
 ## PR #94 — 2026-12-12
 
 - A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
@@ -826,3 +828,11 @@ Edit (2026-12-12): the 2^-969 limit does not make every derivative sure. High or
   Revisit: if a real curve has such weights, or derivatives of order 5 and up are used on imported curves.
 - The whole-turn shift of a hole in a cylinder face stays untested. Rejected: building a holed cylinder for it now, which no operation makes yet.
   Revisit: when an operation or an imported file gives a cylinder face a hole.
+
+Edit (2026-12-12): the wrong high-order derivatives are fixed in PR #99, not left as a limit.
+
+## PR #99 — 2026-12-12
+
+- Derivatives run on numbers with a separate exponent where the local weights are over 2^100 apart, or where `f64` overflows on the way. Rejected: keeping the 2^-969 limit, which let wrong answers through; refusing each order that underflows, which also refuses right ones; and wide numbers for every curve, which are slower for no gain.
+  Revisit: if the switch at 2^-100 shows up in a profile; it is one constant in `nurbs/src/shared.rs`.
+- The derivative steps are written once over a private trait with two implementations, `f64` and `Wide`. Rejected: a second copy of the steps, as points have, since these are long and the copies could drift apart.
