@@ -1296,3 +1296,88 @@ meant to be apart.
 check.
 
 **Source.** Task P4-10, part c (ruled surfaces).
+
+### Errors from `make_compatible` inside a loft name the section, not the segment
+
+**Limit.** `loft` calls `make_compatible` on each segment's column of curves, so
+an error such as `UnequalEndWeights { index }` names the section but not the
+segment it was found in.
+
+**When it matters.** A loft of many segments with one bad curve: the caller
+looks through the segments of that section.
+
+**Options**
+
+1. **Leave it.** Recommended: the section is enough to find the curve when
+   segments are few, and a wrapper would double every `make_compatible` variant.
+2. **Wrap the error** with the segment, a new `ConstructError` variant or a
+   field on each, which is breaking for a `match` that lists every variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
+
+### Section distance is a control-point distance
+
+**Limit.** The distance between two sections, which gives their parameters and
+the check against sections that are too close, is the largest distance between
+corresponding control points. With weights that differ, that is not a bound on
+the distance between the curves themselves.
+
+**When it matters.** Sections of very different weights whose control polygons
+are further apart than the curves are, which changes the parameters a little,
+or two sections whose curves touch while their polygons do not.
+
+**Options**
+
+1. **Leave it.** Recommended: it is cheap, exact, and the same for every
+   segment.
+2. **Sample the curves** and take the largest distance, which costs evaluations
+   and a choice of sample count.
+
+**Cost.** Option 1 is nothing. Option 2 is one function, `section_distances` in
+crates/construct/src/loft.rs.
+
+**Source.** Task P4-13, part b.
+
+### A loft meets its sections but does not keep a rational scale across `v`
+
+**Limit.** `make_compatible` scales every curve so that its end weights are
+exactly 1. A surface that was rational across `v` (its weights scale from one
+section to the next) is met at its sections but not rebuilt between them: the
+loft interpolates the scaled sections.
+
+**When it matters.** Lofting sections cut from a rational surface and expecting
+the surface back, rather than the sections.
+
+**Options**
+
+1. **Leave it.** Recommended: it is what `ruled` does, and the end weights must
+   be 1 for neighbouring faces to share a boundary bit for bit.
+2. **Keep the caller's scale** of each section, which gives up the exact end
+   weights.
+
+**Cost.** Option 1 is nothing. Option 2 changes `make_compatible` and every
+caller of it.
+
+**Source.** Task P4-13, part b.
+
+### A `Fit` error from a loft does not name the segment or the column
+
+**Limit.** `ConstructError::Fit` wraps the error of `fit` as it is, and it
+holds no segment or control point index.
+
+**When it matters.** An interpolation that fails for one column of one segment
+of a large loft.
+
+**Options**
+
+1. **Leave it, and refit** the suspect segment on its own, as a loft of one
+   segment. Recommended: the shared parameters and knots are checked first, so
+   what is left is the interpolation of one column, which a loft of that
+   segment alone reproduces.
+2. **Wrap the error** with the segment and column, a new variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
