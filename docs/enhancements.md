@@ -409,7 +409,7 @@ first. It stays banded.
 2. **Keep one direction's factorisation** while the other is tried, since only one changes.
 3. **Add several knots in a step.** Fewer passes, at the cost of more knots.
 
-**Source.** PR #PRNUM.
+**Source.** PR #139.
 
 ### No bound on a fitted surface between the grid points
 
@@ -419,7 +419,7 @@ first. It stays banded.
 
 **Option.** The control points of each Bezier patch against the bilinear patch of the four grid points around it, as `curve_sag_bound` does with segments.
 
-**Source.** PR #PRNUM.
+**Source.** PR #139.
 
 ## NURBS
 
