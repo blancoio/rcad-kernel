@@ -1,6 +1,6 @@
 use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, is_sheet, surface_shape};
 use crate::{
-    ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, ShapeKind, Value,
+    ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
     write_ap242_header_and_context,
 };
 use geometry::Point3;
@@ -68,11 +68,7 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
     // decides whether the shell is closed.
     let mut surfaces = Vec::new();
     for &(id, face) in &faces {
-        let shape =
-            surface_shape(body.faces().get(face)?.surface()).ok_or(ExportError::NoRecord {
-                kind: ShapeKind::Surface,
-                id,
-            })?;
+        let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
         surfaces.push(shape);
     }
     let closed = !is_sheet(&surfaces);
@@ -176,10 +172,7 @@ impl Exporter<'_> {
         }
         let record = self.body.edges().get(edge)?;
         let edge_id = self.body.edges().id(edge)?;
-        let shape = curve_shape(record.curve()).ok_or(ExportError::NoRecord {
-            kind: ShapeKind::Curve,
-            id: edge_id,
-        })?;
+        let shape = curve_shape(record.curve(), edge_id)?;
         let along = self.body.halfedges().get(record.halfedge())?;
         let back = self.body.halfedges().get(along.twin())?;
         let start = self.vertex(along.origin())?;

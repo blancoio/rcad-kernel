@@ -44,7 +44,7 @@ pub struct VertexRecord {
 }
 
 /// A saved [`HalfEdge`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HalfEdgeRecord {
     pub id: StableId,
@@ -58,7 +58,7 @@ pub struct HalfEdgeRecord {
 }
 
 /// A saved [`Edge`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EdgeRecord {
     pub id: StableId,
@@ -193,7 +193,7 @@ impl Body {
     /// rebuilds it.
     ///
     /// Fails with [`TopologyError::NoGeometryRecord`] if a curve or surface
-    /// is of a kind the `geometry` crate cannot rebuild, with
+    /// is of a kind the `records` crate cannot rebuild, with
     /// [`TopologyError::StaleHandle`] if a link is dangling, or with
     /// [`TopologyError::FreeHalfEdge`] if a halfedge is free, which a record
     /// cannot hold yet.

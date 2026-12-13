@@ -60,7 +60,8 @@ impl fmt::Display for StepError {
 
 impl std::error::Error for StepError {}
 
-/// What kind of shape [`ExportError::NoRecord`] is about.
+/// What kind of shape [`ExportError::NoRecord`] or [`ExportError::Unsupported`]
+/// is about.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShapeKind {
     /// An edge's 3D curve.
@@ -82,10 +83,17 @@ pub enum ExportError {
     MultipleShells { count: usize },
     /// The body's shell has no faces.
     EmptyShell,
-    /// A shape has no record, so it is not a line, circle, plane or cylinder
-    /// and the file has no entity for it. `id` is that of the edge (for a
-    /// curve) or face (for a surface) that holds it.
+    /// A shape has no record, so export cannot tell what it is. `id` is that
+    /// of the edge (for a curve) or face (for a surface) that holds it.
     NoRecord { kind: ShapeKind, id: StableId },
+    /// A shape that can be saved but that export has no entity for yet.
+    /// `shape` is the name of its type, such as `NurbsCurve`, and `id` is that
+    /// of the edge (for a curve) or face (for a surface) that holds it.
+    Unsupported {
+        kind: ShapeKind,
+        shape: &'static str,
+        id: StableId,
+    },
     /// A loop's halfedges do not make a cycle, so the body is malformed.
     /// `id` is the loop's. [`Body::validate`](topology::Body::validate) says
     /// more.
@@ -107,6 +115,14 @@ impl From<TopologyError> for ExportError {
     }
 }
 
+/// What a shape of this kind is called, and what holds it.
+fn names(kind: ShapeKind) -> (&'static str, &'static str) {
+    match kind {
+        ShapeKind::Curve => ("curve", "edge"),
+        ShapeKind::Surface => ("surface", "face"),
+    }
+}
+
 impl fmt::Display for ExportError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -120,13 +136,18 @@ impl fmt::Display for ExportError {
             }
             Self::EmptyShell => write!(f, "the body's shell has no faces"),
             Self::NoRecord { kind, id } => {
-                let (what, holder) = match kind {
-                    ShapeKind::Curve => ("curve", "edge"),
-                    ShapeKind::Surface => ("surface", "face"),
-                };
+                let (what, holder) = names(*kind);
                 write!(
                     f,
                     "the {what} of {holder} {} has no record, so it is not a shape the file can hold",
+                    id.get()
+                )
+            }
+            Self::Unsupported { kind, shape, id } => {
+                let (what, holder) = names(*kind);
+                write!(
+                    f,
+                    "the {what} of {holder} {} is of type {shape}, which export cannot write yet",
                     id.get()
                 )
             }

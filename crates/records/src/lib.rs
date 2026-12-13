@@ -4,8 +4,8 @@
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
 //! know has no record. It knows `geometry`'s lines, circles, planes and
-//! cylinders, and the p-curves `Line2` and `Circle2`; a `nurbs` curve has no
-//! record yet.
+//! cylinders, the p-curves `Line2` and `Circle2`, and the spline curves and
+//! p-curves `NurbsCurve` and `NurbsCurve2`.
 //!
 //! With the `serde` feature the records can be saved and loaded. It is off by
 //! default, so the crate has no third-party dependency unless it is asked for.
@@ -13,16 +13,16 @@
 //! A record holds what the shape's constructor takes, not what the shape
 //! stores, so building one goes through that constructor and its checks.
 //! Nothing is checked when a record is made or read; everything is checked
-//! when it is built. Shapes whose constructors normalize their input, such
-//! as [`Line`]'s direction, come back equal within tolerance rather than bit
-//! for bit.
+//! when it is built. Splines and p-curves come back bit for bit. The other
+//! shapes come back equal within tolerance, since their constructors normalize
+//! a direction or a frame.
 
 use geometry::{
     Circle, Circle2, Curve, Curve2, Cylinder, Frame, GeometryError, Line, Line2, ParameterRange,
     Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use nurbs::NurbsError;
+use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
 use std::fmt;
 use std::sync::Arc;
 
@@ -57,6 +57,30 @@ impl From<GeometryError> for RecordError {
 impl From<NurbsError> for RecordError {
     fn from(error: NurbsError) -> Self {
         Self::Nurbs(error)
+    }
+}
+
+/// A [`KnotVector`]: its degree and its flat list of knots.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct KnotVectorRecord {
+    pub degree: usize,
+    /// Every knot, repeated as often as its multiplicity.
+    pub values: Vec<f64>,
+}
+
+impl KnotVectorRecord {
+    fn build(&self) -> Result<KnotVector, NurbsError> {
+        KnotVector::new(self.degree, self.values.clone())
+    }
+}
+
+impl From<&KnotVector> for KnotVectorRecord {
+    fn from(knots: &KnotVector) -> Self {
+        Self {
+            degree: knots.degree(),
+            values: knots.as_slice().to_vec(),
+        }
     }
 }
 
@@ -109,7 +133,7 @@ impl From<&Frame> for FrameRecord {
 }
 
 /// A [`Curve`] this crate can rebuild.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind"))]
 pub enum CurveRecord {
@@ -122,6 +146,11 @@ pub enum CurveRecord {
         frame: FrameRecord,
         radius: f64,
         domain: RangeRecord,
+    },
+    NurbsCurve {
+        knots: KnotVectorRecord,
+        control_points: Vec<Point3>,
+        weights: Vec<f64>,
     },
 }
 
@@ -136,16 +165,25 @@ impl CurveRecord {
                 domain: line.domain().into(),
             });
         }
-        let circle = any.downcast_ref::<Circle>()?;
-        Some(Self::Circle {
-            frame: circle.frame().into(),
-            radius: circle.radius(),
-            domain: circle.domain().into(),
+        if let Some(circle) = any.downcast_ref::<Circle>() {
+            return Some(Self::Circle {
+                frame: circle.frame().into(),
+                radius: circle.radius(),
+                domain: circle.domain().into(),
+            });
+        }
+        let spline = any.downcast_ref::<NurbsCurve>()?;
+        Some(Self::NurbsCurve {
+            knots: spline.knots().into(),
+            control_points: spline.control_points().to_vec(),
+            weights: spline.weights().to_vec(),
         })
     }
 
     /// The curve this record names. Fails as its constructor would, with the
     /// constructor's own error inside a [`RecordError`].
+    ///
+    /// `tolerance` is not used for a spline.
     pub fn build(&self, tolerance: Tolerance) -> Result<Arc<dyn Curve + Send + Sync>, RecordError> {
         Ok(match *self {
             Self::Line {
@@ -160,6 +198,18 @@ impl CurveRecord {
             } => {
                 let frame = frame.build(tolerance)?;
                 Arc::new(Circle::new(frame, radius, domain.build()?, tolerance)?)
+            }
+            Self::NurbsCurve {
+                ref knots,
+                ref control_points,
+                ref weights,
+            } => {
+                let knots = knots.build()?;
+                Arc::new(NurbsCurve::new(
+                    knots,
+                    control_points.clone(),
+                    weights.clone(),
+                )?)
             }
         })
     }
@@ -236,7 +286,7 @@ impl SurfaceRecord {
 
 /// A [`Curve2`] this crate can rebuild. Its constructors normalize nothing,
 /// so it comes back bit for bit.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(tag = "kind"))]
 pub enum Curve2Record {
@@ -250,6 +300,11 @@ pub enum Curve2Record {
         start: Vector2,
         winding: Winding,
         domain: RangeRecord,
+    },
+    NurbsCurve2 {
+        knots: KnotVectorRecord,
+        control_points: Vec<Point2>,
+        weights: Vec<f64>,
     },
 }
 
@@ -265,12 +320,19 @@ impl Curve2Record {
                 domain: line.domain().into(),
             });
         }
-        let circle = any.downcast_ref::<Circle2>()?;
-        Some(Self::Circle2 {
-            centre: circle.centre(),
-            start: circle.start(),
-            winding: circle.winding(),
-            domain: circle.domain().into(),
+        if let Some(circle) = any.downcast_ref::<Circle2>() {
+            return Some(Self::Circle2 {
+                centre: circle.centre(),
+                start: circle.start(),
+                winding: circle.winding(),
+                domain: circle.domain().into(),
+            });
+        }
+        let spline = any.downcast_ref::<NurbsCurve2>()?;
+        Some(Self::NurbsCurve2 {
+            knots: spline.knots().into(),
+            control_points: spline.control_points().to_vec(),
+            weights: spline.weights().to_vec(),
         })
     }
 
@@ -289,6 +351,18 @@ impl Curve2Record {
                 winding,
                 domain,
             } => Arc::new(Circle2::new(centre, start, winding, domain.build()?)?),
+            Self::NurbsCurve2 {
+                ref knots,
+                ref control_points,
+                ref weights,
+            } => {
+                let knots = knots.build()?;
+                Arc::new(NurbsCurve2::new(
+                    knots,
+                    control_points.clone(),
+                    weights.clone(),
+                )?)
+            }
         })
     }
 }
