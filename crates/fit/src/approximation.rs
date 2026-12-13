@@ -119,7 +119,8 @@ pub(crate) struct Refined<const K: usize> {
 /// enough interior knots for them, spread evenly over the data parameters.
 ///
 /// The residual of a row is the distance from it to the spline at its
-/// parameter. It says nothing about the curve between the data.
+/// parameter. It says nothing about the curve between the data: for that, see
+/// [`curve_sag_bound`](crate::curve_sag_bound).
 ///
 /// Fails, in this order, with:
 ///

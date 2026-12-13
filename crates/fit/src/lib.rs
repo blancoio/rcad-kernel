@@ -19,7 +19,8 @@
 //!   to the degree.
 //! - [`approximate_curve`] and [`approximate_curve_2d`] choose the knots too:
 //!   they add knots where the curve is worst until it is within a
-//!   [`FitTolerance`] of every point, or say what was reached.
+//!   [`FitTolerance`] of every point, or say what was reached. [`curve_sag_bound`] bounds
+//!   how far a curve is from its data between the points.
 //!
 //! [`interpolate_control_points`] and [`least_squares_control_points`] do the
 //! same for rows of any number of coordinates, such as weighted points.
@@ -79,6 +80,7 @@ mod error;
 mod interpolation;
 mod least_squares;
 mod parameters;
+mod sag;
 mod schoenberg_whitney;
 mod solver;
 mod tolerance;
@@ -96,6 +98,7 @@ pub use least_squares::{
     EndCondition, least_squares_control_points, least_squares_curve, least_squares_curve_2d,
 };
 pub use parameters::Parameterization;
+pub use sag::{curve_sag_bound, curve_sag_bound_2d};
 pub use schoenberg_whitney::check_schoenberg_whitney;
 pub use solver::{BandedLeastSquares, RANK_RATIO_MIN, Solution};
 pub use tolerance::FitTolerance;
