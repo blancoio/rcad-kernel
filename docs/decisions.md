@@ -340,3 +340,10 @@ the test. Rejected: a big-number dependency, for checks that fit in `i128`.
 The near-coincident cases are recorded as a distance-against-tolerance
 question, which exact orientation predicates do not settle; whether phase 2
 makes that comparison exact is left open.
+
+## PR #39 — 2026-12-12
+
+The corpus's exact coincidence check scales each pair of points by its own
+power of two and squares only gaps shorter than the tolerance. Rejected: one
+fixed scale for every input, which covered only 1e-6 to 1e-4 mm, and a
+big-number dependency, for a check that fits in `i128`.
