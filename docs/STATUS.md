@@ -37,8 +37,9 @@ stands is in [usage.md](usage.md).
   tracks and phase 3. No operation is written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
-- [ ] Later phases: not yet broken into tasks in plan.md. They have draft
-  briefs in docs/drafts/
+- [ ] Later phases (features, feature tree, tessellation): designed in
+  design.md, not yet broken into tasks in plan.md. They have draft briefs in
+  docs/drafts/
 
 ## Latest numbers
 
