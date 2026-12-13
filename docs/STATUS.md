@@ -51,8 +51,10 @@ stands is in [usage.md](usage.md).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
-  operator can make one yet. The arc box code of `Circle` is now shared, ahead of
-  the ellipse; its results do not change
+  operator can make one yet. The arc box code of `Circle` is now shared with `Ellipse`,
+  a curve with a frame, two radii and the ellipse's own angle as its parameter,
+  with its record. STEP export refuses it by name (`ExportError::Unsupported`)
+  until G9
 - [ ] Phase 4, construction operations: 3 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -69,7 +71,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1523 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1551 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not

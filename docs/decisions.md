@@ -1260,3 +1260,11 @@ G3, part 1: the box code of `Circle`.
 - It is shared with the ellipses as one function. Rejected: a copy per shape, and building `Circle` on `Ellipse`, which would change `Circle`'s results in the last bit.
 - A checker found that the claim "a misplaced extreme changes the box by far less than rounding" does not hold for an arc that starts many turns out: the box can be too big by about `radius * ulp(start)`, never too small, as `Circle` was before. Logged in enhancements.md, not fixed.
   Revisit: if a caller needs a tight box for such arcs; clamp with `u.max(start)` before evaluating.
+
+## PR #150 — 2026-12-13
+
+G3, part 2: `Ellipse`.
+- Radii are named `x_radius` and `y_radius`, after the frame axes. Rejected: major and minor, which forbids the second being longer, or swaps the axes and moves the parameter. Revisit: no, since records hold the names.
+- Equal radii stay an `Ellipse`. Rejected: turning into a `Circle`, since a caller would get another type depending on the last bit of a radius. Revisit: if a body pairs the two on one edge.
+- An arc's length is measured by an inscribed polygon of 32 chords when the cheap bound cannot decide. Rejected: smaller radius times angle, which refuses real edges on long thin ellipses; larger radius times angle, which accepts arcs shorter than the tolerance; the chord, which is wrong for a hairpin; an elliptic integral solver, for a decision that 0.1% settles; and 24 chords, which wrongly refuse an arc 1.1e-3 over the tolerance on a very thin ellipse. Revisit: if the kernel gets a general arc length.
+- An ellipse in an export is refused with `ExportError::Unsupported`, which task 28 added for splines. Rejected: `NoRecord`, whose message would be false; and no check until G9, which would not compile. Revisit: G9 stops using it for ellipses.

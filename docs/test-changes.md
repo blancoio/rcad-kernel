@@ -331,3 +331,13 @@ each of those orders passed before. No assertion was removed or changed.
 
 No test changed. `Circle`'s box code moved to a function that the ellipses use
 too, and the `Circle` tests pass unchanged.
+
+## Ellipse in the shared tests — 2026-12-13
+
+`builds` in `crates/geometry/tests/shapes/angle_bound.rs` returns one more
+result, for `Ellipse`, so its expected arrays grow from three to four entries.
+The lists of shapes in `crates/geometry/tests/breaks.rs` and
+`crates/geometry/tests/tangent.rs`, the overflow cases in
+`crates/geometry/tests/shapes/overflow.rs` gain `Ellipse`, as do the imports of
+`crates/records/tests/records.rs` and `crates/step/tests/export.rs`. No assertion
+was removed or weakened.
