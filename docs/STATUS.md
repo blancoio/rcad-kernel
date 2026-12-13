@@ -9,9 +9,8 @@ stands is in [usage.md](usage.md).
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
 - [x] Phase 2, exact arithmetic: 6 of 6 tasks done. Orientation and vertex
   coincidence are exact, `validate()` and `Line::between` agree on
-  coincidence, and `validate()` checks each loop's winding exactly, given a
-  per-face sense. Task 19 (the audit of `f64` comparisons) is done separately
-  and listed in plan.md
+  coincidence, the audit of `f64` comparisons found none to move, and
+  `validate()` checks each loop's winding exactly, given a per-face sense
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
@@ -35,5 +34,7 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   has a new `same_sense` field, left out of JSON when `true` and read as `true`
   when absent (`#[serde(default, skip_serializing_if)]`), so existing JSON is
   unchanged. A new public field breaks code that builds a `FaceRecord` by hand.
-- `Body::validate_winding()`, `Fault::WrongLoopWinding` and
-  `Fault::DegenerateLoop` are new. `validate()` is unchanged until part 2.
+- `validate()` now checks loop winding, with new faults `WrongLoopWinding` and
+  `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
+  bodies part-built with the Euler operators; `Body::from_record` uses it, so
+  a record without senses still loads.

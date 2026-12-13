@@ -247,7 +247,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
   transitivity check stays.
   _Depends on: 17._
 
-- [ ] **19. Audit the remaining `f64` comparisons.**
+- [x] **19. Audit the remaining `f64` comparisons.**
   List every comparison in `geometry` and `topology` that decides something,
   and record in decisions.md which side of task 15's line each falls on:
   exact predicate, or tolerant modeling and why. Fix any that should have
