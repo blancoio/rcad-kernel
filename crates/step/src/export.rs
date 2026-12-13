@@ -34,6 +34,10 @@ pub struct ExportOptions {
 /// Every entity that comes from a kernel entity is named `rcad:` and the
 /// entity's stable ID, so that a file can be matched back to the body.
 ///
+/// A body with a free halfedge is written correctly only if all its faces lie
+/// on one surface; any other is written as a closed solid, which it is not,
+/// until export goes by free edges.
+///
 /// Faces are written in the order of their stable IDs, and each loop from its
 /// halfedge with the lowest one. Vertices and edges are written where a face
 /// first uses them. The result depends on the body's IDs and links, and not
