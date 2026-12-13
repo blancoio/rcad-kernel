@@ -767,7 +767,7 @@ The code has one `Tolerance` passed in by the caller, and
 
 ### S. Shared groundwork
 
-- [ ] **S0. The `kernel` crate, empty.**
+- [x] **S0. The `kernel` crate, empty.**
   - Over `topology`, where bodies are built and checked as a whole. design.md's
     Crate layout gives its place.
   - A task of its own so that phases 4 and 5 can start in either order.
