@@ -19,8 +19,10 @@
 //!   to the degree.
 //! - [`approximate_curve`] and [`approximate_curve_2d`] choose the knots too:
 //!   they add knots where the curve is worst until it is within a
-//!   [`FitTolerance`] of every point, or say what was reached. [`curve_sag_bound`] bounds
-//!   how far a curve is from its data between the points.
+//!   [`FitTolerance`] of every point, or say what was reached.
+//!   [`approximate_curves_shared`] does it for several curves on the same
+//!   knots, and [`curve_sag_bound`] bounds how far a curve is from its data
+//!   between the points.
 //!
 //! [`interpolate_control_points`] and [`least_squares_control_points`] do the
 //! same for rows of any number of coordinates, such as weighted points.
@@ -82,12 +84,13 @@ mod least_squares;
 mod parameters;
 mod sag;
 mod schoenberg_whitney;
+mod shared_knots;
 mod solver;
 mod tolerance;
 
 pub use approximation::{
-    ApproximationLimits, CurveApproximation, CurveApproximation2, RowApproximation, StopReason,
-    approximate_control_points, approximate_curve, approximate_curve_2d,
+    ApproximationLimits, CurveApproximation, CurveApproximation2, RowApproximation, RowSet,
+    StopReason, approximate_control_points, approximate_curve, approximate_curve_2d,
 };
 pub use error::FitError;
 pub use interpolation::{
@@ -100,5 +103,9 @@ pub use least_squares::{
 pub use parameters::Parameterization;
 pub use sag::{curve_sag_bound, curve_sag_bound_2d};
 pub use schoenberg_whitney::check_schoenberg_whitney;
+pub use shared_knots::{
+    PointSet2, PointSet3, SharedApproximation, SharedCurves, SharedCurves2,
+    approximate_curves_shared, approximate_curves_shared_2d, approximate_shared_control_points,
+};
 pub use solver::{BandedLeastSquares, RANK_RATIO_MIN, Solution};
 pub use tolerance::FitTolerance;

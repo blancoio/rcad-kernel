@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 11 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 12 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -27,13 +27,14 @@ stands is in [usage.md](usage.md).
   every point, or near points by least squares on given knots, with its ends fixed.
   A curve can also be fitted to a tolerance: knots are added where it is worst
   until every point is within it, or the error says why it stopped. Its distance
-  from the chords between its data points can be bounded.
+  from the chords between its data points can be bounded, and several curves can
+  be fitted to a tolerance on shared knots, as a loft needs.
   A NURBS surface can be built, gives points, partials to order 16 and a
   normal, takes weights of any size, and is a `Surface`, so it can be a face's
   surface. It takes a knot in `u` or `v` without changing shape, and gives its
   curve at constant `u` or `v`. A body with spline curves, p-curves and surfaces
   saves and loads, bit for bit for the splines. Next: curvature across a boundary,
-  and several curves fitted on shared knots
+  and fitting surfaces
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -60,7 +61,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1263 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1275 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -72,6 +73,12 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `fit`: `approximate_curves_shared`, `approximate_curves_shared_2d` and
+  `approximate_shared_control_points` are new, with `PointSet3`, `PointSet2`,
+  `RowSet`, `SharedCurves`, `SharedCurves2` and `SharedApproximation`. They fit
+  several curves on one knot vector, each to its own points. `FitError` gains
+  nothing: `NoCurves` and `DomainMismatch` (added with the approximation) can now
+  be returned. Nothing else changed.
 - `fit`: `curve_sag_bound` and `curve_sag_bound_2d` are new: an upper bound, to
   rounding, on how far a curve is from the straight lines between its data
   points. It is separate from the approximation, and does not decide whether one

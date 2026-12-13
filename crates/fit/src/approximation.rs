@@ -87,9 +87,10 @@ pub struct CurveApproximation2 {
     pub worst_point: usize,
 }
 
-/// One spline's data: its parameters and rows, and its two ends.
+/// One spline's data for
+/// [`approximate_shared_control_points`](crate::approximate_shared_control_points).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct RowSet<'a, const K: usize> {
+pub struct RowSet<'a, const K: usize> {
     pub parameters: &'a [f64],
     pub rows: &'a [[f64; K]],
     pub start: EndCondition<'a, [f64; K]>,

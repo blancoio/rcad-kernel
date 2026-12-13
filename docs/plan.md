@@ -460,7 +460,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - end tangents and curvatures are exact.
   _Depends on: 25, 30._
 
-- [ ] **32. Curve approximation to a tolerance, and shared knots.** _Decision._
+- [x] **32. Curve approximation to a tolerance, and shared knots.** _Decision._
   - **Approximation:** insert a knot at the worst residual and solve again.
     Stop at:
     - the tolerance (success);

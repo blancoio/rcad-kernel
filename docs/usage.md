@@ -486,6 +486,36 @@ for (p, &t) in points.iter().zip(&params) {
 If the tolerance cannot be met, the error is `FitError::ToleranceNotMet`, with
 the reason and the largest distance that was left.
 
+`approximate_curves_shared` fits several curves on one knot vector, each to its
+own points, and `approximate_curves_shared_2d` does so in `(u, v)`. All must
+start at one parameter and end at one parameter.
+
+```rust
+use fit::{ApproximationLimits, EndCondition, FitTolerance, PointSet3, approximate_curves_shared};
+use geometry::Point3;
+
+// Two lines with a corner each, at 1/4 and at 3/4.
+let params: Vec<f64> = (0..=8).map(|i| f64::from(i) / 8.0).collect();
+let [low, high] = [0.25, 0.75].map(|corner| -> Vec<Point3> {
+    let point = |&t: &f64| Point3::new(t, (t - corner).abs(), corner);
+    params.iter().map(point).collect()
+});
+let sets = [&low, &high].map(|points| PointSet3 {
+    parameters: &params,
+    points,
+    start: EndCondition::Free,
+    end: EndCondition::Free,
+});
+let limits = ApproximationLimits {
+    tolerance: FitTolerance::new(1e-9)?,
+    max_interior_knots: 7,
+};
+let fit = approximate_curves_shared(1, &sets, limits)?;
+assert!(fit.max_residual <= 1e-9);
+assert_eq!(fit.curves[0].knots(), fit.curves[1].knots());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 The tolerance is about the points only. `curve_sag_bound` bounds how far the
 curve strays from the straight lines between them, and `curve_sag_bound_2d` does
 so in `(u, v)`.
