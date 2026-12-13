@@ -1,8 +1,8 @@
 //! Behaviour of `Body::remove_faces` (B3 part 3), through the public API
 //! only. Written before the code.
 //!
-//! Every count is an oracle of spec section 4, from `counts.py` in exact
-//! fractions, and not from the body under test. Counts are (V, E, F, L, S, B,
+//! Every count is worked out by hand, and not read from the body under
+//! test. Counts are (V, E, F, L, S, B,
 //! Hl, Hf) as in `remove_face.rs`, whose small helpers are repeated here on
 //! purpose: a shared module under tests/ would need a flagged
 //! `#[allow(dead_code)]`. `per_shell` counts each shell on its own, with its
@@ -324,7 +324,7 @@ fn cylinder_faces(body: &Body) -> (Handle<Face>, Handle<Face>, Handle<Face>) {
 }
 
 /// The body of a test body, after checking that its starting counts are the
-/// facts the test body states (spec section 4: before removing anything).
+/// facts the test body states (before removing anything).
 fn checked(made: TestBody) -> Body {
     let f = made.facts;
     let c = counts(&made.body);
@@ -354,7 +354,7 @@ fn blind_hole() -> (Body, Handle<Face>, Handle<Face>, Handle<Face>) {
         radius: 2.0,
         depth: 4.0,
     };
-    // Checked against facts first: 10 15 8 9 (spec section 4, blind hole).
+    // Checked against facts first: 10 15 8 9.
     let body = checked(block_with_blind_hole([10.0; 3], hole, &world(), tol()).unwrap());
     let top = block_face(&body, Side::Top);
     let mut wall = None;
@@ -389,7 +389,7 @@ struct Pillow {
     da: Handle<HalfEdge>,
 }
 
-/// Two square faces sharing four edges: 4 4 2 2 1 (oracle/counts.py pillow).
+/// Two square faces sharing four edges: 4 4 2 2 1.
 fn pillow() -> Pillow {
     let (mut body, outer) = seed();
     let ab = mev(&mut body, Corner::LoneVertex(outer), A, B);
@@ -420,8 +420,7 @@ struct Pyramid {
 }
 
 /// A square pyramid, 5 8 5 5 1, apex of degree 4. Opposite triangles are
-/// ab-cd and bc-da. (oracle/counts.py pyramid, whose tri0..tri3 are ab, bc,
-/// cd, da.) The old face of the pillow becomes the triangle da.
+/// ab-cd and bc-da. The old face of the pillow becomes the triangle da.
 fn pyramid() -> Pyramid {
     let p = pillow();
     let mut body = p.body;
@@ -447,7 +446,6 @@ fn pyramid() -> Pyramid {
 
 /// Two triangles sharing the vertex A, and the outer face, which passes A
 /// twice and has no wire edge: 5 6 3 3 1. Returns (body, outer face).
-/// (oracle/counts.py bowtie.)
 fn bowtie() -> (Body, Handle<Face>) {
     let (e, f) = (Point3::new(-1.0, 1.0, 0.0), Point3::new(-1.0, 0.0, 0.0));
     let (mut body, outer) = seed();
@@ -607,7 +605,7 @@ fn a_set_is_the_same_as_its_parts_one_after_the_other() {
 }
 
 // With a split, associativity holds up to the IDs of the new shell: the
-// per-shell counts agree. (counts.py "box assoc").
+// per-shell counts agree..
 #[test]
 fn a_set_that_splits_is_the_same_as_its_parts_up_to_the_new_shell() {
     let mut steps = small_block();
@@ -721,9 +719,9 @@ fn three_part_set(body: &Body) -> [Handle<Face>; 5] {
     [wall, front, back, left, right]
 }
 
-// Three parts, k = 2 (counts.py "blind 5"). The part with the first remaining
+// Three parts, k = 2. The part with the first remaining
 // face keeps the shell; each other part gets a new shell in the order of its
-// first face in the old shell's list (spec 2.4 step 4), so their IDs, which
+// first face in the old shell's list, so their IDs, which
 // are given out in order, follow that order.
 #[test]
 fn three_parts_get_new_shells_in_the_order_of_their_first_faces() {
@@ -772,7 +770,7 @@ fn three_parts_get_new_shells_in_the_order_of_their_first_faces() {
 
 // The tube (box without top and bottom) loses a side: its two neighbours' shared
 // edges with it become free, and the two edges it shared with free halfedges
-// go. counts.py "box tube then remove_faces(front)".
+// go.
 #[test]
 fn a_side_of_the_tube_goes_with_the_set_form() {
     let mut body = small_block();
@@ -786,7 +784,6 @@ fn a_side_of_the_tube_goes_with_the_set_form() {
 }
 
 // Both faces of the pillow: the shell goes and the body is empty.
-// counts.py "pillow remove_faces(all)".
 #[test]
 fn both_faces_of_a_pillow_go_and_leave_nothing() {
     let mut p = pillow();
@@ -795,9 +792,9 @@ fn both_faces_of_a_pillow_go_and_leave_nothing() {
     assert!(snapshot(&p.body).is_empty());
 }
 
-// "Lone vertices of surviving faces are untouched" (spec 2.4 step 2): the top
-// of the point-hole box stays, and so does its lone vertex, with its handle, ID
-// and position, still the hole of the top. counts.py "point-hole 3".
+// Lone vertices of surviving faces are untouched: the top of the point-hole
+// box stays, and so does its lone vertex, with its handle, ID and position,
+// still the hole of the top.
 #[test]
 fn a_lone_vertex_of_a_surviving_face_stays() {
     let (mut body, top) = box_with_point_hole();
@@ -826,7 +823,7 @@ fn a_lone_vertex_of_a_surviving_face_stays() {
     );
 }
 
-// Vertex::outgoing (spec 2.4): kept if its halfedge survives, otherwise the
+// Vertex::outgoing: kept if its halfedge survives, otherwise the
 // first surviving halfedge, in storage order, that starts at the vertex. And
 // Edge::halfedge of a surviving edge never changes. Over "all but one face" of
 // a box, for each of the six faces, each corner loses its outgoing halfedge in
@@ -939,7 +936,7 @@ fn two_free_halfedges_at_one_vertex_are_refused() {
     p.body.remove_faces(&[p.ab]).unwrap();
     assert_eq!(counts(&p.body), [5, 8, 4, 4, 1, 1, 13, 3]);
     // 1 again: two neighbours share their edge to the apex, and one cycle
-    // runs round both (counts.py "pyramid 4").
+    // runs round both.
     let mut p = pyramid();
     p.body.remove_faces(&[p.ab, p.bc]).unwrap();
     assert_eq!(counts(&p.body), [5, 7, 3, 3, 1, 1, 10, 4]);
@@ -1045,7 +1042,7 @@ fn polygon_1000() -> (Body, Handle<Face>, Handle<Face>) {
 }
 
 // Dynamic range: sizes from the linear tolerance to the largest, at the world
-// placement and far away. oracle/dynamic.py.
+// placement and far away.
 #[test]
 fn size_and_placement_do_not_matter() {
     let t = tol().linear();
@@ -1056,9 +1053,14 @@ fn size_and_placement_do_not_matter() {
         tol(),
     )
     .unwrap();
+    // test_bodies refuses an edge that rounding puts under the tolerance (its
+    // crate docs). At world() the tolerance itself is the smallest size. Far
+    // away a corner is rounded to a step of one ulp of MAX_MM, so the smallest
+    // size kept at or above the tolerance there is one step more.
+    let step = MAX_MM.next_up() - MAX_MM;
     let cases = [
         (t, world()),
-        (t, far),
+        (t + step, far),
         (1.0, world()),
         (1.0, far),
         (MAX_MM, world()),
@@ -1077,7 +1079,7 @@ fn size_and_placement_do_not_matter() {
         body.remove_faces(&sides).unwrap();
         assert_eq!(counts(&body), [8, 8, 2, 2, 2, 2, 8, 8], "size {size}");
     }
-    // oracle/counts.py "polygon n=1000": one loop of 1000 halfedges.
+    // One loop of 1000 halfedges.
     let (mut body, new, _) = polygon_1000();
     body.remove_faces(&[new]).unwrap();
     assert_eq!(counts(&body), [1000, 1000, 1, 1, 1, 1, 1000, 1000]);
@@ -1307,7 +1309,7 @@ fn a_triangle_of_the_bowtie_goes_with_the_set_form() {
 
 // The shell's other faces keep their handles and IDs, and so do the vertices,
 // edges and halfedges that survive: only the faces, loops, shells and what
-// nothing uses any more go (spec 2.4, "Changes").
+// nothing uses any more go.
 #[test]
 fn what_survives_keeps_its_handle_and_id() {
     let mut body = small_block();
