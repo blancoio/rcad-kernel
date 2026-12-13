@@ -5,6 +5,7 @@
 
 mod context;
 mod error;
+mod reader;
 mod text;
 mod value;
 mod writer;
@@ -14,6 +15,10 @@ pub use context::{
     ContextIds, ProductSpec, context_uncertainty, write_ap242_header_and_context,
 };
 pub use error::StepError;
+pub use reader::{
+    Part21File, RawEntity, RawInstance, ReadError, ReadErrorKind, ReadLimits, read,
+    read_with_limits,
+};
 pub use text::{encode_real, encode_string};
 pub use value::{InstanceId, Value};
 pub use writer::{Header, Part21Writer};

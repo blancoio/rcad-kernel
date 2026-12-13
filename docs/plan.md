@@ -524,7 +524,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
     box and cylinder builders making normals point out, and task 20 updates
     it if it picks a flag.
   _Depends on: 34._
-- [ ] **36. Part 21 reader.**
+- [x] **36. Part 21 reader.**
   Parse a Part 21 file into untyped instances: header, instance numbers,
   references, every value kind, comments. No AP242 meaning yet. Errors give a
   line and column, never panic. Tests: a malformed-input corpus (truncated,
