@@ -28,9 +28,9 @@ stands is in [usage.md](usage.md).
   A NURBS surface can be built, gives points, partials to order 16 and a
   normal, takes weights of any size, and is a `Surface`, so it can be a face's
   surface. Curves and p-curves made of splines can be saved and loaded, as records
-  and as JSON; a NURBS surface has no record yet. Next: knot insertion, curves at
-  constant `u` or `v` and records for surfaces, curvature across a boundary, and
-  fitting to a tolerance
+  and as JSON. A NURBS surface takes a knot in `u` or `v` without changing shape, and
+  gives its curve at constant `u` or `v`, but has no record yet. Next: records for
+  surfaces, curvature across a boundary, and fitting to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -57,7 +57,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1182 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1204 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -69,6 +69,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `nurbs`: `NurbsSurface::{insert_knot_u, insert_knot_v, curve_at_u, curve_at_v}`
+  are new. The first two add a knot and leave the shape alone; the others give
+  the `NurbsCurve` at a constant parameter. No new error variant. Nothing else
+  changed.
 - Breaking: `CurveRecord::build`, `SurfaceRecord::build` and
   `Curve2Record::build` return `RecordError`, not `GeometryError`. New
   `records::RecordError` (`Geometry`, `Nurbs`; non-exhaustive), with `Display`,
