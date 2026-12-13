@@ -61,7 +61,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1275 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1292 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -73,6 +73,8 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: new `NormalCurvatures` (`new`, `reversed`, `largest_difference`):
+  the normal curvatures of a surface at a point. Nothing else changed.
 - `fit`: `approximate_curves_shared`, `approximate_curves_shared_2d` and
   `approximate_shared_control_points` are new, with `PointSet3`, `PointSet2`,
   `RowSet`, `SharedCurves`, `SharedCurves2` and `SharedApproximation`. They fit
