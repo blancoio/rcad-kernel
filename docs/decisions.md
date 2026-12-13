@@ -843,7 +843,7 @@ Edit (2026-12-12): a hole in a cylinder face is now tested (PR #100), since othe
 
 - The test files are built from the golden cylinder by editing its text. Rejected: a new golden file, which would fix one position of the hole, where the risk is in how the position relates to the seam; and building the body with Euler operators and exporting it, which would test import only against our own exporter.
 
-## PR #TBD — 2026-12-12
+## PR #103 — 2026-12-12
 
 Design decisions for the work before and through phases 4 and 5, and the features phase. The owner accepted them; the wording of design.md and plan.md is approved separately. Details are in docs/drafts/.
 - **Goal:** at least comparable to other kernels, open ones above all, with correctness still first. A typed error for an unsupported case is a stage, and names the task that lifts it. Rejected: permanent refusals.
