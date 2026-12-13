@@ -1575,7 +1575,7 @@ vertex parameter carried across a reversal.
 **Cost.** Option 2 is two lines in `crates/geometry/src/parameter_range.rs`
 and the reversal in `crates/construct/src/profile.rs`, plus a test change.
 
-**Source.** Freeze stress finding profile-rules-1 on 1a180ef, in PR #PRNUM.
+**Source.** Freeze stress finding profile-rules-1 on 1a180ef, in PR #190.
 
 ## Operations
 
