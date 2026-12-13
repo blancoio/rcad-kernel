@@ -597,6 +597,53 @@ fn every_frame_of_a_spline_is_a_frame_of_the_path() {
     assert_frames_of_the_path(&s, &planar);
 }
 
+#[test]
+fn a_straight_path_along_any_axis_or_diagonal_has_frames() {
+    // Every step's reference frame takes the tangent's smallest axis as its
+    // hint. A tangent whose largest component is negative must still pick an
+    // axis that is not along it, so the negative axes are tested as well as
+    // the positive ones, and the diagonals where every component is equal.
+    let cases = [
+        (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0)),
+        (v(-1.0, 0.0, 0.0), v(0.0, 1.0, 0.0)),
+        (v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)),
+        (v(0.0, -1.0, 0.0), v(0.0, 0.0, 1.0)),
+        (v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+        (v(0.0, 0.0, -1.0), v(1.0, 0.0, 0.0)),
+        (v(1.0, 1.0, 1.0), v(1.0, -1.0, 0.0)),
+        (v(-1.0, -1.0, -1.0), v(1.0, -1.0, 0.0)),
+    ];
+    for (direction, start) in cases {
+        let line = Line::new(
+            p(1.0, -2.0, 3.0),
+            direction,
+            ParameterRange::new(0.0, 2.0).unwrap(),
+            tol(),
+        )
+        .unwrap();
+        let frames = PathFrames::new(&line, rmf(start), tol());
+        assert!(
+            frames.is_ok(),
+            "direction {direction:?}: {:?}",
+            frames.err()
+        );
+        let frames = frames.unwrap();
+        let unit = direction.normalized().unwrap();
+        for u in probes(frames.samples()) {
+            let f = frames.frame_at(u).unwrap();
+            assert!(
+                max_diff(f.z_axis(), unit) <= 4e-16,
+                "direction {direction:?}, u = {u}: z is the direction"
+            );
+            assert!(
+                f.x_axis().dot(unit).abs() < 1e-15,
+                "direction {direction:?}, u = {u}: x is across the direction"
+            );
+        }
+        assert_frames_of_the_path(&line, &frames);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Symmetry under reversal
 // ---------------------------------------------------------------------------
