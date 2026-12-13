@@ -697,3 +697,15 @@ Task 22.
   Revisit: if the cycle breaks a build tool (cargo-deny, a publish step); put the shapes' `Curve` and `Surface` traits in their own crate and have both depend on it.
 - Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
   Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
+
+## PR #86 — 2026-12-12
+
+Task 30, first part: the `fit` crate, its tolerance and parameterization. Written from Lee (1989); no other kernel's code was read.
+- `fit` depends on `geometry` only for now, and on `nurbs` once the solver's checks land (#87), as design.md's crate layout has it. Rejected: the solver as a module of `nurbs`, which design.md keeps out of the evaluation core.
+- `FitTolerance` is its own type: a distance, finite and strictly positive (zero refused, the smallest subnormal accepted), with no default. Rejected: reusing `Tolerance`, since how closely a fit follows its data and when two points coincide are different concerns; and a default value, which no caller has asked for yet.
+  Revisit: when fits build edges, whether a fit tolerance below the model's linear tolerance should be refused.
+- Parameterization is one exponent `a`, `0 <= a <= 1` with both ends included and `-0.0` read as 0, with presets uniform, centripetal and chord length; the default is centripetal. Rejected: chord length as the default, which overshot uneven data by 424% in the phase 3 research against 6% for centripetal; and an enum of the three presets, which would shut out the exponents between them. The presets use `1`, `sqrt` and the length itself rather than `powf`, so they are exact or correctly rounded.
+  Revisit: if a caller needs an exponent above 1.
+- Parameters run from exactly 0 to exactly 1 and increase strictly. A point equal to the one before it is `RepeatedPoint` for every exponent, uniform included; a step lost to rounding beside the total (steps 1 and 1e-20 by chord length) is `CoincidentParameters`. Rejected: skipping repeats, which would change which caller index each parameter belongs to; allowing them under uniform, which puts a corner in the curve where the data has none; and returning equal parameters, which make interpolation singular later instead of failing here. Non-consecutive repeats (a closed loop) are fine.
+  Revisit: if real data needs repeats dropped; return the kept indices with the parameters then.
+- 2D and 3D are two methods, `parameters` and `parameters_2d`, over one private function. Rejected: a public point trait over both, which is more API for two callers.
