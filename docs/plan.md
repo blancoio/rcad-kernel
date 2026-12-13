@@ -1314,7 +1314,7 @@ holds.
     reversal are an error, not a wrong multiplicity.
   _Depends on: 26._
 
-- [ ] **P4-3. Knot removal.** _Decision._
+- [x] **P4-3. Knot removal.** _Decision._
   - Remove a knot up to a given number of times while the change stays within a
     bound. Return how many times it came out, and the bound.
   - **Decision:** how the bound is computed, and for weighted curves, how an

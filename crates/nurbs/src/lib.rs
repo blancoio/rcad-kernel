@@ -11,6 +11,8 @@
 //!
 //! On either curve type, `insert_knot` adds a knot and leaves the shape alone,
 //! `split` cuts the curve in two, and `restrict` keeps the part over a range.
+//! `remove_knot` takes copies of a knot out again, as many as keep the curve
+//! within a given distance, and reports a bound on the change.
 //! A curve has no domain apart from its knots: a piece is a clamped curve over
 //! its own range, at the original's parameters. `from_unclamped` takes knots
 //! that are not clamped, such as uniform and periodic ones, and returns the
@@ -70,6 +72,7 @@ mod error;
 mod insert;
 mod join;
 mod knots;
+mod remove;
 mod restrict;
 mod reverse;
 mod shared;
@@ -82,4 +85,5 @@ pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};
+pub use remove::KnotRemoval;
 pub use surface::NurbsSurface;
