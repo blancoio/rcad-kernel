@@ -35,7 +35,8 @@ stands is in [usage.md](usage.md).
   curve at constant `u` or `v`. A body with spline curves, p-curves and surfaces
   saves and loads, bit for bit for the splines. The largest difference in
   curvature between two surfaces along a shared boundary can be measured at sample
-  points. Next: fitting surfaces
+  points. A surface on given knots can be fitted to a grid of points by least
+  squares. Next: fitting surfaces to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -62,7 +63,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1362 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1376 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -74,6 +75,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `fit`: `least_squares_surface` and `least_squares_surface_control_points` are
+  new: the surface on given knots nearest to a grid of points. Breaking for a
+  `match` that lists every case: `ParameterFault` gains `NotSorted`,
+  `OutOfDomain`, `SchoenbergWhitney` and `RankDeficient`. Nothing else changed.
 - `fit`: `grid_parameters` is new, with `GridParameters`, `Direction` and
   `ParameterFault`. It gives a grid of points one list of parameters in each
   direction. Breaking for a `match` that lists every variant: `FitError` gains

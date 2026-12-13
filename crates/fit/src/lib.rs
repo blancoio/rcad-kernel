@@ -25,10 +25,12 @@
 //!   between the points.
 //!
 //! For a surface, [`grid_parameters`] gives a grid of points its parameters in
-//! both directions.
+//! both directions, and [`least_squares_surface`] gives the surface on given
+//! knots that is nearest to the points.
 //!
-//! [`interpolate_control_points`] and [`least_squares_control_points`] do the
-//! same for rows of any number of coordinates, such as weighted points.
+//! [`interpolate_control_points`], [`least_squares_control_points`] and
+//! [`least_squares_surface_control_points`] do the same for rows of any number
+//! of coordinates, such as weighted points.
 //! Beneath them are:
 //!
 //! - [`BandedLeastSquares`] solves the banded least-squares systems a fit
@@ -97,7 +99,10 @@ pub use approximation::{
     StopReason, approximate_control_points, approximate_curve, approximate_curve_2d,
 };
 pub use error::FitError;
-pub use grid::{Direction, GridParameters, ParameterFault, grid_parameters};
+pub use grid::{
+    Direction, GridParameters, ParameterFault, grid_parameters, least_squares_surface,
+    least_squares_surface_control_points,
+};
 pub use interpolation::{
     INTERPOLATION_RESIDUAL_MAX, interpolate_control_points, interpolate_curve,
     interpolate_curve_2d, interpolation_knots,
