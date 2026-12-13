@@ -164,3 +164,33 @@ fn a_collapsed_side_is_skipped() {
     );
     assert!((crease.angle - FRAC_PI_2).abs() <= 4e-16);
 }
+
+/// A `v` break one ulp before the end of the domain: an inner sample of the
+/// last span rounds to the end itself. It must still be read inside the span,
+/// not past the end of the domain.
+#[test]
+fn a_break_one_ulp_before_the_end_is_sampled_inside_its_span() {
+    let near_end = 2.0f64.next_down();
+    let a = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]];
+    let vs = [0.0, 1.0, near_end, 2.0];
+    let mut points = Vec::new();
+    for p in a {
+        for v in vs {
+            points.push(Point3::new(p[0], p[1] + v, p[2]));
+        }
+    }
+    let surface = NurbsSurface::new(
+        knots(1, &[0.0, 0.0, 1.0, 2.0, 2.0]),
+        knots(1, &[0.0, 0.0, 1.0, near_end, 2.0, 2.0]),
+        points,
+        vec![1.0; 12],
+    )
+    .unwrap();
+    let found = find_surface_creases(&surface, 0.1, &scale(), tol()).unwrap();
+    assert_eq!(found.creases.len(), 1);
+    assert_eq!(found.creases[0].direction, SurfaceDirection::U);
+    assert_eq!(found.creases[0].parameter, 1.0);
+    assert!((found.creases[0].angle - FRAC_PI_2).abs() < 1e-12);
+    let pieces = surface.split_at_creases(0.1, &scale(), tol()).unwrap();
+    assert_eq!(pieces.len(), 2);
+}
