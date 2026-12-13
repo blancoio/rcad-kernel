@@ -93,7 +93,8 @@ pub enum NurbsError {
     InvalidTolerance { distance: f64 },
     /// A degree elevation could not take out again the copies of `knot` that
     /// its route puts in: only `removed` of the `needed` came out. Rounding
-    /// can refuse a copy; no input is known that does.
+    /// can refuse a copy, which happens at a high degree with several knots
+    /// and uneven weights.
     ElevationFailed {
         knot: f64,
         removed: usize,

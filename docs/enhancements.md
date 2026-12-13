@@ -515,7 +515,13 @@ The change grows with the degree and the number of interior knots, not only
 with the degree. Measured in Rust with simple interior knots at random
 spacing, size 1: about 1.3e-4 at degree 8 with 10 knots, 1.1e9 at degree 12 with
 10 knots; with weights 0.2 to 5, 39 of 40 such curves at degree 12 and every
-one at degree 16 to 24 are refused with `ElevationFailed`. Two simple knots at
+one at degree 16 to 24 are refused with `ElevationFailed`. The test
+`a_curve_whose_added_copies_will_not_all_come_out_is_refused_by_name` keeps one
+such curve (degree 12, 10 knots, weights 0.625 to 5), and a seeded search of
+40 curves with knots a multiple of 1/16 apart and weights a multiple of 1/8 gave
+39 of 40 at degree 12 with 10 knots, and 40 of 40 at degrees 16, 20 and 24 with
+10, 6 and 10 knots; degree 13 with 4 knots, 14 with 3, 16 with 2 and 20 or 24
+with 1 knot gave none. Two simple knots at
 degree 24 with weights 0.2 to 5 lost about 2% of the size in a float
 prototype. The returned `DegreeElevation::bound` covered the change in every
 measured run, so nothing is silently wrong. Up to degree 5 the change is a few
@@ -527,14 +533,21 @@ degree above about 8, or with many interior knots.
 **Options**
 
 1. **Do nothing; the caller reads the bound.** Today's behaviour.
-2. **Elevate as a mean of polar forms by knot insertion** (Prautzsch 1984,
-   Ramshaw 1989). Recommended if P4-10 needs higher degrees. Every step is a
-   convex blend. On the same curves it changed the shape by at most 2.4e-15 (11
-   ulps) at every degree to 24 and refused none. It needs a shared blend helper
-   in `insert.rs` and a new module (about 130 lines). The scaffold, with 31
-   tests and the measurements, is `spec.md` under `.claude/handoff/ahead/P4-4/`
-   (untracked). It changes the plan's route, so the plan's P4-4 entry needs the
-   owner's edit.
+2. **Elevate as a mean of polar forms by knot insertion.** Recommended if
+   P4-10 needs higher degrees. A control point of the degree `p + 1` curve is
+   the mean, over the knots in its window, of the control points of the same
+   curve on knots with every other interior knot added once more: the polar
+   form of the raised curve is the mean of the old one with one argument left
+   out (Prautzsch, "Degree elevation of B-spline curves", 1984; Ramshaw,
+   "Blossoms are polar forms", 1989; both recalled, not opened). Every step is a
+   convex blend of existing points, nothing is extrapolated, and no knot is
+   removed. On the same curves it changed the shape by at most 2.4e-15 (11
+   ulps of the size) at every degree to 24 and refused none, against the
+   losses above. It needs about 130 lines in a new module and the blend of
+   `insert.rs` moved into a shared helper, and its 31 tests were checked against
+   exact fractions from two unrelated routes. It changes the route the plan
+   names, so the plan's P4-4 entry needs the owner's edit. The rejection of
+   it for now is in decisions.md under the P4-4 pull request.
 
 **Source.** P4-4.
 
