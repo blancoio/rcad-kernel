@@ -1384,7 +1384,7 @@ holds.
     own plane is an error.
   _Depends on: 23a, 27, P4-1._
 
-- [ ] **P4-8. Surfaces of revolution.** _Decision._
+- [x] **P4-8. Surfaces of revolution.** _Decision._
   - For a curve in a plane through the axis, up to a full turn. A line parallel
     to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
     an exact rational surface. Spline parameters round the axis are P4-1's.
