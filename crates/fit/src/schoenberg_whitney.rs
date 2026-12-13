@@ -1,5 +1,6 @@
 use crate::FitError;
 use nurbs::KnotVector;
+use std::ops::Range;
 
 /// Checks the Schoenberg-Whitney condition: that the basis functions of
 /// `knots` can each be given a parameter of their own, strictly increasing,
@@ -19,6 +20,22 @@ use nurbs::KnotVector;
 /// [`FitError::SchoenbergWhitney`] naming the first function left without a
 /// parameter.
 pub fn check_schoenberg_whitney(knots: &KnotVector, parameters: &[f64]) -> Result<(), FitError> {
+    check_columns(knots, parameters, 0..knots.control_point_count())
+}
+
+/// [`check_schoenberg_whitney`] for the basis functions in `columns` alone:
+/// whether those columns of the least-squares matrix are independent. An
+/// empty range still checks the parameters.
+///
+/// The condition decides this for any columns, not only for all of them. The
+/// matrix is totally positive, and a minor of it is positive exactly when
+/// every function taken is non-zero at the parameter it is paired with
+/// (de Boor, "Total positivity of the spline collocation matrix", 1976).
+pub(crate) fn check_columns(
+    knots: &KnotVector,
+    parameters: &[f64],
+    columns: Range<usize>,
+) -> Result<(), FitError> {
     let domain = knots.domain();
     for (index, &parameter) in parameters.iter().enumerate() {
         if !(domain.start() <= parameter && parameter <= domain.end()) {
@@ -35,7 +52,7 @@ pub fn check_schoenberg_whitney(knots: &KnotVector, parameters: &[f64]) -> Resul
     // The parameter given to the previous function; equal parameters give
     // equal rows, so the next function needs a larger one.
     let mut matched: Option<f64> = None;
-    for basis in 0..n {
+    for basis in columns {
         let (lo, hi) = (k[basis], k[basis + p + 1]);
         loop {
             let Some(&t) = parameters.get(next) else {

@@ -16,11 +16,12 @@ here and runs as a doctest of `step` instead.
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. Only the shapes in `geometry` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting. See [NURBS curves](#nurbs-curves-and-p-curves). |
-| `fit` | The parts of fitting a spline to points: `Parameterization`, `BandedLeastSquares`, `check_schoenberg_whitney` and `FitTolerance`. There is no function yet that fits a whole curve. See [Fitting](#fitting). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, both also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
+| `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
@@ -227,10 +228,78 @@ assert!(gap < 1e-14);
 
 ## Fitting
 
-`fit` has the parts that a least-squares fit of a spline to points is made
-of. Nothing assembles them for you yet: no function takes points and returns a
-curve. This does it by hand for a quadratic through five points, which it
-approximates and does not interpolate.
+`interpolate_curve` gives the curve of a chosen degree through every point, with
+optional derivatives at its ends. `interpolate_curve_2d` does the same in a
+surface's `(u, v)`.
+
+```rust
+use fit::{Parameterization, interpolate_curve};
+use geometry::{Point3, Vector3};
+
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 1.5, 0.0),
+    Point3::new(3.0, 1.0, 0.0),
+    Point3::new(4.0, 0.0, 0.0),
+];
+let params = Parameterization::default().parameters(&points)?;
+// A cubic that leaves the first point along (1, 1, 0).
+let start = [Vector3::new(4.0, 4.0, 0.0)];
+let curve = interpolate_curve(3, &params, &points, &start, &[])?;
+for (p, &t) in points.iter().zip(&params) {
+    assert!((curve.point_at(t)? - *p).length() < 1e-11);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Each coordinate is met to `INTERPOLATION_RESIDUAL_MAX`, 1e-12 of the size of the
+data in it. If the parameters are too uneven for that, it is
+`FitError::NotInterpolated`, not a curve that misses. `interpolation_knots` and
+`interpolate_control_points` are the two steps on their own, for rows of any
+number of coordinates, such as weighted points.
+
+`least_squares_curve` gives the curve on your knots that is nearest to your
+points, and `least_squares_curve_2d` does the same in a surface's `(u, v)`. Each
+end is free, or fixed to a position and any number of derivatives up to the
+degree. The curve approximates the points and need not go through them.
+
+```rust
+use fit::{EndCondition, Parameterization, least_squares_curve};
+use geometry::{Point3, Vector3};
+use nurbs::KnotVector;
+
+let points = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(2.0, 1.5, 0.0),
+    Point3::new(3.0, 1.0, 0.0),
+    Point3::new(4.0, 0.0, 0.0),
+];
+let params = Parameterization::default().parameters(&points)?;
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0])?;
+
+// Start at the first point, leaving along (1, 1, 0), and end at the last point.
+let start = EndCondition::Fixed {
+    position: points[0],
+    derivatives: &[Vector3::new(4.0, 4.0, 0.0)],
+};
+let end = EndCondition::Fixed {
+    position: points[4],
+    derivatives: &[],
+};
+let curve = least_squares_curve(knots, &params, &points, start, end)?;
+assert_eq!(curve.point_at(0.0)?, points[0]);
+assert_eq!(curve.point_at(1.0)?, points[4]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A derivative is with respect to the parameter, so its length matters. You choose
+the knots. There is no function yet that chooses them to meet a tolerance.
+
+`least_squares_control_points` is the same fit for rows of any number of
+coordinates. The parts it is made of are public too. This uses them by hand for
+a quadratic with both ends free.
 
 - `Parameterization` gives the points their parameters in `[0, 1]`. The default
   is centripetal; `UNIFORM`, `CHORD_LENGTH` and `Parameterization::new(a)`

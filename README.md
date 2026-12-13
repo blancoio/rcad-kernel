@@ -46,7 +46,7 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves with knot insertion and splitting, and the solver for fitting. Surfaces and fitting itself come next | Phase 3 |
+| 🚧 | NURBS curves with knot insertion and splitting, and curves fitted through or near points. Surfaces and fitting to a tolerance come next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (first task done) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
@@ -152,10 +152,11 @@ flowchart LR
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>knot insertion, splitting<br/>p-curves: NurbsCurve2"]
-    fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
+    fit["<b>fit</b> 🚧<br/>interpolation, least squares<br/>Parameterization"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
     checks["<b>shape-checks</b><br/>test support, never published"]
+    bodies["<b>test-bodies</b><br/>test support, never published"]
     numeric --> geometry --> records --> topology
     geometry --> nurbs --> fit
     geometry --> fit
@@ -165,6 +166,9 @@ flowchart LR
     geometry --> checks
     checks -.->|tests only| nurbs
     checks -.->|tests only| geometry
+    topology --> bodies
+    bodies -.->|tests only| topology
+    bodies -.->|tests only| step
 ```
 
 | Crate | Holds |
@@ -173,8 +177,9 @@ flowchart LR
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives, knot insertion and splitting |
-| [`fit`](crates/fit) 🚧 | Groundwork for fitting splines to points: parameters, the least-squares solver and its checks. No fitting function yet |
+| [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Fitting to a tolerance comes later |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
+| [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 | [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |

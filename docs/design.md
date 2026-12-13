@@ -20,10 +20,14 @@ Explicitly out of scope, so work doesn't drift into them:
 - Mesh-based (polygon-soup) modeling — this is an exact B-rep kernel
 - Assemblies and assembly-level structure
 - Mesh repair, healing, or import of dirty geometry
-- Direct/synchronous modeling (push-pull on imported bodies)
+- Direct/synchronous modeling: recognising features in a body that has no
+  history, or keeping relations between its faces as one is moved. Offsetting,
+  drafting or filleting a chosen face or edge works on any valid body, imported
+  or not
 - Any UI, app shell, or rendering beyond producing tessellation output
-- File formats other than STEP AP242 and the debug JSON, both below. No
-  IGES, AP203 or AP214, and no mesh formats on import
+- File formats other than STEP AP242, the feature tree's own document, STL and
+  3MF for meshes (written only), and the debug JSON, all below. No IGES, AP203
+  or AP214, and no mesh formats on import
 
 Free-form surfacing (NURBS, lofts, G2 continuity) *is* in scope — later
 phase, not out of scope. See NURBS and free-form surfaces below.
@@ -56,10 +60,15 @@ phase, not out of scope. See NURBS and free-form surfaces below.
   on planes and cylinders, does not need phase 4; spline operands do.
 - **Features phase — chamfers, fillets, offsets, shelling and draft.** Changes
   to an existing body. Needs phase 5's intersections, its splitting of edges and
-  faces, and its check for faces that cross. Comes before the feature tree, so
-  that the tree has real features to replay.
-- **Phase 6 — feature tree.**
-- **Phase 7 — tessellation.**
+  faces, and its check for faces that cross, which must also cover edges against
+  spheres, cones and tori. Comes before the feature tree, so that the tree has
+  real features to replay. Holes, patterns, splitting by a plane and thickening
+  a sheet belong to it too.
+- **Phase 6 — feature tree.** Parameters, replay, persistent naming, undo and a
+  saved form. Needs booleans, and the features phase for its blends.
+- **Phase 7 — tessellation**, with STL and 3MF export. Its first stage, planes
+  and cylinders with STL, runs beside phase 4, so that results can be looked at
+  early.
 
 This split exists so "is the structure right" and "is the structure exact"
 are reviewed as separate efforts, rather than one task trying to be both.
@@ -121,6 +130,13 @@ works in Parasolid and ACIS.
 controls triangle density for display and CAM. A completely separate
 concern from modeling tolerance and must not share a type with it.
 
+It is two values, a distance and an angle. The distance holds both ways: no point
+of the mesh is further from the body, nor of the body from the mesh, than it plus
+the body's own tolerance. The angle bounds how far the surface turns across one
+step, because a small distance alone says nothing about a facet's direction. The
+caller gives both. There is no default yet, since one is easy to add and hard to
+change.
+
 **Import tolerance** is looser still — incoming files are dirtier than the
 kernel that wrote them. OpenCascade's STEP reader defaults to `1e-4` mm for
 exactly this reason, a thousand times looser than its internal confusion
@@ -169,12 +185,14 @@ Two different identity concerns, easy to conflate and important not to:
   operation that rebuilds topology.
 - **Stable IDs for feature history.** Separately, every entity carries a
   persistent ID assigned at creation, never reused and never renumbered.
-  These survive rebuilds and are what the feature tree and any STEP export
-  reference. Arena handles are for traversal; stable IDs are for
-  persistence.
+  STEP export, meshes and selections refer to them. Arena handles are for
+  traversal; stable IDs are for persistence. An operation run again makes new
+  entities with new IDs, so surviving a *replay* takes the feature tree: it
+  recognises what it made before, by name, and gives it back its ID before
+  anyone sees the result.
 
 The mapping between the two is maintained by the kernel. Downstream code
-that needs to remember geometry across a rebuild must hold a stable ID,
+that needs to remember an entity across an operation must hold a stable ID,
 never an arena handle. This distinction is a phase 1 decision because
 retrofitting stable IDs onto a structure that only has arena handles means
 touching every operation.
@@ -184,7 +202,11 @@ existing bodies, a face or edge that is kept whole keeps its ID. When one is
 split, every piece gets a new ID, and the kernel records which entity it came
 from. The record is history: it is saved with the body, and may name an entity
 that no longer exists. Rejected: letting one piece keep the parent's ID, which
-makes the choice of piece part of the model's meaning. An entity can
+makes the choice of piece part of the model's meaning. A trimmed face is a piece
+even when only one is left. Rejected: keeping the ID in that case, because a
+slightly wider cut that leaves two pieces would then change the names. A face,
+edge or vertex that is moved and not split, as by an offset or a draft, keeps its
+ID: one old entity is one new one, so there is no piece to choose. An entity can
 have more than one parent. An edge merged from two coincident ones records
 both, and an intersection edge records the two faces that made it.
 
@@ -324,9 +346,9 @@ Two different notions of "exact" apply, and they must not be conflated:
   arithmetic, then exact integers where expansions could overflow or
   underflow. It is exact for every finite input. Rejected: the `robust` crate,
   a dependency that is exact only without overflow or underflow.
-  (`incircle`/`insphere` are Delaunay predicates — they belong to
-  tessellation, not B-rep classification.) After phase 2, no `f64`
-  comparison decides topology:
+  (`incircle`/`insphere` are Delaunay predicates. They serve tessellation, not
+  B-rep classification. When tessellation needs one, it goes in `numeric` beside
+  the others.) After phase 2, no `f64` comparison decides topology:
   - orientation and vertex coincidence are exact;
   - every other comparison is listed in decisions.md as tolerant modeling,
     with its reason.
@@ -376,7 +398,11 @@ parameters that never wrap, an explicit seam, and a normal that points away
 from the axis or centre line unless the face's sense reverses it. An ellipse's
 parameter is its angle, not its arc length. A cone stops at its apex
 and never covers both sides of it. A torus's tube radius is strictly less than
-its ring radius, so it doesn't touch itself.
+its ring radius, so it doesn't touch itself. It may reach or pass the ring radius
+only when the torus's domain stays on the outer part, off the axis, which never
+touches itself either. Rounding the end of a shaft by half its radius or more
+needs this. Rejected: refusing it, which refuses ordinary pins; and a spline
+there, which gives up an exact surface.
 
 **Rigid moves.** A body can be moved by a rotation and a translation. Every
 shape keeps its type and its parameter, so p-curves don't change. Mirroring
@@ -571,8 +597,17 @@ layout).
 
 This is a **debug and test format, not a persistence format** — no
 stability guarantee across versions, no migration path. Real persistence is
-STEP, below. Keeping that explicit prevents the JSON
+STEP for a body and the feature tree's document for a model with its history,
+both below. Keeping that explicit prevents the JSON
 from accreting compatibility obligations it was never meant to carry.
+
+**A document of the feature tree has its own format,** with a version, and later
+versions always read it. It holds the steps, not the bodies, so it doesn't depend
+on the debug format: loading it runs the steps again. It also holds the labels
+and IDs already given out, so that they stay the same. An imported body is a step
+too, and the document keeps the file's text, since a path breaks when the file
+moves. Rejected: the debug JSON, which makes no such promise; and STEP, as we
+write it, which carries the resulting shapes and not how they were made.
 
 ## STEP (ISO 10303 AP242)
 
@@ -614,6 +649,9 @@ uncertainty for lengths.
   normal points out of the solid. It maps one to one to the face's own
   `same_sense` flag, chosen in task 20 over requiring every surface normal to
   point out.
+- **Large tubes.** A torus whose tube radius is greater than its ring radius is a
+  `DEGENERATE_TOROIDAL_SURFACE`, with its outer part selected. When the two are
+  equal it is an ordinary `TOROIDAL_SURFACE`.
 - **P-curves on export.** Left out. AP242 allows a B-rep without them, and
   most readers compute their own. Writing them, as `PCURVE` on a
   `SURFACE_CURVE`, is a later option if a reader needs them.
@@ -650,18 +688,62 @@ uncertainty for lengths.
 
 ## Feature tree
 
-Not implemented in phase 1, but its shape constrains phase 1, which is why
-it's recorded here: a DAG of parametric operations, each referencing prior
-geometry by stable ID (see Storage and identity), that regenerates the
-B-rep on replay.
+A document is a list of parametric operations, its features. Each takes values,
+bodies made by earlier ones, profiles, and references to faces and edges of those
+bodies. Running the list gives the bodies. It has its own crate, `history` (Crate
+layout).
 
-The hard, unsolved-in-general problem it eventually faces is **persistent
-naming** — when a feature is edited and the model rebuilds, downstream
-features must re-bind to the "same" face or edge even though the topology
-was regenerated. Every commercial kernel has its own scheme and none is
-fully robust. Stable IDs are the foundation for this, not the solution to
-it. Flagged now so it's understood as a known-hard design problem when it
-arrives, not a detail.
+- **Inputs point backwards.** The graph is read off the inputs, so it has no
+  cycles. Rejected: a free graph with a cycle check, which has no order to show
+  and no answer to "the body before this feature".
+- **A body is consumed once.** Using it twice takes a copy feature, whose
+  entities have names of their own. Rejected: copying silently, since a reference
+  could then mean either.
+- **Labels, not positions.** Features, parameters, profile curves and entries in
+  a list each have a label that is never reused. Rejected: indices, which shift
+  when something is inserted.
+- **Profiles** are labelled lines and arcs whose numbers may be parameters, or
+  simple arithmetic on them. There is no constraint solver (Non-goals). One may
+  sit above the kernel and set the parameters, as long as it keeps the labels.
+  Rejected: profiles wholly outside the tree, which loses the names of the sides
+  made from them.
+
+**Persistent naming.** When the model is rebuilt, each reference must find the
+face or edge that the user meant. No scheme is fully robust. Ours prefers an
+error to a guess, because nobody notices a wrong binding.
+
+- A reference stores what made the entity (the feature, the part it plays there,
+  and labels in the document), not an ID. The change report says where each
+  entity of a result came from, and the tree carries these origins along through
+  trims, splits and merges.
+- Pieces with one origin are told apart by the faces around them and the
+  direction in which an edge is used, as they were when the user picked.
+  Positions and sizes are never used, since they change with every parameter.
+  Rejected: scoring the best match, which can't tell when it is wrong.
+- All pieces of what was picked are taken where a set makes sense: if a filleted
+  edge is split, both pieces are filleted, and the result says so. Where only one
+  entity will do, or the evidence conflicts, it is an error that lists the
+  candidates. Rejected: an error on every split, which would stop everyday edits.
+- A pick that could not be found again is refused when it is made. The caller can
+  take the whole group instead.
+- What a reference finds depends on the document's steps alone, not on the order
+  in which they were edited. Rejected: matching each result with the one before,
+  by which the same steps could give different bodies.
+
+**Steady IDs.** The document keeps a table from each entity's name to its stable
+ID, and a replay gives a known name its old ID back. Entities whose names can't be
+told apart get new IDs. The table only grows, so an ID never changes its meaning.
+Rejected: new IDs on every replay, which would discard every mesh and selection
+on every edit. An equal ID doesn't mean an unchanged shape. A comparison of two
+results says which entities are the same, changed, added or removed.
+
+**Replay.** Each feature's result is kept, and only what an edit can affect is run
+again. An undo puts the earlier list of steps back. Rejected: running operations
+backwards, which needs an inverse for each.
+
+**Failure** of one feature blocks what depends on it, and nothing else. It is never
+skipped silently, but the user may suppress it. Rejected: going on without it,
+since later features would be bound to a body that nobody designed.
 
 ## Boolean operations
 
@@ -730,23 +812,109 @@ body with no shells. A result in separate pieces is one body with
 several shells. A result that would be non-manifold, such as two blocks that
 share only an edge, is an error for as long as the kernel is manifold only.
 
+## Features
+
+Chamfers, fillets, offsets, shelling and draft change an existing solid, whether
+it was built here or imported. Each returns a body that passes `validate()` and
+the geometric validity check and doesn't cross itself, or a typed error. A call is
+all or nothing: there is no partial result, and a failed call changes nothing.
+Each error names the faces or edges concerned and, where it can be computed, the
+largest size that fits.
+
+**Two kinds of change.**
+
+- **An edge becomes a face** (chamfer, fillet). The curves where the new face
+  touches its neighbours are computed first, and the topology is rebuilt on the
+  spot with Euler operators. Rejected: subtracting or adding a wedge with a
+  boolean. A fillet touches its neighbours tangentially, and finding a tangent
+  contact by intersection loses most of the precision that the closed form has.
+- **Faces get new surfaces** (offset, draft, the inside of a shell). The topology
+  stays. A sharp edge becomes the intersection of its two new surfaces; a smooth
+  edge moves with its faces and isn't intersected again. Rejected: intersecting
+  every new surface with every other, which throws away what is known.
+
+**Exact where the type exists.** A fillet is the envelope of a ball that rolls
+along the edge. If the ball's centre runs along a line, the face is a `Cylinder`;
+along a circle, a `Torus`; at a corner where it stands still, a `Sphere`. A
+chamfer is a `Plane`, a `Cone` or, between circles of one radius, a `Cylinder`.
+The offset of an analytic surface is the same type with the same (u, v).
+Everything else is a spline fitted to the caller's tolerance, or an error.
+Rejected: a surface type defined as the offset of another, which would bring its
+own singular points into every algorithm.
+
+**What fits.** A change fits when what is left of each face is wider than the
+guard band, 100x the tolerance; exactly 100x is refused. A face used up exactly
+is an error of its own, until it is supported.
+
+**Sharp by default.** Offsetting extends neighbours until they meet. Rounded
+outside corners are a sharp offset followed by fillets.
+
+**Shelling** offsets a copy of the body, keeps the opened faces in place, and
+joins the two along the opening. The contact between them is known, so it isn't
+searched for. With no opening, the result is a solid with a void, and is an error
+until voids are modelled.
+
+**Draft** gives a face a stated angle to the pull direction, and keeps it where it
+crosses the neutral plane. The angle is the result's, not an amount to turn by.
+
+**Identity.** The rules are those of Storage and identity, and the operation
+consumes its operand, as a boolean does. A face that loses a strip is a piece, so
+one fillet gives both its neighbours new IDs, with their parents recorded. A new
+face records the edge or vertex that it replaces, and the inside of a shell the
+outside.
+
+**Stages.** First, edges and faces whose result is exact, which covers most
+machined parts. Then faces that disappear, harder corners, fitted blends, variable
+radius, and spline faces. A fillet where a curved wall meets a slanted plane or
+another cylinder needs a fitted blend, so it isn't in the first version. Until its
+stage, each is a typed error.
+
+**Built on these and on booleans.** Linear and circular patterns, simple,
+counterbored and countersunk holes, splitting by a plane, and thickening a sheet
+into a solid are in this phase. Ribs come later. Threads get no operation of their
+own: a helical sweep and a boolean make one. Wrapping and embossing are not
+planned.
+
 ## Rendering boundary
 
 The kernel exposes tessellation output (triangle meshes) only. No `wgpu`
-types or GPU-specific data appear in `numeric`, `geometry`, or `topology`.
-Deferred to phase 3+.
+types or GPU-specific data appear in any kernel crate, `tessellate` included.
+Planes and cylinders come first, beside phase 4; the rest is phase 7.
 
-When picked up: WebGPU (and `wgpu`) has no hardware tessellation-shader
-stage, so "GPU tessellation" means compute shaders, not a fixed-function
-pipeline stage. Target is curvature-adaptive compute-shader patch
-evaluation — denser sampling where a patch curves more. A fixed-density
-compute grid, or CPU-side adaptive subdivision, are acceptable simpler
-stand-ins for a first version.
+**Meshes.** Each edge is divided once and both its faces use those points, so a
+solid's mesh is closed by construction. Rejected: meshing each face alone and
+joining the meshes by distance, which can leave gaps or join the wrong points. A
+mesh with a gap is never returned: a face that can't be meshed is an error for the
+body. Each triangle, edge line and point carries the stable ID of what it came
+from. Positions are `f64`.
+
+**Checks.** Tessellation checks for itself that the points it uses on each surface
+meet their edges within the tolerance, and that each loop winds the right way. So
+its first stage doesn't wait for the geometric validity check, and these checks
+stay when that exists.
+
+**Method.** Tessellation runs on the CPU, in `f64`, and is adaptive: denser where a
+surface curves more. One mesh serves display, picking and files. Rejected:
+evaluating patches in compute shaders, the only form of GPU tessellation WebGPU
+allows. It works in `f32`, can't share edge points exactly with a mesh made on the
+CPU, and can't feed file export without being read back. It may return as a
+display-only refinement if the CPU proves too slow.
+
+**Mesh files.** The same meshes can be written as STL and 3MF, for printing and
+for tools that read nothing else. They are one-way outputs, not a substitute for
+STEP: a mesh is never read back as a body. The writers are our own code.
+
+- **STL** holds `f32` coordinates, which lose precision far from the origin. If a
+  point would move by more than a limit, it is an error. The limit is the chord
+  distance unless the caller gives another, and the caller may have an origin
+  subtracted first. Rejected: only reporting it, which nobody would read.
+- **3MF** waits until the terms of its specification, and of those it builds on,
+  have been read and recorded. No schema text is copied.
 
 ## Crate layout
 
-- `numeric` — `Tolerance`, exact orientation predicates and exact coincidence;
-  depends on nothing
+- `numeric` — `Tolerance`, exact orientation predicates and exact coincidence,
+  and later, for tessellation, the exact in-circle test; depends on nothing
 - `geometry` — `Curve`, `Curve2` and `Surface` traits; `Line`, `Plane`,
   `Circle`, `Cylinder` and the 2D shapes for p-curves; over `numeric`
 - `nurbs` (phase 3) — B-spline/NURBS curves and surfaces, knot machinery;
@@ -766,16 +934,25 @@ stand-ins for a first version.
   lofted, swept; over `numeric`, `geometry`, `nurbs` and `fit`
 - (phase 5) `intersect` — intersections of curves and surfaces; over
   `numeric`, `geometry`, `nurbs` and `fit`
-- (phase 4) `kernel` — operations that build bodies: construction, booleans,
-  and later the feature tree; over `construct`, `intersect` and `topology`
-- (later) `tessellate` — B-rep → triangle mesh
+- (features phase) `blend` — offset surfaces and the surfaces of chamfers and
+  fillets; over `construct` and `intersect`
+- (phase 4) `kernel` — operations that build or change bodies: construction,
+  booleans and features; over `construct`, `intersect`, `blend` and `topology`
+- (phase 6) `history` — parameters, the feature tree, replay and persistent
+  naming; over `kernel` and `step`
+- (beside phase 4) `tessellate` — B-rep → triangle mesh, with stable IDs; over
+  `numeric`, `geometry`, `records` and `topology`, and later `nurbs` for spline faces
+- (beside phase 4) `mesh-files` — STL and 3MF, written only; over `tessellate`
 
 **Order.** Each crate depends only on those before it: `numeric`, `geometry`,
 `nurbs`, then `records` and `fit`, then `topology` (over `records`),
-`construct` and `intersect` (over `fit`), then `kernel`. `construct` and
-`intersect` know nothing of bodies or of each other, so both can be tested on
-bare curves and surfaces. `step` is beside `kernel`, not under it: it needs
-`topology`, `records` and, for fitted p-curves, `fit`.
+`construct` and `intersect` (over `fit`), then `blend`, then `kernel`, then
+`history`. `construct` and `intersect` know nothing of bodies or of each other,
+and `blend` knows nothing of bodies, so all three can be tested on bare curves and
+surfaces. `step` is beside `kernel`, not under it: it needs `topology`, `records`
+and, for fitted p-curves, `fit`. `tessellate` is beside `kernel` too, with
+`mesh-files` over it, so meshing a body needs neither the operations nor a file
+format.
 
 Operations on one spline, such as degree elevation, knot removal and reversal,
 belong in `nurbs`. Fitting a p-curve at its edge's parameter belongs in `fit`.
@@ -784,7 +961,10 @@ test-support crate, like `shape-checks`, and are not a second modelling API.
 
 Rejected: everything in `kernel`, which mixes surface mathematics with body
 building and makes neither testable alone; and skinning in `nurbs`, which would
-need `fit`, which is over `nurbs`.
+need `fit`, which is over `nurbs`. Rejected for the same reason as the first:
+blend surfaces as a module of `kernel`. Rejected too: the feature tree in
+`kernel`, which would then depend on a file format for imported bodies; and mesh
+files in `tessellate`, which would tie meshing to file formats.
 
 **Records sit above the shapes.** Each record enum is closed: one variant per
 shape the kernel can save, so saving and loading are checked exhaustively by
@@ -833,7 +1013,7 @@ without one, the licence is effectively frozen by the contributor set.
   near-dependency-free; fixed seeds make every failure repeat. What this
   gives up is `proptest`'s shrinking to a minimal failing case.
 - **Every result is checked for validity first.** Any body built by a
-  construction or a boolean must pass `validate()` and the geometric validity
+  construction, a boolean or a feature must pass `validate()` and the geometric validity
   check before a test asks whether it is the right body.
 - **Independent oracles.** Expected answers come from code that shares nothing
   with the implementation: closed-form points and volumes, volume identities
@@ -849,6 +1029,9 @@ without one, the licence is effectively frozen by the contributor set.
 - **Exact conics** are compared with analytic ones as sets of points, or
   through the map between angle and rational parameter, never at equal
   parameters.
+- **Meshes.** Every mesh in a test is checked for closedness, Euler
+  characteristic, distance to the shapes' own equations and, where there is one, a
+  closed-form volume for its number of sides.
 - **Real models.** STEP files from other systems join the corpus once import
   covers enough surfaces. Each file's licence is checked before it enters the
   repository.
@@ -856,7 +1039,6 @@ without one, the licence is effectively frozen by the contributor set.
 ## Open questions (deferred)
 
 - Radial-edge migration trigger (see Topology representation)
-- Persistent naming scheme for the feature tree (see Feature tree)
 - The final growth limit for entity tolerances (provisionally 10x), settled on
   real imported files
 - Voids, and booleans on sheet bodies (see Boolean operations)
@@ -902,6 +1084,9 @@ The ideas are free; the text is not.
 - Parasolid functional description, "Session and Local Precision" — source
   of the tolerance model above (transitivity, guard band, size box,
   tolerant/local precision)
+- Capoyleas, Chen & Hoffmann, *Generic Naming in Generative, Constraint-Based
+  Design* — telling pieces apart by their neighbours and by the direction in which
+  an edge is used (see Feature tree)
 - Piegl & Tiller, *The NURBS Book* — knot vectors, de Boor, fitting and
   approximation algorithms
 - `truck` (ricosjp/truck) — existing open-source Rust B-rep kernel with

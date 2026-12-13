@@ -449,7 +449,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     test in every case.
   _Depends on: 24._
 
-- [ ] **31. Curves through and near points.**
+- [x] **31. Curves through and near points.**
   - A least-squares curve for given knots and parameters, in 2D and 3D.
   - Interpolation.
   - Prescribed end derivatives as vector constraints, reusable on control-point
@@ -813,7 +813,7 @@ The code has one `Tolerance` passed in by the caller, and
     changes sign; inverting twice gives the same record, bit for bit.
   _Depends on: B2._
 
-- [ ] **S2. Bodies for tests.** _Decision._
+- [x] **S2. Bodies for tests.** _Decision._
   - An unpublished crate, as `shape-checks` is, that builds a box, a cylinder,
     a block with a hole, half a cylinder and, once B4 is in, a sheet, from sizes
     and a placement. G5, G6 and G7 add a frustum, a sphere and a torus.
@@ -1017,24 +1017,27 @@ Rules for every shape in this track:
 - [ ] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
-  - Minor radius strictly below major, by more than the tolerance: at exactly
-    the tolerance the inner circle is a point by task 21's rule, so `<=` is
-    refused. This is the opposite of the usual extent rule; state it.
-  - **Decision:** refuse tori that touch or cross themselves, by a typed
-    error. STEP has a separate entity for them, `DEGENERATE_TOROIDAL_SURFACE`,
-    which OpenCascade writes
-    ([its STEP guide](https://occt3d.com/dev/doc/overview/html/occt_user_guides__step.html)).
-    Rejected: accepting them, since the surface crosses itself. The part
-    with no self-crossing can be taken up later.
+  - Where the domain reaches the inner part, the minor radius is below the major
+    by more than the tolerance: at exactly the tolerance the inner circle is a
+    point by task 21's rule, so `<=` is refused. This is the opposite of the usual
+    extent rule; state it.
+  - Where the `v` domain stays on the outer part, off the axis by more than the
+    tolerance, the minor radius may equal or exceed the major. That part never
+    touches itself. Rounding the end of a shaft by half its radius or more needs it.
+  - **Decision:** limit the domain, and refuse by a typed error a torus that touches
+    or crosses itself. Rejected: refusing every minor radius at or above the major,
+    which refuses ordinary pins; and a spline there, which loses an exact surface.
   - **Oracle:** implicit equation; area `4π²Rr` by a sum in the test.
+  - **Boundaries:** the two radii equal, and one step either side, each with a
+    domain on the outer part and a whole one; a domain that just reaches the axis.
   _Depends on: G5 (its decision)._
 
 - [ ] **G8. Seam placement shared by all periodic surfaces.**
   - The code that shifts a face's loops by whole turns until they lie in one
     `u` range, now in `cylinder_domain` and `fit_turn` in STEP import, handles
     any surface periodic in `u`, and the torus's second direction.
-  - No stress test reached its branch that moves a hole by a whole turn. This
-    task tests it, on a cylinder first.
+  - On a cylinder, `crates/step/tests/import_holes.rs` tests that a hole is moved
+    by a whole turn (PR #100). This task tests the same for the other surfaces.
   - **Oracle:** a patch across the seam, rotated by hand so that it isn't
     across the seam, gives the same model-space points.
   - **Boundaries:** a face of exactly a full turn, just under and just over.
@@ -1053,10 +1056,14 @@ Rules for every shape in this track:
   _Depends on: G3, G5, G8, X2. The cut cylinder also needs S7 for its p-curve._
 
 - [ ] **G10. STEP: torus.**
-  - `TOROIDAL_SURFACE` both ways, with two seams. A minor radius at or above
-    the major is refused by name.
-  - **Oracle:** golden files for a whole torus and for a quarter-round
-    fillet patch; counts by hand.
+  - `TOROIDAL_SURFACE` both ways, with two seams.
+  - A minor radius above the major, on the outer part, is a
+    [`DEGENERATE_TOROIDAL_SURFACE`](https://steptools.com/docs/cislib/html/t_degenerate_toroidal_surface.html)
+    with `select_outer`, both ways. When the two are equal it is a
+    `TOROIDAL_SURFACE`. The inner part, and any face that G7 refuses, is refused by
+    name.
+  - **Oracle:** golden files for a whole torus, for a quarter-round fillet patch, and
+    for an outer patch with a minor radius equal to and above the major; counts by hand.
   - A torus has no pole, so this doesn't wait for the marker. Nor does it wait
     for the genus operator: import links entities directly. Only a torus built
     by operators, as a test body, needs P4-20.
@@ -1711,8 +1718,8 @@ holds.
   - **Oracles:** each surface's own equation; counts equal P4-26's for the same
     profile; P4-8's spline surface as a point set.
   - **Boundaries:** an arc centre just under, at and just over the linear
-    tolerance from the axis; a torus whose tube and ring radii are equal is an
-    error.
+    tolerance from the axis; tube and ring radii equal, where an arc on the outer
+    part gives a torus and one that reaches the inner part is an error.
   - May be two tasks: `Cone`, then `Sphere` and `Torus`.
   _Depends on: G5, G6, G7 (cone, sphere, torus), P4-19, P4-25, P4-26._
 
