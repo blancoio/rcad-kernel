@@ -363,6 +363,52 @@ or lens. Straight loops keep the exact rule and are not affected.
 
 **Source.** PR #N (S8a-1).
 
+### The chord area's bound assumes a `sin` within one ulp
+
+**Limit.** `Circle2::chord_area` and `Ellipse2::chord_area` take their bound
+from `f64::sin` being within one ulp. Rust promises no accuracy for `sin`; it
+calls the platform's maths library. A worse library gives a bound that is too
+small.
+
+**When it matters.** On a target with a poor maths library, or after a
+toolchain changes it. An arc's area could then be certified with the wrong
+sign when it is close to its bound.
+
+**Options**
+
+1. **Widen the constant** in `arc_chord_area` (`gamma(8)` to a larger count)
+   for such a target. Recommended: one line, and it loses little.
+2. **A series for `dt - sin dt`** with its own bound, so the result no longer
+   depends on the platform's `sin`.
+
+**Cost.** Option 1 is one constant in `crates/geometry/src/signed_area.rs`
+and the test that pins it. Option 2 is a small function of our own.
+
+**Source.** PR #N (S8a-2).
+
+### A short arc's bound can be larger than its area
+
+**Limit.** The chord area's bound is absolute: `dt - sin dt` is taken as a
+difference, so its bound grows like `dt` while the area shrinks like `dt^3`.
+On a unit circle an arc shorter than about `1e-7` radians has a bound larger
+than its area, and is too thin to judge on its own, though its area is
+positive and known to good relative accuracy.
+
+**When it matters.** A loop whose area comes mostly from very short arcs and
+is itself tiny. A loop's sign is judged on its total, where the polygon part
+usually dominates, so larger loops are not affected.
+
+**Options**
+
+1. **A Taylor series** `dt^3/6 - dt^5/120 + ...` for small `|dt|`, with a
+   relative bound. Recommended; it stays inside `arc_chord_area`.
+2. **Leave it.** The refusal is safe.
+
+**Cost.** Option 1 is a branch and a series in
+`crates/geometry/src/signed_area.rs`, with tests at the switch-over.
+
+**Source.** PR #N (S8a-2).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

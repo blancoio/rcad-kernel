@@ -14,7 +14,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `SignedArea`, an area with a bound on rounding, and the `chord_area` of a `Circle2` or `Ellipse2`. See [The signed area of a loop](#the-signed-area-of-a-loop). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -298,6 +298,63 @@ assert_eq!((found.compared, found.skipped), (16, 0));
 - **The angle is in `[0, pi]`.** The normals are taken from the sides of the
   paths that the surfaces are used on, so a fold gives pi and not 0.
 - **Zero gap with zero angle is G1.** Check the curvature as well for G2.
+
+### The signed area of a loop
+
+A loop's winding is its signed area in `(u, v)`, positive if it runs
+anticlockwise. `SignedArea` is an area with a bound on how far rounding can
+have moved it. `Circle2::chord_area` and `Ellipse2::chord_area` give the area
+between an arc, over its whole domain, and its chord, in the direction of
+increasing `t`; `SignedArea::polygon` gives the area of the polygon through
+corners. A loop of lines and arcs is the polygon through the ends of its
+pieces plus the chord area of each arc, negated for an arc that is run
+backwards. Add them with `plus`, left to right, since the order changes the
+rounding.
+
+`winding()` judges the sign only when the value is larger than its bound. A
+value equal to its bound is refused, as the `orient2d` filter refuses an
+estimate equal to its error bound. A NaN or infinite value or bound is
+refused too, and so is a negative bound.
+
+```rust
+use geometry::{Circle2, ParameterRange, Point2, SignedArea, Vector2, Winding};
+use std::f64::consts::PI;
+
+// A half disc of radius 1: the arc from (1, 0) to (-1, 0) over the top, then
+// the diameter straight back.
+let arc = Circle2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(1.0, 0.0),
+    Winding::CounterClockwise,
+    ParameterRange::new(0.0, PI)?,
+)?;
+let corners = [Point2::new(1.0, 0.0), Point2::new(-1.0, 0.0)];
+let area = SignedArea::polygon(&corners).plus(arc.chord_area());
+assert!((area.value() - PI / 2.0).abs() <= area.bound());
+assert_eq!(area.winding(), Some(Winding::CounterClockwise));
+
+// The same loop run the other way.
+assert_eq!(area.reversed().winding(), Some(Winding::Clockwise));
+
+// A sliver is refused, not guessed: its area is below its own rounding bound.
+let sliver = Circle2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(1.0, 0.0),
+    Winding::CounterClockwise,
+    ParameterRange::new(0.0, 1e-9)?,
+)?;
+assert_eq!(sliver.chord_area().winding(), None);
+# Ok::<(), geometry::GeometryError>(())
+```
+
+The bound covers the arithmetic that makes the area from the corners and the
+arc's own numbers. It does not cover `evaluate` putting a corner a few ulps
+off, and it assumes the platform's `sin` is within one ulp, which Rust does
+not promise. An arc's bound is absolute, so a short arc can have a bound
+larger than its value.
+
+`validate()` does not use these yet, so it still skips loops that mix lines
+and arcs; see [Checking a body](#checking-a-body).
 
 ## NURBS curves and p-curves
 

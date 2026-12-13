@@ -59,7 +59,10 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9
+  record, and STEP export refuses it by name until G9. S8 is under way:
+  `geometry::SignedArea` is an area in `(u, v)` with a bound on rounding, and
+  `Circle2` and `Ellipse2` give the area between an arc and its chord.
+  `validate()` does not use them yet, so mixed loops are still skipped
 - [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -100,6 +103,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: new `SignedArea` (`ZERO`, `new`, `value`, `bound`, `winding`,
+  `reversed`, `plus`, `polygon`), and `Circle2::chord_area` and
+  `Ellipse2::chord_area`. `SignedArea::winding` returns `None` unless the
+  value is larger than its bound. The bound assumes the platform's `sin` is
+  within one ulp. Nothing else changed.
 - `geometry`: new `tangent_mismatch`, with `TangentMismatch`: the largest gap
   and the largest angle between normals found along a shared boundary, from the
   same samples as `curvature_mismatch`. It reuses `BoundarySide`, `PathSide`,
