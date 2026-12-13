@@ -23,7 +23,7 @@ use geometry::{
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve2};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use std::sync::Arc;
 use topology::{
     Body, Corner, EdgeGeometry, Entity, Face, Fault, HalfEdge, Handle, IdSource, Loop,
@@ -390,7 +390,7 @@ fn oracle_table() -> Vec<Oracle> {
                 line(uv(-2., 0.), uv(2., 0.)),
                 circle(origin, vec2(2., 0.), CounterClockwise, pi, uv(-2., 0.)),
             ],
-            area: 6.283185307179586,
+            area: TAU,
             slack: 1e-14,
         },
         // LENS_AREA = 50 acos(3/5) - 24 (r = 5, centres 6 apart, corners (0, +-4))
