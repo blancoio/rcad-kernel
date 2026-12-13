@@ -7,6 +7,15 @@
 //! [`NurbsSurface`](nurbs::NurbsSurface). A spline that happens to be straight
 //! or circular stays a spline. The result says how the profile's parameter and
 //! the distance pushed map onto the surface's `(u, v)`, in a [`ParameterMap`].
+//!
+//! [`revolve_line`], [`revolve_circle`] and [`revolve_spline`] turn a profile
+//! about an axis. A line parallel to the axis gives a
+//! [`Cylinder`](geometry::Cylinder), a perpendicular one a
+//! [`Plane`](geometry::Plane) widened by the linear tolerance, and anything
+//! else a [`NurbsSurface`](nurbs::NurbsSurface) with `u` round the axis, the
+//! turn spline's own parameter (see `nurbs::AngleMap`), and `v` along the
+//! profile. A [`RevolutionMap`] says where the turned profile lies, and
+//! [`CollapsedSides`] which ends of the profile are on the axis.
 
 //! # Example
 //!
@@ -48,4 +57,4 @@ pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
-pub use revolve::revolve_spline;
+pub use revolve::{revolve_circle, revolve_line, revolve_spline};
