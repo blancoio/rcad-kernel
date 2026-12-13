@@ -12,13 +12,14 @@ stands is in [usage.md](usage.md).
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
-- [ ] STEP track, AP242 export and import: 0 of 4 tasks done. Planned,
-  not started: analytic bodies first, splines after phase 3
+- [ ] STEP track, AP242 export and import: 1 of 4 tasks done. The `step`
+  crate writes Part 21 files with an AP242 header and units context; next:
+  exporting analytic bodies
 - [ ] Later phases: not yet broken into tasks
 
 ## Latest numbers
 
-- 369 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 518 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 

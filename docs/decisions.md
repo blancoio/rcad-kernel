@@ -502,3 +502,8 @@ Task 21:
 - A break is wherever any derivative up to the order cap may jump, wider than plan.md's "not twice differentiable". Otherwise a cubic spline's C''' jump would go unlisted.
 - The undefined-normal rule is a magnitude test, |S_u × S_v|·L ≤ tol·max|S_u|·max|S_v| with `<=`. It is a free function over a caller-supplied `NormalScale`, because a surface does not know its face's size. Rejected: an angle test between S_u and S_v, which stays at 90° all the way into a sphere's pole.
 - A tangent where C' vanishes comes from the first non-vanishing higher derivative, as a one-sided limit. Rejected: reporting it as missing.
+
+## PR #66 — 2026-12-12
+Chose the AP242 Edition 4 schema name with its long-form identifier `{ 1 0 10303 442 7 1 4 }` in `FILE_SCHEMA`. Rejected the bare name without an identifier: the owner picked name plus Edition 4, and readers that ignore the identifier still accept it.
+Chose the largest of the body's tolerances as the file's length uncertainty. Rejected the smallest and a fixed default: a reader that merges within the stated uncertainty must not see two of our vertices as apart when we treated them as one.
+Chose a writer that refuses a reference to an id it hasn't written. Rejected allowing forward references: Part 21 permits them, but our writers always know their targets first, so a forward reference is a bug.
