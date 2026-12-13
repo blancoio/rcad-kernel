@@ -38,12 +38,16 @@ impl<'a, P: Copy, V> EndCondition<'a, P, V> {
         }
     }
 
+    pub(crate) fn derivatives(&self) -> &'a [V] {
+        self.fixed().map_or(&[], |(_, d)| d)
+    }
+
     fn derivative_count(&self) -> usize {
         self.fixed().map_or(0, |(_, d)| d.len())
     }
 
     /// How many control points this end determines.
-    fn control_point_count(&self) -> usize {
+    pub(crate) fn control_point_count(&self) -> usize {
         self.fixed().map_or(0, |(_, d)| 1 + d.len())
     }
 }
@@ -348,7 +352,7 @@ fn control_points_from_end<const K: usize>(
 
 /// `end` with its position as a row and its derivatives, already made into
 /// rows, as given.
-fn row_condition<'b, P: Copy, V, const K: usize>(
+pub(crate) fn row_condition<'b, P: Copy, V, const K: usize>(
     end: &EndCondition<'_, P, V>,
     row: impl Fn(P) -> [f64; K],
     derivatives: &'b [[f64; K]],
@@ -362,11 +366,11 @@ fn row_condition<'b, P: Copy, V, const K: usize>(
     }
 }
 
-fn point_row(p: Point3) -> [f64; 3] {
+pub(crate) fn point_row(p: Point3) -> [f64; 3] {
     [p.x, p.y, p.z]
 }
 
-fn point_row_2d(p: Point2) -> [f64; 2] {
+pub(crate) fn point_row_2d(p: Point2) -> [f64; 2] {
     [p.u, p.v]
 }
 

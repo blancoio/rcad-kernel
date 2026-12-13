@@ -276,6 +276,30 @@ first. It stays banded.
 
 **Source.** Task 30.
 
+### Approximation adds one knot at a time, at data parameters only
+
+**Limit.** Each pass adds one knot and fits again, so a curve that needs `k` knots is fitted `k` times, and the time grows about with the square of the rows when many knots are needed: 0.39 s, 1.6 s and 6.8 s for 1000, 2000 and 4000 noisy rows at degree 1 with no limit on knots. Every knot is a data parameter, so the knots are not placed where an optimiser would put them. A true corner in the data at degree 2 or more is made by many knots, where one knot repeated `degree` times would be exact; to a tolerance far under the spacing of the data it can be out of reach (degree 2, spacing 1/400: 1.4e-4).
+
+**When it matters.** For thousands of rows with a loose budget, or for data with sharp corners at a high degree.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Insert a knot in every span over the tolerance at once.** Fewer passes, at the cost of more knots.
+3. **Repeat a knot** at a corner that is found, which needs a rule for finding one.
+
+**Source.** PR #130.
+
+### One tolerance for all points
+
+**Limit.** The tolerance is one number for the whole fit. There is none for a single point, or one at each end.
+
+**When it matters.** When some points are known to be more exact than others, such as a data point that a neighbouring edge shares.
+
+**Option.** A weight or tolerance for each point, which the stopping test and the least squares would both have to take.
+
+**Source.** PR #130.
+
 ## NURBS
 
 ### A tighter box for NURBS curves and surfaces
