@@ -666,3 +666,105 @@ fn right_handedness_is_strict_and_exact_for_cube_rotations() {
         }
     }
 }
+
+// ---- a partial sum past MAX with a finite result ----
+
+/// The half turn about `(1, 1, 1)`: it takes `(m, m, m)` to itself. Its axes
+/// are `(-1, 2, 2) / 3`, `(2, -1, 2) / 3` and `(2, 2, -1) / 3`, rounded, so in
+/// each component two terms of `2/3 m` come before the `-1/3 m` one. With
+/// `m = 0.9 MAX` the first two add to about `1.2 MAX`, past `MAX`, though the
+/// whole sum is about `m`.
+fn half_turn_about_diagonal(origin: [f64; 3]) -> RigidTransform {
+    RigidTransform::new(frame(origin, [2.0, 2.0, -1.0], [-1.0, 2.0, 2.0]))
+}
+
+const NEAR_MAX: f64 = 0.9 * MAX;
+
+/// Each coordinate of `got` within `bound` of `want`.
+fn assert_close(got: [f64; 3], want: [f64; 3], bound: f64, what: &str) {
+    for k in 0..3 {
+        let off = (got[k] - want[k]).abs();
+        assert!(off <= bound, "{what}[{k}]: {got:?} vs {want:?}, off {off:e}");
+    }
+}
+
+/// `32 eps M` with `M = |o| + |p.x| + |p.y| + |p.z|` written as `n * m`, so
+/// that the bound itself does not overflow.
+fn near_max_bound(n: f64) -> f64 {
+    (32.0 * EPS * n) * NEAR_MAX
+}
+
+#[test]
+fn apply_point_succeeds_when_only_a_partial_sum_passes_max() {
+    let m = NEAR_MAX;
+    let t = half_turn_about_diagonal([0.0; 3]);
+    for s in [1.0, -1.0] {
+        let p = [s * m; 3];
+        let moved = coords(t.apply_point(point(p)).unwrap());
+        assert_close(moved, p, near_max_bound(3.0), "apply_point");
+        // Half as far is on the ordinary path and agrees.
+        let half = coords(t.apply_point(point(p.map(|c| c / 2.0))).unwrap());
+        assert_close(half.map(|c| c * 2.0), moved, near_max_bound(3.0), "half");
+    }
+}
+
+#[test]
+fn apply_vector_succeeds_when_only_a_partial_sum_passes_max() {
+    let m = NEAR_MAX;
+    let t = half_turn_about_diagonal([5.0, -7.0, 1e300]);
+    for s in [1.0, -1.0] {
+        let v = [s * m; 3];
+        let moved = vcoords(t.apply_vector(vector(v)).unwrap());
+        assert_close(moved, v, near_max_bound(3.0), "apply_vector");
+    }
+}
+
+#[test]
+fn apply_point_origin_cancels_a_rotated_sum_past_max() {
+    // The rotated sum is about `m`, but its partial sum passes MAX; the
+    // origin `-m` brings the result back to about zero. The origin has to
+    // be part of the overflow-safe sum, not added to an infinite one.
+    let m = NEAR_MAX;
+    let t = half_turn_about_diagonal([-m; 3]);
+    let moved = coords(t.apply_point(point([m; 3])).unwrap());
+    assert_close(moved, [0.0; 3], near_max_bound(6.0), "origin cancels");
+}
+
+#[test]
+fn apply_point_still_overflows_when_the_result_does() {
+    // Origin `m` plus an image of about `m`: about `1.8 MAX`, which no
+    // order of summation can hold.
+    let m = NEAR_MAX;
+    let t = half_turn_about_diagonal([m; 3]);
+    overflow(t.apply_point(point([m; 3])));
+    let t = half_turn_about_diagonal([-m; 3]);
+    overflow(t.apply_point(point([-m; 3])));
+    // The vector alone has no origin to add, so it is finite.
+    t.apply_vector(vector([-m; 3])).unwrap();
+}
+
+#[test]
+fn compose_and_apply_frame_succeed_when_only_a_partial_sum_passes_max() {
+    let m = NEAR_MAX;
+    let turn = half_turn_about_diagonal([0.0; 3]);
+    let far = translation([m; 3]);
+    let c = turn.compose(&far).unwrap();
+    assert_close(coords(c.frame().origin()), [m; 3], near_max_bound(3.0), "compose");
+    assert_orthonormal_and_right_handed(c.frame(), "compose near MAX");
+    let f = turn.apply_frame(far.frame()).unwrap();
+    assert_eq!(&f, c.frame());
+}
+
+#[test]
+fn inverse_succeeds_when_only_a_partial_sum_passes_max() {
+    // The half turn is its own inverse, so the inverse's origin is
+    // `-R^T o = -(m, m, m)`; each `o . axis` has the same partial sum past MAX.
+    let m = NEAR_MAX;
+    for s in [1.0, -1.0] {
+        let t = half_turn_about_diagonal([s * m; 3]);
+        let inverse = t.inverse().unwrap();
+        let o = coords(inverse.frame().origin());
+        assert_close(o, [-s * m; 3], near_max_bound(3.0), "inverse");
+        assert_orthonormal_and_right_handed(inverse.frame(), "inverse near MAX");
+    }
+}
