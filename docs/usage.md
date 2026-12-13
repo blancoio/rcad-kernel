@@ -229,42 +229,45 @@ assert!(gap < 1e-14);
 ### Lines and circles as splines
 
 `NurbsCurve::from_line` and `NurbsCurve::from_circle` give the spline with the
-same points and the same domain. `from_line_on_plane` and `from_circle_on_plane`
-also give the p-curve on a plane, with the same knots and weights. A circle's
-spline parameter is not its angle, since no rational curve follows the angle.
-`AngleMap` converts between the two: the parameter and the angle agree at the
-joins between arcs, and differ by under 0.02 rad elsewhere.
+same points and the same domain. For an edge on a planar face, use
+`from_line_on_plane` or `from_circle_on_plane`, which also give the p-curve.
+It has the curve's knots and weights, and the same point at each parameter.
+
+A line keeps its parameter. A circle's spline does not have the angle as its
+parameter, since no rational curve can. `AngleMap` gives one from the other.
+They agree where arcs meet and in the middle of each arc, and differ by at most
+0.0161 rad elsewhere.
 
 ```rust
-use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, Vector3};
 use nurbs::{AngleMap, NurbsCurve};
 use numeric::Tolerance;
 
-let t = Tolerance::default();
+let tolerance = Tolerance::default();
 let frame = Frame::new(
     Point3::new(0.0, 0.0, 0.0),
     Vector3::new(0.0, 0.0, 1.0),
     Vector3::new(1.0, 0.0, 0.0),
-    t,
+    tolerance,
 )?;
-let circle = Circle::new(frame, 2.0, ParameterRange::new(0.0, 3.0)?, t)?;
+let circle = Circle::new(frame, 50.0, ParameterRange::new(0.0, 3.0)?, tolerance)?;
+let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &frame, tolerance)?;
 
-let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &frame, t)?;
+// 3 rad is more than a quarter turn and less than two, so there are two arcs.
 let map = AngleMap::from_circle(&circle);
+assert_eq!(map.joins(), [0.0, 1.5, 3.0]);
+assert_eq!(map.angle_at(1.5)?, 1.5);
 
-// At a join the parameter is the angle.
-let join = map.joins()[1];
-assert_eq!(map.angle_at(join)?, join);
-// The spline reaches the circle's point at the end of its domain.
-let end = curve.point_at(3.0)?;
-assert!((end.x - 2.0 * 3.0_f64.cos()).abs() < 1e-12);
-// The p-curve is the same point seen in the plane's own (u, v).
-let flat = pcurve.point_at(3.0)?;
-assert!((flat.u - end.x).abs() < 1e-12 && (flat.v - end.y).abs() < 1e-12);
-// Somewhere between joins the parameter and the angle differ a little.
-let angle = map.angle_at(0.5)?;
-assert!(angle != 0.5 && (angle - 0.5).abs() < 0.02);
-assert!((map.parameter_at(angle)? - 0.5).abs() < 1e-14);
+// Between joins, the spline's point at 0.3 is the circle's at another angle.
+let point = curve.point_at(0.3)?;
+let angle = map.angle_at(0.3)?;
+assert!((point - circle.evaluate(angle)?).length() < 1e-12);
+assert!((point - circle.evaluate(0.3)?).length() > 0.5);
+assert!((map.parameter_at(angle)? - 0.3).abs() < 1e-14);
+
+// This plane is the model's xy plane, so the p-curve's (u, v) is (x, y).
+let flat = pcurve.point_at(0.3)?;
+assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
