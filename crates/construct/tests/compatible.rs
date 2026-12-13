@@ -26,10 +26,19 @@ fn a_single_curve_has_its_weights_divided_by_the_first() {
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].curve.weights(), &[1.0, 0.5, 1.0]);
     assert_eq!(out[0].curve.control_points(), input.control_points());
-    assert_bits_eq(out[0].curve.knots().as_slice(), input.knots().as_slice(), "knots");
+    assert_bits_eq(
+        out[0].curve.knots().as_slice(),
+        input.knots().as_slice(),
+        "knots",
+    );
     // The point does not move: oracle "T1b", C(0.5) = (1, 2/3, 0).
     let point = out[0].curve.point_at(0.5).unwrap();
-    assert_point(point, [1.0, 0.6666666666666666, 0.0], rounding(2.0), "C(0.5)");
+    assert_point(
+        point,
+        [1.0, 0.6666666666666666, 0.0],
+        rounding(2.0),
+        "C(0.5)",
+    );
     assert_eq!(out[0].bound, 0.0);
     assert_eq!(out[0].knot_shift, 0.0);
 }
@@ -44,7 +53,13 @@ fn a_curve_whose_end_weights_are_already_one_comes_back_bit_for_bit() {
     );
     let out = make_compatible(&[input.clone()], tolerance()).unwrap();
     assert_eq!(out[0].curve, input);
-    assert_eq!(out[0].map, DomainMap { from: input.domain(), to: input.domain() });
+    assert_eq!(
+        out[0].map,
+        DomainMap {
+            from: input.domain(),
+            to: input.domain()
+        }
+    );
     assert_eq!(out[0].bound, 0.0);
     assert_eq!(out[0].knot_shift, 0.0);
 }
@@ -84,7 +99,14 @@ fn every_curve_takes_the_first_curves_domain_exactly() {
         assert_eq!(d.end().to_bits(), 3.0f64.to_bits(), "curve {i}");
         assert_eq!(o.map.to, a.domain(), "curve {i}");
     }
-    assert_eq!(out[0].map, DomainMap { from: a.domain(), to: a.domain() }, "first: identity");
+    assert_eq!(
+        out[0].map,
+        DomainMap {
+            from: a.domain(),
+            to: a.domain()
+        },
+        "first: identity"
+    );
     assert_eq!(out[1].map.from, b.domain());
     assert_eq!(out[2].map.from, c.domain());
     // [10, 18] -> [1, 3]: u = 14 is the middle, so 2.  1 + (14 - 10) * (2 / 8) = 2, exact.
@@ -97,7 +119,10 @@ fn every_curve_takes_the_first_curves_domain_exactly() {
 fn domain_map_apply_matches_the_formula_in_f64() {
     // oracle/compatible.py "apply": Python floats follow the same IEEE rounding,
     // evaluated as c + (u - a) * ((d - c) / (b - a)), left to right.
-    let m = |a, b, c, d| DomainMap { from: range(a, b), to: range(c, d) };
+    let m = |a, b, c, d| DomainMap {
+        from: range(a, b),
+        to: range(c, d),
+    };
     assert_eq!(m(0.0, 3.0, 0.0, 1.0).apply(1.0), 0.3333333333333333);
     assert_eq!(m(0.0, 3.0, 0.0, 1.0).apply(2.0), 0.6666666666666666);
     assert_eq!(m(2.0, 4.0, 10.0, 11.0).apply(3.0), 10.5);
@@ -120,11 +145,17 @@ fn domain_map_sends_ends_to_ends_exactly_and_the_identity_to_itself() {
     ];
     for &(a, b) in &ranges {
         for &(c, d) in &ranges {
-            let map = DomainMap { from: range(a, b), to: range(c, d) };
+            let map = DomainMap {
+                from: range(a, b),
+                to: range(c, d),
+            };
             assert_eq!(map.apply(a).to_bits(), c.to_bits(), "{a}..{b} -> {c}..{d}");
             assert_eq!(map.apply(b).to_bits(), d.to_bits(), "{a}..{b} -> {c}..{d}");
         }
-        let identity = DomainMap { from: range(a, b), to: range(a, b) };
+        let identity = DomainMap {
+            from: range(a, b),
+            to: range(a, b),
+        };
         for u in spaced(a, b, 100) {
             assert_eq!(identity.apply(u).to_bits(), u.to_bits(), "identity at {u}");
         }
@@ -139,7 +170,10 @@ fn domain_map_never_reverses_the_order() {
         (0.0, 1.0, 0.0, 2f64.powi(-20)),
     ];
     for (a, b, c, d) in ranges {
-        let map = DomainMap { from: range(a, b), to: range(c, d) };
+        let map = DomainMap {
+            from: range(a, b),
+            to: range(c, d),
+        };
         let mut last = map.apply(a);
         for u in spaced(a, b, 1000).into_iter().skip(1) {
             let image = map.apply(u);
@@ -171,7 +205,11 @@ fn a_lower_degree_curve_is_raised_to_the_highest() {
         assert_near(*got, want, rounding(3.0), "raised line");
     }
     assert!(out[0].bound >= 0.0 && out[0].bound.is_finite());
-    assert!(out[0].bound <= rounding(3.0), "a line raised once: {:e}", out[0].bound);
+    assert!(
+        out[0].bound <= rounding(3.0),
+        "a line raised once: {:e}",
+        out[0].bound
+    );
     assert_eq!(out[1].bound, 0.0, "the quadratic needed no elevation");
     assert!(shape_gap(&line, &out[0], 1000) <= out[0].bound + rounding(3.0));
 }
@@ -231,7 +269,10 @@ fn the_bound_of_a_curve_raised_twice_is_the_sum_of_the_two_elevation_bounds() {
     let out = make_compatible(&[low.clone(), high], tolerance()).unwrap();
     assert_eq!(out[0].curve.degree(), 3);
     assert!(first.bound > 0.0 && second.bound > 0.0);
-    assert_eq!(out[0].bound.to_bits(), (first.bound + second.bound).to_bits());
+    assert_eq!(
+        out[0].bound.to_bits(),
+        (first.bound + second.bound).to_bits()
+    );
     assert_eq!(out[1].bound, 0.0);
     assert!(shape_gap(&low, &out[0], 1000) <= out[0].bound + rounding(2.0));
 }
@@ -243,7 +284,12 @@ fn union_inputs() -> (NurbsCurve, NurbsCurve) {
     let a = spline_curve(
         2,
         vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
-        vec![p(0.0, 0.0, 0.0), p(1.0, 2.0, 0.0), p(3.0, 2.0, 1.0), p(4.0, 0.0, 1.0)],
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 2.0, 0.0),
+            p(3.0, 2.0, 1.0),
+            p(4.0, 0.0, 1.0),
+        ],
         vec![1.0; 4],
     );
     let b = spline_curve(
@@ -318,14 +364,22 @@ fn a_knot_of_higher_multiplicity_in_one_curve_is_matched_in_the_other() {
     let b = spline_curve(
         2,
         vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0],
-        vec![p(0.0, 1.0, 0.0), p(1.0, 3.0, 0.0), p(3.0, 3.0, 1.0), p(4.0, 1.0, 1.0)],
+        vec![
+            p(0.0, 1.0, 0.0),
+            p(1.0, 3.0, 0.0),
+            p(3.0, 3.0, 1.0),
+            p(4.0, 1.0, 1.0),
+        ],
         vec![1.0; 4],
     );
     let out = make_compatible(&[a.clone(), b.clone()], tolerance()).unwrap();
     let want = [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
     assert_bits_eq(out[0].curve.knots().as_slice(), &want, "A");
     assert_bits_eq(out[1].curve.knots().as_slice(), &want, "B");
-    assert_eq!(out[0].curve, a, "A already had the common vector: unchanged");
+    assert_eq!(
+        out[0].curve, a,
+        "A already had the common vector: unchanged"
+    );
     let want_b = [
         [0.0, 1.0, 0.0],
         [1.0, 3.0, 0.0],
@@ -345,9 +399,21 @@ fn knots_that_become_equal_through_the_domain_map_are_one_knot() {
     let a = curve_with_knots(1, 0.0, 1.0, &[0.5], 1.0);
     let b = curve_with_knots(1, 0.0, 2.0, &[1.0], 1.0);
     let out = make_compatible(&[a, b.clone()], tolerance()).unwrap();
-    assert_bits_eq(out[0].curve.knots().as_slice(), &[0.0, 0.0, 0.5, 1.0, 1.0], "A");
-    assert_bits_eq(out[1].curve.knots().as_slice(), &[0.0, 0.0, 0.5, 1.0, 1.0], "B");
-    assert_eq!(out[1].curve.control_points(), b.control_points(), "no point added");
+    assert_bits_eq(
+        out[0].curve.knots().as_slice(),
+        &[0.0, 0.0, 0.5, 1.0, 1.0],
+        "A",
+    );
+    assert_bits_eq(
+        out[1].curve.knots().as_slice(),
+        &[0.0, 0.0, 0.5, 1.0, 1.0],
+        "B",
+    );
+    assert_eq!(
+        out[1].curve.control_points(),
+        b.control_points(),
+        "no point added"
+    );
     assert_eq!(out[1].knot_shift, 0.0);
 }
 
@@ -361,10 +427,17 @@ fn three_curves_of_every_kind_end_up_with_one_knot_vector_and_one_degree() {
     let size = size_of(&[&inputs[0], &inputs[1], &inputs[2]]);
     for o in &out {
         assert_eq!(o.curve.degree(), 3);
-        assert_bits_eq(o.curve.knots().as_slice(), out[0].curve.knots().as_slice(), "knots");
+        assert_bits_eq(
+            o.curve.knots().as_slice(),
+            out[0].curve.knots().as_slice(),
+            "knots",
+        );
         assert_eq!(o.curve.weights()[0], 1.0);
         assert_eq!(*o.curve.weights().last().unwrap(), 1.0);
-        assert_eq!(o.curve.control_points().len(), out[0].curve.control_points().len());
+        assert_eq!(
+            o.curve.control_points().len(),
+            out[0].curve.control_points().len()
+        );
     }
     // Interior knots, mapped onto [0, 1] (all three maps are exact): 0.25 and
     // 0.75 (b); 0.25, 0.5 and 0.875 (c). Raising b from degree 2 to 3 keeps its
@@ -389,7 +462,11 @@ fn arcs_of_different_extent_keep_their_shape() {
     let out = make_compatible(&[quarter.clone(), half.clone()], tolerance()).unwrap();
     let size = size_of(&[&quarter, &half]);
     for (o, input) in out.iter().zip([&quarter, &half]) {
-        assert_bits_eq(o.curve.knots().as_slice(), out[0].curve.knots().as_slice(), "knots");
+        assert_bits_eq(
+            o.curve.knots().as_slice(),
+            out[0].curve.knots().as_slice(),
+            "knots",
+        );
         assert!(shape_gap(input, o, 1000) <= o.bound + rounding(size));
         assert_eq!(o.curve.weights()[0], 1.0);
     }
@@ -433,7 +510,11 @@ fn permuting_the_input_permutes_the_output_and_leaves_the_knots_alone() {
         let out = make_compatible(&shuffled, tolerance()).unwrap();
         for (slot, &i) in order.iter().enumerate() {
             assert_same_net(&out[slot].curve, &reference[i].curve, &format!("{order:?}"));
-            assert_eq!(out[slot].bound.to_bits(), reference[i].bound.to_bits(), "{order:?}");
+            assert_eq!(
+                out[slot].bound.to_bits(),
+                reference[i].bound.to_bits(),
+                "{order:?}"
+            );
         }
     }
 }
@@ -455,7 +536,13 @@ fn changed_knots_stay_inside_max_knot() {
         let second = curve_with_knots(2, 0.0, 1.0, &[0.3, 0.6], 1.0);
         let out = make_compatible(&[first, second.clone()], tolerance()).unwrap();
         for o in &out {
-            assert!(o.curve.knots().as_slice().iter().all(|k| k.abs() <= MAX_KNOT));
+            assert!(
+                o.curve
+                    .knots()
+                    .as_slice()
+                    .iter()
+                    .all(|k| k.abs() <= MAX_KNOT)
+            );
             assert_eq!(o.curve.domain().start(), c);
             assert_eq!(o.curve.domain().end(), d);
         }
