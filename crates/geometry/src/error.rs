@@ -62,14 +62,10 @@ impl fmt::Display for GeometryError {
             ),
             Self::SideOutOfDomain { parameter, side } => write!(
                 f,
-                "no {} side at parameter {parameter}, it is at the edge of the domain",
-                match side {
-                    Side::Before => "before",
-                    Side::After => "after",
-                }
+                "the {side:?} side of parameter {parameter} is outside the domain"
             ),
             Self::UndefinedTangent { parameter } => {
-                write!(f, "curve tangent is undefined at parameter {parameter}")
+                write!(f, "tangent is undefined at parameter {parameter}")
             }
             Self::UndefinedNormal { u, v } => {
                 write!(f, "surface normal is undefined at ({u}, {v})")

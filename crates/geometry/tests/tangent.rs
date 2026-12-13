@@ -298,7 +298,7 @@ fn tangent_equals_normalised_derivative_on_smooth_shapes() {
 // product here is exact (L = 1, 1! = 1).
 #[test]
 fn tangent_boundary_on_the_zero_test() {
-    let linear = 1e-5;
+    let linear: f64 = 1e-5;
     for (e, defined) in [
         (linear.next_down(), false),
         (linear, false),
@@ -332,7 +332,7 @@ fn tangent_boundary_on_the_zero_test() {
 // One float above e it does not, and the direction is +x.
 #[test]
 fn tangent_boundary_on_the_zero_test_at_second_order() {
-    let linear = 1e-5;
+    let linear: f64 = 1e-5;
     let half = linear / 2.0;
     for (e, defined) in [
         (half.next_down(), false),
