@@ -8,3 +8,6 @@ publish.workspace = true
 
 [dependencies]
 geometry.workspace = true
+
+[dev-dependencies]
+numeric.workspace = true
