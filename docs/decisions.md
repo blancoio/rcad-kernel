@@ -1325,3 +1325,14 @@ P4-5 part 3, cutting surfaces at creases.
 - A partial crease cuts its whole line. Rejected: cutting a part of a line, which leaves pieces that are not rectangles in the parameters.
 - Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices.
 - `split_at_u` and `split_at_v` insert the knot to full multiplicity and cut the net. Rejected: restricting twice, which would not share a row bit for bit.
+
+## PR #162 — 2026-12-13
+
+P4-4: degree elevation.
+- Chosen: the plan's route: Bezier pieces, raise each by blending, then `remove` the added copies (Piegl and Tiller, The NURBS Book, ch. 5.5 and 5.4). Rejected: a direct formula on the whole curve (the plan's reason: harder to review, gains only speed). Not taken for now: averaging polar forms by knot insertion (Prautzsch 1984; Ramshaw 1989; both recalled, not opened). It measured within 2.4e-15 at every degree to 24, where this route loses digits from degree 8 up. Logged in enhancements.md. Revisit: if P4-10 needs degrees above about 8, or many interior knots; add the route in a new module in `crates/nurbs/src`, share the blend of `insert.rs`, change `elevate_degree` to call it. Costs about 130 lines and an edit of the plan's P4-4 entry (the owner's).
+- Chosen: one degree per call, the bound returned. Rejected: a `times` argument (hides how the loss adds up) and a `max_error` argument (every caller would pass infinity or a guess). Cheap to reverse: add a wrapper.
+- Chosen: removal with limit infinity and an exact count `p - m` per knot; a shortfall is `ElevationFailed`. Rejected: accepting fewer copies out, which would return a curve with extra knots.
+- Chosen: the bound is the removals' bounds plus an allowance `32 (p + 1) max(EPS size, 5e-324)`. Rejected: the removals' bounds alone, which is 0 for a polyline raised and was below the true change in 3 of 24 measured rows.
+- Chosen: a new error `ElevationFailed { knot, removed, needed }`. Rejected: `Overflow` (a refused weight is not a non-finite result) and `WeightsTooFarApart` (documented for subnormal weights alone). Breaking for exhaustive matches. Reached at a high degree with several knots and uneven weights; one such curve is a test.
+- Chosen: the whole route inside `with_normal_weights`, the bound passed out through a `Cell`. Rejected: changing it to `FnMut`, which touches `insert.rs` more.
+- Chosen: a blended weight strictly below `f64::MIN_POSITIVE` (`<`) is refused and triggers the 2^52 scaling; exactly `MIN_POSITIVE` is kept, as knot insertion does. Rejected: `<=`, which would scale curves whose weights are all normal. Cheap to reverse.
