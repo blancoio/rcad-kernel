@@ -24,7 +24,8 @@ them rather than copy them.
    principles. Each principle must be true of the code today.
 4. **At a glance.** A feature table with these markers:
    - ✅ done;
-   - 🔜 planned with tasks;
+   - 🚧 in progress: at least one task merged or under way;
+   - 🔜 planned with tasks, none started;
    - 💤 later, not yet decomposed.
 
    Third column: the phase or track it belongs to.
@@ -52,7 +53,8 @@ them rather than copy them.
   go in usage.md, which also runs as doctests.
 - **Update with the work.** When a task changes what works, the same PR
   updates the feature table and, if needed, the diagrams. When a phase
-  completes, move its row to ✅ and its node gets a ✅.
+  starts, its row and its roadmap node get 🚧. When it completes, both get
+  ✅.
 - **No numbers that go stale.** Test counts and task tallies live in
   STATUS.md, not here. For live progress, link to STATUS.md on
   `gpullela/dev`, where work lands first.
