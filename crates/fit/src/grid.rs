@@ -25,10 +25,14 @@ impl fmt::Display for Direction {
 /// What was wrong with the parameters of one direction of a grid.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ParameterFault {
+    /// Parameter `index` is NaN or infinite.
+    NonFinite { index: usize },
     /// Parameter `index` is smaller than the one before it.
     NotSorted { index: usize },
     /// Parameter `index` is outside the knots' domain, or NaN.
     OutOfDomain { index: usize, parameter: f64 },
+    /// The first and last parameter are equal.
+    EmptyDomain { parameter: f64 },
     /// Basis function `basis` has no parameter of its own in its support.
     SchoenbergWhitney { basis: usize },
     /// The parameters barely determine control point `column`.
@@ -41,6 +45,7 @@ pub enum ParameterFault {
 impl fmt::Display for ParameterFault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NonFinite { index } => write!(f, "parameter {index} is not finite"),
             Self::NotSorted { index } => {
                 write!(f, "parameter {index} is less than the one before it")
             }
@@ -49,6 +54,9 @@ impl fmt::Display for ParameterFault {
                     f,
                     "parameter {index}, {parameter}, is outside the knots' domain"
                 )
+            }
+            Self::EmptyDomain { parameter } => {
+                write!(f, "the first and last parameter are both {parameter}")
             }
             Self::SchoenbergWhitney { basis } => {
                 write!(f, "basis function {basis} has no parameter of its own")
@@ -179,7 +187,11 @@ fn shared_parameters<'a, I: Iterator<Item = (&'a Point3, &'a Point3)>>(
     }
 }
 
-fn check_grid_count(u_count: usize, v_count: usize, found: usize) -> Result<(), FitError> {
+pub(crate) fn check_grid_count(
+    u_count: usize,
+    v_count: usize,
+    found: usize,
+) -> Result<(), FitError> {
     let expected = u_count.saturating_mul(v_count);
     if found != expected {
         return Err(FitError::GridCountMismatch { expected, found });
@@ -286,7 +298,7 @@ pub fn least_squares_surface(
     surface_from_rows(u_knots, v_knots, &net)
 }
 
-fn surface_from_rows(
+pub(crate) fn surface_from_rows(
     u_knots: KnotVector,
     v_knots: KnotVector,
     net: &[[f64; 3]],

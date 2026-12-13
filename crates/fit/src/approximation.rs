@@ -353,7 +353,12 @@ fn first_interior_knots<const K: usize>(
         .collect())
 }
 
-fn clamped(degree: usize, first: f64, last: f64, interior: &[f64]) -> Result<KnotVector, FitError> {
+pub(crate) fn clamped(
+    degree: usize,
+    first: f64,
+    last: f64,
+    interior: &[f64],
+) -> Result<KnotVector, FitError> {
     let mut knots = vec![first; degree + 1];
     knots.extend_from_slice(interior);
     knots.extend(std::iter::repeat_n(last, degree + 1));
@@ -402,7 +407,7 @@ fn largest_first<const K: usize>(
 /// the rest of the span again, so the span is halved instead. A row on a knot
 /// has two spans: the longer is taken, the first of equal ones, and the other
 /// if it has no place.
-fn place_for(knots: &[f64], places: &[f64], at: f64) -> Option<f64> {
+pub(crate) fn place_for(knots: &[f64], places: &[f64], at: f64) -> Option<f64> {
     let (below, above) = (
         knots.partition_point(|&u| u < at),
         knots.partition_point(|&u| u <= at),
@@ -430,7 +435,7 @@ fn place_for(knots: &[f64], places: &[f64], at: f64) -> Option<f64> {
     })
 }
 
-fn meets(residual: f64, tolerance: f64) -> bool {
+pub(crate) fn meets(residual: f64, tolerance: f64) -> bool {
     residual <= tolerance
 }
 
