@@ -288,7 +288,7 @@ first. It stays banded.
 2. **Insert a knot in every span over the tolerance at once.** Fewer passes, at the cost of more knots.
 3. **Repeat a knot** at a corner that is found, which needs a rule for finding one.
 
-**Source.** PR #PRNUM.
+**Source.** PR #130.
 
 ### One tolerance for all points
 
@@ -298,7 +298,7 @@ first. It stays banded.
 
 **Option.** A weight or tolerance for each point, which the stopping test and the least squares would both have to take.
 
-**Source.** PR #PRNUM.
+**Source.** PR #130.
 
 ## NURBS
 
