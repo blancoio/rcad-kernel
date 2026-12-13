@@ -172,8 +172,12 @@ fn the_smallest_positive_distance_beside_a_unit_one() {
 
 // ---- the order: per distance, in index order ---------------------------------
 
+/// A class of distance: its name, one representative, and the error it gives
+/// at index `i`.
+type Class = (&'static str, f64, fn(usize) -> FitError);
+
 /// One representative of each class, with the error it gives at index `i`.
-fn classes() -> Vec<(&'static str, f64, fn(usize) -> FitError)> {
+fn classes() -> Vec<Class> {
     vec![
         ("NaN", f64::NAN, |i| FitError::InvalidDistance { index: i }),
         ("negative", -1.0, |i| FitError::InvalidDistance { index: i }),
