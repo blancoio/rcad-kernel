@@ -55,6 +55,42 @@ pub(crate) type Derivatives<const N: usize> = [[f64; N]; MAX_DERIVATIVE_ORDER + 
 /// such, stays far inside the range of an `f64`.
 const FAST_RATIO_MIN: f64 = f64::from_bits((1023 - 100) << 52);
 
+/// Fails if there is not one finite point and one weight for each of the
+/// `expected` control points, or a weight is not a positive finite number.
+pub(crate) fn check_points<P: Coords<N>, const N: usize>(
+    expected: usize,
+    points: &[P],
+    weights: &[f64],
+) -> Result<(), NurbsError> {
+    if points.len() != expected {
+        return Err(NurbsError::ControlPointCountMismatch {
+            expected,
+            found: points.len(),
+        });
+    }
+    if weights.len() != expected {
+        return Err(NurbsError::WeightCountMismatch {
+            expected,
+            found: weights.len(),
+        });
+    }
+    if let Some(index) = points
+        .iter()
+        .position(|p| !p.to_array().iter().all(|c| c.is_finite()))
+    {
+        return Err(NurbsError::NonFinitePoint { index });
+    }
+    // `> 0.0` is false for NaN, zero and negatives; infinity is checked
+    // separately.
+    if let Some(index) = weights.iter().position(|&w| !(w > 0.0 && w.is_finite())) {
+        return Err(NurbsError::InvalidWeight {
+            index,
+            weight: weights[index],
+        });
+    }
+    Ok(())
+}
+
 /// A rational B-spline with control points of type `P`, which has `N`
 /// coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -72,33 +108,7 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
         points: Vec<P>,
         weights: Vec<f64>,
     ) -> Result<Self, NurbsError> {
-        let expected = knots.control_point_count();
-        if points.len() != expected {
-            return Err(NurbsError::ControlPointCountMismatch {
-                expected,
-                found: points.len(),
-            });
-        }
-        if weights.len() != expected {
-            return Err(NurbsError::WeightCountMismatch {
-                expected,
-                found: weights.len(),
-            });
-        }
-        if let Some(index) = points
-            .iter()
-            .position(|p| !p.to_array().iter().all(|c| c.is_finite()))
-        {
-            return Err(NurbsError::NonFinitePoint { index });
-        }
-        // `> 0.0` is false for NaN, zero and negatives; infinity is checked
-        // separately.
-        if let Some(index) = weights.iter().position(|&w| !(w > 0.0 && w.is_finite())) {
-            return Err(NurbsError::InvalidWeight {
-                index,
-                weight: weights[index],
-            });
-        }
+        check_points(knots.control_point_count(), &points, &weights)?;
         Ok(Self {
             knots,
             points,

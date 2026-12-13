@@ -9,7 +9,12 @@
 //! Boor's algorithm; basis functions come from
 //! [`KnotVector::basis_functions`] and are never used to evaluate a point.
 //!
-//! `insert_knot` on either curve type adds a knot and leaves the shape alone.
+//! On either curve type, `insert_knot` adds a knot and leaves the shape alone,
+//! `split` cuts the curve in two, and `restrict` keeps the part over a range.
+//! A curve has no domain apart from its knots: a piece is a clamped curve over
+//! its own range, at the original's parameters. `from_unclamped` takes knots
+//! that are not clamped, such as uniform and periodic ones, and returns the
+//! clamped curve with the same shape.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -44,6 +49,7 @@ mod deboor;
 mod error;
 mod insert;
 mod knots;
+mod restrict;
 mod shared;
 mod wide;
 

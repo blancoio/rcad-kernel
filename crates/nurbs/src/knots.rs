@@ -49,6 +49,47 @@ impl BasisValues {
     }
 }
 
+/// The checks that clamped and unclamped knots share: the degree, the number
+/// of knots, that each is finite and at most [`MAX_KNOT`], and their order.
+pub(crate) fn check_order(degree: usize, knots: &[f64]) -> Result<(), NurbsError> {
+    if degree == 0 || degree > MAX_DEGREE {
+        return Err(NurbsError::InvalidDegree { degree });
+    }
+    let len = knots.len();
+    if len < 2 * (degree + 1) {
+        return Err(NurbsError::TooFewKnots { degree, len });
+    }
+    for (index, &value) in knots.iter().enumerate() {
+        if !value.is_finite() {
+            return Err(NurbsError::KnotNotFinite { index, value });
+        }
+        if value.abs() > MAX_KNOT {
+            return Err(NurbsError::KnotOutOfRange { index, value });
+        }
+    }
+    for (i, pair) in knots.windows(2).enumerate() {
+        if pair[1] < pair[0] {
+            return Err(NurbsError::KnotsDecreasing { index: i + 1 });
+        }
+    }
+    Ok(())
+}
+
+/// Fails if one of `interior`, the knots strictly inside the domain, is there
+/// more than `degree` times.
+pub(crate) fn check_interior(degree: usize, interior: &[f64]) -> Result<(), NurbsError> {
+    for run in interior.chunk_by(|a, b| a == b) {
+        if run.len() > degree {
+            return Err(NurbsError::InteriorMultiplicityTooHigh {
+                knot: run[0],
+                multiplicity: run.len(),
+                max: degree,
+            });
+        }
+    }
+    Ok(())
+}
+
 impl KnotVector {
     /// Checks `knots` for `degree`, in this order: degree between 1 and
     /// [`MAX_DEGREE`], at least `2 * (degree + 1)` knots, each finite and no
@@ -56,26 +97,8 @@ impl KnotVector {
     /// clamped at both ends, and no interior knot repeated more than
     /// `degree` times.
     pub fn new(degree: usize, knots: Vec<f64>) -> Result<Self, NurbsError> {
-        if degree == 0 || degree > MAX_DEGREE {
-            return Err(NurbsError::InvalidDegree { degree });
-        }
+        check_order(degree, &knots)?;
         let len = knots.len();
-        if len < 2 * (degree + 1) {
-            return Err(NurbsError::TooFewKnots { degree, len });
-        }
-        for (index, &value) in knots.iter().enumerate() {
-            if !value.is_finite() {
-                return Err(NurbsError::KnotNotFinite { index, value });
-            }
-            if value.abs() > MAX_KNOT {
-                return Err(NurbsError::KnotOutOfRange { index, value });
-            }
-        }
-        for (i, pair) in knots.windows(2).enumerate() {
-            if pair[1] < pair[0] {
-                return Err(NurbsError::KnotsDecreasing { index: i + 1 });
-            }
-        }
         // Equal to the one at the end of the first `degree + 1`, and no more.
         let start_clamped = knots[0] == knots[degree] && knots[degree] < knots[degree + 1];
         let end_clamped =
@@ -86,28 +109,7 @@ impl KnotVector {
         // An empty domain (first knot equal to the last) is not clamped either.
         let domain =
             ParameterRange::new(knots[0], knots[len - 1]).map_err(|_| NurbsError::NotClamped)?;
-        let mut run = 0;
-        for (i, &k) in knots
-            .iter()
-            .enumerate()
-            .take(len - degree - 1)
-            .skip(degree + 1)
-        {
-            run = if i > degree + 1 && knots[i - 1] == k {
-                run + 1
-            } else {
-                1
-            };
-            // Only the last of a run is checked, once the run has ended.
-            let ends = knots[i + 1] != k;
-            if ends && run > degree {
-                return Err(NurbsError::InteriorMultiplicityTooHigh {
-                    knot: k,
-                    multiplicity: run,
-                    max: degree,
-                });
-            }
-        }
+        check_interior(degree, &knots[degree + 1..len - degree - 1])?;
         Ok(Self {
             degree,
             knots,
