@@ -1214,3 +1214,8 @@ Task 33, last part: the hard-input corpus for fitting. Task 33 is complete.
 - A recorded number is rewritten with a reason in this file, never loosened. Numbers from sampling or a cancellation have a tolerance stated beside them. Rejected: one wide tolerance for all.
 - The corpus follows the algorithms, where design.md asks for it first, since tasks 31 and 32 were done. Rejected: moving it to phase 4, where lofts need these cases.
   Revisit: lofts and booleans, whose corpora come before the code.
+
+## PR #141 — 2026-12-13
+
+A free halfedge among those an Euler operator moves.
+- It is refused before anything changes, by the function that collects the halfedges. Rejected: undoing the change after the error, which needs the inverse of each half-done step; and leaving it to B3, since the operators promise today that a failure changes nothing.
