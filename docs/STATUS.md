@@ -51,7 +51,8 @@ stands is in [usage.md](usage.md).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
-  operator can make one yet
+  operator can make one yet. The arc box code of `Circle` is now shared, ahead of
+  the ellipse; its results do not change
 - [ ] Phase 4, construction operations: 3 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a

@@ -195,6 +195,23 @@ It is about the same for a true curvature from 0 to 1e-3. It comes from rounding
 
 **Source.** PR #134.
 
+### The box of an arc many turns from zero
+
+**Limit.** The box of a `Circle` arc, shared with the ellipses, places the
+extreme points of the curve by `atan2`, and rounding can misplace one that lies
+next to the start of the arc. The curve is flat there, but its other
+coordinates are not, so the box can come out too big by about `radius * ulp(start)`.
+For a radius of 1 km and a start near `MAX_ANGLE` that is about 1e-6 mm. It is
+never too small. With a start of 7 radians or less the error is within 1.6
+`f64::EPSILON` of the size.
+
+**When it matters.** For a long arc whose parameter starts many turns out.
+
+**Option.** Place the extreme at or after the start by `u.max(start)` before
+evaluating it. Not done, since no caller is hurt.
+
+**Source.** The checker's review of G3.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

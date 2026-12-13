@@ -326,3 +326,8 @@ and in `crates/fit/tests/grid_surface.rs` gain cases where two faults meet: two 
 degrees, a wrong count where a direction also has too few, a parameter that is both
 infinite and out of order, and two rows that are not finite. A deliberate fault in
 each of those orders passed before. No assertion was removed or changed.
+
+## Sharing the arc box code of `Circle` — 2026-12-13
+
+No test changed. `Circle`'s box code moved to a function that the ellipses use
+too, and the `Circle` tests pass unchanged.

@@ -1253,3 +1253,10 @@ How the bound of a knot removal is computed, and how weighted error becomes a di
 - Chosen: leave out the equation with the largest `l`, so the miss is smallest and no error grows. Rejected: always the middle one, four times worse in the by-hand case and loses digits on uneven knots.
 - Chosen: the bound always includes a rounding allowance, so a limit of 0 removes nothing; a negative or NaN limit is `InvalidTolerance`, as in `fit`. Rejected: the bare formula, which the true change exceeds by an ulp; silently removing nothing.
 - The derivation of the bound is ours, from Boehm's insertion rule (The NURBS Book, ch. 5; Tiller 1992, neither opened). The new point is added to the local origin in wide arithmetic before it becomes an `f64`; converting the shift first refused finite points more than `f64::MAX` from the origin.
+
+## PR #149 — 2026-12-13
+
+G3, part 1: the box code of `Circle`.
+- It is shared with the ellipses as one function. Rejected: a copy per shape, and building `Circle` on `Ellipse`, which would change `Circle`'s results in the last bit.
+- A checker found that the claim "a misplaced extreme changes the box by far less than rounding" does not hold for an arc that starts many turns out: the box can be too big by about `radius * ulp(start)`, never too small, as `Circle` was before. Logged in enhancements.md, not fixed.
+  Revisit: if a caller needs a tight box for such arcs; clamp with `u.max(start)` before evaluating.
