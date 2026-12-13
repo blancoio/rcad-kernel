@@ -764,6 +764,11 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 
 Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
 
+## PR #91 — 2026-12-12
+- Coincidence transitivity is checked once per distinct position (equal positions have equal neighbours, so the first vertex there is the one named), and a neighbour of a position already found transitive passes exactly when it has as many neighbours, which needs no pairwise check. Positions checked pair by pair are pairwise at least the tolerance apart, so at most 27 cover any point and the cost is O(n + candidate pairs), plus one quadratic check at the fault. Every decision is still `coincides_with`; no candidate list is kept, so memory is O(n).
+- Rejected: union-find components with an edge count per component, which still stores every coincident pair and needs this search anyway to name the same vertex; comparing against one representative per component, which is unsound because coincidence is not transitive; an `f64` diameter test that accepts a cluster without pairwise checks, which could change an answer near the tolerance.
+- Revisit: if dense clusters of distinct vertices matter (still quadratic, see enhancements.md), with an exactly decided diameter bound per cluster.
+
 ## PR #92 — 2026-12-12
 
 Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from ISO 10303-42's `build_axes`/`first_proj_axis` and this crate's code; no other reader was read.
