@@ -16,7 +16,15 @@
 //! pointwise. [`double_reflection`] is one step of the rotation-minimising
 //! method of Wang, Juttler, Zheng and Liu (2008), from one frame to the next.
 //! Their failures are the [`FrameError`]s.
-
+//!
+//! [`PathFrames`] gives the frame at any parameter of a smooth path by one of
+//! the [`FrameRule`]s: rotation-minimising (the default), fixed direction or
+//! Frenet. The rotation-minimising frames are carried by double reflection
+//! between samples fixed by the path and the tolerance alone, so asking for
+//! more frames never changes one already given. See [`PathFrames`] for the
+//! sampling rule and [`STEP_ERROR`], [`INITIAL_STEPS_PER_PIECE`] and
+//! [`MAX_STEPS`] for its constants.
+//!
 //! # Example
 //!
 //! An arc of radius 2 and 1.5 rad, pushed 3 mm along a slanted direction, is a
@@ -51,8 +59,10 @@ mod error;
 mod extrude;
 mod extrusion;
 mod frames;
+mod path_frames;
 
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
+pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
