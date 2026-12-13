@@ -52,11 +52,14 @@ stands is in [usage.md](usage.md).
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
   (G3) and `Cone` (G5). Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 7 of 34 tasks done. Curves: lines and
+- [ ] Phase 4, construction operations: 8 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
   (P4-5). Surfaces: extrusion (P4-7), and the gap and normal angle along a
-  shared boundary or a seam (P4-6). No operation on bodies yet. Task by task
+  shared boundary or a seam (P4-6). Paths: the frame at each parameter, by
+  rotation-minimising double reflection, fixed direction or Frenet, from
+  samples fixed by the path and the tolerance alone, so a sweep repeats bit
+  for bit (P4-16). No operation on bodies yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
@@ -67,7 +70,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 7 of 34 done
+### Phase 4, task by task: 8 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -86,8 +89,8 @@ stands is in [usage.md](usage.md).
 | P4-13 | Lofted surfaces | ⏳ waits on P4-10 |
 | P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
 | P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
-| P4-16 | Frames along a path | 🔜 ready |
-| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-16, P4-8 |
+| P4-16 | Frames along a path | ✅ done |
+| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-8 |
 | P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
 | P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
@@ -168,6 +171,9 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `PathFrames`, `FrameRule`, `frenet_frame`, `fixed_direction_frame`
+  and `double_reflection` are new, with `FrameError` and the constants
+  `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. Nothing else changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains

@@ -366,6 +366,80 @@ bulge, such as a fitted arc that nearly touches it.
 
 **Source.** P4-8 part 1.
 
+### A closed path's frames do not close
+
+**Limit.** The rotation-minimising frames of a closed path come back to the start
+turned about the tangent by the holonomy angle, so a sweep of a closed path has a
+twist gap at the join.
+
+**When it matters.** Sweeping a profile along a closed path (a ring or a loop of
+pipe), when the end section must meet the first.
+
+**Options**
+
+1. **Spread the closing angle linearly over arc length.** Recommended: the
+   frames stay close to rotation-minimising and meet at the join.
+2. Leave it to the caller, who turns the end section.
+
+**Source.** P4-16.
+
+### Frenet and fixed-direction frames are checked only where asked
+
+**Limit.** `PathFrames::new` does not scan the path for an inflection (Frenet) or
+a tangent along the fixed direction. `frame_at` refuses at the parameter asked.
+A sweep that samples between its sections does not see one.
+
+**When it matters.** A Frenet sweep over a path with an inflection between
+sections; a fixed-direction sweep whose path turns through the direction.
+
+**Options**
+
+1. **Check at every section the sweep uses, and between them with a stated rule.**
+   Recommended; the sweep task (P4-17) owns the sampling.
+2. A whole-path scan at construction. It has no complete rule: a zero of
+   curvature between probes is missed.
+
+**Source.** P4-16.
+
+### Rounding-level kinks need a larger crease angle
+
+**Limit.** `PathFrames::new` refuses a break whose tangents meet at
+`tol.angular()` or more. A path from stored control points can have kinks near
+rounding size (see P4-5), and there is no parameter to allow a larger angle.
+
+**When it matters.** Paths read from files or made by joins far from the origin.
+
+**Options**
+
+1. **A crease angle in `PathFrames::new`, defaulting to `tol.angular()`.**
+   Recommended; this changes the signature, so it needs the owner's word.
+2. The caller fixes the path first.
+
+**Source.** P4-16.
+
+### The step estimate looks at two points of each step
+
+**Limit.** The rotation-minimising sampling judges a step by comparing one
+double-reflection step with two, through the step's midpoint and through a point
+0.382 of the way along it. Twist that lies entirely away from both points, or
+that comes back to the same tangent and chord at both, is not seen, and the step
+is accepted. A helix whose steps hold whole turns is caught by the second point;
+a path built to defeat both points is not.
+
+**When it matters.** A path whose twist is concentrated in short stretches much
+narrower than a quarter of a smooth piece, such as an analytic path with a sharp
+local feature. A NURBS piece of low degree cannot turn far enough between the
+points to hide it.
+
+**Options**
+
+1. **Bound the tangent's turning over a step from the curve's control points (the
+   hodograph's), and halve while it is above a fixed angle.** Recommended for
+   NURBS paths: the bound is complete. Analytic paths would need their own.
+2. More probes per step: cheaper, but still a finite set that a path can defeat.
+
+**Source.** P4-16.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

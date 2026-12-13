@@ -1456,3 +1456,23 @@ B2, rules.
 - No rule on whether `Vertex::outgoing` or `Edge::halfedge` refers to a free halfedge. Rejected: preferring a free one, so that boundary vertices are quick to find, which every operator would have to keep up with nothing needing it yet.
   Revisit: when B3 or B4 needs to find boundary vertices fast; add the preference in the operators. Cheap: no record changes.
 - No rule about geometry: where a free halfedge lies, or what a cycle bounds. Left to `validate()` (B4).
+
+## PR #181 — 2026-12-13
+
+P4-16 part 1, pointwise frames and the double-reflection step.
+- A frame along a path has `z` along the unit tangent and `x` along the rule's normal (Frenet N, the fixed direction made square to the tangent, the carried normal), so a profile lies in the frame's `xy` plane as an extrusion's profile lies across its direction. Rejected: `x` along the tangent.
+Revisit: if P4-17 or a caller wants the fixed direction as `y`; a swap of axes in `crates/construct/src/frames.rs`, cheap before P4-17 lands, breaking after.
+- New `FrameError`. Rejected: new variants on `ConstructError`, which every match on an extrusion's error would then have to handle.
+- Frenet's curvature vanishes when `|C''perp| L^2 / 2 <= tol.linear()` (L the domain length): the same form and side as the vanishing rule of `Curve::tangent_from`. Rejected: a curvature threshold in 1/mm, which is not scale-free.
+- The double-reflection step is implemented from Wang, Juttler, Zheng and Liu (2008), "Computation of rotation minimizing frames", ACM TOG 27(1), not from any implementation of it.
+
+## PR #182 — 2026-12-13
+
+P4-16 part 2, frames along a path and the sampling rule.
+- Sampling: per smooth piece, 4 equal steps, each halved while one double-reflection step differs by more than 1e-12 rad (`STEP_ERROR`) from two steps through the midpoint, or from two steps through the point `(3 - sqrt 5) / 2` of the way along; or until the chord is within the linear tolerance; at most 2^18 steps. Measured on a two-turn helix against the closed form (angle from Frenet N towards B is phi0 - tau s, tau = c/(a^2+c^2)): uniform steps have error per step ~ kappa^2 tau^3 ds^5/720 and halving divides the total by 16 (a = c = 1: 64 steps 4.6e-6, 128 2.9e-7, 256 1.8e-8); the rule gives 7.0e-11 rad in 1024 steps (a = c = 1), 4.6e-11 in 512 (c = 0.2), 2.3e-10 in 512 (c = 5), 1.0e-11 in 256 (a = 0.01, c = 1), the same far from the origin; 8 turns 2.8e-10 in 4096, 16 turns 5.6e-10 in 8192.
+  Rejected: the midpoint probe alone (the rule as first specified). On a helix whose steps and half steps hold whole turns, the tangents and chords at both ends and the midpoint match, the estimate reads 0, and 8 turns were taken in 4 steps with 2.9 rad of error. Rejected: a four-way split as the second probe, which 16 turns defeat the same way, and a bound on the angle between the end tangents, which reads 0 there too. Rejected (plan): samples that follow the sweep's refinement, which would move earlier sections. Rejected: a fixed count per piece or per span, with no error control. Rejected: a count from the tangent's turning alone; the error goes as kappa^2 tau^3, so a steep helix at the same turning per step is 100-1000x worse. Rejected: `STEP_ERROR` = `tol.angular()`, which would make frames move with the tolerance.
+Revisit: a path whose twist hides from both probes (enhancements.md), a sweep needing better than ~1e-10 rad per helix turn, or cost from many samples; change `STEP_ERROR`, the probes or add a control-point bound on turning in `accept_step` of `crates/construct/src/path_frames.rs`. Cheap in code, but every rotation-minimising frame changes bits.
+- The samples depend on the tolerance as well as the path (the chord rule, and the tangent's own vanishing rule). The plan says "the path alone"; a fixed tolerance per sweep keeps it repeatable bit for bit.
+- Frenet and fixed direction are pointwise, refused where asked. Rejected: a whole-path scan at construction, which has no complete rule (a zero of curvature between probes is missed).
+Revisit: a sweep that must know before sampling; a check in P4-17's sampling, not here.
+- Creases: the lowest break that is a crease, or whose angle cannot be found, decides the error; breaks above it are not looked at. The crease angle is `tol.angular()`, `>=` a crease, 180 degrees included. Rejected: a caller-given angle, pending the owner (enhancements.md).
