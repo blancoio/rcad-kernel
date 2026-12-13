@@ -1,8 +1,7 @@
 //! What the exporter knows about curves and surfaces.
 //!
-//! This is the only module that looks at records. A shape is recognised by
-//! its record, and one with no record has no entity in the file. When the
-//! records move to their own crate (task 23a) only this module changes.
+//! This is the only module of the exporter that looks at records. A shape is
+//! recognised by its record, and one with no record has no entity in the file.
 
 use geometry::{Curve, Point3, Surface, Vector3};
 use records::{CurveRecord, FrameRecord, SurfaceRecord};

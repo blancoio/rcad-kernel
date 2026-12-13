@@ -634,3 +634,25 @@ fn a_difference_past_the_range_does_not_overflow_on_the_way() {
         "{sv:?}"
     );
 }
+
+// As for a curve: `S_u` at the start is `2 (P1 - P0) / end`, and a last row of
+// weight 1e-200 sends the work to wide numbers.
+#[test]
+fn a_partial_at_the_top_of_the_range_is_right_and_past_it_an_overflow() {
+    for last_weight in [1.0, 1e-200] {
+        let slope = |x: f64, end: f64| {
+            let points = [0.0, x / 2.0, 0.0]
+                .into_iter()
+                .flat_map(|x| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, 0.0)]);
+            let weights = vec![1.0, 1.0, 1.0, 1.0, last_weight, last_weight];
+            let (u, v) = (piece(2, (0.0, end)), piece(1, (0.0, 1.0)));
+            let s = NurbsSurface::new(u, v, points.collect(), weights).unwrap();
+            s.derivatives(0.0, 0.5, 1).map(|d| get(&d, 1, 0).x)
+        };
+        let max = f64::MAX;
+        assert_eq!(slope(max.next_down(), 1.0), Ok(max.next_down()));
+        assert_eq!(slope(max, 1.0), Ok(max));
+        let over = slope(max, 1.0_f64.next_down());
+        assert_eq!(over, Err(GeometryError::Overflow));
+    }
+}
