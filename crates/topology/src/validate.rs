@@ -27,7 +27,10 @@ pub enum Entity {
 }
 
 /// A way in which a body can be malformed.
+///
+/// Non-exhaustive so that new checks are not a breaking change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Fault {
     /// It refers to an entity that does not exist.
     DanglingHandle,
@@ -57,6 +60,8 @@ pub enum Fault {
     /// The vertex is coincident with two others that are not coincident with
     /// each other.
     CoincidenceNotTransitive,
+    /// The vertex has a NaN or infinite coordinate.
+    NonFinitePosition,
 }
 
 impl fmt::Display for ValidationError {
@@ -72,6 +77,7 @@ impl fmt::Display for ValidationError {
             Fault::EulerPoincare => "does not satisfy the Euler-Poincaré formula",
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
+            Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -98,6 +104,7 @@ impl Body {
         self.check_euler_poincare()?;
         self.check_fans()?;
         self.check_shells_connected()?;
+        self.check_finite()?;
         self.check_coincidence(tolerance)
     }
 
@@ -332,6 +339,18 @@ impl Body {
         Ok(())
     }
 
+    fn check_finite(&self) -> Result<(), ValidationError> {
+        for (handle, vertex) in self.vertices.iter() {
+            let entity = Entity::Vertex(handle);
+            require(
+                vertex.position.is_finite(),
+                Fault::NonFinitePosition,
+                entity,
+            )?;
+        }
+        Ok(())
+    }
+
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         let mut sorted: Vec<_> = self.vertices.iter().map(|(h, v)| (h, v.position)).collect();
         sorted.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
@@ -471,6 +490,38 @@ mod tests {
         assert_eq!(body.validate(Tolerance::default()), Ok(()));
         damage(&mut body, &parts);
         body.validate(Tolerance::default()).err()
+    }
+
+    #[test]
+    fn a_non_finite_position_is_a_fault_at_its_vertex() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for axis in 0..3 {
+                let mut vertex = None;
+                let found = fault_after(|body, p| {
+                    vertex = Some(p.a);
+                    let at = &mut body.vertices.get_mut(p.a).unwrap().position;
+                    match axis {
+                        0 => at.x = value,
+                        1 => at.y = value,
+                        _ => at.z = value,
+                    }
+                });
+                let entity = Entity::Vertex(vertex.unwrap());
+                let expected = ValidationError {
+                    fault: Fault::NonFinitePosition,
+                    entity,
+                };
+                assert_eq!(found, Some(expected), "{value} {axis}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_finite_position_is_not_a_fault() {
+        let found = fault_after(|body, p| {
+            body.vertices.get_mut(p.c).unwrap().position = Point3::new(1e300, -1e300, f64::MAX);
+        });
+        assert_eq!(found, None);
     }
 
     #[test]
