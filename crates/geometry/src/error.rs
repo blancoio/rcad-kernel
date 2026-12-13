@@ -1,4 +1,4 @@
-use crate::ParameterRange;
+use crate::{ParameterRange, Side};
 use std::fmt;
 
 /// Error returned by fallible operations in the `geometry` crate.
@@ -13,6 +13,12 @@ pub enum GeometryError {
     },
     /// More derivatives were requested than the implementor provides.
     UnsupportedDerivativeOrder { requested: usize, max: usize },
+    /// A one-sided derivative was asked for on a side that leaves the domain:
+    /// `After` at the end, or `Before` at the start.
+    SideOutOfDomain { parameter: f64, side: Side },
+    /// Every derivative tried vanished on the requested side, so the curve
+    /// has no direction there.
+    UndefinedTangent { parameter: f64 },
     /// The surface has no normal here, e.g. at a cone apex.
     UndefinedNormal { u: f64, v: f64 },
     /// A bounding box corner had a NaN or infinite coordinate.
@@ -54,6 +60,17 @@ impl fmt::Display for GeometryError {
                 f,
                 "derivative order {requested} requested, at most {max} supported"
             ),
+            Self::SideOutOfDomain { parameter, side } => write!(
+                f,
+                "no {} side at parameter {parameter}, it is at the edge of the domain",
+                match side {
+                    Side::Before => "before",
+                    Side::After => "after",
+                }
+            ),
+            Self::UndefinedTangent { parameter } => {
+                write!(f, "curve tangent is undefined at parameter {parameter}")
+            }
             Self::UndefinedNormal { u, v } => {
                 write!(f, "surface normal is undefined at ({u}, {v})")
             }
