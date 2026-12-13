@@ -366,3 +366,10 @@ where each result is made. Rejected: reusing `NonFinitePoint` or
 range where plain `sqrt(dot)` is exact, so ordinary lengths keep their bits.
 Rejected: always rescaling, which would change ordinary results by an ulp and
 cost a division.
+
+## PR #42 — 2026-12-12
+
+The usage guide lives in docs/usage.md and runs as doctests of `topology`,
+through `include_str!` on a `#[cfg(doctest)]` item. Rejected: a guide with
+untested snippets, which drifts from the API. Rejected: the same code in
+crate-level rustdoc, which the docs folder and README cannot link to as a page.
