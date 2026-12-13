@@ -69,6 +69,26 @@ pub enum FitError {
     NonFiniteEnd { order: usize },
     /// The knots or the curve could not be made.
     Nurbs(NurbsError),
+    /// A parameter was NaN or infinite.
+    NonFiniteParameter { index: usize },
+    /// A parameter equalled the one before it.
+    RepeatedParameter { index: usize },
+    /// The points and end derivatives together were fewer than the degree
+    /// plus one.
+    TooFewConditions { count: usize, needed: usize },
+    /// The points and end derivatives together were not as many as the
+    /// knots' control points.
+    ConditionCountMismatch { expected: usize, found: usize },
+    /// The first or last parameter was not exactly the first or last knot.
+    EndParameterMismatch { parameter: f64, knot: f64 },
+    /// An interpolating curve missed row `index` by `residual` in some
+    /// column, more than the `limit` for that column: see
+    /// [`interpolate_control_points`](crate::interpolate_control_points).
+    NotInterpolated {
+        index: usize,
+        residual: f64,
+        limit: f64,
+    },
 }
 
 impl From<NurbsError> for FitError {
@@ -176,6 +196,31 @@ impl fmt::Display for FitError {
             Self::NonFiniteStart { order } => write_not_finite(f, "start", *order),
             Self::NonFiniteEnd { order } => write_not_finite(f, "end", *order),
             Self::Nurbs(error) => error.fmt(f),
+            Self::NonFiniteParameter { index } => write!(f, "parameter {index} is not finite"),
+            Self::RepeatedParameter { index } => {
+                write!(f, "parameter {index} equals the one before it")
+            }
+            Self::TooFewConditions { count, needed } => write!(
+                f,
+                "{count} points and derivatives are too few; the degree needs {needed}"
+            ),
+            Self::ConditionCountMismatch { expected, found } => write!(
+                f,
+                "the knots need {expected} points and derivatives, found {found}"
+            ),
+            Self::EndParameterMismatch { parameter, knot } => write!(
+                f,
+                "the parameters must start and end where the knots do, \
+                 but one end is at {parameter} and its knot at {knot}"
+            ),
+            Self::NotInterpolated {
+                index,
+                residual,
+                limit,
+            } => write!(
+                f,
+                "the curve misses row {index} by {residual}, more than {limit}"
+            ),
         }
     }
 }

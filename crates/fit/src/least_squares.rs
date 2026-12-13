@@ -231,15 +231,20 @@ fn check_counts<const K: usize>(
     start: &EndCondition<'_, [f64; K]>,
     end: &EndCondition<'_, [f64; K]>,
 ) -> Result<(), FitError> {
-    if parameters != points {
-        return Err(FitError::PointCountMismatch { parameters, points });
-    }
+    check_point_count(parameters, points)?;
     check_derivative_count(start.derivative_count(), knots.degree())?;
     check_derivative_count(end.derivative_count(), knots.degree())?;
     let count = start.control_point_count() + end.control_point_count();
     let max = knots.control_point_count();
     if count > max {
         return Err(FitError::TooManyEndConditions { count, max });
+    }
+    Ok(())
+}
+
+pub(crate) fn check_point_count(parameters: usize, points: usize) -> Result<(), FitError> {
+    if parameters != points {
+        return Err(FitError::PointCountMismatch { parameters, points });
     }
     Ok(())
 }
