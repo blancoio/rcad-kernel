@@ -323,6 +323,24 @@ and a caller compares them.
 
 **Source.** Task G4.
 
+### STEP import builds placeholder surface domains
+
+**Limit.** Import builds each `Plane` and `Cylinder` with a placeholder domain
+(`[0, 1]`, and a full turn in `u` on a cylinder) only to ask for the p-curves,
+which do not read it. The placeholders are in
+`crates/step/src/import/pcurves.rs`.
+
+**When it matters.** If `closed_form_pcurve` ever reads a surface's domain.
+
+**Options**
+
+1. **Build the real domains first,** with the seam walk in G8. Recommended.
+2. **A frame-only view of a surface** that needs no domain.
+
+**Cost.** Small; it is local to `derive` in `pcurves.rs`.
+
+**Source.** Task G4.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

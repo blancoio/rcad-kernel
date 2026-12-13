@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 5 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 6 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -58,7 +58,10 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9
+  record, and STEP export refuses it by name until G9. G4 adds
+  `geometry::closed_form_pcurve`: the exact p-curve of a line, circle or
+  ellipse on a plane, or of a line or circle on a cylinder or cone, which STEP
+  import now calls in place of its own copy
 - [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -84,7 +87,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1802 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1957 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -96,6 +99,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: new `closed_form_pcurve`, with `ClosedFormPcurve` (`Line`,
+  `Circle`, `Ellipse`; `as_curve2`), `PcurveError` (`NoClosedForm`,
+  `CannotLie`, `Geometry`), `ANGLE_GRID` and `on_angle_grid`. The names are
+  provisional. `step`'s private copy and its angle grid are gone; its results
+  are the same to the bit. No existing type gained a variant.
 - `geometry` and `records`: `Cone` is new. Breaking for a `match` that lists
   every variant: `GeometryError` gains `InvalidHalfAngle`, `ConeIsCylinder`,
   `ConeIsPlane` and `PastApex`, and `SurfaceRecord` gains `Cone`. Nothing else

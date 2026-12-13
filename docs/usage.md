@@ -13,7 +13,7 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). Also `closed_form_pcurve`, the exact p-curve of a line, circle or ellipse on a plane, or of a line or circle on a cylinder or cone. See [The p-curve of a curve on a surface](#the-p-curve-of-a-curve-on-a-surface). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -233,6 +233,67 @@ assert_eq!((found.compared, found.skipped), (16, 0));
 
 `NormalCurvatures` gives the curvatures of one surface at one point, along a
 direction, across it, and the twist.
+
+### The p-curve of a curve on a surface
+
+`closed_form_pcurve` takes a curve and a surface and gives the curve's p-curve,
+the `(u, v)` the surface is at along the curve, when the pair has a closed form:
+a line, circle or ellipse on a plane, a line or circle on a cylinder, and a line
+or circle on a cone. The result is a `ClosedFormPcurve`, which you match on:
+a circle about a cylinder's axis is a `Line2` along `u` at a fixed height, with
+speed 1, and its `u` is rounded to `ANGLE_GRID` so that a closed circle spans
+exactly one turn.
+
+```rust
+use geometry::{
+    Circle, ClosedFormPcurve, Curve, Curve2, Cylinder, Frame, ParameterRange, Point3, Vector3,
+    closed_form_pcurve,
+};
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let cylinder = Cylinder::new(
+    frame,
+    2.0,
+    ParameterRange::new(0.0, TAU)?,
+    ParameterRange::new(0.0, 5.0)?,
+    t,
+)?;
+// A circle round the axis at height 3.
+let circle_frame = Frame::new(
+    Point3::new(0.0, 0.0, 3.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let circle = Circle::new(circle_frame, 2.0, ParameterRange::new(0.0, TAU)?, t)?;
+
+match closed_form_pcurve(&circle, &cylinder, t) {
+    Ok(ClosedFormPcurve::Line(line)) => {
+        assert_eq!((line.origin().u, line.origin().v), (0.0, 3.0));
+        assert_eq!((line.velocity().u, line.velocity().v), (1.0, 0.0));
+        // The p-curve has the curve's domain, so it spans one turn.
+        assert_eq!(line.domain(), circle.domain());
+    }
+    other => panic!("expected a line, got {other:?}"),
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+- **The curve is taken to lie on the surface.** Its distance from it is not
+  measured, so a tilted circle on a plane still gets a p-curve.
+- **The surface's domains are not read.** The p-curve may leave them, and the
+  result's domain is the curve's.
+- **`PcurveError`** tells `NoClosedForm` (fit it instead) from `CannotLie` (the
+  curve cannot be on this surface, such as a line across a plane's normal).
+  An ellipse on a cylinder or cone is `NoClosedForm`.
 
 ## NURBS curves and p-curves
 
