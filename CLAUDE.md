@@ -19,7 +19,11 @@
 - After opening or updating a PR, check CI before reporting the task done.
 - Assign the PRs you open for me to `gpullela`.
 - No AI attribution in commits or PRs: no `Co-Authored-By` trailer, no
-  "Generated with" footer, no session link.
+  "Generated with" footer, no session link. The one exception is the PR from
+  the development branch into `main`, opened after the freeze: its
+  description ends with a `Co-Authored-By: Claude <noreply@anthropic.com>`
+  line. Nothing else changes: its commits, and every other commit and PR,
+  carry no attribution.
 - If your branch falls behind main, merge main into it and resolve any
   conflicts. Say so in the PR.
 - From phase 2 on, open a PR into `main` only when every task of the current
