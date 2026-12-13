@@ -1381,3 +1381,71 @@ of a large loft.
 **Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
 
 **Source.** Task P4-13, part b.
+
+### `InvalidDegree` and `NonPositiveWeight` from a split loft do not name the piece
+
+**Limit.** `loft_sections` fits its pieces one after another. `InvalidDegree`
+names the failing piece by its section count (`sections`), and
+`NonPositiveWeight` names the segment, but neither says which piece it was, so
+two pieces of the same size cannot be told apart.
+
+**When it matters.** A loft with several sharp sections and one piece at fault:
+the caller has to refit the pieces one by one to find it.
+
+**Options**
+
+1. **Leave it.** Recommended: for `InvalidDegree` the same degree fails every piece
+   of that size, and a weight fault is rare.
+2. **Add the piece's index** to both variants, or wrap the error with it, which
+   is breaking for a `match` that lists every field.
+
+**Cost.** Option 1 is nothing. Option 2 is a field on two variants and a loop
+index passed to `fit_piece` in crates/construct/src/loft.rs.
+
+**Source.** Task P4-14, part 1.
+
+### A `Loft` does not record which input sections it spans
+
+**Limit.** The pieces of `loft_sections` come back in order, and each holds its
+own sections, but nothing says which indices of the input row the first and the
+last of a piece are.
+
+**When it matters.** A caller that matches pieces back to its own sections after
+several sharp sections, without recomputing the split from the flags.
+
+**Options**
+
+1. **Leave it.** Recommended: the split follows from the flags, which the caller
+   holds: the pieces run between the sharp inner sections.
+2. **Add a field** to `Loft`, `first_section: usize`, which `loft` would set to 0.
+
+**Cost.** Option 1 is nothing. Option 2 is one field, breaking for anyone who
+builds a `Loft` by hand.
+
+**Source.** Task P4-14, part 1.
+
+### Every piece of a split loft carries the knots of the other pieces
+
+**Limit.** The curves of each segment are made compatible once across all
+sections, so that a sharp section is one curve for both neighbours. Each piece's
+`u` knot vector is then the union of the knots of every section, including those
+it does not pass through, and its surface has control points a lone piece would
+not need.
+
+**When it matters.** A loft whose pieces have very different curves (a circle in
+one, a spline with many knots in another): the simple piece is as large as the
+complex one.
+
+**Options**
+
+1. **Leave it.** Recommended: sharing the boundary bit for bit needs one knot
+   vector at each sharp section, and the surplus knots do not change the shape.
+2. **Remove the surplus knots** from each piece after fitting, with `nurbs`
+   knot removal, which would have to leave the shared row's knots equal on both
+   sides. That is a bound to check and a second knot vector to reconcile.
+
+**Cost.** Option 1 is nothing. Option 2 is a pass after `fit_piece`, and it
+loses the bit-for-bit equality of the shared row unless both sides are
+reduced together.
+
+**Source.** Task P4-14, part 1.

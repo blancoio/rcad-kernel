@@ -31,6 +31,9 @@ pub enum ConstructError {
     TooFewSections { count: usize },
     /// The first section of a loft has no segments.
     NoSegments,
+    /// Section `section` of a loft is marked sharp, but it is the first or the
+    /// last, and there is nothing to split on either side of it.
+    SharpEndSection { section: usize },
     /// Section `section` has `found` segments; the first section has
     /// `expected`.
     SegmentCountMismatch {
@@ -108,6 +111,10 @@ impl fmt::Display for ConstructError {
                 write!(f, "{count} sections are too few; a loft needs at least 2")
             }
             Self::NoSegments => write!(f, "the first section has no segments"),
+            Self::SharpEndSection { section } => write!(
+                f,
+                "section {section} is marked sharp, but it is at an end of the loft"
+            ),
             Self::SegmentCountMismatch {
                 section,
                 expected,
