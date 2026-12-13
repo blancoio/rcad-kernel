@@ -1108,7 +1108,9 @@ usual case. The result is a `Loft`:
   neighbouring surfaces share their boundary bit for bit and have the same
   `v` knots. The first is exactly 0.0, the last exactly 1.0;
 - `sections`: `[section][segment]`, the curves the loft passes through, as
-  `make_compatible` returned them, with joints and seams made exact (below).
+  `make_compatible` returned them, with joints and seams made exact (below);
+- `collapsed`: `CollapsedSides { v_start, v_end }`, which ends are a single point
+  (always `false` for `loft`; see [Ends at a point](#ends-at-a-point)).
 
 Each segment's curves are made compatible with `make_compatible` (once per
 segment), so the caller gives raw curves. The surface meets every section
@@ -1255,6 +1257,66 @@ let below = pieces[0].surfaces[0].point_at(u, 1.0)?;
 let above = pieces[1].surfaces[0].point_at(u, 0.0)?;
 assert!((below - Point3::new(2.0, 0.0, 1.0)).length() < 1e-12);
 assert!((above - below).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Ends at a point
+
+The first or the last section of `loft_sections` may be `LoftSection::point(p)`
+with a `Point3`: the surface closes to `p` the way a cone closes to its apex.
+`Loft::collapsed` says which ends are points, and the net row at such an end is
+that point in every control point, bit for bit.
+
+A point is left out of making the curves compatible and out of the joint and
+closure checks (`MixedClosure` looks only at curve sections). After those, its row of
+each segment is built from the curve section next to it: the same knots, the same
+weights bit for bit (also the interior weights that are not 1, which a circle has),
+and every control point at `p`. Its `CompatibleCurve` has `map.from == map.to`,
+the segment's common domain, and `bound` and `knot_shift` of 0.0. The row takes
+part in the distances like any other: the distance from a point to its neighbour
+is the largest distance from `p` to a control point of the neighbour, and
+`SectionsTooClose` refuses it under the linear tolerance (equal is accepted). So
+a circle and a point make two sections, degree 1 across `v`, and the surface
+`(1 - v) C(u) + v p`: the cone through the circle with apex `p`.
+
+Only an end may be a point. A point anywhere else, sharp or not, is
+`InnerPointSection` naming the lowest such index, checked right after
+`SharpEndSection` (a point at an end marked sharp is `SharpEndSection`). A row of
+two points has no curves to build from: `NoSegments`, as does a first curve
+section with no segments. Errors that name sections by index use the index in the
+whole row, except those of `make_compatible`, whose `index` counts the curve
+sections only (one less after a first point).
+
+```rust
+use construct::{LoftOptions, LoftSection, loft_sections};
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::NurbsCurve;
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let range = ParameterRange::new(0.0, std::f64::consts::FRAC_PI_2)?;
+let base = NurbsCurve::from_circle(&Circle::new(frame, 2.0, range, tolerance)?)?;
+
+// A circle of radius 2 and a point 3 above its centre: a cone.
+let sections = vec![
+    LoftSection::curves(vec![base]),
+    LoftSection::point(Point3::new(0.0, 0.0, 3.0)),
+];
+let cones = loft_sections(&sections, LoftOptions::default(), tolerance)?;
+let cone = &cones[0];
+assert!(cone.collapsed.v_end && !cone.collapsed.v_start);
+
+// A point of the surface at height `3 v` is at radius `2 (1 - v)`.
+let u = cone.surfaces[0].u_domain().start() + 0.3;
+let point = cone.surfaces[0].point_at(u, 0.25)?;
+assert!((point.z - 0.75).abs() < 1e-12);
+assert!((point.x.hypot(point.y) - 1.5).abs() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

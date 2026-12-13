@@ -4,7 +4,7 @@
 //! weighted coordinates `(w x, w y, w z, w)`, with one set of parameters and
 //! one knot vector across `v` for the whole loft (*The NURBS Book*, section
 //! 9.2). The sections are made compatible first, once per segment.
-use crate::{CompatibleCurve, ConstructError, make_compatible};
+use crate::{CompatibleCurve, ConstructError, DomainMap, make_compatible};
 use fit::{Parameterization, interpolate_control_points, interpolation_knots};
 use geometry::Point3;
 use numeric::Tolerance;
@@ -37,15 +37,28 @@ pub struct Loft {
     /// [`make_compatible`] returned them, with the joints between segments (and
     /// the seam of a closed section) made exact.
     pub sections: Vec<Vec<CompatibleCurve>>,
+    /// Which sides of the surface are a single point: the first section (`v =
+    /// 0`) when it was given as a point, the last (`v = 1`) likewise. Every row
+    /// of control points of such a side is that one point.
+    pub collapsed: CollapsedSides,
 }
 
-/// One section of a loft: the curves of its segments, and whether the loft is
-/// split there.
+/// The sides of a loft that collapse to a point.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CollapsedSides {
+    /// The first section, at `v = 0`, is a point.
+    pub v_start: bool,
+    /// The last section, at `v = 1`, is a point.
+    pub v_end: bool,
+}
+
+/// One section of a loft: the curves of its segments, or a point, and whether
+/// the loft is split there.
 ///
 /// A sharp section ends one piece of the loft and starts the next, so the
 /// surface has a crease along it. Without the flag the loft is smooth across the
 /// section. A section at either end of the row cannot be sharp: there is nothing
-/// to split.
+/// to split. A point is allowed only at an end too.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoftSection {
     shape: Shape,
@@ -57,6 +70,8 @@ pub struct LoftSection {
 enum Shape {
     /// One curve per segment.
     Curves(Vec<NurbsCurve>),
+    /// One point.
+    Point(Point3),
 }
 
 impl LoftSection {
@@ -64,6 +79,18 @@ impl LoftSection {
     pub fn curves(segments: Vec<NurbsCurve>) -> Self {
         Self {
             shape: Shape::Curves(segments),
+            sharp: false,
+        }
+    }
+
+    /// A section that is one point, at the first or last place of a loft: the
+    /// surface closes to it, as a cone does to its apex. Not sharp (a point at
+    /// an end cannot be). Its row of control points is built from the section
+    /// next to it, with the same knots and the same weights and every control
+    /// point at `point`; see [`loft_sections`].
+    pub fn point(point: Point3) -> Self {
+        Self {
+            shape: Shape::Point(point),
             sharp: false,
         }
     }
@@ -109,8 +136,8 @@ pub fn loft(
 /// first row of the other, with equal points and weights bit for bit and the
 /// same `u` knots.
 ///
-/// The curves of each segment, over every section of every piece, are made
-/// compatible together with [`make_compatible`] (once per segment). A piece
+/// The curves of each segment, over every curve section of every piece, are
+/// made compatible together with [`make_compatible`] (once per segment). A piece
 /// therefore carries knots from sections it does not pass through, but the
 /// shared section is one curve. Then each piece is fitted on its own: a
 /// piece of `m` sections has the default degree `min(3, m - 1)`, and its
@@ -125,21 +152,45 @@ pub fn loft(
 ///
 /// A section of several segments must be joined: each segment starts within the
 /// linear tolerance of where the one before it ends, and the start is moved onto
-/// that end exactly. Either every section is closed (its last segment ends
+/// that end exactly. Either every curve section is closed (its last segment ends
 /// within the tolerance of its first segment's start, and is moved onto it) or
 /// none is.
 ///
-/// Fails, in this order, with: fewer than two sections; a sharp section at either
-/// end (`SharpEndSection`, the first one's index, then the last one's); no
-/// segments in the first section; a section with a different segment count from
-/// the first; a degree out of range for a piece, piece by piece (`sections`
-/// is that piece's count); [`make_compatible`]'s errors, segment by segment;
-/// a joint that is not joined; open and closed sections mixed; two neighbouring
-/// sections closer than the linear tolerance (`distance < linear` is refused,
-/// equal is accepted; the index is global); the parameters or knots not computed
-/// (`Fit`); then, piece by piece and segment by segment, the interpolation not
-/// solved (`Fit`), a weight that is not positive and finite (the error names the
-/// segment, not the piece), or a surface refused.
+/// # Points
+///
+/// The first or the last section may be a [`LoftSection::point`]. It takes no
+/// part in making the curves compatible or in the joint and closure checks.
+/// After those, its row of each segment is built from the curve section next to
+/// it (section 1 for a first point, `n - 2` for a last one): the same knots, the
+/// same weights bit for bit, and every control point equal to the point. Its
+/// [`CompatibleCurve`] has `map.from == map.to`, the segment's common domain,
+/// and `bound` and `knot_shift` of 0.0. The row counts in the distances like any
+/// other, so a loft of a circle and a point has degree 1 and is the cone through
+/// the circle with the point as its apex. [`Loft::collapsed`] says which sides
+/// are points. A point section that is a curve in disguise (a curve whose
+/// control points are all within tolerance of one point) is not detected.
+///
+/// # Errors
+///
+/// Fails, in this order, with: fewer than two sections (`TooFewSections`); a
+/// sharp section at either end (`SharpEndSection`, the first one's index, then
+/// the last one's; a point at an end marked sharp is this error too); a point
+/// that is not first or last (`InnerPointSection`, the lowest index, sharp or
+/// not); no curve section, or no segments in the first one (`NoSegments`); a
+/// curve section with a different segment count from the first one
+/// (`SegmentCountMismatch`, its index in `sections`); a degree out of range for
+/// a piece, piece by piece (`InvalidDegree`, `sections` is that piece's count,
+/// points included); [`make_compatible`]'s errors, segment by segment (their
+/// `index` is the position among the curve sections, which is one less than the
+/// index in `sections` after a first point); a joint that is not joined
+/// (`SectionNotJoined`); open and closed curve sections mixed (`MixedClosure`;
+/// both indices are in `sections`); two neighbouring sections closer than the
+/// linear tolerance (`SectionsTooClose`: `distance < linear` is refused, equal
+/// is accepted; the index is in `sections`; for a point, the distance is that of
+/// the farthest control point of its neighbour); the parameters or knots not
+/// computed (`Fit`); then, piece by piece and segment by segment, the
+/// interpolation not solved (`Fit`), a weight that is not positive and finite
+/// (the error names the segment, not the piece), or a surface refused.
 pub fn loft_sections(
     sections: &[LoftSection],
     options: LoftOptions,
@@ -155,21 +206,30 @@ pub fn loft_sections(
     if sections[n - 1].sharp {
         return Err(ConstructError::SharpEndSection { section: n - 1 });
     }
-    let columns: Vec<&[NurbsCurve]> = sections
-        .iter()
-        .map(|section| match &section.shape {
-            Shape::Curves(segments) => segments.as_slice(),
-        })
-        .collect();
-    let segments = columns[0].len();
+    if let Some(section) = (1..n - 1).find(|&k| matches!(sections[k].shape, Shape::Point(_))) {
+        return Err(ConstructError::InnerPointSection { section });
+    }
+    // The curve sections: their index in `sections`, and their curves.
+    let mut curve_sections = Vec::with_capacity(n);
+    let mut columns: Vec<&[NurbsCurve]> = Vec::with_capacity(n);
+    for (k, section) in sections.iter().enumerate() {
+        if let Shape::Curves(segments) = &section.shape {
+            curve_sections.push(k);
+            columns.push(segments.as_slice());
+        }
+    }
+    let Some(first_curves) = columns.first() else {
+        return Err(ConstructError::NoSegments);
+    };
+    let segments = first_curves.len();
     if segments == 0 {
         return Err(ConstructError::NoSegments);
     }
-    if let Some(section) = columns.iter().position(|s| s.len() != segments) {
+    if let Some(at) = columns.iter().position(|s| s.len() != segments) {
         return Err(ConstructError::SegmentCountMismatch {
-            section,
+            section: curve_sections[at],
             expected: segments,
-            found: columns[section].len(),
+            found: columns[at].len(),
         });
     }
 
@@ -196,14 +256,37 @@ pub fn loft_sections(
         degrees.push(degree);
     }
 
-    // `compatible[s][k]`: segment `s` of section `k`.
-    let mut compatible = Vec::with_capacity(segments);
+    // `made[s][c]`: segment `s` of curve section `c`.
+    let mut made = Vec::with_capacity(segments);
     for s in 0..segments {
         let column: Vec<NurbsCurve> = columns.iter().map(|section| section[s].clone()).collect();
-        compatible.push(make_compatible(&column, tolerance)?);
+        made.push(make_compatible(&column, tolerance)?);
     }
+    join_segments(&mut made, &curve_sections, tolerance)?;
 
-    join_segments(&mut compatible, tolerance)?;
+    // `compatible[s][k]`: segment `s` of section `k`. A point is first or last,
+    // so its neighbour is the first or the last curve section.
+    let mut compatible = Vec::with_capacity(segments);
+    for column in made {
+        let (Some(first_curve), Some(last_curve)) = (column.first(), column.last()) else {
+            return Err(ConstructError::NoSegments);
+        };
+        let first_row = match &sections[0].shape {
+            Shape::Point(point) => Some(point_row(first_curve, *point)?),
+            Shape::Curves(_) => None,
+        };
+        let last_row = match &sections[n - 1].shape {
+            Shape::Point(point) => Some(point_row(last_curve, *point)?),
+            Shape::Curves(_) => None,
+        };
+        compatible.push(
+            first_row
+                .into_iter()
+                .chain(column)
+                .chain(last_row)
+                .collect::<Vec<_>>(),
+        );
+    }
 
     let distances = section_distances(&compatible);
     if let Some((first, &distance)) = distances
@@ -218,11 +301,16 @@ pub fn loft_sections(
         .iter()
         .zip(&degrees)
         .map(|(&(first, last), &degree)| {
+            let collapsed = CollapsedSides {
+                v_start: matches!(sections[first].shape, Shape::Point(_)),
+                v_end: matches!(sections[last].shape, Shape::Point(_)),
+            };
             fit_piece(
                 &compatible,
                 first..=last,
                 &distances[first..last],
                 degree,
+                collapsed,
                 options,
             )
         })
@@ -236,6 +324,7 @@ fn fit_piece(
     rows: RangeInclusive<usize>,
     distances: &[f64],
     degree: usize,
+    collapsed: CollapsedSides,
     options: LoftOptions,
 ) -> Result<Loft, ConstructError> {
     let m = distances.len() + 1;
@@ -300,6 +389,32 @@ fn fit_piece(
         surfaces,
         parameters,
         sections: by_section,
+        collapsed,
+    })
+}
+
+/// The row of a point section next to `neighbour`: its knots, its weights bit
+/// for bit, and every control point at `point`. Its map is the identity on the
+/// common domain, and it moved nothing.
+fn point_row(
+    neighbour: &CompatibleCurve,
+    point: Point3,
+) -> Result<CompatibleCurve, ConstructError> {
+    let count = neighbour.curve.control_points().len();
+    let curve = NurbsCurve::new(
+        neighbour.curve.knots().clone(),
+        vec![point; count],
+        neighbour.curve.weights().to_vec(),
+    )?;
+    let common = neighbour.map.to;
+    Ok(CompatibleCurve {
+        curve,
+        map: DomainMap {
+            from: common,
+            to: common,
+        },
+        bound: 0.0,
+        knot_shift: 0.0,
     })
 }
 
@@ -320,9 +435,11 @@ fn gap(a: Point3, b: Point3) -> f64 {
 /// and in a closed section the last segment ends at the first one's start.
 /// (Both weights are exactly 1 after `make_compatible`.)
 ///
-/// `compatible` is indexed `[segment][section]`.
+/// `compatible` is indexed `[segment][curve section]`, and `sections[c]` is the
+/// index of curve section `c` among all sections, which the errors name.
 fn join_segments(
     compatible: &mut [Vec<CompatibleCurve>],
+    sections: &[usize],
     tolerance: Tolerance,
 ) -> Result<(), ConstructError> {
     let segments = compatible.len();
@@ -342,7 +459,7 @@ fn join_segments(
             );
             if gap >= linear {
                 return Err(ConstructError::SectionNotJoined {
-                    section,
+                    section: sections[section],
                     joint,
                     gap,
                 });
@@ -361,7 +478,10 @@ fn join_segments(
         closed.iter().position(|&c| !c),
         closed.iter().position(|&c| c),
     ) {
-        return Err(ConstructError::MixedClosure { open, closed });
+        return Err(ConstructError::MixedClosure {
+            open: sections[open],
+            closed: sections[closed],
+        });
     }
 
     for (section, &is_closed) in closed.iter().enumerate() {

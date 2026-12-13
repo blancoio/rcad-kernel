@@ -1449,3 +1449,28 @@ loses the bit-for-bit equality of the shared row unless both sides are
 reduced together.
 
 **Source.** Task P4-14, part 1.
+
+### A curve section that is a point in disguise is not seen as collapsed
+
+**Limit.** Only `LoftSection::point` gives a collapsed end. A curve section whose
+control points all lie within the linear tolerance of one point is lofted as a
+curve: `Loft::collapsed` is false for it, its net row is not one point, and the
+neighbouring distance may be small enough to be refused as `SectionsTooClose` or
+fitted with a surface that has a near-zero width at that end.
+
+**When it matters.** A caller that builds a section from a profile that shrinks
+to nothing (a circle of radius 0, a curve produced by an earlier operation) and
+passes it as a curve.
+
+**Options**
+
+1. **Leave it.** Recommended: design.md asks for degenerate ends to be marked,
+   not found by chance, and `LoftSection::point` is the mark.
+2. **Detect it** in `loft_sections` and treat the section as a point. That would
+   give two ways to say the same thing and a tolerance to choose.
+
+**Cost.** Option 1 is nothing. Option 2 is a check of every curve section's
+control points in `loft_sections` in crates/construct/src/loft.rs, and a rule
+for which point it collapses to.
+
+**Source.** Task P4-14, part 2.

@@ -29,11 +29,15 @@ pub enum ConstructError {
     KnotAtEnd { index: usize, knot: f64 },
     /// A loft was given `count` sections; it needs at least two.
     TooFewSections { count: usize },
-    /// The first section of a loft has no segments.
+    /// No section of a loft is made of curves, or the first one that is has no
+    /// segments.
     NoSegments,
     /// Section `section` of a loft is marked sharp, but it is the first or the
     /// last, and there is nothing to split on either side of it.
     SharpEndSection { section: usize },
+    /// Section `section` of a loft is a point, but it is neither the first nor
+    /// the last; it is the lowest such index.
+    InnerPointSection { section: usize },
     /// Section `section` has `found` segments; the first section has
     /// `expected`.
     SegmentCountMismatch {
@@ -110,7 +114,11 @@ impl fmt::Display for ConstructError {
             Self::TooFewSections { count } => {
                 write!(f, "{count} sections are too few; a loft needs at least 2")
             }
-            Self::NoSegments => write!(f, "the first section has no segments"),
+            Self::NoSegments => write!(f, "no section has any segments"),
+            Self::InnerPointSection { section } => write!(
+                f,
+                "section {section} is a point, but only the first and the last section may be"
+            ),
             Self::SharpEndSection { section } => write!(
                 f,
                 "section {section} is marked sharp, but it is at an end of the loft"
