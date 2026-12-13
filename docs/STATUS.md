@@ -34,7 +34,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 893 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 901 tests pass with `cargo test --all-features --workspace`, which CI runs.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -76,4 +76,4 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   AP242 file, and fails with `ExportError` on a shape with no record, or a body
   that is not exactly one shell. `step` now depends on `topology` and
   `geometry`. `StableId::get()` is new, so that IDs can be written into names.
-- `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives give `Overflow` where the weights that count are under 2^-969 of the span's largest; high orders can still be wrong without an error for weights over about 250 decades apart (see enhancements.md). `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.
+- `nurbs`: `point_at` now handles any positive finite weights, including subnormal, near-`MAX` and weights further apart than an `f64` ratio can hold (ordinary weights give the same bits as before); enhancements.md lists what is still off at extreme values. Derivatives now do too, where they gave `Overflow` or a wrong number for weights over about 250 decades apart; `Overflow` now means a derivative, or the terms it is summed from, is too large for an `f64`. `fit`: `BandedLeastSquares::new` returns the new `FitError::ShapeTooLarge` for a size that overflows or cannot be allocated, instead of panicking; `RankDeficient` names the first column when the smallest diagonals tie. Nothing else changed.

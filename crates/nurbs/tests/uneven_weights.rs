@@ -7,7 +7,7 @@
 //! code or method with de Boor's algorithm. Its error is about 2000 ulps of
 //! 1, from logarithms as large as 2000.
 
-use geometry::{Curve, GeometryError, Point2, Point3};
+use geometry::{Curve, Point2, Point3};
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2};
 
 const SUB: f64 = 5e-324;
@@ -119,32 +119,25 @@ fn random_weights_over_the_whole_range_match_the_oracle() {
 }
 
 /// At `u = 1` a quadratic's first derivative is `2 (w1 / w2) (P2 - P1)`,
-/// whatever `w0` is, and the weight sum there is `w2`. A sum of at least
-/// 2^-969 of the largest weight gives the right answer. One under it is an
-/// error, and never a wrong number.
+/// whatever `w0` is, and the weight sum there is `w2`. 2^-969 of the largest
+/// weight, and ratios no `f64` can hold, are nothing special.
 #[test]
-fn derivatives_are_right_or_refused_when_the_weights_at_u_are_negligible() {
+fn derivatives_are_right_when_the_weights_at_u_are_negligible() {
     let xs = [0.0, 1.0, 3.0];
-    let first = |w: [f64; 3]| curve(2, &bezier_knots(2), &xs, &w).derivatives(1.0, 1);
     let limit = (-969.0_f64).exp2();
     for w in [
         [1e190, 1.5e-100, 1e-100],
         [1.0, 1.5 * limit, limit],
         [1.0, 1.5 * limit.next_up(), limit.next_up()],
-    ] {
-        let x = first(w).unwrap().get(1).unwrap().x;
-        assert!((x - 6.0).abs() < 1e-12, "{w:?}: {x}");
-    }
-    for w in [
         [1.0, 1.5 * limit, limit.next_down()],
         // Ratios of 1e-315, 1e-322 and one that is 0 in an `f64`.
         [1e215, 1.5e-100, 1e-100],
         [1e222, 1.5e-100, 1e-100],
         [1e300, 1.5e-100, 1e-100],
     ] {
-        assert_eq!(first(w).unwrap_err(), GeometryError::Overflow, "{w:?}");
-        // The point is right all the same.
         let c = curve(2, &bezier_knots(2), &xs, &w);
+        let x = c.derivatives(1.0, 1).unwrap().get(1).unwrap().x;
+        assert!((x - 6.0).abs() < 1e-12, "{w:?}: {x}");
         assert_eq!(c.point_at(1.0).unwrap().x, 3.0);
     }
 }

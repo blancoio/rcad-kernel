@@ -42,6 +42,7 @@ mod deboor;
 mod error;
 mod knots;
 mod shared;
+mod wide;
 
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
