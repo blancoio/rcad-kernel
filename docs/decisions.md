@@ -886,11 +886,13 @@ Design decisions for the work before and through phases 4 and 5, and the feature
   Revisit: its tasks are provisional until phase 5 is done.
 - **Basic tessellation and STL come early,** for planes and cylinders, beside phase 4. Rejected: waiting for phase 7, with no way to look at results until then.
   Revisit: if it takes review time that phase 4 needs.
-- **One report type for every operation,** proposed in the drafts as P6-1, and the merged text for design.md's rendering section, are proposals and not decided here.
+- The merged text for design.md's rendering section is a proposal and not decided here.
 
 ## PR #104 — 2026-12-12
 
 design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.md, groups 1 to 3.
 - Where the draft blocks left an accepted decision unsaid, the text adds it: an imported body's growth limit is measured from its import tolerance, import stores the gap it measured on each entity, a boolean consumes its operands, and a collapsed side is not written to STEP. Rejected: the import tolerance on every entity, which makes every imported edge look as loose as the worst one could be.
   Revisit: the measured gaps, when real files are tried; the change is in STEP import only.
+- Every operation returns one shared kind of change report, with one entry for each entity of the result and one fate for each entity of the operands. The owner's choice. Rejected: a report type for each operation, which the feature tree would have to know one by one; and adding the shared one after phase 4 starts, which reopens every operation.
+  Revisit: cheap until P4-21 is merged; after that it changes every operation's return type.
 - Groups 4 and 5 (import repair, file formats, rendering) are left for their own PR. Rejected: one PR for all five, which is too long to review and mixes in questions still open.
