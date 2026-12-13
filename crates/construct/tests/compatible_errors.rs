@@ -4,8 +4,6 @@
 //! curves, the end weights, the closure, then the weights' scale. Within a
 //! step the lowest curve index is reported. Every threshold is tested at, just
 //! under and just over it, with its operator stated.
-//!
-//! Not compiled until the implementation exists.
 
 mod common;
 
@@ -254,8 +252,15 @@ fn a_scaled_weight_of_exactly_min_positive_is_kept() {
 
 #[test]
 fn a_scaled_weight_just_under_min_positive_is_refused() {
-    // next_down(2 * MIN_POSITIVE) / 2 is subnormal (exact).
-    let curve = quadratic_with_weights(2.0, next_down(2.0 * f64::MIN_POSITIVE), 2.0);
+    // 2 * next_down(MIN_POSITIVE) is normal, and halving it gives back
+    // next_down(MIN_POSITIVE), the largest subnormal, exactly. (Halving
+    // next_down(2 * MIN_POSITIVE) would not do: it is a tie that rounds to
+    // MIN_POSITIVE.)
+    let middle = 2.0 * next_down(f64::MIN_POSITIVE);
+    assert!(middle.is_normal());
+    assert_eq!(middle / 2.0, next_down(f64::MIN_POSITIVE));
+    assert_eq!(next_down(2.0 * f64::MIN_POSITIVE) / 2.0, f64::MIN_POSITIVE);
+    let curve = quadratic_with_weights(2.0, middle, 2.0);
     assert_eq!(
         make_compatible(&[curve], tolerance()),
         Err(weights_too_far_apart())

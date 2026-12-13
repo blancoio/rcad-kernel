@@ -256,8 +256,12 @@ fn with_multiplicities(
     Ok(curve)
 }
 
-/// Step 9: knot insertion and degree elevation may have scaled every weight by
-/// a power of two; divide again so the first and last are exactly 1.
+/// Step 9: knot insertion and degree elevation scale every weight by 2^52 when
+/// a new weight would be subnormal; divide again so the first and last are
+/// exactly 1. After step 4 no weight is below `f64::MIN_POSITIVE`, and both
+/// operations put each new weight between two old ones, so this does nothing
+/// today. It is kept so that the guarantee does not rest on how `nurbs` blends
+/// weights.
 fn with_end_weights_one(curve: NurbsCurve) -> Result<NurbsCurve, ConstructError> {
     with_first_weight_one(&curve)
 }

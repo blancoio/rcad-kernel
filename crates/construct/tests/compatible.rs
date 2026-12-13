@@ -366,9 +366,12 @@ fn three_curves_of_every_kind_end_up_with_one_knot_vector_and_one_degree() {
         assert_eq!(*o.curve.weights().last().unwrap(), 1.0);
         assert_eq!(o.curve.control_points().len(), out[0].curve.control_points().len());
     }
-    // Interior knots, mapped onto [0, 1] (all four maps are exact): 0.25 and
-    // 0.75 (b); 0.25, 0.5 and 0.875 (c).  The union is 0.25, 0.5, 0.75, 0.875.
-    let want = [0.25, 0.5, 0.75, 0.875];
+    // Interior knots, mapped onto [0, 1] (all three maps are exact): 0.25 and
+    // 0.75 (b); 0.25, 0.5 and 0.875 (c). Raising b from degree 2 to 3 keeps its
+    // continuity, so its two knots become double; c's stay simple. The union
+    // takes the larger multiplicity at each: 0.25 and 0.75 twice, 0.5 and
+    // 0.875 once.
+    let want = [0.25, 0.25, 0.5, 0.75, 0.75, 0.875];
     assert_bits_eq(&interior_knots(&out[0].curve), &want, "interior knots");
     for (i, input) in inputs.iter().enumerate() {
         let gap = shape_gap(input, &out[i], 1000);
