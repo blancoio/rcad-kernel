@@ -3,7 +3,7 @@
 
 use geometry::{
     BoundingBox, Circle, Circle2, Curve, Curve2, Curve2Derivatives, CurveDerivatives, Cylinder,
-    Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface,
+    Ellipse, Frame, GeometryError, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface,
     SurfaceDerivatives, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
@@ -69,6 +69,26 @@ fn an_arc_in_a_tilted_frame_rebuilds_from_its_record() {
     let arc = Circle::new(frame(), 2.5, range(0.5, 2.0), tolerance()).unwrap();
     let record = CurveRecord::of(&arc).unwrap();
     assert_same_curve(&arc, record.build(tolerance()).unwrap().as_ref());
+}
+
+#[test]
+fn an_ellipse_arc_rebuilds_from_its_record() {
+    let arc = Ellipse::new(frame(), 2.5, 4.0, range(0.5, 2.0), tolerance()).unwrap();
+    let record = CurveRecord::of(&arc).unwrap();
+    let rebuilt = record.build(tolerance()).unwrap();
+    assert_same_curve(&arc, rebuilt.as_ref());
+    // Radii and domain come back bit for bit; the frame within tolerance.
+    let Some(CurveRecord::Ellipse {
+        x_radius,
+        y_radius,
+        domain,
+        ..
+    }) = CurveRecord::of(&*rebuilt)
+    else {
+        panic!("an ellipse has an ellipse record");
+    };
+    assert_eq!((x_radius, y_radius), (2.5, 4.0));
+    assert_eq!((domain.start, domain.end), (0.5, 2.0));
 }
 
 #[test]
@@ -303,6 +323,68 @@ fn a_record_breaking_a_constructor_rule_is_refused() {
     assert_eq!(error_of(&circle(upright, 1.0, TAU)), None);
 }
 
+#[test]
+fn an_ellipse_record_breaking_a_constructor_rule_is_refused() {
+    let upright = FrameRecord {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        z_axis: Vector3::new(0.0, 0.0, 1.0),
+        x_axis: Vector3::new(1.0, 0.0, 0.0),
+    };
+    let ellipse = |frame: FrameRecord, y_radius: f64, end: f64| CurveRecord::Ellipse {
+        frame,
+        x_radius: 2.0,
+        y_radius,
+        domain: RangeRecord { start: 0.0, end },
+    };
+    assert_eq!(error_of(&ellipse(upright, 1.0, TAU)), None);
+    assert_eq!(
+        error_of(&ellipse(upright, -1.0, 1.0)),
+        Some(GeometryError::InvalidRadius { radius: -1.0 })
+    );
+    let flat = FrameRecord {
+        z_axis: Vector3::new(1.0, 0.0, 0.0),
+        x_axis: Vector3::new(2.0, 0.0, 0.0),
+        ..upright
+    };
+    assert_eq!(
+        error_of(&ellipse(flat, 1.0, 1.0)),
+        Some(GeometryError::ParallelAxes)
+    );
+    assert!(matches!(
+        error_of(&ellipse(upright, 1.0, TAU.next_up())),
+        Some(GeometryError::ExceedsFullTurn { .. })
+    ));
+
+    // `build` hands its tolerance to the frame and to the constructor, so a
+    // coarser one refuses what the default accepts.
+    let geometry = |record: &CurveRecord, tolerance: Tolerance| match record.build(tolerance) {
+        Err(RecordError::Geometry(error)) => Some(error),
+        Err(other) => panic!("expected a geometry error, got {other:?}"),
+        Ok(_) => None,
+    };
+    let coarse = |linear: f64, angular: f64| Tolerance::new(linear, angular).unwrap();
+    let thin = ellipse(upright, 1e-3, TAU);
+    assert_eq!(geometry(&thin, tolerance()), None);
+    assert!(matches!(
+        geometry(&thin, coarse(1e-2, tolerance().angular())),
+        Some(GeometryError::ExtentBelowTolerance { .. })
+    ));
+    // The axes are 1e-9 rad apart: fine by 1e-11, parallel by 1e-6.
+    let skew = FrameRecord {
+        x_axis: Vector3::new(1e-9, 0.0, 1.0),
+        ..upright
+    };
+    let nearly = ellipse(skew, 1.0, TAU);
+    assert_eq!(geometry(&nearly, tolerance()), None);
+    assert_eq!(
+        geometry(&nearly, coarse(tolerance().linear(), 1e-6)),
+        Some(GeometryError::ParallelAxes)
+    );
+    // The frame is checked before the range.
+    let both = ellipse(flat, 1.0, -1.0);
+    assert_eq!(error_of(&both), Some(GeometryError::ParallelAxes));
+}
+
 // The shortest line a record may hold is exactly the linear tolerance:
 // coincidence is strict, so that length is two distinct points.
 #[test]
@@ -393,6 +475,12 @@ mod json {
                 radius: 2.0_f64.sqrt(),
                 domain,
             },
+            CurveRecord::Ellipse {
+                frame,
+                x_radius: 2.0_f64.sqrt(),
+                y_radius: 1.0 / 3.0,
+                domain,
+            },
         ];
         for record in curves {
             assert_eq!(round_trip(&record), record);
@@ -436,5 +524,93 @@ mod json {
     fn a_record_names_its_kind() {
         let text = serde_json::to_string(&line_record(Vector3::new(1.0, 0.0, 0.0), 1.0));
         assert!(text.unwrap().contains(r#""kind":"Line""#));
+    }
+
+    #[test]
+    fn ellipse_records_have_a_fixed_json_text() {
+        let origin = Point3::new(1.0, 2.0, 3.0);
+        let frame = FrameRecord {
+            origin,
+            z_axis: Vector3::new(0.0, 0.0, 1.0),
+            x_axis: Vector3::new(1.0, 0.0, 0.0),
+        };
+        let domain = RangeRecord {
+            start: 0.0,
+            end: 1.5,
+        };
+        let ellipse = CurveRecord::Ellipse {
+            frame,
+            x_radius: 3.0,
+            y_radius: 2.0,
+            domain,
+        };
+        assert_eq!(
+            serde_json::to_string(&ellipse).unwrap(),
+            concat!(
+                r#"{"kind":"Ellipse","frame":{"origin":{"x":1.0,"y":2.0,"z":3.0},"#,
+                r#""z_axis":{"x":0.0,"y":0.0,"z":1.0},"x_axis":{"x":1.0,"y":0.0,"z":0.0}},"#,
+                r#""x_radius":3.0,"y_radius":2.0,"domain":{"start":0.0,"end":1.5}}"#
+            )
+        );
+    }
+
+    /// Texts of the records that already existed, typed as the code before
+    /// ellipses wrote them. Each must read to its record and be written back
+    /// as the same text.
+    #[test]
+    fn json_written_before_ellipses_reads_and_writes_back_unchanged() {
+        let domain = RangeRecord {
+            start: 0.0,
+            end: 4.5,
+        };
+        let line = r#"{"kind":"Line","origin":{"x":1.0,"y":2.0,"z":3.0},"direction":{"x":0.0,"y":0.0,"z":1.0},"domain":{"start":0.0,"end":4.5}}"#;
+        let expected = CurveRecord::Line {
+            origin: Point3::new(1.0, 2.0, 3.0),
+            direction: Vector3::new(0.0, 0.0, 1.0),
+            domain,
+        };
+        assert_eq!(serde_json::from_str::<CurveRecord>(line).unwrap(), expected);
+        assert_eq!(serde_json::to_string(&expected).unwrap(), line);
+
+        let circle = r#"{"kind":"Circle","frame":{"origin":{"x":1.0,"y":2.0,"z":3.0},"z_axis":{"x":0.0,"y":0.0,"z":1.0},"x_axis":{"x":1.0,"y":0.0,"z":0.0}},"radius":2.5,"domain":{"start":0.0,"end":4.5}}"#;
+        let expected = CurveRecord::Circle {
+            frame: FrameRecord {
+                origin: Point3::new(1.0, 2.0, 3.0),
+                z_axis: Vector3::new(0.0, 0.0, 1.0),
+                x_axis: Vector3::new(1.0, 0.0, 0.0),
+            },
+            radius: 2.5,
+            domain,
+        };
+        assert_eq!(
+            serde_json::from_str::<CurveRecord>(circle).unwrap(),
+            expected
+        );
+        assert_eq!(serde_json::to_string(&expected).unwrap(), circle);
+
+        let line2 = r#"{"kind":"Line2","origin":{"u":1.0,"v":-2.0},"velocity":{"u":0.5,"v":3.0},"domain":{"start":0.0,"end":4.5}}"#;
+        let expected = Curve2Record::Line2 {
+            origin: Point2::new(1.0, -2.0),
+            velocity: Vector2::new(0.5, 3.0),
+            domain,
+        };
+        assert_eq!(
+            serde_json::from_str::<Curve2Record>(line2).unwrap(),
+            expected
+        );
+        assert_eq!(serde_json::to_string(&expected).unwrap(), line2);
+
+        let circle2 = r#"{"kind":"Circle2","centre":{"u":1.0,"v":2.0},"start":{"u":0.0,"v":2.0},"winding":"Clockwise","domain":{"start":0.0,"end":4.5}}"#;
+        let expected = Curve2Record::Circle2 {
+            centre: Point2::new(1.0, 2.0),
+            start: Vector2::new(0.0, 2.0),
+            winding: Winding::Clockwise,
+            domain,
+        };
+        assert_eq!(
+            serde_json::from_str::<Curve2Record>(circle2).unwrap(),
+            expected
+        );
+        assert_eq!(serde_json::to_string(&expected).unwrap(), circle2);
     }
 }

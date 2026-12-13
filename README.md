@@ -148,7 +148,7 @@ starts:
 ```mermaid
 flowchart LR
     numeric["<b>numeric</b><br/>Tolerance<br/>orient2d, orient3d"]
-    geometry["<b>geometry</b><br/>Line, Circle, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
+    geometry["<b>geometry</b><br/>Line, Circle, Ellipse, Plane, Cylinder<br/>p-curves: Line2, Circle2"]
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape, splines too"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve, NurbsSurface<br/>knot insertion, splitting<br/>lines and circles as splines<br/>p-curves: NurbsCurve2"]

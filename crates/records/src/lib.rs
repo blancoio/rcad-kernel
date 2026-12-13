@@ -3,8 +3,8 @@
 //! This crate sits above `geometry`, so a shape cannot name its own record.
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
-//! know has no record. It knows `geometry`'s lines, circles, planes and
-//! cylinders, the p-curves `Line2` and `Circle2`, the spline curves and
+//! know has no record. It knows `geometry`'s lines, circles, ellipses, planes
+//! and cylinders, the p-curves `Line2` and `Circle2`, the spline curves and
 //! p-curves `NurbsCurve` and `NurbsCurve2`, and the spline surface
 //! `NurbsSurface`.
 //!
@@ -19,8 +19,8 @@
 //! a direction or a frame.
 
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Frame, GeometryError, Line, Line2, ParameterRange,
-    Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Frame, GeometryError, Line, Line2,
+    ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
@@ -153,6 +153,12 @@ pub enum CurveRecord {
         control_points: Vec<Point3>,
         weights: Vec<f64>,
     },
+    Ellipse {
+        frame: FrameRecord,
+        x_radius: f64,
+        y_radius: f64,
+        domain: RangeRecord,
+    },
 }
 
 impl CurveRecord {
@@ -171,6 +177,14 @@ impl CurveRecord {
                 frame: circle.frame().into(),
                 radius: circle.radius(),
                 domain: circle.domain().into(),
+            });
+        }
+        if let Some(ellipse) = any.downcast_ref::<Ellipse>() {
+            return Some(Self::Ellipse {
+                frame: ellipse.frame().into(),
+                x_radius: ellipse.x_radius(),
+                y_radius: ellipse.y_radius(),
+                domain: ellipse.domain().into(),
             });
         }
         let spline = any.downcast_ref::<NurbsCurve>()?;
@@ -211,6 +225,16 @@ impl CurveRecord {
                     control_points.clone(),
                     weights.clone(),
                 )?)
+            }
+            Self::Ellipse {
+                frame,
+                x_radius,
+                y_radius,
+                domain,
+            } => {
+                let frame = frame.build(tolerance)?;
+                let domain = domain.build()?;
+                Arc::new(Ellipse::new(frame, x_radius, y_radius, domain, tolerance)?)
             }
         })
     }

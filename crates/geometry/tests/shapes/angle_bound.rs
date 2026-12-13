@@ -4,16 +4,17 @@
 
 use super::{range, world_frame};
 use geometry::{
-    Circle, Circle2, Cylinder, GeometryError, ParameterRange, Point2, Vector2, Winding,
+    Circle, Circle2, Cylinder, Ellipse, GeometryError, ParameterRange, Point2, Vector2, Winding,
 };
 use numeric::Tolerance;
 
 const MAX: f64 = ParameterRange::MAX_ANGLE;
 
 /// Builds each shape that takes an angular domain.
-fn builds(domain: ParameterRange) -> [Result<(), GeometryError>; 3] {
+fn builds(domain: ParameterRange) -> [Result<(), GeometryError>; 4] {
     let t = Tolerance::default();
     let circle = Circle::new(world_frame(), 1.0, domain, t).map(|_| ());
+    let ellipse = Ellipse::new(world_frame(), 2.0, 1.0, domain, t).map(|_| ());
     let cylinder = Cylinder::new(world_frame(), 1.0, domain, range(0.0, 1.0), t).map(|_| ());
     let pcurve = Circle2::new(
         Point2::new(0.0, 0.0),
@@ -22,7 +23,7 @@ fn builds(domain: ParameterRange) -> [Result<(), GeometryError>; 3] {
         domain,
     )
     .map(|_| ());
-    [circle, cylinder, pcurve]
+    [circle, ellipse, cylinder, pcurve]
 }
 
 #[test]
@@ -33,7 +34,7 @@ fn the_bound_is_a_power_of_two_well_above_any_real_angle() {
 #[test]
 fn angles_up_to_the_bound_are_accepted() {
     for domain in [range(MAX - 1.0, MAX), range(-MAX, 1.0 - MAX)] {
-        assert_eq!(builds(domain), [Ok(()), Ok(()), Ok(())], "{domain:?}");
+        assert_eq!(builds(domain), [Ok(()); 4], "{domain:?}");
     }
 }
 
@@ -44,7 +45,7 @@ fn angles_just_past_the_bound_are_rejected() {
         range((-MAX).next_down(), 1.0 - MAX),
     ] {
         let refused = Err(GeometryError::AngleOutOfRange { domain });
-        assert_eq!(builds(domain), [refused; 3], "{domain:?}");
+        assert_eq!(builds(domain), [refused; 4], "{domain:?}");
     }
 }
 
@@ -56,7 +57,7 @@ fn a_domain_longer_than_a_turn_far_out_is_rejected() {
     let domain = range(start, start + 8.0);
     assert!(domain.length() > std::f64::consts::TAU);
     let refused = Err(GeometryError::AngleOutOfRange { domain });
-    assert_eq!(builds(domain), [refused; 3]);
+    assert_eq!(builds(domain), [refused; 4]);
 }
 
 #[test]
