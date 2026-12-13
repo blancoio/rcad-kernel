@@ -1,10 +1,20 @@
-//! B-spline and NURBS curves: knot vectors, de Boor evaluation, and the
-//! basis-function values that fitting needs.
+//! B-spline and NURBS curves: knot vectors, de Boor evaluation, rational
+//! derivatives, and the basis-function values that fitting needs.
 //!
 //! [`KnotVector`] checks and indexes a clamped knot list. [`NurbsCurve`] is a
-//! rational curve in model space, evaluated by de Boor's algorithm; basis
-//! functions come from [`KnotVector::basis_functions`] and are never used to
-//! evaluate a point.
+//! rational curve in model space and implements [`geometry::Curve`];
+//! [`NurbsCurve2`] is one in a surface's parameter space, a p-curve, and
+//! implements [`geometry::Curve2`]. The two are separate types over one
+//! private core, so neither can pass for the other. Points come from de
+//! Boor's algorithm; basis functions come from
+//! [`KnotVector::basis_functions`] and are never used to evaluate a point.
+//!
+//! Through the traits, every distinct interior knot is a break, with
+//! one-sided derivatives on either side of it, and derivatives are given to
+//! [`geometry::MAX_DERIVATIVE_ORDER`]. Evaluation errors arrive as
+//! [`NurbsError`] from the inherent methods and as
+//! [`geometry::GeometryError`] through the traits, with the same parameter
+//! and domain.
 //!
 //! ```
 //! use geometry::Point3;
@@ -27,10 +37,13 @@
 //! ```
 
 mod curve;
+mod curve2;
 mod deboor;
 mod error;
 mod knots;
+mod shared;
 
 pub use curve::NurbsCurve;
+pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};

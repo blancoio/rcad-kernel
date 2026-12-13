@@ -7,6 +7,7 @@ members = [
     "crates/nurbs",
     "crates/topology",
     "crates/step",
+    "crates/fit",
 ]
 
 [workspace.package]
@@ -18,4 +19,5 @@ publish = false
 [workspace.dependencies]
 geometry = { path = "crates/geometry", version = "0.1.0" }
 numeric = { path = "crates/numeric", version = "0.1.0" }
+nurbs = { path = "crates/nurbs", version = "0.1.0" }
 shape-checks = { path = "crates/shape-checks", version = "0.1.0" }

@@ -14,7 +14,7 @@ fails if this guide stops matching the API.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
-| `step` | A writer for STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles. See [Writing STEP](#writing-step). |
+| `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 
 Units are millimetres and radians. `Tolerance::default()` is 1e-5 mm and
 1e-11 rad.
@@ -301,6 +301,40 @@ file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
 kernel entity is named `rcad:<n>` after its stable ID.
+
+## Reading STEP
+
+`step::read(&bytes)` reads any Part 21 file into a `Part21File` of untyped
+instances. `import_body(&file, &options, ids)` builds the body in it, from the
+entities `export_body` writes, and fails with an `ImportError` naming the
+keyword and instance number of the first entity it cannot use.
+
+The body is built and checked at `options.tolerance`, by default
+`IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
+A vertex or a curve off its curve or surface by strictly less is accepted as
+it is; at the tolerance or more it is an error. The result carries the
+tolerance, to pass to `validate()` later. P-curves and surface domains are
+worked out, since the file has none. Stable IDs are read back from the
+`rcad:<n>` names when every entity has one and `ids` has given none of them
+out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+
+The `topology` crate this guide is tested from does not depend on `step`, so
+this example is marked as text here and runs as a doctest of the `step`
+crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that the two
+copies match.
+
+```text
+use step::{IdOrigin, ImportOptions, import_body, read};
+use topology::IdSource;
+
+let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/box.stp");
+let file = read(&std::fs::read(path)?)?;
+let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+assert_eq!(imported.body.faces().len(), 6);
+assert_eq!(imported.ids, IdOrigin::Restored);
+assert_eq!(imported.tolerance.linear(), 1e-4);
+assert!(imported.body.validate(imported.tolerance).is_ok());
+```
 
 ## Examples
 

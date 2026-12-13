@@ -114,6 +114,124 @@ same way as `coincident`: a filter, then exact arithmetic.
 
 **Source.** PR #69.
 
+## Fitting
+
+### A rank check that can miss ill-conditioning
+
+**Limit.** The solver's rank check compares the smallest `|R_ii|` with the
+largest. That ratio is never below `1 / cond(A)`, but it can be far above
+it: some triangular matrices have a ratio near 1 and a condition number
+that grows exponentially with their size. So a system can pass the check
+and still be solved inaccurately.
+
+**When it matters.** When a fit passes the check but its coefficients are
+wrong, most likely with many columns and data that barely meets the
+Schoenberg-Whitney condition. B-spline matrices built from well-spread data
+have not shown it.
+
+**Options**
+
+1. **An incremental condition estimate** on `R` (Bischof, 1990), at
+   `O(columns * bandwidth)`, checked against the same threshold.
+   Recommended: it keeps the band and the row-by-row solver.
+2. **Column pivoting**, which makes the diagonal ratio a reliable estimate
+   but breaks the band and the row-by-row scheme.
+3. **Singular values of `R`**: exact, but dense and `O(columns^3)`.
+
+**Source.** Task 30.
+
+### Input the solver and parameters refuse
+
+- **Rows in order.** `BandedLeastSquares` takes rows in order of their first
+  column, which is how a B-spline fit with sorted parameters produces them.
+  Unsorted rows would have to be sorted by the caller.
+- **Repeated points.** A point equal to the one before it is an error for
+  every parameterization. An option to drop repeats would need to say which
+  of the caller's indices survive.
+- **No minimum-norm solution.** A rank-deficient system is an error. A fit
+  that wants to carry on (for example, by fixing a free control point)
+  would need column pivoting or regularisation.
+- **Fit tolerance and model tolerance.** `FitTolerance` is not compared with
+  the model's `Tolerance`. A fit tolerance tighter than the model's linear
+  tolerance cannot be told apart from coincidence and might be refused once
+  fits build edges.
+
+**Source.** Task 30.
+
+## NURBS
+
+### A tighter box for NURBS curves
+
+**Limit.** `NurbsCurve::bounding_box` is the box of the control points. It
+always holds the curve, since weights are positive, but can be much larger
+than the curve: a control point pulled far out by a small weight (an arc
+near half a turn) stretches it. `NurbsCurve2` has no box at all, as `Curve2`
+asks for none.
+
+**When it matters.** When boxes start to prune intersection or proximity
+searches, which phase 3 does not yet do.
+
+**Options**
+
+1. **Split at the knots into Bezier pieces** and take the union of their
+   control boxes. Recommended once knot insertion exists (task 26).
+2. **Subdivide** each piece until its box is within a tolerance of the curve.
+3. **Solve for the extremes** of each coordinate, the roots of a polynomial
+   per span: exact, but needs a polynomial root finder.
+
+**Cost.** Option 1 is a few lines over task 26's knot insertion.
+
+**Source.** PR #88 (task 25).
+
+### Breaks at removable knots
+
+**Limit.** Every distinct interior knot is listed as a break, even where the
+control points make the curve smooth across it (a knot that could be
+removed). The shape checks and tangents then treat it as a place where
+derivatives may jump, which is safe but splits work needlessly.
+
+**When it matters.** When a fitted or imported curve has many removable knots
+and something iterates over its breaks.
+
+**Option.** Knot removal (The NURBS Book, ch. 5) at import or after fitting,
+within a tolerance, rather than a smoothness test inside `breaks()`, which
+would make the break list depend on a tolerance.
+
+**Source.** PR #88 (task 25).
+
+### Weights that underflow in point evaluation
+
+**Limit.** `point_at` (and `evaluate`) runs de Boor on the weights as given,
+so weights so small that their blend underflows give `Overflow`, though the
+curve is well defined. Derivatives already divide the local weights by
+their largest first, which the curve does not notice.
+
+**When it matters.** Only for weights near `f64::MIN_POSITIVE`, which no
+fitting or import produces today.
+
+**Option.** Divide the local weights by their largest before de Boor too.
+It changes the bits `point_at` returns, so check the exact-end tests still
+hold.
+
+**Source.** PR #88 (task 25).
+
+### Finite-difference checks of high-order rational derivatives
+
+**Limit.** The shared shape checks confirm NURBS derivatives against finite
+differences to order 6 only. From order 8, on short pieces of a rational
+cubic, the finite difference is less accurate than the derivative it checks
+(1.8e-7 off where 1.6e-7 is allowed, while the derivative is within 1.5e-15
+of exact rational arithmetic). Orders up to 16 are checked against closed
+forms instead: the rational arc, and polynomial splines.
+
+**When it matters.** If a curve family has no closed form to test against.
+
+**Option.** A higher-order difference stencil in `shape-checks` for orders
+above some threshold, or a check against a derivative computed in
+double-double arithmetic.
+
+**Source.** PR #88 (task 25).
+
 ## STEP
 
 ### Checking against a real reader
@@ -141,3 +259,85 @@ allowed licence can run there.
   `context_uncertainty`.
 
 **Source.** PR #81.
+
+### Import tolerance held once per body
+
+**Limit.** design.md says imported entities keep the import tolerance as
+their own (Tier 2). Entities have no tolerance field yet, so `import_body`
+returns one tolerance for the whole body in `ImportedBody::tolerance`, and
+the caller must pass it to `validate()` and to later operations. A body
+merged with a kernel-built one has no record of which entities are looser.
+
+**When it matters.** When imported and kernel-built geometry meet, as in a
+Boolean between them (phase 5).
+
+**Options**
+
+1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
+   and by any operation that loosens geometry; `validate()` then uses each
+   entity's own. Recommended, when phase 5 needs it.
+2. **A tolerance on the body.** Cheap, but a merged body would still need
+   per-entity values.
+
+**Cost.** Option 1 changes the entity types, the records and `validate()`.
+
+**Source.** PR #89 (task 37).
+
+### What import accepts beyond the exporter's output
+
+**Limit.** Import reads what `export_body` writes, and a few equivalent
+forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
+plain `FACE_BOUND`, integers where reals are meant. Files from other systems
+may also have:
+- `$` for a placement's axis or reference direction, meaning the default;
+- a length unit other than the millimetre (refused by name, not converted);
+- several bounds with none marked outer;
+- p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
+- shared `ORIENTED_EDGE` instances, or two bodies in one file.
+
+The file's own uncertainty is not read; the caller's tolerance is used.
+
+**When it matters.** When the corpus of real files the plan mentions is
+built.
+
+**Option.** Add each form with a file that needs it and a test for it, as
+the corpus grows. Converting units is a scale on every length read, in
+`import/model.rs`.
+
+**Source.** PR #89 (task 37).
+
+### A cylinder face just over a full turn
+
+**Limit.** On a cylinder, each p-curve is moved by whole turns to follow on
+from the one before. A full-turn face whose rims start at angles that differ
+by rounding can span a few units in the last place more than 2π, and
+`Cylinder::new` refuses that, so the import fails with `ExceedsFullTurn`.
+The golden files and any body whose frames line up with its rims are not
+affected.
+
+**When it matters.** On cylinders whose axis is not along a coordinate axis,
+from other systems.
+
+**Option.** Snap a span within the angular equivalent of the linear
+tolerance (`tolerance / radius`) of a full turn to exactly 2π, and move the
+p-curves that end past it by the difference. Recommended over widening the
+check in `geometry`, which other callers rely on.
+
+**Source.** PR #89 (task 37).
+
+### Faults found while linking an imported body
+
+**Limit.** `Body::from_record` runs `validate_structure()` and drops the body
+when it fails, so its `ValidationError` holds handles to nothing. The import
+then names the shell's instance for that fault, not the vertex or loop it
+was found at. Faults found by `validate()` afterwards (winding) name their
+own entity.
+
+**When it matters.** When a malformed file is non-manifold at a vertex, or
+has vertices whose coincidence is not transitive.
+
+**Option.** Have `LoadError::Invalid` carry the stable ID of the entity, as
+well as or instead of the handle. This is a change to `topology`'s public
+error type.
+
+**Source.** PR #89 (task 37).

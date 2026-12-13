@@ -376,7 +376,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - Each span lookup is tested at, just below and just above every knot.
   _Depends on: 21._
 
-- [ ] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
+- [x] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
   - **Rational derivatives** by the quotient-rule recurrence, to the existing
     cap of 16. Research measured order-2 errors of about 1e-13 or better with
     weight ratios up to 1:1e4, and orders up to 16 stay near 1e-15 on the
@@ -431,7 +431,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### `fit`
 
-- [ ] **30. Crate, parameters and solver.** _Decisions._
+- [x] **30. Crate, parameters and solver.** _Decisions._
   - **`FitTolerance`,** its own type. Rejected: reusing `Tolerance`, since fit
     error and coincidence are different concerns.
   - **Parameterization:** a caller-chosen exponent `a` in `[0, 1]`, with
@@ -531,7 +531,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
   unbalanced, bad escapes, dangling and duplicate references, huge numbers);
   reading 35's golden files back.
   _Depends on: 34._
-- [ ] **37. Import analytic bodies.** _Decision._
+- [x] **37. Import analytic bodies.** _Decision._
   Build a body from the entities 35 writes, computing p-curves in closed form
   on planes and cylinders. Check with `validate()` at the import tolerance.
   Unsupported entities fail by name and instance number. Tests: round-trip of

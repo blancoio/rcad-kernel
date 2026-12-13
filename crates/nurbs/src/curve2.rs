@@ -1,0 +1,129 @@
+use crate::shared::{Coords, Core, Derivatives};
+use crate::{KnotVector, NurbsError};
+use geometry::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Side, Vector2};
+
+impl Coords<2> for Point2 {
+    fn to_array(self) -> [f64; 2] {
+        [self.u, self.v]
+    }
+
+    fn from_array([u, v]: [f64; 2]) -> Self {
+        Point2::new(u, v)
+    }
+}
+
+/// A rational B-spline curve in the (u, v) parameter space of a surface: a
+/// p-curve.
+///
+/// The same storage, checks and evaluation as [`NurbsCurve`](crate::NurbsCurve),
+/// which it shares a private core with, but a separate type: it implements
+/// [`Curve2`], never [`Curve`](geometry::Curve), so a parameter-space curve
+/// cannot be passed where a model-space one is expected.
+///
+/// ```compile_fail
+/// use geometry::{Curve, Point2};
+/// use nurbs::{KnotVector, NurbsCurve2};
+///
+/// fn model_space(_: &dyn Curve) {}
+///
+/// let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+/// let pcurve = NurbsCurve2::new(
+///     knots,
+///     vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0)],
+///     vec![1.0, 1.0],
+/// )
+/// .unwrap();
+/// model_space(&pcurve); // a p-curve is not a `Curve`
+/// ```
+///
+/// Its knots are kept exactly, so it shares its edge's parameter. As a
+/// [`Curve2`] it lists every distinct interior knot as a break, as
+/// `NurbsCurve` does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NurbsCurve2 {
+    core: Core<Point2, 2>,
+}
+
+impl NurbsCurve2 {
+    /// Fails if there is not one finite point and one weight per control
+    /// point of `knots`, or a weight is not a positive finite number.
+    pub fn new(
+        knots: KnotVector,
+        points: Vec<Point2>,
+        weights: Vec<f64>,
+    ) -> Result<Self, NurbsError> {
+        Ok(Self {
+            core: Core::new(knots, points, weights)?,
+        })
+    }
+
+    pub fn degree(&self) -> usize {
+        self.core.knots().degree()
+    }
+
+    pub fn knots(&self) -> &KnotVector {
+        self.core.knots()
+    }
+
+    pub fn control_points(&self) -> &[Point2] {
+        self.core.points()
+    }
+
+    pub fn weights(&self) -> &[f64] {
+        self.core.weights()
+    }
+
+    /// The first and last knot.
+    pub fn domain(&self) -> ParameterRange {
+        self.core.knots().domain()
+    }
+
+    /// The point at `t`, by de Boor's algorithm, as
+    /// [`NurbsCurve::point_at`](crate::NurbsCurve::point_at).
+    ///
+    /// Fails if `t` is NaN or outside the domain.
+    pub fn point_at(&self, t: f64) -> Result<Point2, NurbsError> {
+        Ok(self.core.point_at(t)?)
+    }
+
+    fn package(
+        &self,
+        t: f64,
+        order: usize,
+        side: Option<Side>,
+    ) -> Result<Curve2Derivatives, GeometryError> {
+        let (point, ders): (Point2, Derivatives<2>) =
+            self.core.checked_derivatives(t, order, side)?;
+        Curve2Derivatives::from_fn(point, order, |k| {
+            let [u, v] = ders[k];
+            Vector2::new(u, v)
+        })
+    }
+}
+
+impl Curve2 for NurbsCurve2 {
+    fn domain(&self) -> ParameterRange {
+        self.core.knots().domain()
+    }
+
+    fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
+        Ok(self.core.point_at(t)?)
+    }
+
+    fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {
+        self.package(t, order, None)
+    }
+
+    fn derivatives_from(
+        &self,
+        t: f64,
+        order: usize,
+        side: Side,
+    ) -> Result<Curve2Derivatives, GeometryError> {
+        self.package(t, order, Some(side))
+    }
+
+    fn breaks(&self) -> Vec<f64> {
+        self.core.breaks()
+    }
+}
