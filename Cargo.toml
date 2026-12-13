@@ -4,6 +4,7 @@ members = [
     "crates/numeric",
     "crates/geometry",
     "crates/topology",
+    "crates/step",
 ]
 
 [workspace.package]
