@@ -21,8 +21,9 @@
 //! (sqrt(1/2), 4/5, 8/17), so those splines are within about 1e-16 of the
 //! ideal arc: each such row adds a slack, stated in the row.
 
-use geometry::{ParameterRange, Point2, SignedArea, Winding};
+use geometry::{Circle2, ParameterRange, Point2, SignedArea, Vector2, Winding};
 use nurbs::{KnotVector, NurbsCurve2, NurbsError};
+use std::f64::consts::{FRAC_PI_2, PI};
 
 const EPS: f64 = f64::EPSILON;
 const CCW: Option<Winding> = Some(Winding::CounterClockwise);
@@ -690,5 +691,286 @@ fn the_bound_is_within_2_to_the_6_of_the_measured_error() {
             worst_error > 0.0 && worst_bound <= 64.0 * worst_error,
             "degree {degree}: worst bound {worst_bound:e}, worst error {worst_error:e}"
         );
+    }
+}
+
+// --- rational pieces: circle arcs (S8b-2) ------------------------------------
+
+const H: f64 = std::f64::consts::FRAC_1_SQRT_2; // sqrt(1/2), the quarter's weight
+
+fn quarter(radius: f64) -> NurbsCurve2 {
+    rational(
+        2,
+        clamped(2, &[], 1.0),
+        &[(radius, 0.), (radius, radius), (0., radius)],
+        &[1.0, H, 1.0],
+    )
+}
+
+/// Rational rows: (name, curve, oracle, slack). The slack is 1e-15 for arcs
+/// whose weights or points are rounded (1e-16 relative, times the area's
+/// scale), 1e-14 for the wide ones, where the curve moves faster with the
+/// weight.
+fn rational_rows() -> Vec<(&'static str, NurbsCurve2, f64, f64)> {
+    vec![
+        // RATIONAL_QUARTER: theta = pi/2, r = 1
+        ("quarter circle", quarter(1.0), 0.28539816339744833, 1e-15),
+        // RATIONAL_QUARTER_R4: scaled by 16
+        (
+            "quarter circle, r = 4",
+            quarter(4.0),
+            4.566370614359173,
+            2e-14,
+        ),
+        // RATIONAL_345: weight 4/5, theta = 2 atan(3/4)
+        (
+            "345 arc",
+            rational(
+                2,
+                clamped(2, &[], 1.0),
+                &[(0.8, -0.6), (1.25, 0.), (0.8, 0.6)],
+                &[1.0, 0.8, 1.0],
+            ),
+            0.1635011087932844,
+            1e-15,
+        ),
+        // RATIONAL_WIDE: weight 8/17, theta = 2 atan(15/8) = 2.16 rad
+        (
+            "wide arc",
+            rational(
+                2,
+                clamped(2, &[], 1.0),
+                &[
+                    (8. / 17., -15. / 17.),
+                    (17. / 8., 0.),
+                    (8. / 17., 15. / 17.),
+                ],
+                &[1.0, 8. / 17., 1.0],
+            ),
+            0.6656140870463586,
+            1e-14,
+        ),
+        // RATIONAL_NARROW_WEIGHT: weight 101/5101 = 0.0198, theta = 3.1 rad
+        // (nearly a half circle); the weights are 50 to 1 apart.
+        (
+            "narrow weight arc",
+            rational(
+                2,
+                clamped(2, &[], 1.0),
+                &[
+                    (101. / 5101., -5100. / 5101.),
+                    (5101. / 101., 0.),
+                    (101. / 5101., 5100. / 5101.),
+                ],
+                &[1.0, 101. / 5101., 1.0],
+            ),
+            1.531198836010452,
+            1e-12,
+        ),
+        // RATIONAL_HALF_2_PIECES: the upper half circle as two quarters,
+        // knots 0 0 0 1 1 2 2 2 (a double interior knot); area pi/2.
+        (
+            "half circle, two quarter pieces",
+            rational(
+                2,
+                clamped(2, &[(1.0, 2)], 2.0),
+                &[(1., 0.), (1., 1.), (0., 1.), (-1., 1.), (-1., 0.)],
+                &[1.0, H, 1.0, H, 1.0],
+            ),
+            1.5707963267948966,
+            1e-15,
+        ),
+    ]
+}
+
+#[test]
+fn rational_chord_areas_match_the_circle_oracle() {
+    for (name, curve, oracle, slack) in rational_rows() {
+        let got = area(&curve);
+        assert_sound(got, oracle, slack, name);
+        // The narrow-weight arc is the hard one: a bound too wide to decide
+        // it is a refusal (None), which is allowed; the wrong sign is not.
+        if name == "narrow weight arc" {
+            assert!(matches!(got.winding(), None | CCW), "{name}");
+        } else {
+            assert_eq!(got.winding(), CCW, "{name}");
+        }
+    }
+}
+
+/// Tightness (provisional, a target for the implementer to revise with the
+/// remainder bound of spec 4): a unit quarter's bound is below 1e-6, so that
+/// ordinary arcs are decided, not refused.
+#[test]
+fn the_bound_on_a_quarter_circle_is_small() {
+    let got = area(&quarter(1.0));
+    assert!(got.bound() > 0.0 && got.bound() < 1e-6, "{got:?}");
+}
+
+/// Scaling every weight by the same factor leaves the curve alone.
+#[test]
+fn scaling_all_weights_leaves_the_area_alone() {
+    for factor in [0.5, 2.0, 8.0, 1024.0] {
+        let curve = rational(
+            2,
+            clamped(2, &[], 1.0),
+            &[(1., 0.), (1., 1.), (0., 1.)],
+            &[factor, H * factor, factor],
+        );
+        assert_sound(
+            area(&curve),
+            0.28539816339744833,
+            1e-15,
+            &format!("factor {factor}"),
+        );
+    }
+}
+
+/// The spline arc and the `Circle2` arc it describes agree within their
+/// bounds (and the slack for the rounded weight).
+#[test]
+fn a_spline_quarter_agrees_with_circle2() {
+    let circle = Circle2::new(
+        Point2::new(0.0, 0.0),
+        Vector2::new(1.0, 0.0),
+        Winding::CounterClockwise,
+        ParameterRange::new(0.0, FRAC_PI_2).unwrap(),
+    )
+    .unwrap();
+    let (spline, exact) = (area(&quarter(1.0)), circle.chord_area());
+    assert!(
+        (spline.value() - exact.value()).abs() <= spline.bound() + exact.bound() + 1e-15,
+        "{spline:?} {exact:?}"
+    );
+}
+
+/// The same arc walked the other way: the area is negated.
+#[test]
+fn a_reversed_rational_arc_is_negated() {
+    let back = rational(
+        2,
+        clamped(2, &[], 1.0),
+        &[(0., 1.), (1., 1.), (1., 0.)],
+        &[1.0, H, 1.0],
+    );
+    let got = area(&back);
+    assert_sound(got, -0.28539816339744833, 1e-15, "reversed quarter");
+    assert_eq!(got.winding(), CW);
+}
+
+/// A full circle is not one Bezier piece but four; an area of pi (r = 1) is
+/// the whole disc, since a closed curve's chord is a point. Allowed here
+/// because the curve's first and last points coincide: the polygon over the
+/// joints adds nothing, and the four chord areas plus the square's area give
+/// pi. (Oracle: pi, closed form of the disc.)
+#[test]
+fn a_closed_circle_is_the_whole_disc() {
+    let full = rational(
+        2,
+        clamped(2, &[(1.0, 2), (2.0, 2), (3.0, 2)], 4.0),
+        &[
+            (1., 0.),
+            (1., 1.),
+            (0., 1.),
+            (-1., 1.),
+            (-1., 0.),
+            (-1., -1.),
+            (0., -1.),
+            (1., -1.),
+            (1., 0.),
+        ],
+        &[1.0, H, 1.0, H, 1.0, H, 1.0, H, 1.0],
+    );
+    assert_sound(area(&full), PI, 4e-15, "unit circle");
+}
+
+// --- weight ratios and the subdivision cap (S8b-2; spec 5.4) -----------------
+//
+// Added by the planning lead's checklist pass. One rational quadratic piece
+// with dyadic control points (-1, 0), (0, 1), (1, 0) and weights (1, 2^k, 1):
+// every input is exact, so the oracle is the area of exactly this curve and
+// there is no slack. Oracle: `oracle/conic_chord_area.py` (the conic's area
+// over its control triangle depends only on the weight; closed forms for
+// w < 1, w = 1 and w > 1, 80-digit Decimal, cross-checked by Simpson).
+//
+// Far from k = 0 the integrand is a narrow spike (small w: the curve hugs the
+// chord and then turns sharply; large w: it hugs the control polygon), which
+// is where bisection runs into its depth cap. The bound must still hold, and
+// the answer may be a refusal but never the wrong way round.
+
+const CONIC_SWEEP: [(i32, f64); 21] = [
+    (-40, -1.4286309367826812e-12),
+    (-36, -2.2858094988125853e-11),
+    (-32, -3.657295197083697e-10),
+    (-28, -5.851672289313063e-09),
+    (-24, -9.362674996767136e-08),
+    (-20, -1.4980262941822116e-06),
+    (-16, -2.3967984157796578e-05),
+    (-12, -0.00038337602195953065),
+    (-8, -0.00610554539533882),
+    (-4, -0.0908994531856422),
+    (0, -0.6666666666666666),
+    (4, -0.9903076670501034),
+    (8, -0.9999200676217979),
+    (12, -0.9999995225123121),
+    (16, -0.9999999974892703),
+    (20, -0.9999999999876709),
+    (24, -0.9999999999999419),
+    (28, -0.9999999999999998),
+    (32, -1.0),
+    (36, -1.0),
+    (40, -1.0),
+];
+
+fn conic(weight: f64) -> NurbsCurve2 {
+    rational(
+        2,
+        clamped(2, &[], 1.0),
+        &[(-1., 0.), (0., 1.), (1., 0.)],
+        &[1.0, weight, 1.0],
+    )
+}
+
+/// Sound at every weight ratio from 2^-40 to 2^40, through the subdivision
+/// cap, with a finite bound (`assert_sound` checks it: an infinite bound would
+/// be a refusal that proves nothing); never anticlockwise. Near k = 0 the
+/// piece must be decided. Which extremes are refused depends on the cap the
+/// implementer picks (spec 4, Q8): record that in decisions.md.
+#[test]
+fn the_bound_holds_across_weight_ratios_and_the_subdivision_cap() {
+    for (k, oracle) in CONIC_SWEEP {
+        let got = area(&conic(pow2(k)));
+        assert_sound(got, oracle, 0.0, &format!("w = 2^{k}"));
+        assert!(matches!(got.winding(), None | CW), "w = 2^{k}: {got:?}");
+        if (-8..=8).contains(&k) {
+            assert_eq!(got.winding(), CW, "w = 2^{k}: {got:?}");
+        }
+    }
+}
+
+/// `NonFinitePoint` cannot come from `chord_area`: `NurbsCurve2::new` refuses
+/// a non-finite control point, so every curve that exists has finite ones.
+/// Huge finite control points give `Overflow` or an area, never a panic and
+/// never `NonFinitePoint`. (Spec 2.3 lists `NonFinitePoint`; this checklist
+/// pass found it unreachable. See CARD.md, risks.)
+#[test]
+fn huge_finite_control_points_give_overflow_not_non_finite_point() {
+    for big in [f64::MAX, f64::MAX / 2.0, 1e300, -f64::MAX] {
+        for weights in [[1.0, 1.0, 1.0], [1.0, 0.5, 1.0], [1.0, 1e10, 1.0]] {
+            let curve = rational(
+                2,
+                clamped(2, &[], 1.0),
+                &[(0., 0.), (big, big), (-big, 0.)],
+                &weights,
+            );
+            match curve.chord_area() {
+                Ok(got) => assert!(
+                    got.value().is_finite() && got.bound().is_finite(),
+                    "{big:e} {weights:?}: {got:?}"
+                ),
+                Err(NurbsError::Overflow) => {}
+                other => panic!("{big:e} {weights:?}: {other:?}"),
+            }
+        }
     }
 }

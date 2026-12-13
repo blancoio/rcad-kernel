@@ -30,6 +30,7 @@
 
 use geometry::{Point2, SignedArea, Winding};
 use nurbs::{KnotVector, MAX_DEGREE, NurbsCurve2, NurbsError};
+use std::f64::consts::PI;
 
 const EPS: f64 = f64::EPSILON;
 const CCW: Option<Winding> = Some(Winding::CounterClockwise);
@@ -83,7 +84,62 @@ fn area(curve: &NurbsCurve2) -> SignedArea {
     curve.chord_area().unwrap()
 }
 
+/// What one call comes to, for the sweeps: judged one way, refused (the
+/// bound is not smaller than the value), or the call itself failed with one
+/// of the two errors the spec allows (`Overflow`, `WeightsTooFarApart`, which
+/// the loop in topology treats as a refusal).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Outcome {
+    Decided(Winding),
+    Refused,
+    Failed,
+}
+
+fn outcome(curve: &NurbsCurve2) -> Outcome {
+    match curve.chord_area() {
+        Ok(a) => a.winding().map_or(Outcome::Refused, Outcome::Decided),
+        Err(NurbsError::Overflow | NurbsError::WeightsTooFarApart) => Outcome::Failed,
+        Err(other) => panic!("chord_area failed with {other:?}"),
+    }
+}
+
 // --- overflow ---------------------------------------------------------------
+
+/// `NurbsCurve2::new` refuses a non-finite control point, so every curve that
+/// exists has finite ones, and `chord_area` cannot meet `NonFinitePoint`. Huge
+/// finite points give `Err(Overflow)`: the area is at least 1e400, a hundred
+/// decades past what f64 holds, so there is no value to return and no way for
+/// the bound to be finite.
+#[test]
+fn huge_finite_control_points_give_overflow_never_non_finite_point() {
+    for big in [1e200, 1e300, f64::MAX / 2.0, f64::MAX, -f64::MAX] {
+        // The same shape at three weights and one degree-1 polyline.
+        for weights in [[1.0, 1.0, 1.0], [1.0, 0.5, 1.0], [1.0, 1e10, 1.0]] {
+            let c = curve(
+                2,
+                uniform_clamped(2, 1),
+                &[(0., 0.), (big, big), (-big, 0.)],
+                &weights,
+            );
+            assert!(
+                matches!(c.chord_area(), Err(NurbsError::Overflow)),
+                "{big:e} {weights:?}: {:?}",
+                c.chord_area()
+            );
+        }
+        let polyline = curve(
+            1,
+            uniform_clamped(1, 2),
+            &[(0., 0.), (big, 0.), (big, big)],
+            &[1.0, 1.0, 1.0],
+        );
+        assert!(
+            matches!(polyline.chord_area(), Err(NurbsError::Overflow)),
+            "{big:e} polyline: {:?}",
+            polyline.chord_area()
+        );
+    }
+}
 
 /// The scan across the edge of the range: a dyadic parabola of height `2s`
 /// has the exact area `-4/3 s^2`. At 2^0 to 2^400 the answer is a finite area
@@ -123,6 +179,243 @@ fn the_scale_at_which_the_area_overflows_is_found_and_stays() {
         if e >= 600 {
             assert!(overflowed, "2^{e}: the area is 1e361 or more");
         }
+    }
+}
+
+// --- the weight range and the subdivision cap ---------------------------------
+
+const CONIC_SWEEP: [(i32, f64); 81] = [
+    (-40, -1.4286309367826812e-12),
+    (-39, -2.8572618735620537e-12),
+    (-38, -5.7145237471108725e-12),
+    (-37, -1.1429047494168805e-11),
+    (-36, -2.2858094988125853e-11),
+    (-35, -4.571618997540467e-11),
+    (-34, -9.143237994742121e-11),
+    (-33, -1.828647598812899e-10),
+    (-32, -3.657295197083697e-10),
+    (-31, -7.314590391998989e-10),
+    (-30, -1.4629180775324361e-09),
+    (-29, -2.9258361515954253e-09),
+    (-28, -5.851672289313063e-09),
+    (-27, -1.1703344523114976e-08),
+    (-26, -2.3406688824185354e-08),
+    (-25, -4.6813376760192335e-08),
+    (-24, -9.362674996767136e-08),
+    (-23, -1.87253485724491e-07),
+    (-22, -3.7450691460558706e-07),
+    (-21, -7.490136018376903e-07),
+    (-20, -1.4980262941822116e-06),
+    (-19, -2.996048950397878e-06),
+    (-18, -5.992083348978624e-06),
+    (-17, -1.1984108491081096e-05),
+    (-16, -2.3967984157796578e-05),
+    (-15, -4.793503704324182e-05),
+    (-14, -9.586634919795525e-05),
+    (-13, -0.00019171780044861822),
+    (-12, -0.00038337602195953065),
+    (-11, -0.0007665138309302566),
+    (-10, -0.0015320756312072416),
+    (-9, -0.003060349697535408),
+    (-8, -0.00610554539533882),
+    (-7, -0.012150889662558858),
+    (-6, -0.024064243276303646),
+    (-5, -0.047203707321899144),
+    (-4, -0.0908994531856422),
+    (-3, -0.16912956214214966),
+    (-2, -0.29635851334255686),
+    (-1, -0.47279971743743016),
+    (0, -0.6666666666666666),
+    (1, -0.8264360024660358),
+    (2, -0.9245927572661413),
+    (3, -0.9715786292166702),
+    (4, -0.9903076670501034),
+    (5, -0.9969103901005736),
+    (6, -0.9990592035132977),
+    (7, -0.9997225580529813),
+    (8, -0.9999200676217979),
+    (9, -0.999977373097612),
+    (10, -0.999993682261752),
+    (11, -0.9999982553079502),
+    (12, -0.9999995225123121),
+    (13, -0.9999998702993881),
+    (14, -0.9999999649926731),
+    (15, -0.9999999906026247),
+    (16, -0.9999999974892703),
+    (17, -0.9999999993319711),
+    (18, -0.9999999998229061),
+    (19, -0.9999999999532049),
+    (20, -0.9999999999876709),
+    (21, -0.9999999999967601),
+    (22, -0.9999999999991506),
+    (23, -0.9999999999997778),
+    (24, -0.9999999999999419),
+    (25, -0.9999999999999849),
+    (26, -0.9999999999999961),
+    (27, -0.999999999999999),
+    (28, -0.9999999999999998),
+    (29, -0.9999999999999999),
+    (30, -1.0),
+    (31, -1.0),
+    (32, -1.0),
+    (33, -1.0),
+    (34, -1.0),
+    (35, -1.0),
+    (36, -1.0),
+    (37, -1.0),
+    (38, -1.0),
+    (39, -1.0),
+    (40, -1.0),
+];
+
+fn conic(weight: f64) -> NurbsCurve2 {
+    curve(
+        2,
+        uniform_clamped(2, 1),
+        &[(-1., 0.), (0., 1.), (1., 0.)],
+        &[1.0, weight, 1.0],
+    )
+}
+
+/// The same piece run the other way: points and weights reversed, so the
+/// curve is the same set of points and the area is the negation.
+fn conic_reversed(weight: f64) -> NurbsCurve2 {
+    curve(
+        2,
+        uniform_clamped(2, 1),
+        &[(1., 0.), (0., 1.), (-1., 0.)],
+        &[1.0, weight, 1.0],
+    )
+}
+
+/// Every weight ratio from 2^-40 to 2^40, one by one (spec 6): sound with a
+/// finite bound, never the wrong way round, decided for |k| <= 8, and an
+/// answer that is `Ok` all the way (a failure to answer would be a refusal
+/// that hides whether the bound held). Which of the extremes are refused
+/// depends on the subdivision cap; that is recorded in decisions.md.
+#[test]
+fn the_bound_holds_at_every_weight_ratio() {
+    for (k, oracle) in CONIC_SWEEP {
+        let w = pow2(k);
+        let along = area(&conic(w));
+        assert_sound(along, oracle, 0.0, &format!("w = 2^{k}"));
+        assert!(matches!(along.winding(), None | CW), "w = 2^{k}: {along:?}");
+        let back = area(&conic_reversed(w));
+        assert_sound(back, -oracle, 0.0, &format!("reversed, w = 2^{k}"));
+        assert!(
+            matches!(back.winding(), None | CCW),
+            "reversed 2^{k}: {back:?}"
+        );
+        if (-8..=8).contains(&k) {
+            assert_eq!(along.winding(), CW, "w = 2^{k}: {along:?}");
+            assert_eq!(back.winding(), CCW, "reversed, w = 2^{k}: {back:?}");
+        }
+    }
+}
+
+/// Far past any cap a bisection could have, a weight of 2^+-500 or 2^+-1000
+/// is refused (spec 4: past the depth the bound stays large) or fails with one
+/// of the two allowed errors; it is never judged anticlockwise, which would be
+/// the wrong way round for this curve.
+#[test]
+fn a_weight_far_past_the_cap_is_refused_and_never_misjudged() {
+    for k in [500, 1000, -500, -1000] {
+        let w = pow2(k);
+        assert!(
+            matches!(outcome(&conic(w)), Outcome::Refused | Outcome::Failed),
+            "w = 2^{k}: {:?}",
+            outcome(&conic(w))
+        );
+        assert!(
+            matches!(
+                outcome(&conic_reversed(w)),
+                Outcome::Refused | Outcome::Failed
+            ),
+            "reversed, w = 2^{k}"
+        );
+    }
+}
+
+/// The cap itself, found by bisection on the exponent: a weight `2^k` that is
+/// decided at `k = 8` and refused at `k = 500` has some `k*` between, and
+/// bisecting keeps `lo` decided and `hi` refused until they are 1e-9 apart.
+/// The two sides of the cap are then tested: at `lo` the clockwise sign is
+/// certified and the area is sound; at `hi` the answer is a refusal (or a
+/// failure), and when it is an area it is still sound, with a finite bound
+/// at least as large as `|value|`. Done on both sides (w > 1 and w < 1).
+///
+/// The test does not name the cap: how deep the subdivision goes is the
+/// implementer's choice (Q6), so the bisection finds it and the assertions
+/// are about what must hold on each side.
+#[test]
+fn the_weight_at_which_the_cap_bites_separates_decided_from_refused() {
+    for sign in [1.0, -1.0] {
+        let at = |k: f64| conic((sign * k).exp2());
+        assert!(
+            matches!(outcome(&at(8.0)), Outcome::Decided(Winding::Clockwise)),
+            "sign {sign}: not decided at 2^8"
+        );
+        assert!(
+            matches!(outcome(&at(500.0)), Outcome::Refused | Outcome::Failed),
+            "sign {sign}: not refused at 2^500"
+        );
+        let (mut lo, mut hi) = (8.0_f64, 500.0_f64);
+        while hi - lo > 1e-9 {
+            let mid = 0.5 * (lo + hi);
+            if matches!(outcome(&at(mid)), Outcome::Decided(_)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        assert!(lo >= 8.0 && hi < 500.0, "sign {sign}: the cap is at {lo}");
+
+        // One side: decided, clockwise, sound. The oracle for a non-integer
+        // exponent is not tabulated, so soundness here is against the area's
+        // own sign: |value| > bound is exactly what `winding` says, and the
+        // value must be negative and at most 1 in size (the conic's area is
+        // between -1 and 0 for every weight).
+        let below = area(&at(lo));
+        assert_eq!(below.winding(), CW, "sign {sign}: at {lo}: {below:?}");
+        assert!(below.value() <= 0.0 && below.value() >= -1.0 - below.bound());
+
+        // The other side: refused, or failed.
+        match at(hi).chord_area() {
+            Ok(above) => {
+                assert_eq!(above.winding(), None, "sign {sign}: at {hi}: {above:?}");
+                // The true area, between -1 and 0, is within the bound.
+                if above.value().is_finite() && above.bound().is_finite() {
+                    assert!(above.value() - above.bound() <= 0.0, "{above:?}");
+                    assert!(above.value() + above.bound() >= -1.0, "{above:?}");
+                }
+            }
+            Err(NurbsError::Overflow | NurbsError::WeightsTooFarApart) => {}
+            Err(other) => panic!("sign {sign}: {other:?}"),
+        }
+    }
+}
+
+/// Between the decided range and the cap, on a whole-number grid: the first
+/// refusal is final. Weights that are refused at some `k` stay refused for
+/// every larger `|k|` up to 2^500 (the bound grows with the integrand's
+/// derivatives, and the cap stops the subdivision at the same depth for all
+/// of them). If a future implementation decides again after refusing, this
+/// test names the first exponent that does, and the design should say why.
+#[test]
+fn once_refused_a_larger_weight_ratio_stays_refused() {
+    for sign in [1, -1] {
+        let mut refused_at = None;
+        for k in 0..=500 {
+            let o = outcome(&conic(pow2(sign * k)));
+            match (refused_at, o) {
+                (None, Outcome::Refused | Outcome::Failed) => refused_at = Some(k),
+                (Some(first), Outcome::Decided(_)) => {
+                    panic!("sign {sign}: refused at {first}, decided again at {k}")
+                }
+                _ => {}
+            }
+        }
+        assert!(refused_at.is_some(), "sign {sign}: never refused");
     }
 }
 
@@ -167,6 +460,51 @@ fn one_span_and_many_spans_agree() {
         );
         assert!(many.bound() < 1e-12, "{n} spans: bound {:e}", many.bound());
     }
+}
+
+/// A circle as `n` rational quadratic arcs, closed (first point = last): the
+/// area is the whole disc, pi, since a closed curve's chord is a point. The
+/// weights `cos(delta / 2)` and middle points at `1 / cos(delta / 2)` are
+/// rounded, so the stored curve is within about 1e-16 of the unit circle; the
+/// slack 1e-13 covers that and is far under pi. Four, eight and sixteen
+/// spans are each sound and decided anticlockwise.
+#[test]
+fn a_closed_circle_of_many_rational_spans_is_the_disc() {
+    for n in [4_usize, 8, 16] {
+        let delta = 2.0 * PI / n as f64;
+        let w = (delta / 2.0).cos();
+        let mut points = vec![(1.0, 0.0)];
+        let mut weights = vec![1.0];
+        for i in 0..n {
+            let (c, s) = (
+                ((i as f64 + 0.5) * delta).cos(),
+                ((i as f64 + 0.5) * delta).sin(),
+            );
+            points.push((c / w, s / w));
+            weights.push(w);
+            if i + 1 == n {
+                points.push((1.0, 0.0));
+            } else {
+                let a = (i + 1) as f64 * delta;
+                points.push((a.cos(), a.sin()));
+            }
+            weights.push(1.0);
+        }
+        let got = area(&curve(2, uniform_clamped_double(2, n), &points, &weights));
+        assert_sound(got, PI, 1e-13, &format!("{n} arcs"));
+        assert_eq!(got.winding(), CCW, "{n} arcs: {got:?}");
+    }
+}
+
+/// Clamped knots with every interior integer twice (a corner of the control
+/// polygon at each joint), on `[0, spans]`.
+fn uniform_clamped_double(degree: usize, spans: usize) -> Vec<f64> {
+    let mut knots = vec![0.0; degree + 1];
+    for i in 1..spans {
+        knots.extend([i as f64; 2]);
+    }
+    knots.extend(std::iter::repeat_n(spans as f64, degree + 1));
+    knots
 }
 
 // --- degree 1 and the largest degree -------------------------------------------
