@@ -17,6 +17,9 @@
 //!   on given knots that is nearest to the points. At each end, an
 //!   [`EndCondition`] can fix the position and any number of derivatives up
 //!   to the degree.
+//! - [`approximate_curve`] and [`approximate_curve_2d`] choose the knots too:
+//!   they add knots where the curve is worst until it is within a
+//!   [`FitTolerance`] of every point, or say what was reached.
 //!
 //! [`interpolate_control_points`] and [`least_squares_control_points`] do the
 //! same for rows of any number of coordinates, such as weighted points.
@@ -49,7 +52,29 @@
 //! assert!((p.x - 1.0).abs() < 1e-11 && (p.y - 4.0).abs() < 1e-11 && p.z.abs() < 1e-11);
 //! # Ok::<(), fit::FitError>(())
 //! ```
+//!
+//! ```
+//! use fit::{ApproximationLimits, EndCondition, FitTolerance, approximate_curve};
+//! use geometry::Point3;
+//!
+//! // Nine points on two sides of a triangle take one knot, at the corner.
+//! let t: Vec<f64> = (0..9).map(|i| i as f64 / 8.0).collect();
+//! let points: Vec<Point3> = t
+//!     .iter()
+//!     .map(|&x| Point3::new(x, (x - 0.5).abs(), 0.0))
+//!     .collect();
+//! let limits = ApproximationLimits {
+//!     tolerance: FitTolerance::new(1e-9)?,
+//!     max_interior_knots: 4,
+//! };
+//! let free = EndCondition::Free;
+//! let fit = approximate_curve(1, &t, &points, free, free, limits)?;
+//! assert_eq!(fit.curve.knots().as_slice(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
+//! assert!(fit.max_residual <= 1e-9);
+//! # Ok::<(), fit::FitError>(())
+//! ```
 
+mod approximation;
 mod error;
 mod interpolation;
 mod least_squares;
@@ -58,6 +83,10 @@ mod schoenberg_whitney;
 mod solver;
 mod tolerance;
 
+pub use approximation::{
+    ApproximationLimits, CurveApproximation, CurveApproximation2, RowApproximation, StopReason,
+    approximate_control_points, approximate_curve, approximate_curve_2d,
+};
 pub use error::FitError;
 pub use interpolation::{
     INTERPOLATION_RESIDUAL_MAX, interpolate_control_points, interpolate_curve,

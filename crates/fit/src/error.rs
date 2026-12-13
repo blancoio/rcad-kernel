@@ -1,3 +1,4 @@
+use crate::StopReason;
 use nurbs::NurbsError;
 use std::fmt;
 
@@ -90,6 +91,22 @@ pub enum FitError {
         residual: f64,
         limit: f64,
     },
+    /// The first and last parameter were equal, which leaves no domain.
+    EmptyDomain { parameter: f64 },
+    /// An approximation stopped for `reason` before every point was within
+    /// `tolerance`. The last fit it made had `interior_knots` interior knots,
+    /// and `achieved` is its largest residual.
+    ToleranceNotMet {
+        reason: StopReason,
+        achieved: f64,
+        tolerance: f64,
+        interior_knots: usize,
+    },
+    /// No curves were given to approximate.
+    NoCurves,
+    /// The parameters of curve `curve` do not start and end exactly where
+    /// those of the first curve do.
+    DomainMismatch { curve: usize },
 }
 
 impl From<NurbsError> for FitError {
@@ -182,6 +199,25 @@ impl fmt::Display for FitError {
             Self::SchoenbergWhitney { basis } => write!(
                 f,
                 "basis function {basis} has no parameter of its own inside its support"
+            ),
+            Self::EmptyDomain { parameter } => write!(
+                f,
+                "the first and last parameter are both {parameter}, which leaves no domain"
+            ),
+            Self::ToleranceNotMet {
+                reason,
+                achieved,
+                tolerance,
+                interior_knots,
+            } => write!(
+                f,
+                "with {interior_knots} interior knots the largest residual is {achieved}, \
+                 over the tolerance {tolerance}: {reason}"
+            ),
+            Self::NoCurves => write!(f, "no curves were given"),
+            Self::DomainMismatch { curve } => write!(
+                f,
+                "the parameters of curve {curve} do not start and end with those of the first"
             ),
             Self::PointCountMismatch { parameters, points } => {
                 write!(f, "{parameters} parameters do not match {points} points")

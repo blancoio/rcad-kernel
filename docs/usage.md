@@ -16,7 +16,7 @@ here and runs as a doctest of `step` instead.
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
-| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, both also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, all also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -452,8 +452,39 @@ assert_eq!(curve.point_at(1.0)?, points[4]);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-A derivative is with respect to the parameter, so its length matters. You choose
-the knots. There is no function yet that chooses them to meet a tolerance.
+A derivative is with respect to the parameter, so its length matters.
+
+`approximate_curve` chooses the knots too. It adds them one at a time, in the
+span of the worst point, until the curve is within a `FitTolerance` of every
+point. `approximate_curve_2d` does the same in a surface's `(u, v)`.
+
+```rust
+use fit::{ApproximationLimits, EndCondition, FitTolerance, approximate_curve};
+use geometry::Point3;
+
+// 41 points on half a circle of radius 10, with the angle as the parameter.
+let params: Vec<f64> = (0..=40)
+    .map(|i| f64::from(i) / 40.0 * std::f64::consts::PI)
+    .collect();
+let points: Vec<Point3> = params
+    .iter()
+    .map(|a| Point3::new(10.0 * a.cos(), 10.0 * a.sin(), 0.0))
+    .collect();
+let limits = ApproximationLimits {
+    tolerance: FitTolerance::new(1e-3)?,
+    max_interior_knots: 10,
+};
+let free = EndCondition::Free;
+let fit = approximate_curve(3, &params, &points, free, free, limits)?;
+assert!(fit.max_residual <= 1e-3);
+for (p, &t) in points.iter().zip(&params) {
+    assert!((fit.curve.point_at(t)? - *p).length() < 1.001e-3);
+}
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+If the tolerance cannot be met, the error is `FitError::ToleranceNotMet`, with
+the reason and the largest distance that was left.
 
 `least_squares_control_points` is the same fit for rows of any number of
 coordinates. The parts it is made of are public too. This uses them by hand for
@@ -511,7 +542,7 @@ for (p, &t) in points.iter().zip(&params) {
 
 `FitTolerance` is how far a fit may lie from its data. It is its own type, not
 `numeric::Tolerance`, since fitting closely and deciding that two points are
-one are different questions. Nothing uses it yet.
+one are different questions.
 
 ## Building a body
 
