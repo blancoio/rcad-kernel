@@ -1052,6 +1052,7 @@ Task P4-1, first half.
 - `AngleMap` is a small `Copy` type with both directions as methods, and `joins()` is public. Rejected: two free functions taking a range, which must check on each call that it is at most a turn, and `geometry` keeps that check private.
   Revisit: when G3 adds `from_ellipse`.
 - The map is only once differentiable at an interior join. The fit in P4-26a needs a break at each, and S7's bound on the second derivative must be taken arc by arc. No plan change is needed.
+
 ## PR #124 — 2026-12-13
 
 Task P4-1, second half.

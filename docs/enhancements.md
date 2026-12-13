@@ -293,7 +293,7 @@ walks with centripetal parameters and degree 2, 3 or 5, none was refused.
 
 **Options**
 
-1. **Fit by least squares** with fewer control points. Task 32 will choose them.
+1. **Fit by least squares** with fewer control points. `approximate_curve` (task 32) chooses them, but it fits to a tolerance and does not interpolate.
 2. **Refine the solution** once, with the residual in higher precision.
 
 **Source.** Task 31.
@@ -326,6 +326,10 @@ first. It stays banded.
   the model's `Tolerance`. A fit tolerance tighter than the model's linear
   tolerance cannot be told apart from coincidence and might be refused once
   fits build edges.
+- **Parameters near the smallest `f64`.** Ten parameters one subnormal step apart
+  (`i * 5e-324`) are refused with `Overflow`, because a basis value over so short
+  a span is not finite. The error is right but does not say that the span is the
+  cause.
 
 **Source.** Task 30.
 

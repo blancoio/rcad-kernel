@@ -368,3 +368,16 @@ fn arguments_are_checked_in_order() {
     let huge = plane(&[[-f64::MAX, 0.0], [f64::MAX, 0.0], [0.0, 0.0]]);
     assert_eq!(run(&[0.0, 0.5, 1.0], &huge), FitError::Overflow);
 }
+
+#[test]
+fn every_piece_of_an_interval_counts() {
+    // A polyline (0,0) (1,0) (2,5) (3,0) with knots inside the interval of the
+    // only chord. The first piece lies on the chord; the peak is in the second.
+    let polyline = curve2(
+        &[0.0, 0.0, 1.0, 2.0, 3.0, 3.0],
+        &[[0.0, 0.0], [1.0, 0.0], [2.0, 5.0], [3.0, 0.0]],
+        &[1.0; 4],
+    );
+    let rows = plane(&[[0.0, 0.0], [3.0, 0.0]]);
+    assert_eq!(curve_sag_bound_2d(&polyline, &[0.0, 3.0], &rows), Ok(5.0));
+}

@@ -350,3 +350,47 @@ fn a_curve_in_a_parameter_plane_works_the_same() {
     assert!(fine2.breaks().contains(&0.7));
     assert!(c2.insert_knot(3.0, 1).is_err());
 }
+
+/// Weights that are all the same need no scaling, however small: a blend of
+/// them is one of them.
+#[test]
+fn equal_subnormal_weights_stay_as_they_are() {
+    let c = curve(
+        2,
+        &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        &[[0.0; 3], [1.0; 3], [2.0; 3]],
+        &[SUB; 3],
+    );
+    for times in 1..=2 {
+        let fine = c.insert_knot(0.5, times).unwrap();
+        assert!(fine.weights().iter().all(|&w| w.to_bits() == SUB.to_bits()));
+    }
+}
+
+/// The share of the old point on the far side of the new knot is far below
+/// the smallest normal number, and still counts beside a weight that makes
+/// up for it.
+#[test]
+fn a_share_too_small_for_a_normal_number_still_counts_in_the_weight() {
+    let (low, high) = (-3.0f64, 1e-300f64);
+    let u = high.next_down();
+    // `u` is just under the end: the first point has a share of about 1e-316.
+    let (w0, w1) = (1e16, 1e-300);
+    let c = curve(1, &[low, low, high, high], &[[0.0; 3], [1.0; 3]], &[w0, w1]);
+    let fine = c.insert_knot(u, 1).unwrap();
+    let want = (w0 * (high - u) + w1 * (u - low)) / (high - low);
+    let got = fine.weights()[1];
+    assert!(((got - want) / want).abs() < 1e-14, "{got:e} {want:e}");
+}
+
+/// A share of a point that takes more digits than a subnormal weight has:
+/// the point moves by the share, whatever the weights are called.
+#[test]
+fn the_blend_of_points_does_not_depend_on_how_small_equal_weights_are() {
+    let w = 1e-322;
+    let c = curve(1, &[0.0, 0.0, 1.0, 1.0], &[[0.0; 3], [1.0; 3]], &[w, w]);
+    let fine = c.insert_knot(0.33, 1).unwrap();
+    assert_eq!(fine.weights(), [w; 3]);
+    let x = fine.control_points()[1].x;
+    assert!((x - 0.33).abs() < 1e-15, "{x}");
+}
