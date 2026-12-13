@@ -517,16 +517,23 @@ fn removing_the_top_of_a_box_leaves_one_open_boundary() {
     assert_eq!(counts(&body), [8, 12, 6, 6, 1, 0, 24, 0]);
     let top = block_face(&body, Side::Top);
     let corners = outer_points(&body, top);
-    let named = outer_cycle(&body, top)[0];
+    let old_loop = outer_cycle(&body, top);
+    let named = old_loop[0];
 
     let returned = body.remove_face(top).unwrap();
     assert_eq!(counts(&body), [8, 12, 5, 5, 1, 1, 20, 4]);
     assert_eq!(returned, named);
-    // The cycle is the old loop, in the same order.
+    // The cycle is the old loop, in the same order. `free_cycles` starts a
+    // cycle at its first halfedge in storage order, so turn it to start at
+    // the halfedge returned before comparing.
     let free = free_cycles(&body);
     assert_eq!(free.len(), 1);
-    assert_eq!(free[0], cycle(&body, returned));
-    let now: Vec<_> = free[0]
+    let mut walked = free[0].clone();
+    let start = walked.iter().position(|&h| h == returned).unwrap();
+    walked.rotate_left(start);
+    assert_eq!(walked, cycle(&body, returned));
+    assert_eq!(walked, old_loop);
+    let now: Vec<_> = walked
         .iter()
         .map(|&h| position(&body, origin(&body, h)))
         .collect();
@@ -946,35 +953,47 @@ fn size_does_not_matter_and_neither_does_the_length_of_a_loop() {
         tol(),
     )
     .unwrap();
-    for size in [t, 1.0, MAX_MM] {
-        for (placement, at_world) in [(world(), true), (far, false)] {
-            let mut body = checked(block([size; 3], &placement, tol()).unwrap());
-            let top = block_face(&body, Side::Top);
-            let before: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
-            body.remove_face(top).unwrap();
-            assert_eq!(counts(&body), [8, 12, 5, 5, 1, 1, 20, 4], "size {size}");
-            assert_eq!(body.validate(tol()), Ok(()), "size {size}");
-            let after: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
-            assert_eq!(after, before);
-            let cycles = free_cycles(&body);
-            let corners: Vec<_> = cycles[0]
-                .iter()
-                .map(|&h| position(&body, origin(&body, h)))
-                .collect();
-            assert_eq!(corners.len(), 4);
-            if at_world {
-                // Worked out by hand: at world() the block runs from 0 to size,
-                // so the four corners of the open boundary have z == size
-                // exactly. A number from the sizes, not from the body.
-                assert!(corners.iter().all(|p| p.z == size), "size {size}");
-            } else {
-                // Far away the coordinates are rounded once by the placement,
-                // so compare with the body's own top: still all four corners
-                // on one height, and every other vertex below it.
-                let top_z = corners[0].z;
-                assert!(corners.iter().all(|p| p.z == top_z), "size {size}");
-                assert_eq!(after.iter().filter(|p| p.z == top_z).count(), 4);
-            }
+    // test_bodies refuses an edge that rounding puts under the tolerance (its
+    // crate docs). At world() the sizes are exact, so the tolerance itself is
+    // the smallest size. Far away a corner is rounded to a step of one ulp of
+    // MAX_MM, so the smallest size kept at or above the tolerance there is
+    // one step more.
+    let step = MAX_MM.next_up() - MAX_MM;
+    let cases = [
+        (t, world(), true),
+        (t + step, far, false),
+        (1.0, world(), true),
+        (1.0, far, false),
+        (MAX_MM, world(), true),
+        (MAX_MM, far, false),
+    ];
+    for (size, placement, at_world) in cases {
+        let mut body = checked(block([size; 3], &placement, tol()).unwrap());
+        let top = block_face(&body, Side::Top);
+        let before: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
+        body.remove_face(top).unwrap();
+        assert_eq!(counts(&body), [8, 12, 5, 5, 1, 1, 20, 4], "size {size}");
+        assert_eq!(body.validate(tol()), Ok(()), "size {size}");
+        let after: Vec<_> = body.vertices().iter().map(|(_, v)| v.position()).collect();
+        assert_eq!(after, before);
+        let cycles = free_cycles(&body);
+        let corners: Vec<_> = cycles[0]
+            .iter()
+            .map(|&h| position(&body, origin(&body, h)))
+            .collect();
+        assert_eq!(corners.len(), 4);
+        if at_world {
+            // Worked out by hand: at world() the block runs from 0 to size,
+            // so the four corners of the open boundary have z == size
+            // exactly. A number from the sizes, not from the body.
+            assert!(corners.iter().all(|p| p.z == size), "size {size}");
+        } else {
+            // Far away the coordinates are rounded once by the placement,
+            // so compare with the body's own top: still all four corners
+            // on one height, and every other vertex below it.
+            let top_z = corners[0].z;
+            assert!(corners.iter().all(|p| p.z == top_z), "size {size}");
+            assert_eq!(after.iter().filter(|p| p.z == top_z).count(), 4);
         }
     }
     let (mut body, new, _) = polygon(1000);
