@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | 🚧 | NURBS curves with knot insertion and splitting, and curves fitted through or near points. Surfaces and fitting to a tolerance come next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (first task done) | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (started) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |

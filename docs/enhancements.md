@@ -51,11 +51,28 @@ format.
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
-None of these is done yet.
+B1 is done: a halfedge's type can hold no face, but nothing can make one yet.
+The rest is not done.
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
+
+### `kill_edge_vertex` on the face side of an open edge has no name of its own
+
+**Limit.** With a free twin, `kill_edge_vertex` on the face-side halfedge fails
+with `VertexHasOtherEdges` or `ClosedEdge`, which do not say that the edge is on
+an open boundary. `make_edge_vertex` at a face-side corner of such an edge works.
+Neither was designed for open boundaries.
+
+**When it matters.** When B3 adds operators on boundaries.
+
+**Options**
+
+1. **Decide in B3** whether those cases need names of their own. Recommended.
+2. **Keep the current errors.**
+
+**Source.** PR #PRNUM.
 
 ### Winding of mixed line and arc loops
 
