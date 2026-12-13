@@ -6,6 +6,7 @@
 //!   `== 0.0`, so `-0.0` is zero and the least float of either sign is not.
 //! - Which end of a ruling gives `u`: the end with the larger off-axis
 //!   length; `==` takes the start (`end > start` is the test for the end).
+//!   Its off-axis vector is turned half a turn where `r(v) < 0` there.
 //! - A ruling is on the axis iff `tolerance.is_zero(|w|)`, which is
 //!   `|w| < linear` (strict) at both ends; `|w| == linear` is off the axis.
 //!
@@ -59,7 +60,8 @@ fn world() -> Frame {
 }
 
 /// A cone with tan(half angle) = 3/4 whose rulings run along (3, 0, 4) / 5.
-/// Its radius and angle are not read, nor are its domains.
+/// Its radius and angle are read only for the sign of `r(v)`; its domains
+/// are not read.
 fn cone(f: Frame, radius: f64) -> Cone {
     Cone::new(
         f,
@@ -178,12 +180,20 @@ fn the_rise_is_tested_before_the_ends_are_evaluated() {
 // The ruling runs through the apex (the cone's origin, R = 0) along
 // (-3, 0, 4) / 5, which is (-0.6, 0, 0.8) in f64. The line's origin is the
 // apex, so it has no angle of its own; the angle comes from an end:
-//   t = -5 gives (3, 0, -4)    (0.6 * 5 rounds to 3 exactly), angle 0;
-//   t = +5 gives (-3, 0, 4),                                  angle pi.
-// Both ends are 3 from the axis: a tie, which takes the start (`end > start`
-// is the test for the end, not `>=`). Domain [-5, 5.next_up()] makes the end's
-// x -(3 + 2^-51), one float longer (`oracle`: 0.6 * 5.000000000000001 rounds
-// to 3.0000000000000004); [-(5.next_up()), 5] makes the start the longer.
+//   t = -5 gives (3, 0, -4)    (0.6 * 5 rounds to 3 exactly), on the lower
+//          nappe, where r(-4) = -3: the point at angle pi;
+//   t = +5 gives (-3, 0, 4), on the upper nappe, r(4) = 3: angle pi.
+// A ruling has one `u`, so both ends give pi. The code takes the end farther
+// from the axis, the start on a tie (`end > start` is the test for the end),
+// and turns its off-axis vector half a turn where `r(v) < 0` there. Each case
+// below picks a different end on a different nappe, so each checks that turn:
+//   the tie picks the start, on the lower nappe (turned);
+//   [-5, 5.next_up()] makes the end one float longer (`0.6 * 5.000000000000001`
+//   rounds to 3.0000000000000004): the end, on the upper nappe (not turned);
+//   [-(5.next_up()), 5] makes the start the longer: lower nappe (turned).
+// The same line run the other way swaps the nappes of start and end. Which
+// end is picked cannot change `u` on a ruling that lies on the cone; it
+// would only on a line off the cone, which the function does not take.
 // Each domain's end points are asserted first, so a different rounding shows
 // there.
 
@@ -200,10 +210,11 @@ fn on_a_tie_between_the_ends_the_start_gives_the_angle() {
     assert_eq!(l.evaluate(-5.0).unwrap(), Point3::new(3.0, 0.0, -4.0));
     assert_eq!(l.evaluate(5.0).unwrap(), Point3::new(-3.0, 0.0, 4.0));
     let found = line2(solve(&l, &k));
-    assert_eq!(found.origin(), Point2::new(0.0, 0.0));
+    // The start, on the lower nappe, turned half a turn.
+    assert_eq!(found.origin(), Point2::new(PI, 0.0));
     assert_eq!(found.velocity(), Vector2::new(0.0, 0.8));
 
-    // The same tie with the sides swapped: the start is at angle pi.
+    // The same tie run the other way: the start is on the upper nappe.
     let m = through_the_apex([3.0, 0.0, -4.0], range(-5.0, 5.0));
     assert_eq!(m.evaluate(-5.0).unwrap(), Point3::new(-3.0, 0.0, 4.0));
     let found = line2(solve(&m, &k));
@@ -215,24 +226,28 @@ fn on_a_tie_between_the_ends_the_start_gives_the_angle() {
 fn an_end_one_float_longer_than_the_start_gives_the_angle() {
     let k = cone(world(), 0.0);
     let t1 = 5.0_f64.next_up();
+    // The end, on the upper nappe, as it is.
     let l = through_the_apex([-3.0, 0.0, 4.0], range(-5.0, t1));
     assert_eq!(l.evaluate(t1).unwrap().x, -REACHED);
     assert_eq!(REACHED, 3.0_f64.next_up());
     assert_eq!(line2(solve(&l, &k)).origin(), Point2::new(PI, 0.0));
 
+    // The end, on the lower nappe, turned half a turn.
     let m = through_the_apex([3.0, 0.0, -4.0], range(-5.0, t1));
     assert_eq!(m.evaluate(t1).unwrap().x, REACHED);
-    assert_eq!(line2(solve(&m, &k)).origin(), Point2::new(0.0, 0.0));
+    assert!(m.evaluate(t1).unwrap().z < 0.0);
+    assert_eq!(line2(solve(&m, &k)).origin(), Point2::new(PI, 0.0));
 }
 
 #[test]
 fn a_start_one_float_longer_than_the_end_keeps_the_start() {
     let k = cone(world(), 0.0);
     let t0 = -(5.0_f64.next_up());
+    // The start, on the lower nappe, turned half a turn.
     let l = through_the_apex([-3.0, 0.0, 4.0], range(t0, 5.0));
     assert_eq!(l.evaluate(t0).unwrap().x, REACHED);
     assert_eq!(l.evaluate(5.0).unwrap().x, -3.0);
-    assert_eq!(line2(solve(&l, &k)).origin(), Point2::new(0.0, 0.0));
+    assert_eq!(line2(solve(&l, &k)).origin(), Point2::new(PI, 0.0));
 }
 
 // --- Row 7: on the axis, `|w| < linear` at both ends --------------------------------
