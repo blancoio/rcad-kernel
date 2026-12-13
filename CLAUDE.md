@@ -31,6 +31,11 @@
   the frozen commit (breaker agents on the phase's new code, the full suite
   in release, mutation checks) and open the PR from it. The freeze is a rule
   you keep, not a branch protection.
+  - Split the stress test into parallel shards: one agent per area or input
+    range (for example range boundaries, values at the threshold, random
+    sweeps, agreement between callers), each running its cases on every core
+    in a release build. One agent working through a million cases in turn is
+    the slowest part of the freeze.
   - Other work continues on side branches cut from the frozen commit. Their
     PRs into the development branch may open but stay unmerged; the `main`
     PR counts toward the three-PR limit.
