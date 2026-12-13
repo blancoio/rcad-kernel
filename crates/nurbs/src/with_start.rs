@@ -1,5 +1,6 @@
 //! Moving the start of a closed curve.
 
+use crate::crease::angle_of_units;
 use crate::join::{Joint, assemble, core2, core3, move_knots, moved};
 use crate::reverse::Pieces;
 use crate::shared::Core;
@@ -46,7 +47,7 @@ impl Closed<3> for Point3 {
         // Unit length first, so that tiny segments keep their direction.
         let start = start.normalized().map_err(|_| NurbsError::Overflow)?;
         let end = end.normalized().map_err(|_| NurbsError::Overflow)?;
-        let angle = end.cross(start).length().atan2(end.dot(start));
+        let angle = angle_of_units(end, start);
         if angle < tolerance.angular() {
             Ok(())
         } else {
