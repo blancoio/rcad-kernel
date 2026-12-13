@@ -143,6 +143,47 @@ orientation predicate for the corpus to exercise:
 
 ---
 
+## How phases 2 and 3 run
+
+At the owner's direction, for the alpha push:
+
+- **In parallel.** A task can start as soon as every task it depends on is
+  merged into the development branch with CI passing. Independent tasks run
+  at the same time, each in its own worktree and PR. The three-open-PR limit
+  still applies.
+- **Bundled.** Closely related tasks may go in one PR, as listed below. A
+  bundle checks each of its tasks' boxes.
+- **Broken on purpose.** After a bundle merges, a breaker pass attacks it
+  before anything that depends on it starts. The breaker works like a manual
+  QA tester trying to break the kernel through its public API:
+  - hostile and malformed input: NaN, infinities, subnormals, `f64::MAX`;
+  - empty, duplicate and coincident data;
+  - extreme scales, and values exactly at every documented threshold;
+  - degenerate geometry;
+  - long random sequences;
+  - records edited by hand;
+  - using the API in orders it doesn't expect.
+  It reports only what it can reproduce. Each finding becomes a fix with a
+  test, or a recorded limit, before dependent work starts. (This is about
+  kernel correctness, not security.)
+
+Bundles and the order they can start in. Bundles in the same wave can run in
+parallel:
+
+| Wave | Bundles | Needs |
+|---|---|---|
+| 1 | Phase 2: 15. Phase 3: 21 + 22, and 23 (owner input) | Phase 1 |
+| 2 | Phase 2: 16, then 17 + 18. Phase 3: 24 | 15; 21 |
+| 3 | Phase 2: 19, 20. Phase 3: 25 + 26, and 30 | 16, 18; 22, 24 |
+| 4 | Phase 3: 27 + 29, and 31 | 25; 25, 30 |
+| 5 | Phase 3: 28, and 32 | 23, 26, 27; 31 |
+| 6 | Phase 3: 33 | 27, 32 |
+
+Phase 3's waves can run alongside phase 2's only if the owner allows phase 3
+to start early.
+
+---
+
 ## Phase 2 — exact arithmetic
 
 Expanded at the end of phase 1 from design.md and what phase 1 found:
@@ -233,16 +274,211 @@ Not phase 2, noted so they aren't lost:
 
 ---
 
+## Phase 3 — NURBS and fitting
+
+Decomposed at the end of phase 1, at the owner's request, from
+[drafts/phase-3.md](drafts/phase-3.md) and eight research reports. Two notes
+on that:
+- This is earlier than the rule below allows, so re-check sizes and
+  dependencies against the code once phase 2 is done.
+- For the push to a working alpha, the owner has waived the 20-30 minute
+  review limit for now. These tasks are larger than phase 1's: each is still
+  one coherent change with its own tests.
+
+Every task names an oracle that shares no code with the implementation. Papers
+and books cited by the research were recalled from memory, not opened, so check
+each against the text before it is cited in decisions.md.
+
+Neither `nurbs` nor `fit` depends on `topology` or on phase 2. Whether phase 3
+may start before phase 2 finishes is the owner's call; by default it waits.
+
+### Groundwork in `geometry`
+
+- [ ] **21. Breaks and undefined normals.** _Decision._
+  - **Breaks.** Shapes are continuous, but splines may have breaks in a
+    derivative at knots. Add default trait methods for:
+    - derivatives from a chosen side;
+    - listing parameters where a shape is not twice differentiable.
+  - **Undefined normals.** One shared rule for when a surface normal is
+    undefined rather than poorly conditioned. Research showed that the angle
+    between `S_u` and `S_v` is useless for this: it stays 90° all the way into
+    a sphere's pole. So the rule is a magnitude test,
+    `|S_u × S_v| ≤ (tol / L) · max|S_u| · max|S_v|` over the face. On a 1 m
+    sphere it marks the pole region at `sin v ≤ 1e-8` and not at `1e-6`.
+  - **Curve tangents.** Where the derivative passes through zero, use
+    one-sided limits rather than reporting a missing tangent.
+  - Record the rejected alternative: an angle-based test.
+  _Depends on: phase 1._
+
+- [ ] **22. Shared shape checks that work for splines.**
+  The contract checks use a fixed finite-difference step (`1e-5`) and limit
+  (`1e-6`), which fail a correct spline at a knot where `C'''` jumps.
+  - Scale the step and the limit to the shape.
+  - Check each smooth piece separately, using task 21's break list.
+  - Move the checks to an unpublished test-support crate, so `nurbs` can use
+    them.
+  This changes existing tests: log it in test-changes.md and flag it.
+  _Depends on: 21._
+
+- [ ] **23. Where NURBS records live.** _Decision; owner input._
+  Records are a closed enum per trait in `geometry` (PR #33). A downstream
+  `nurbs` crate can't add a variant. The options:
+  - put the NURBS types in `geometry`, as a module rather than a crate;
+  - move the record enums to a crate above both;
+  - reopen PR #33's rejected open registry.
+  Expensive to reverse: saved data depends on it.
+  _Depends on: phase 1._
+
+### `nurbs`: curves
+
+- [ ] **24. Knot vectors, curves and evaluation.** _Decisions._
+  - **Crate and `KnotVector`:** validation, span lookup, multiplicity.
+  - **`NurbsCurve`:** construction, and de Boor evaluation of a point.
+  - **Basis-function values,** which fitting needs.
+  - **Decisions,** each recorded with the rejected alternative:
+    - control points and weights stored as a pair, not pre-multiplied;
+    - weights strictly positive; a negative weight takes a curve outside its
+      control points, which breaks bounding boxes;
+    - knots a flat list, compared exactly, never rescaled (a p-curve shares
+      its edge's parameter), with interior multiplicity at most the degree;
+    - clamped ends only, with other forms converted on input;
+    - degree at most 25, as OpenCascade allows;
+    - a bound on knot magnitude, since `MAX_ANGLE` covers angles only.
+  - **Oracles:**
+    - polynomials in closed form;
+    - the exact rational arc in drafts/phase-3.md. Its control points are
+      `(1,0)`, `(1, tan φ/2)`, `(cos φ, sin φ)` with weights `1, cos φ/2, 1`;
+      state them in the test.
+    - Basis functions sum to 1, and agree with de Boor.
+    - Each span lookup is tested at, just below and just above every knot.
+  _Depends on: 21._
+
+- [ ] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
+  - **Rational derivatives** by the quotient-rule recurrence, to the existing
+    cap of 16. Research measured order-2 errors of about 1e-13 or better with
+    weight ratios up to 1:1e4, and orders up to 16 stay near 1e-15 on the
+    arc. So no degree-based cap: rational derivatives never vanish.
+  - **`NurbsCurve2` for p-curves:** a separate public type over a private
+    shared core. Rejected: one generic public type, which would let a
+    parameter-space curve pass for a model-space one.
+  - **Oracles:** the closed-form arc derivatives to order 16, and the shared
+    checks from task 22.
+  _Depends on: 22, 24._
+
+- [ ] **26. Knot insertion, splitting and restriction.**
+  - Insert knots, with shape and derivatives unchanged.
+  - Split a curve, and restrict it to a sub-range by inserting knots:
+    trimming never adds a separate domain field.
+  - Convert unclamped input to clamped.
+  - **Oracle:** the pieces match the original at equal parameters.
+  _Depends on: 25._
+
+### `nurbs`: surfaces
+
+- [ ] **27. Surfaces: construction, evaluation, derivatives, normal.**
+  - `NurbsSurface` with separate degrees and knots in u and v, and
+    non-square control nets.
+  - Partial derivatives to the cap.
+  - The normal under task 21's rule, and `impl Surface`.
+  - **Oracles:**
+    - the product of two exact arcs, a rational biquadratic patch of a sphere
+      whose partials are products of closed forms;
+    - on that sphere, `S·S_u = 0` and `S_u·S_u + S·S_uu = 0`;
+    - a collapsed side, at the pole;
+    - the shared checks.
+  _Depends on: 25._
+
+- [ ] **28. Surface operations and records.**
+  - Curves at constant u or v.
+  - Surface knot insertion.
+  - Records and JSON for curves, p-curves and surfaces, as task 23 decides.
+  - **Oracles:**
+    - an isoparametric curve equals the surface along its line;
+    - shape is unchanged by insertion;
+    - knots, points and weights come back bit for bit.
+  _Depends on: 23, 26, 27._
+
+- [ ] **29. Measuring G2 across a boundary.**
+  The sampled maximum mismatch in normal curvature between two surfaces along
+  a shared boundary, from one-sided second derivatives. Phase 4's lofts need
+  it to prove G2.
+  - **Oracles:** two halves of one sphere match; a sphere against a cylinder
+    of the same radius mismatches by a known amount.
+  _Depends on: 27._
+
+### `fit`
+
+- [ ] **30. Crate, parameters and solver.** _Decisions._
+  - **`FitTolerance`,** its own type. Rejected: reusing `Tolerance`, since fit
+    error and coincidence are different concerns.
+  - **Parameterization:** a caller-chosen exponent `a` in `[0, 1]`, with
+    presets uniform (0), centripetal (½) and chord length (1). Default:
+    centripetal. In research on uneven spacing, chord length overshot the
+    data's extent by 424% and centripetal by 6%.
+  - **Banded least squares by Givens QR.** Rejected: normal equations. On
+    nearly singular data they gave 27% coefficient error without any flag;
+    QR gave about 1e-8.
+  - **Rank check:** `min|Rᵢᵢ| / max|Rᵢᵢ|`, an error below `1e-12`. Test just
+    above and below it, on matrices with known singular values.
+  - **Schoenberg-Whitney check,** by greedy earliest match, reporting the
+    failing basis function. Research found that "every span has data" is
+    neither necessary nor sufficient, while the greedy check matched a rank
+    test in every case.
+  _Depends on: 24._
+
+- [ ] **31. Curves through and near points.**
+  - A least-squares curve for given knots and parameters, in 2D and 3D.
+  - Interpolation.
+  - Prescribed end derivatives as vector constraints, reusable on control-point
+    rows for lofts.
+  - **Oracles:**
+    - a known spline is recovered from its own samples;
+    - interpolation passes through every point;
+    - end tangents and curvatures are exact.
+  _Depends on: 25, 30._
+
+- [ ] **32. Curve approximation to a tolerance, and shared knots.** _Decision._
+  - **Approximation:** insert a knot at the worst residual and solve again.
+    Stop at:
+    - the tolerance (success);
+    - a knot budget;
+    - when progress stalls;
+    - or a Schoenberg-Whitney failure.
+    A tolerance not met is an error, not a flag.
+  - **The error claim:** exact at data points, with a Bézier flatness bound
+    between them. Rejected: Dierckx's smoothing factor, a sum-of-squares
+    budget that can't promise a maximum error.
+  - **Several curves on shared knots,** for lofts.
+  - **Oracle:** the error is checked densely between points, in tests only.
+  _Depends on: 31._
+
+- [ ] **33. Surfaces from point grids, and the hard-input corpus.**
+  - A least-squares surface for given knots.
+  - Surface approximation to a tolerance.
+  - A corpus of hard inputs: uneven spacing, near-duplicates, near-cusps.
+    Each is recorded with its current answer, as in task 14b.
+  - **Oracle:** a known surface is recovered from its own samples.
+  _Depends on: 27, 32._
+
+### Deferred, with reasons
+- **To phase 4.** Degree elevation, knot removal, reversal, making loft
+  sections compatible, exact `Line`/`Circle` to NURBS, and corresponding
+  points across sections. Fitting takes its degree from the caller, so only
+  lofts need elevation. Research recommends elevation by Bézier
+  decomposition, then knot removal, which is easiest to review now that ends
+  are clamped.
+- **To phase 4, as owner decisions:**
+  - how a collapsed boundary is represented (drafts/phase-3.md Q2);
+  - whether faces are always split at creases (Q4).
+- **To phase 5.** Fitting a p-curve at its edge's parameter.
+
+---
+
 ## Later phases (not yet decomposed)
 
 Decompose only when the phase before it is done — sizing tasks accurately
 needs the code that precedes them to exist.
 
-- **Phase 3 — NURBS.** B-spline/NURBS curves and surfaces, knot machinery,
-  de Boor evaluation, `fit` crate for point-set approximation.
-  Planning brief: [drafts/phase-3.md](drafts/phase-3.md), a draft to be
-  expanded into tasks by a capable model (Opus-equivalent or better). Its
-  tasks are not approved until they are listed here.
 - **Phase 4 — construction operations.** Loft/skin, sweep, ruled surfaces.
   Lofted free-form surfaces as the validation case.
 - **Phase 5 — boolean operations.** Face-face intersection and
