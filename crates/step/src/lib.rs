@@ -1,12 +1,16 @@
 //! A writer for STEP Part 21 (ISO 10303-21) exchange files.
 //!
+//! [`export_body`] writes a [`topology::Body`] as an AP242 file. The rest is
+//! a writer for the Part 21 text it is made of.
+//!
 //! The writer checks every value as it is added, so building a file can fail
 //! but turning it into text cannot.
 //!
 //! [`write_ap242_header_and_context`] starts an AP242 file: the header, the
 //! product structure, and millimetre, radian and steradian units with a 3D
 //! representation context. It returns the [`Part21Writer`] and the ids that
-//! shape instances will refer to. This crate writes no shapes yet.
+//! shape instances will refer to. [`export_body`] uses it to write a whole
+//! body.
 //!
 //! ```
 //! use step::{Header, ProductSpec, write_ap242_header_and_context};
@@ -27,6 +31,8 @@
 
 mod context;
 mod error;
+mod export;
+mod shapes;
 mod text;
 mod value;
 mod writer;
@@ -35,7 +41,8 @@ pub use context::{
     AP242_APPLICATION_PROTOCOL_YEAR, AP242_ED4_OBJECT_ID, AP242_FILE_SCHEMA, AP242_SCHEMA_NAME,
     ContextIds, ProductSpec, context_uncertainty, write_ap242_header_and_context,
 };
-pub use error::StepError;
+pub use error::{ExportError, ShapeKind, StepError};
+pub use export::{ExportOptions, export_body};
 pub use text::{encode_real, encode_string};
 pub use value::{InstanceId, Value};
 pub use writer::{Header, Part21Writer};
