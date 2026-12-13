@@ -1456,3 +1456,12 @@ B2, rules.
 - No rule on whether `Vertex::outgoing` or `Edge::halfedge` refers to a free halfedge. Rejected: preferring a free one, so that boundary vertices are quick to find, which every operator would have to keep up with nothing needing it yet.
   Revisit: when B3 or B4 needs to find boundary vertices fast; add the preference in the operators. Cheap: no record changes.
 - No rule about geometry: where a free halfedge lies, or what a cycle bounds. Left to `validate()` (B4).
+
+## PR #181 — 2026-12-13
+
+P4-16 part 1, pointwise frames and the double-reflection step.
+- A frame along a path has `z` along the unit tangent and `x` along the rule's normal (Frenet N, the fixed direction made square to the tangent, the carried normal), so a profile lies in the frame's `xy` plane as an extrusion's profile lies across its direction. Rejected: `x` along the tangent.
+Revisit: if P4-17 or a caller wants the fixed direction as `y`; a swap of axes in `crates/construct/src/frames.rs`, cheap before P4-17 lands, breaking after.
+- New `FrameError`. Rejected: new variants on `ConstructError`, which every match on an extrusion's error would then have to handle.
+- Frenet's curvature vanishes when `|C''perp| L^2 / 2 <= tol.linear()` (L the domain length): the same form and side as the vanishing rule of `Curve::tangent_from`. Rejected: a curvature threshold in 1/mm, which is not scale-free.
+- The double-reflection step is implemented from Wang, Juttler, Zheng and Liu (2008), "Computation of rotation minimizing frames", ACM TOG 27(1), not from any implementation of it.
