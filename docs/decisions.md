@@ -514,3 +514,7 @@ Chose a writer that refuses a reference to an id it hasn't written. Rejected all
 
 ## PR #68 — 2026-12-12
 - Phases 4 and 5 are planned early, as drafts in docs/drafts/ and not as plan.md tasks, at the owner's request. Rejected: adding the tasks to plan.md now, which plan.md's own rule (decompose a phase only once the one before is done) and its protected status both rule out without approval.
+
+## PR #70 — 2026-12-12
+- Before a phase PR into `main`, the development branch freezes and the frozen commit is stress-tested; other work waits on side branches. Rejected: branch protection on the development branch, which the owner judged unnecessary for a rule agents follow, and leaving dev open, where the `main` PR's contents would shift under review.
+- AGENTS.md only points to CLAUDE.md. Rejected: duplicating the rules, which would drift.
