@@ -493,10 +493,15 @@ impl Body {
         // exact, where the sign of the polygon's area summed in `f64` is
         // not: the sum rounds, and a thin sliver is lost in it.
         let n = corners.len();
+        // `+ 0.0` turns -0.0 into 0.0: `total_cmp` sorts -0.0 below 0.0, which
+        // could pick a collinear corner at the same height.
+        let key = |x: f64| x + 0.0;
         let lowest = (0..n)
             .min_by(|&i, &j| {
                 let (a, b) = (corners[i], corners[j]);
-                a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
+                key(a[1])
+                    .total_cmp(&key(b[1]))
+                    .then(key(a[0]).total_cmp(&key(b[0])))
             })
             .unwrap_or(0);
         let corner = corners[lowest];

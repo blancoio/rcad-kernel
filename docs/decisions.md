@@ -600,6 +600,11 @@ Task 20, part 2.
 - A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
   Revisit: mixed line and arc loops, as in part 1.
 
+## PR #75 — 2026-12-12
+- Phase 2 stress-test fixes. The winding check chose a loop's lowest corner with `total_cmp`, which sorts -0.0 below 0.0, so a collinear corner with v = -0.0 could be taken and a valid loop reported as `DegenerateLoop`. The comparison now adds 0.0 first, which turns -0.0 into 0.0. Rejected: `partial_cmp`, which needs a fallback for NaN that `total_cmp` already gives.
+- The filter-margin tests use cases found by searching against exact rationals with the filter's own expression. Rejected: the earlier search's rearranged determinant, whose rounding differs from the code's and caught nothing.
+Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once where p-curves are evaluated instead of at each comparison.
+
 ## PR #74 — 2026-12-12
 - CI tests on Linux, macOS, Windows and 32-bit Linux, and builds the libraries for wasm32, aarch64 Linux and iOS/iPadOS (aarch64-apple-ios). Rejected: waiting until an FFI crate exists, since platform bugs (64-bit `usize` assumptions, software `mul_add` without FMA, CRLF checkouts) are cheaper to catch while the code is small.
 - `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.

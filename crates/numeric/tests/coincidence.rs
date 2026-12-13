@@ -275,3 +275,36 @@ fn subnormal_squares_are_not_trusted() {
     assert_eq!(coincident(gap, ORIGIN, tol(t)), Some(true));
     assert_eq!(coincident(ORIGIN, gap, tol(t)), Some(true));
 }
+
+/// Within a relative 1ε of tolerance², and on the wrong side in `f64`:
+/// exactly within, though `f64` says apart. Found by a search against exact
+/// rationals; they guard the size of the filter's margin, which 1ε would get
+/// wrong.
+#[test]
+fn the_filter_margin_is_wide_enough() {
+    let cases = [
+        (
+            [-0.583508650292488, -8.657533175884438, -2.4137812981948614],
+            [4.154163001849321, -9.260279106630364, -0.9335229898374557],
+            5.0,
+        ),
+        (
+            [
+                -7.290204400555847e-06,
+                5.868967500640783e-06,
+                -8.809826199699131e-06,
+            ],
+            [
+                -5.024594546933022e-06,
+                1.516656252600331e-05,
+                -5.907802985539541e-06,
+            ],
+            1e-5,
+        ),
+    ];
+    for (a, b, t) in cases {
+        assert!(oracle(a, b, t), "{a:?} {b:?}");
+        assert_eq!(coincident(a, b, tol(t)), Some(true), "{a:?} {b:?}");
+        assert_eq!(coincident(b, a, tol(t)), Some(true), "{a:?} {b:?}");
+    }
+}

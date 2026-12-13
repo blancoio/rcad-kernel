@@ -439,3 +439,79 @@ fn underflowing_products_do_not_fool_the_filter() {
     let d = [0.0, 0.0, 0.0];
     assert_eq!(orient3d(a, b, c, d), Some(Sign::Positive));
 }
+
+/// Nearly collinear triples whose `f64` determinant has the wrong sign by
+/// more than 1ε of the products' size, but less than the filter's 4ε bound.
+/// Found by a search against exact rationals; they guard the size of the
+/// filter's bound, which a margin of 1ε would get wrong.
+#[test]
+fn the_filter_bound_is_wide_enough() {
+    let cases = [
+        (
+            [-56.21149559961471, -47.543934007240864],
+            [27.617889964145903, -11.19867469714572],
+            [175.73412248320608, 53.01893637964113],
+        ),
+        (
+            [62509.285096993815, 45596.216120814],
+            [124873.83789140187, 95178.62793194194],
+            [-11689.045583965737, -13394.54101087922],
+        ),
+    ];
+    for (a, b, c) in cases {
+        // What plain f64 computes, to show the case is a real trap.
+        let naive = (a[0] - c[0]) * (b[1] - c[1]) - (a[1] - c[1]) * (b[0] - c[0]);
+        assert!(naive < 0.0, "{a:?} {b:?} {c:?}");
+        assert_eq!(orient2d(a, b, c), Some(Sign::Positive), "{a:?} {b:?} {c:?}");
+        assert_eq!(orient2d(b, a, c), Some(Sign::Negative), "{a:?} {b:?} {c:?}");
+    }
+}
+
+/// The 3D twin of the case above: `d` nearly in the plane of `a`, `b`, `c`,
+/// where `f64` rounding of the filter's own expression puts the determinant
+/// on the wrong side by more than 2ε of its permanent. Found by a search
+/// against exact rationals; they guard the size of the 8ε bound.
+#[test]
+fn the_3d_filter_bound_is_wide_enough() {
+    let cases = [
+        (
+            [
+                -0.03177840652619042,
+                -0.0388865960053803,
+                0.03726928086195096,
+            ],
+            [
+                -0.02686162763814716,
+                0.04347161633857949,
+                0.027586503489742814,
+            ],
+            [
+                0.051949166121196905,
+                0.05573835412385665,
+                -0.06228016312798841,
+            ],
+            [
+                0.004782121342554454,
+                0.05258266161757342,
+                -0.008705462965442681,
+            ],
+            Sign::Positive,
+        ),
+        (
+            [31.59444039099521, -28.638690375671153, 28.722262171313773],
+            [-24.600611366377237, -31.65319247150161, -10.406363443619036],
+            [-9.606231909199366, -6.394274675818416, 2.9705496417892903],
+            [-2.6423420156992368, -21.594565676719053, 5.949513584971905],
+            Sign::Negative,
+        ),
+    ];
+    let flip = |s: Sign| match s {
+        Sign::Positive => Sign::Negative,
+        Sign::Negative => Sign::Positive,
+        Sign::Zero => Sign::Zero,
+    };
+    for (a, b, c, d, side) in cases {
+        assert_eq!(orient3d(a, b, c, d), Some(side), "{d:?}");
+        assert_eq!(orient3d(b, a, c, d), Some(flip(side)), "{d:?}");
+    }
+}
