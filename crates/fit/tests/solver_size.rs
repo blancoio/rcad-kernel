@@ -27,11 +27,13 @@ fn a_shape_whose_size_overflows_is_an_error() {
 
 #[test]
 fn a_shape_that_fits_in_usize_but_cannot_be_allocated_is_an_error() {
-    // Written from `usize::BITS` so the sizes mean the same on 32-bit targets.
-    let big = 1usize << (usize::BITS - 5);
+    // Written from `usize::BITS` so every target refuses them for certain:
+    // each needs at least `2^(BITS-2)` f64s, past `isize::MAX` bytes, so the
+    // result never depends on how much memory the machine has.
+    let big = 1usize << (usize::BITS - 3);
     let (wide, deep) = (
         1usize << (usize::BITS / 2 + 8),
-        1usize << (usize::BITS / 2 - 12),
+        1usize << (usize::BITS / 2 - 10),
     );
     for (columns, bandwidth) in [(big, 1usize), (1, big), (wide, deep)] {
         assert_eq!(
