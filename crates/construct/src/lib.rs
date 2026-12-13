@@ -110,6 +110,8 @@ mod extrusion;
 mod frames;
 mod path_frames;
 mod profile;
+mod revolution;
+mod revolve;
 
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
@@ -117,3 +119,5 @@ pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
+pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
+pub use revolve::revolve_spline;
