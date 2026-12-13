@@ -1036,5 +1036,5 @@ changes the formula recorded for P4-2 and can move other knots by an ulp. (2)
 Keep the rule and let a caller that reverses twice keep the original curve
 instead of reversing back.
 
-**Source.** PR PRNUM, from the pre-freeze stress run.
+**Source.** PR 161, from the pre-freeze stress run.
 
