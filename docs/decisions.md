@@ -831,8 +831,14 @@ Edit (2026-12-12): derivatives now use the wide exponent too, and the 2^-969 lim
 
 Edit (2026-12-12): the wrong high-order derivatives are fixed in PR #99, not left as a limit.
 
+Edit (2026-12-12): a hole in a cylinder face is now tested (PR #100), since other systems' files have them whether or not an operation here makes them.
+
 ## PR #99 — 2026-12-12
 
 - Derivatives run on numbers with a separate exponent where the local weights are over 2^100 apart, or where `f64` overflows on the way. Rejected: keeping the 2^-969 limit, which let wrong answers through; refusing each order that underflows, which also refuses right ones; and wide numbers for every curve, which are slower for no gain.
   Revisit: if the switch at 2^-100 shows up in a profile; it is one constant in `nurbs/src/shared.rs`.
 - The derivative steps are written once over a private trait with two implementations, `f64` and `Wide`. Rejected: a second copy of the steps, as points have, since these are long and the copies could drift apart.
+
+## PR #100 — 2026-12-12
+
+- The test files are built from the golden cylinder by editing its text. Rejected: a new golden file, which would fix one position of the hole, where the risk is in how the position relates to the seam; and building the body with Euler operators and exporting it, which would test import only against our own exporter.
