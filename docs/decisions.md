@@ -517,7 +517,7 @@ Chose a writer that refuses a reference to an id it hasn't written. Rejected all
 
 ## PR #TBD — 2026-12-12
 
-Task 19, the audit of `f64` comparisons in `geometry` and `topology`. Task 15's line: orientation and vertex coincidence are exact; extent, parallel-axes, full-turn and vanishing-derivative checks are tolerant. Nothing needed to move. `orient2d` and `orient3d` have no caller in either crate yet (task 20 is the first), and the only coincidence decision, `Point3::coincides_with`, is already exact.
+Task 19, the audit of `f64` comparisons in `geometry` and `topology`. Task 15's line: orientation and vertex coincidence are exact; extent, parallel-axes, vanishing-derivative and undefined-normal checks are tolerant. Nothing needed to move. `orient2d` and `orient3d` have no caller in either crate yet (task 20 is the first), and the only coincidence decision, `Point3::coincides_with`, is already exact.
 
 **Exact predicate (3 sites that decide).**
 
