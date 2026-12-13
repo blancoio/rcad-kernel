@@ -502,7 +502,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 Runs alongside phases 2 and 3; see design.md's STEP section. Covers bodies
 made of lines, circles, planes and cylinders. Splines come after phase 3.
 
-- [ ] **34. `step` crate and Part 21 writer.** _Decisions._
+- [x] **34. `step` crate and Part 21 writer.** _Decisions._
   A Part 21 writer: header, data section, instance numbers, and the encoding
   of strings, reals, enumerations, lists and unset values. Writes the AP242
   header and the product, unit and uncertainty context, with no body yet.
