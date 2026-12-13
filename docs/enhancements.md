@@ -276,6 +276,30 @@ together if the rule ever changes.
 
 **Source.** PR #167, task G5.
 
+### Sphere: the normal at a pole of a very large sphere
+
+**Limit.** `Sphere::normal` is undefined where `radius * cos(v)` is at most
+the linear tolerance. `cos(pi/2)` is `6.1e-17` in `f64`, not zero, so at the
+default tolerance of `1e-5` mm the pole itself has a normal once the radius is
+above about `1.633e11` mm. Below that the pole is undefined, as it should be.
+Above it the normal there is whatever the rounded `cos` and `sin` give: the
+direction of the axis, which is right.
+
+**When it matters.** Only for a sphere of a hundred million metres or more,
+or a tolerance far below the default. No such shape is modelled. The answer
+there is right but not by the same rule as the rest of the pole's neighbours.
+
+**Options**
+
+1. **Leave it.** One rule everywhere; the pole's normal is the axis, which
+   is correct. Recommended.
+2. **A second rule for `v == +-pi/2`,** always undefined there. Matches what
+   a reader expects of a pole, at the cost of two rules for one condition.
+
+**Cost.** Option 2 is one line in `Sphere::normal` and one boundary test.
+
+**Source.** G6 part 2.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

@@ -1,6 +1,10 @@
+use crate::circle::unit_circle_derivative;
 use crate::parameter_range::check_extent;
-use crate::{Frame, GeometryError, ParameterRange};
+use crate::{
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+};
 use numeric::Tolerance;
+use std::any::Any;
 use std::f64::consts::FRAC_PI_2;
 
 /// A sphere, or a patch of one,
@@ -113,6 +117,19 @@ impl Sphere {
         self.v_domain.check(v)?;
         Ok(self.radius * v.cos())
     }
+
+    /// The unit vector from the axis towards the surface at `u`.
+    fn radial(&self, u: f64) -> Vector3 {
+        let (sin, cos) = u.sin_cos();
+        self.frame.x_axis() * cos + self.frame.y_axis() * sin
+    }
+
+    /// The unit vector from the centre to the surface at `(u, v)`, whether or
+    /// not it is in the domain.
+    fn direction_at(&self, u: f64, v: f64) -> Vector3 {
+        let (sin, cos) = v.sin_cos();
+        self.radial(u) * cos + self.frame.z_axis() * sin
+    }
 }
 
 /// The latitude of `range` nearest the equator: 0 if it holds the equator.
@@ -124,5 +141,66 @@ fn nearest_to_equator(range: ParameterRange) -> f64 {
         start
     } else {
         end
+    }
+}
+
+impl Surface for Sphere {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn u_domain(&self) -> ParameterRange {
+        self.u_domain
+    }
+
+    fn v_domain(&self) -> ParameterRange {
+        self.v_domain
+    }
+
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        self.u_domain.check(u)?;
+        self.v_domain.check(v)?;
+        (self.frame.origin() + self.direction_at(u, v) * self.radius).finite()
+    }
+
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        let point = self.evaluate(u, v)?;
+        let (x, y) = (self.frame.x_axis(), self.frame.y_axis());
+        // Each differentiation turns (cos, sin) a quarter turn, so the
+        // derivatives are the same expression with the components swapped.
+        // `v` carries `cos` and `sin` of the latitude's derivative, `u` those
+        // of the longitude's, which only the horizontal part depends on.
+        SurfaceDerivatives::from_fn(point, order, |i, j| {
+            let (c, s) = unit_circle_derivative(v, j);
+            let (cu, su) = unit_circle_derivative(u, i);
+            let horizontal = (x * cu + y * su) * c;
+            if i == 0 {
+                (horizontal + self.frame.z_axis() * s) * self.radius
+            } else {
+                horizontal * self.radius
+            }
+        })
+    }
+
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        self.u_domain.check(u)?;
+        let ring = self.ring_radius(v)?;
+        if ring <= self.linear {
+            return Err(GeometryError::UndefinedNormal { u, v });
+        }
+        Ok(self.direction_at(u, v))
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        let (o, r) = (self.frame.origin(), self.radius);
+        BoundingBox::from_corners(
+            Point3::new(o.x - r, o.y - r, o.z - r).finite()?,
+            Point3::new(o.x + r, o.y + r, o.z + r).finite()?,
+        )
     }
 }
