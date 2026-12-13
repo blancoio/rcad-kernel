@@ -1425,3 +1425,8 @@ P4-6 `tangent_mismatch`.
 - One function returns both numbers; rejected two functions, which would sample twice and could disagree.
 Revisit (undefined normals): if a consumer needs `compared` to mean the same for the gap and the angle; change `tangent_mismatch` in crates/geometry/src/tangent_mismatch.rs to count gap samples apart, and the tests that check `compared + skipped`. Cheap.
 Revisit (names): `tangent_mismatch` and `TangentMismatch` are provisional until the owner confirms them; renaming touches lib.rs, the module, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+
+
+## PR #175 — 2026-12-13
+
+P4-6, spline tests for `tangent_mismatch`. The spline sphere halves are exact rational quadratic patches, so the oracle is the closed-form sphere, not a fit; rejected fitted patches, whose own error would set the bound. Agreement with `find_surface_creases` uses a surface against itself across its creased knot line, so both measures see the same two one-sided normals.
