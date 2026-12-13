@@ -459,14 +459,40 @@ fn check_curve_breaks(c: &dyn Curve, pieces: &[ParameterRange], max_order: usize
 /// As [`check_curve`], also checking every mixed partial from both
 /// directions and the normal against `S_u × S_v`.
 pub fn check_surface(s: &dyn Surface, max_order: usize, box_looseness: f64) {
-    if let Some(fault) = surface_fault(s, max_order, box_looseness) {
-        panic!("{fault}");
-    }
+    check_surface_with_band(s, max_order, box_looseness, 0.0);
 }
 
 /// As [`check_surface`], returning the first fault instead of panicking.
 pub fn surface_fault(s: &dyn Surface, max_order: usize, box_looseness: f64) -> Option<String> {
-    try_surface(s, max_order, box_looseness).err()
+    surface_fault_with_band(s, max_order, box_looseness, 0.0)
+}
+
+/// As [`check_surface`], but a surface may call its normal undefined where
+/// `|S_u × S_v|` is at most `band * max(|S_u|, |S_v|)`, however far that is
+/// above [`ROUNDING`]. Exactly at the band is waived.
+///
+/// A surface whose cross product shrinks with its radius, such as a sphere
+/// near a pole or a cone near its apex, has `|S_u × S_v| = size * r`, so with
+/// `band` the linear tolerance the waiver is `r <= band`: the rule such a
+/// surface states for its undefined normal. A normal that is returned is
+/// still held to `S_u × S_v`, and an exactly zero cross product still
+/// requires an undefined normal. A negative or NaN `band` is 0, which is
+/// [`check_surface`].
+pub fn check_surface_with_band(s: &dyn Surface, max_order: usize, box_looseness: f64, band: f64) {
+    if let Some(fault) = surface_fault_with_band(s, max_order, box_looseness, band) {
+        panic!("{fault}");
+    }
+}
+
+/// As [`check_surface_with_band`], returning the first fault instead of
+/// panicking.
+pub fn surface_fault_with_band(
+    s: &dyn Surface,
+    max_order: usize,
+    box_looseness: f64,
+    band: f64,
+) -> Option<String> {
+    try_surface(s, max_order, box_looseness, band).err()
 }
 
 fn surface_value(
@@ -486,7 +512,7 @@ fn surface_value(
     }
 }
 
-fn try_surface(s: &dyn Surface, max_order: usize, box_looseness: f64) -> Check {
+fn try_surface(s: &dyn Surface, max_order: usize, box_looseness: f64, band: f64) -> Check {
     if max_order < 2 {
         return Err("the contract requires order 2".to_string());
     }
@@ -514,7 +540,7 @@ fn try_surface(s: &dyn Surface, max_order: usize, box_looseness: f64) -> Check {
                             return Err(format!("order {order} at ({u}, {v}): point differs"));
                         }
                     }
-                    check_normal(s, u, v)?;
+                    check_normal(s, u, v, band)?;
                 }
             }
             for &v in &vs {
@@ -625,8 +651,10 @@ fn check_surface_breaks(
 }
 
 /// The normal must be along `S_u × S_v`, and undefined where that is zero.
-/// Where it is only within rounding of zero, either answer is accepted.
-fn check_normal(s: &dyn Surface, u: f64, v: f64) -> Check {
+/// Where it is only within rounding of zero, either answer is accepted, and
+/// where `|S_u × S_v|` is within `band` of zero (see
+/// [`check_surface_with_band`]) it may be undefined.
+fn check_normal(s: &dyn Surface, u: f64, v: f64, band: f64) -> Check {
     let d = shape(s.derivatives(u, v, 1), || format!("normal at ({u}, {v})"))?;
     let (Some(su), Some(sv)) = (d.get(1, 0), d.get(0, 1)) else {
         return Err(format!("no first partials at ({u}, {v})"));
@@ -644,6 +672,8 @@ fn check_normal(s: &dyn Surface, u: f64, v: f64) -> Check {
         if !(normal.is_ok() || normal == undefined) {
             return Err(format!("normal at ({u}, {v}): {normal:?}"));
         }
+    } else if normal == undefined && cross.length() <= band_limit(band, su, sv) {
+        // Waived: the surface calls it undefined within its stated band.
     } else {
         let expected = cross * (1.0 / cross.length());
         let what = || format!("normal at ({u}, {v})");
@@ -653,6 +683,13 @@ fn check_normal(s: &dyn Surface, u: f64, v: f64) -> Check {
         }
     }
     Ok(())
+}
+
+/// `band * max(|S_u|, |S_v|)`, with a negative or NaN band taken as 0.
+fn band_limit(band: f64, su: Vector3, sv: Vector3) -> f64 {
+    // `band > 0.0` is false for NaN.
+    let band = if band > 0.0 { band } else { 0.0 };
+    band * su.length().max(sv.length())
 }
 
 #[cfg(test)]
