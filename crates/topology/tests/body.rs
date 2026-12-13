@@ -1,5 +1,5 @@
-//! Behavioural tests for `Body`. Until the Euler operators exist, an empty
-//! body is the only one that can be built from here.
+//! Behavioural tests for an empty `Body`. Bodies built with the Euler
+//! operators are tested in `euler.rs`, `box.rs` and `cylinder.rs`.
 
 use topology::{Body, IdSource};
 

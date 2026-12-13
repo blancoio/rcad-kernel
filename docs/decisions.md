@@ -16,6 +16,10 @@ the tool. Confirmed by installing `cargo-deny` locally and re-running
 `cargo deny check licenses` before and after: the `private.ignore` setting
 alone left all three crates failing as unlicensed.
 
+Edit (2026-12-12): This entry is not about PR #11, which added 2D curves and
+has its own entry below. It came with the repository's initial commit, before
+PRs were numbered here.
+
 ## PR #18 — 2026-09-14
 
 `Tolerance::is_parallel` treats antiparallel directions (angle within
@@ -33,6 +37,9 @@ data point yet for what a shared "typed kernel error" needs to represent —
 guessing its shape from one caller risks designing it around the wrong
 case. Revisit once `geometry` or `topology` need their own fallible
 constructors and a real common shape is visible.
+
+Edit (2026-12-12): Like the first PR #11 entry, this came with the initial commit
+and is not about this repository's PR #18.
 
 ## PR #3 — 2026-12-11
 
@@ -278,6 +285,9 @@ second, looser path past the constructors' checks.
 
 `serde` is an optional feature of `geometry`. Rejected: a required dependency,
 which every user of the kernel would build.
+
+Edit (2026-12-12): The date is in UTC. Entries from #34 on use the local date,
+2026-12-12, so they look older than this one though they came after it.
 
 ## PR #34 — 2026-12-12
 
