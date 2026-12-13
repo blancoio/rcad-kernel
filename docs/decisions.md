@@ -391,3 +391,20 @@ tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
 one axis, which is quadratic when vertices share that coordinate, and a
 k-d tree, which is more code for the same result at this size. Rejected: cells
 one tolerance wide, which rounding far from the origin can split.
+
+## PR #44 — 2026-12-12
+
+Angular domains must lie within ±2^13 rad, where an angle is stored to under
+1e-12 rad, so the full-turn check and the points it places stay well inside
+tolerance for a 1 km model. Rejected: an angular tolerance on the full-turn
+check, already rejected in PR #4. An exact length check is not ruled out, but
+a bound is needed for accuracy either way.
+
+Edit (2026-12-12): Prior art, from public docs and source browsing, not code.
+OpenCascade treats a circle as periodic with period 2π, wraps trimmed ranges
+back into one period with a caller's tolerance, and bounds magnitude only at
+its 1e100 "infinite" threshold. truck and fornjot do not check angular ranges
+at all. CGAL's circular kernel avoids angles by storing exact arc endpoints. None
+checks the length exactly. An exact check would differ from ours only by under
+1e-12 rad inside the bound, and TAU is itself 2.4e-16 off 2π, so we keep the
+bound and no exact check.

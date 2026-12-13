@@ -23,7 +23,7 @@ impl Circle {
     /// [`ParameterRange::FULL_TURN`] for all of it.
     ///
     /// Fails if `radius` is negative or not finite, `domain` is longer than a
-    /// full turn, or the radius or the arc's length is zero within
+    /// full turn or reaches past [`ParameterRange::MAX_ANGLE`], or the radius or the arc's length is zero within
     /// `tolerance`.
     pub fn new(
         frame: Frame,

@@ -31,7 +31,8 @@ impl Circle2 {
     /// length is the radius. `domain` need not contain 0.
     ///
     /// Fails if `centre` is not finite, `start` is zero or not finite, or
-    /// `domain` is longer than a full turn.
+    /// `domain` is longer than a full turn or reaches past
+    /// [`ParameterRange::MAX_ANGLE`](crate::ParameterRange::MAX_ANGLE).
     pub fn new(
         centre: Point2,
         start: Vector2,
