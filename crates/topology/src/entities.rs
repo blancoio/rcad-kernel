@@ -31,7 +31,6 @@ pub(crate) enum HalfEdgeSide {
         pcurve: Arc<dyn Curve2 + Send + Sync>,
     },
     /// Nothing: the halfedge is on an open boundary.
-    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make one so far"))]
     Free,
 }
 
