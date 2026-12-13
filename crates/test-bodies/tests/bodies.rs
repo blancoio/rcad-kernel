@@ -7,7 +7,10 @@ use geometry::{Frame, Point3, Vector3};
 use measure::{area_and_volume, largest_gap};
 use numeric::Tolerance;
 use std::f64::consts::PI;
-use test_bodies::{BodyError, MAX_MM, TestBody, block, cylinder, world};
+use test_bodies::{
+    BlindHole, BodyError, MAX_MM, TestBody, block, block_with_blind_hole, cylinder, half_cylinder,
+    world,
+};
 
 type Built = Result<TestBody, BodyError>;
 
@@ -131,6 +134,41 @@ fn a_cylinder_has_the_facts_worked_out_by_hand() {
     }
 }
 
+#[test]
+fn a_half_cylinder_has_the_facts_worked_out_by_hand() {
+    let expected = Expected {
+        counts: [4, 6, 4, 4, 0],
+        area: 10.0 * PI + 12.0, // π 2*3 round, 4*3 flat, two ends of 2π
+        volume: 6.0 * PI,
+    };
+    for (i, place) in placements().iter().enumerate() {
+        let built = half_cylinder(2.0, 3.0, place, tolerance());
+        check(&format!("half cylinder {i}"), built, &expected);
+    }
+}
+
+/// Off centre, so that x and y can't be exchanged.
+const HOLE: BlindHole = BlindHole {
+    centre: [6.0, 3.0],
+    radius: 2.0,
+    depth: 3.0,
+};
+
+#[test]
+fn a_block_with_a_blind_hole_has_the_facts_worked_out_by_hand() {
+    let expected = Expected {
+        // A block's 8, 12, 6 and 6. The hole adds two circles and a seam, with
+        // a vertex at each end; a wall and a floor; and a loop on the top.
+        counts: [10, 15, 8, 9, 0],
+        area: 340.0 + 12.0 * PI, // 2 (10*8 + 8*5 + 5*10), and 2π 2*3 of wall
+        volume: 400.0 - 12.0 * PI, // 4π * 3 less
+    };
+    for (i, place) in placements().iter().enumerate() {
+        let built = block_with_blind_hole([10.0, 8.0, 5.0], HOLE, place, tolerance());
+        check(&format!("block with a hole {i}"), built, &expected);
+    }
+}
+
 // Sizes a million and more apart.
 #[test]
 fn thin_and_large_bodies_have_their_area_and_volume() {
@@ -140,6 +178,8 @@ fn thin_and_large_bodies_have_their_area_and_volume() {
         block([thin, 1.0, MAX_MM], &world(), tolerance()),
         cylinder(MAX_MM, thin, &world(), tolerance()),
         cylinder(thin, MAX_MM, &world(), tolerance()),
+        half_cylinder(MAX_MM, thin, &world(), tolerance()),
+        half_cylinder(thin, MAX_MM, &world(), tolerance()),
     ];
     for (i, built) in built.into_iter().enumerate() {
         let TestBody { body, facts } = built.unwrap();
@@ -198,6 +238,52 @@ fn a_cylinder_is_where_its_placement_puts_it() {
     assert_positions(cylinder(2.0, 3.0, &turned(), tolerance()), &expected);
 }
 
+// The flat side is on local y = 0, and the curved one at local y > 0.
+#[test]
+fn a_half_cylinder_is_where_its_placement_puts_it() {
+    let build = || half_cylinder(2.0, 3.0, &turned(), tolerance());
+    let expected = [
+        [10.0, 18.0, 30.0],
+        [10.0, 18.0, 33.0],
+        [10.0, 22.0, 30.0],
+        [10.0, 22.0, 33.0],
+    ];
+    assert_positions(build(), &expected);
+
+    let body = build().unwrap().body;
+    let halfway: Vec<_> = body
+        .edges()
+        .iter()
+        .map(|(_, e)| e.curve())
+        .map(|c| c.evaluate(c.domain().start() + c.domain().length() / 2.0))
+        .map(|p| p.unwrap().x)
+        .collect();
+    // The two arcs go 2 mm towards local +y, which is model -x.
+    let arcs = halfway.iter().filter(|&&x| (x - 8.0).abs() < 1e-14).count();
+    let straight = halfway.iter().filter(|&&x| (x - 10.0).abs() < 1e-14);
+    assert_eq!((arcs, straight.count()), (2, 4), "{halfway:?}");
+}
+
+// The hole is drilled down from the top, with its seam on its local +x side.
+#[test]
+fn a_blind_hole_is_where_it_is_asked_for() {
+    let built = block_with_blind_hole([10.0, 8.0, 5.0], HOLE, &turned(), tolerance());
+    let expected = [
+        [2.0, 20.0, 30.0],
+        [2.0, 20.0, 35.0],
+        [2.0, 30.0, 30.0],
+        [2.0, 30.0, 35.0],
+        // Local (6 + 2, 3), from the floor at 5 - 3 to the top.
+        [7.0, 28.0, 32.0],
+        [7.0, 28.0, 35.0],
+        [10.0, 20.0, 30.0],
+        [10.0, 20.0, 35.0],
+        [10.0, 30.0, 30.0],
+        [10.0, 30.0, 35.0],
+    ];
+    assert_positions(built, &expected);
+}
+
 /// Whether the builder refused a size, rather than anything else.
 fn refused(built: Built) -> bool {
     match built {
@@ -233,6 +319,29 @@ fn a_refused_size_is_named_with_its_value() {
     assert_eq!(found, ("radius", -2.0));
     let found = refused_size(cylinder(1.0, -2.0, &world(), tolerance()));
     assert_eq!(found, ("height", -2.0));
+    let found = refused_size(half_cylinder(-2.0, 1.0, &world(), tolerance()));
+    assert_eq!(found, ("radius", -2.0));
+    let found = refused_size(half_cylinder(1.0, -2.0, &world(), tolerance()));
+    assert_eq!(found, ("height", -2.0));
+
+    // In a 10 x 8 x 5 block, each hole is wrong in one way.
+    for (centre, radius, depth, expected) in [
+        ([5.0, 4.0], -2.0, 3.0, ("radius of the hole", -2.0)),
+        ([5.0, 4.0], 2.0, -3.0, ("depth of the hole", -3.0)),
+        ([1.0, 4.0], 2.0, 3.0, ("wall at x = 0", -1.0)),
+        ([9.0, 4.0], 2.0, 3.0, ("wall at the far x", -1.0)),
+        ([5.0, 1.0], 2.0, 3.0, ("wall at y = 0", -1.0)),
+        ([5.0, 7.0], 2.0, 3.0, ("wall at the far y", -1.0)),
+        ([5.0, 4.0], 2.0, 6.0, ("floor under the hole", -1.0)),
+    ] {
+        let hole = BlindHole {
+            centre,
+            radius,
+            depth,
+        };
+        let built = block_with_blind_hole([10.0, 8.0, 5.0], hole, &world(), tolerance());
+        assert_eq!(refused_size(built), expected);
+    }
 
     let text = BodyError::Size {
         what: "radius",
@@ -258,6 +367,8 @@ fn a_builder_uses_the_tolerance_it_is_given() {
     check_tolerance("block", |s, t| block([1.0, s, 1.0], &world(), t));
     check_tolerance("radius", |s, t| cylinder(s, 1.0, &world(), t));
     check_tolerance("height", |s, t| cylinder(1.0, s, &world(), t));
+    check_tolerance("half radius", |s, t| half_cylinder(s, 1.0, &world(), t));
+    check_tolerance("half height", |s, t| half_cylinder(1.0, s, &world(), t));
 }
 
 // Every other test of the limit is written in terms of the constant.
@@ -311,6 +422,74 @@ fn a_cylinder_takes_sizes_from_the_tolerance_to_the_largest_model() {
 }
 
 #[test]
+fn a_half_cylinder_takes_sizes_from_the_tolerance_to_the_largest_model() {
+    check_size_limits("radius", |r| half_cylinder(r, 1.0, &world(), tolerance()));
+    check_size_limits("height", |h| half_cylinder(1.0, h, &world(), tolerance()));
+}
+
+// With a tolerance that is a power of two, every size below is exact, and so
+// is what the hole leaves of the block.
+#[test]
+fn a_blind_hole_leaves_at_least_the_tolerance_all_round() {
+    let step = 2.0_f64.powi(-16);
+    let finer = step / 1024.0;
+    let t = Tolerance::new(step, tolerance().angular()).unwrap();
+    // From the hole's axis to each side of the block, and from its floor down.
+    let build = |west: f64, east: f64, south: f64, north: f64, floor: f64| {
+        let size = [west + east, south + north, 2.0 + floor];
+        let hole = BlindHole {
+            centre: [west, south],
+            radius: 1.0,
+            depth: 2.0,
+        };
+        block_with_blind_hole(size, hole, &world(), t)
+    };
+    for which in 0..5 {
+        let with = |thickness: f64| {
+            let mut left = [1.0; 5];
+            left[which] = thickness;
+            let [w, e, s, n, floor] = left;
+            build(1.0 + w, 1.0 + e, 1.0 + s, 1.0 + n, floor)
+        };
+        for good in [step, step + finer] {
+            let built = with(good).unwrap_or_else(|e| panic!("{which}: {e}"));
+            assert_eq!(built.body.validate(t), Ok(()), "{which}");
+            let (area, volume) = area_and_volume(&built.body);
+            assert!((area / built.facts.area - 1.0).abs() < 1e-12);
+            assert!((volume / built.facts.volume - 1.0).abs() < 1e-12);
+        }
+        for bad in [step - finer, 0.0, -0.5] {
+            assert!(refused(with(bad)), "{which}: {bad:e}");
+        }
+    }
+}
+
+#[test]
+fn a_blind_hole_has_the_size_limits_of_a_cylinder() {
+    let least = tolerance().linear();
+    let build = |radius: f64, depth: f64, x: f64| {
+        let hole = BlindHole {
+            centre: [x, 4.0],
+            radius,
+            depth,
+        };
+        block_with_blind_hole([10.0, 8.0, 5.0], hole, &world(), tolerance())
+    };
+    for good in [least, least.next_up()] {
+        assert!(!refused(build(good, 1.0, 5.0)), "radius {good:e}");
+    }
+    // At a coordinate of 5 a depth is rounded, so this is not `least` itself.
+    assert!(!refused(build(1.0, least * 1.001, 5.0)));
+    for bad in [least.next_down(), 0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(refused(build(bad, 1.0, 5.0)), "radius {bad:e}");
+        assert!(refused(build(1.0, bad, 5.0)), "depth {bad:e}");
+    }
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(refused(build(1.0, 1.0, bad)), "centre {bad:e}");
+    }
+}
+
+#[test]
 fn a_placement_can_be_as_far_as_the_largest_model_and_no_further() {
     for axis in 0..3 {
         for sign in [1.0, -1.0] {
@@ -321,6 +500,8 @@ fn a_placement_can_be_as_far_as_the_largest_model_and_no_further() {
                 [
                     block([1.0; 3], &place, tolerance()),
                     cylinder(1.0, 1.0, &place, tolerance()),
+                    half_cylinder(1.0, 1.0, &place, tolerance()),
+                    block_with_blind_hole([10.0, 8.0, 5.0], HOLE, &place, tolerance()),
                 ]
             };
             for good in [MAX_MM.next_down(), MAX_MM] {
@@ -349,6 +530,7 @@ fn a_rotated_body_at_the_tolerance_is_valid_or_refused() {
         for built in [
             block([1.0, least, 2.0], &place, tolerance()),
             cylinder(1.0, least, &place, tolerance()),
+            half_cylinder(1.0, least, &place, tolerance()),
         ] {
             match built {
                 Ok(built) => {

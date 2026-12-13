@@ -22,13 +22,17 @@
 //! Rounding can put an end of a p-curve a few ulps outside its surface's domain,
 //! so clamp to the domain before evaluating a surface at a point of a p-curve.
 
+mod blind_hole;
 mod block;
 mod cylinder;
+mod half_cylinder;
 mod place;
 mod prism;
 
+pub use blind_hole::{BlindHole, block_with_blind_hole};
 pub use block::block;
 pub use cylinder::cylinder;
+pub use half_cylinder::half_cylinder;
 
 use geometry::{Frame, GeometryError, Point3, Vector3};
 use numeric::Tolerance;

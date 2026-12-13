@@ -813,7 +813,7 @@ The code has one `Tolerance` passed in by the caller, and
     changes sign; inverting twice gives the same record, bit for bit.
   _Depends on: B2._
 
-- [ ] **S2. Bodies for tests.** _Decision._
+- [x] **S2. Bodies for tests.** _Decision._
   - An unpublished crate, as `shape-checks` is, that builds a box, a cylinder,
     a block with a hole, half a cylinder and, once B4 is in, a sheet, from sizes
     and a placement. G5, G6 and G7 add a frustum, a sphere and a torus.

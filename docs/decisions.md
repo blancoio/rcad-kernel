@@ -957,3 +957,14 @@ The owner accepted the recommendations for the features phase and phases 6 and 7
   Revisit: if the CPU proves too slow for display.
 - **Mesh tolerance** has no default. Rejected: picking one now, which is hard to change later.
 - **STL** is an error when `f32` would move a point by more than the limit. Rejected: only reporting it.
+
+## PR #115 — 2026-12-13
+
+Task S2, with PR #114.
+- Test bodies have their own crate, `test-bodies`; the owner approved the name. Rejected: a feature of `topology`, which would be public and become a second modelling API; and copies in `examples/shared/`.
+- A placement is a `Frame`. Rejected: a type of our own, which rigid transforms (G1) would replace.
+- Each builder takes a tolerance. Rejected: always the default one, which makes exact tests at the limits impossible.
+- Sizes go up to 1e6 mm. Rejected: no upper limit, since the closed-form facts stop being true of the rounded body.
+- The hole is blind. Rejected: loading a body of genus 1 from a record, since these bodies are built with Euler operators only.
+  Revisit: when P4-20 adds the genus operator.
+- `topology` uses the crate in its tests, and the crate depends on `topology`. Cargo allows this cycle, as it does for `shape-checks`.

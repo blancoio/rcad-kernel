@@ -31,10 +31,10 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 1 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 2 of 35 tasks done. The
   empty `kernel` crate is in place, where operations on whole bodies will go.
-  The test-support crate `test-bodies` (S2, in progress) builds a block and a
-  cylinder with their counts, area and volume
+  The test-support crate `test-bodies` (S2) builds a block, a block with a
+  blind hole, a cylinder and half a cylinder, with their counts, area and volume
 - [ ] Phase 4, construction operations: groundwork started, in the shared
   tracks and phase 3. No operation is written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
@@ -45,7 +45,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 969 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 976 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
