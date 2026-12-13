@@ -398,7 +398,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### `nurbs`: surfaces
 
-- [ ] **27. Surfaces: construction, evaluation, derivatives, normal.**
+- [x] **27. Surfaces: construction, evaluation, derivatives, normal.**
   - `NurbsSurface` with separate degrees and knots in u and v, and
     non-square control nets.
   - Partial derivatives to the cap.
