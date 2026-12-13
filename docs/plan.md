@@ -611,7 +611,7 @@ with boundaries, where `B` is the number of boundary cycles.
     pass, two fail.
   _Depends on: B1._
 
-- [ ] **B3. Operators that remove and add a face at a boundary.** _Decision._
+- [x] **B3. Operators that remove and add a face at a boundary.** _Decision._
   - `remove_face`: the face goes, and its outer loop becomes a boundary cycle.
     `F−1, L−1, B+1`.
   - `cap_boundary`: the inverse. It takes the new face's geometry and one

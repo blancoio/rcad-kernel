@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 6 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -54,13 +54,14 @@ stands is in [usage.md](usage.md).
   B1 lets a halfedge have no face. B2 lets a record hold a free halfedge, and
   `validate_structure()` checks the rules for one: a closed cycle, a twin on a
   face, at most one at a vertex, and each cycle counted in the Euler-Poincaré
-  formula. B3 is under way: `remove_face` takes a face away and leaves its
-  outer loop as a boundary of free halfedges, refusing, with the body as it
-  was, a face with a hole, the only face of a shell, an edge that would be left
-  with no face, and two free halfedges at one vertex. `cap_boundary` is its
-  inverse: it puts a face, with its surface and p-curves, on a boundary cycle.
-  The Euler operators
-  refuse a corner or halfedge on a boundary with `FreeHalfEdge`. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now shared with `Ellipse`,
+  formula. B3 adds the operators that make one: `remove_face` takes a face
+  away and leaves its outer loop as a boundary of free halfedges, refusing,
+  with the body as it was, a face with a hole, the only face of a shell, an
+  edge that would be left with no face, and two free halfedges at one vertex.
+  `cap_boundary` is its inverse: it puts a face, with its surface and
+  p-curves, on a boundary cycle. `remove_faces` takes a set of faces, with
+  what only they used, and splits a shell that falls apart. The Euler
+  operators refuse a corner or halfedge on a boundary with `FreeHalfEdge`. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its parameter,
   with its record. STEP export refuses it by name (`ExportError::Unsupported`)
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
@@ -104,7 +105,8 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
-- `topology`: `Body::remove_face` and `Body::cap_boundary` are new.
+- `topology`: `Body::remove_face`, `Body::cap_boundary` and
+  `Body::remove_faces` are new.
   `TopologyError` (non-exhaustive) gains `LoopHasNoEdges`, `OnlyFaceOfShell`,
   `EdgeWouldBeWire`, `PinchedBoundary` and `NotFreeHalfEdge`. Nothing else
   changed.
