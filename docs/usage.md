@@ -422,6 +422,37 @@ assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Raising the degree
+
+`elevate_degree()` gives the same curve with the degree one higher, and a
+`DegreeElevation` with a bound on the change. Each distinct interior knot is
+there once more, so the continuity is kept, and the domain, the end points and
+the end weights are kept exactly. It fails with `InvalidDegree` if the new
+degree would be above `MAX_DEGREE`, with `WeightsTooFarApart` if the weights
+span too wide a range, and with `ElevationFailed` if rounding stops an added
+copy of a knot from coming out again. The route splits the curve into Bezier
+pieces, raises each and takes the added knots out again, so the bound grows
+with the degree and the number of interior knots: about 1e-4 of the curve's
+size at degree 8 with 10 knots, and large, or `ElevationFailed` with uneven
+weights, at degree 12 and above with several knots. Read the bound, and raise
+by one degree at a time, adding the bounds.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let polyline = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let (quadratic, elevation) = polyline.elevate_degree()?;
+assert_eq!(quadratic.knots().degree(), 2);
+assert!(elevation.bound < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ### Creases
 
 `find_creases(&curve, crease_angle, tolerance)` lists the breaks of a curve,
