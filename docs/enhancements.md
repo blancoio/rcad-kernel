@@ -324,7 +324,7 @@ first. It stays banded.
 1. **Leave it.** The caller fits each set alone to find it. Recommended.
 2. **A wrapper error holding the set's index and the error,** at the cost of a larger error type that is no longer `Copy`.
 
-**Source.** PR #PRNUM.
+**Source.** PR #132.
 
 ## NURBS
 

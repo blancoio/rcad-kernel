@@ -1134,3 +1134,14 @@ Task 32, second part: the bound between points.
 - The bound is the largest distance from a chord to the control points of the curve's Bezier pieces, found from blossoms by the de Boor triangle (Ramshaw, "Blossoms are polar forms", 1989; The NURBS Book, ch. 5), with weights as a weighted mean at each step. Rejected: the B-spline control polygon of the span, which is looser and mixes in data far from the interval; inserting knots in a copy of the curve until each piece is Bezier (`insert_knot`), which copies the curve for every insertion and can fail on weights far apart; and dense sampling, which is not a bound.
 - Points at one parameter are replaced by their mean. Rejected: a chord for each of them, which has no meaning where the curve takes one value.
 - The generic core is private and the two public functions are one for each point type. Rejected: a public function on rows, since no caller has rows for it and it needs the weights.
+
+## PR #132 — 2026-12-13
+
+Task 32, last part: shared knots.
+- Sets keep their own parameters, point counts and ends, and share the knot vector; only the first and last parameters must agree, exactly. Rejected: one parameter list for all sets, since a loft's sections are not sampled at equal parameters; and the caller choosing the knots, which is what task 32 is for.
+  Revisit: if lofts need the sets' domains to differ by rounding.
+- The worst row is sought over all sets (ties: lowest set, then lowest row), and the budget counts a shared knot once. Knots may go to a parameter of any set. Rejected: fitting each set alone and merging the knot vectors, which gives more knots than the worst set needs and no single budget.
+- A set that cannot determine a control point for a shared knot stops the whole fit with `SchoenbergWhitney`. Rejected: dropping the knot for that set, which breaks one knot vector for all.
+- The starting knots are enough for the set whose end conditions need the most. Rejected: the first set's need, which fails for a later set.
+- Faults inside one set carry no set index, except `DomainMismatch`. Rejected: a wrapper error with the index, which makes `FitError` larger and no longer `Copy`.
+  Revisit: if loft callers cannot find the faulty set; fitting each set alone finds it.
