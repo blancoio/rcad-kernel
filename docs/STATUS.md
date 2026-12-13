@@ -23,7 +23,9 @@ stands is in [usage.md](usage.md).
   Schoenberg-Whitney check. The records live in their own `records` crate.
   A curve can have knots inserted, be split, be restricted to a range, and be
   made from unclamped knots. The shape checks accept a correct surface with
-  breaks, which NURBS surfaces need. Next: surfaces, and fitting curves
+  breaks, which NURBS surfaces need. A curve on given knots can be fitted to
+  points by least squares, with its ends fixed (task 31, in progress). Next:
+  surfaces, and curves through points
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -46,7 +48,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 976 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1000 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -82,6 +84,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `DegenerateLoop`. `Body::validate_structure()` is the old `validate()`, for
   bodies part-built with the Euler operators; `Body::from_record` uses it, so
   a record without senses still loads.
+- `fit`: added `least_squares_curve`, `least_squares_curve_2d`,
+  `least_squares_control_points` and `EndCondition`. Breaking for a `match` that
+  lists every variant: `FitError` gains `PointCountMismatch`,
+  `TooManyDerivatives`, `TooManyEndConditions`, `NonFiniteStart`, `NonFiniteEnd`
+  and `Nurbs`.
 - New crate `fit`: `FitTolerance`, `Parameterization` (`UNIFORM`,
   `CENTRIPETAL`, `CHORD_LENGTH`, `parameters`, `parameters_2d`),
   `BandedLeastSquares`, `Solution`, `RANK_RATIO_MIN`,

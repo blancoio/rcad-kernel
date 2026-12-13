@@ -152,7 +152,7 @@ flowchart LR
     records["<b>records</b><br/>CurveRecord, SurfaceRecord<br/>saved form of each shape"]
     topology["<b>topology</b><br/>Body, Euler operators<br/>validate(), saving"]
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>knot insertion, splitting<br/>p-curves: NurbsCurve2"]
-    fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
+    fit["<b>fit</b> 🚧<br/>least-squares curves<br/>Parameterization"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
     kernel["<b>kernel</b> 🚧<br/>empty for now"]
     checks["<b>shape-checks</b><br/>test support, never published"]
@@ -177,7 +177,7 @@ flowchart LR
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves and p-curves with de Boor evaluation, derivatives, knot insertion and splitting |
-| [`fit`](crates/fit) 🚧 | Groundwork for fitting splines to points: parameters, the least-squares solver and its checks. No fitting function yet |
+| [`fit`](crates/fit) 🚧 | Fitting splines to points: least-squares curves on given knots, with the parameters, solver and checks they use. Fitting to a tolerance comes later |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |

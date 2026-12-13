@@ -7,6 +7,11 @@
 //! - [`Parameterization`] gives data points their parameters, by a
 //!   caller-chosen exponent between uniform and chord length, defaulting to
 //!   centripetal.
+//! - [`least_squares_curve`] and [`least_squares_curve_2d`] give the curve
+//!   on given knots that is nearest to the points. At each end, an
+//!   [`EndCondition`] can fix the position and any number of derivatives up
+//!   to the degree. [`least_squares_control_points`] does the same for rows
+//!   of any number of coordinates.
 //! - [`BandedLeastSquares`] solves the banded least-squares systems a fit
 //!   makes, by Givens QR, and refuses a nearly singular one.
 //! - [`check_schoenberg_whitney`] says whether a set of parameters can
@@ -29,12 +34,16 @@
 //! ```
 
 mod error;
+mod least_squares;
 mod parameters;
 mod schoenberg_whitney;
 mod solver;
 mod tolerance;
 
 pub use error::FitError;
+pub use least_squares::{
+    EndCondition, least_squares_control_points, least_squares_curve, least_squares_curve_2d,
+};
 pub use parameters::Parameterization;
 pub use schoenberg_whitney::check_schoenberg_whitney;
 pub use solver::{BandedLeastSquares, RANK_RATIO_MIN, Solution};
