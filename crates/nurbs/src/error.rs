@@ -37,8 +37,8 @@ pub enum NurbsError {
         parameter: f64,
         domain: ParameterRange,
     },
-    /// A result was not finite although every input was: the weights were so
-    /// small that their sum underflowed.
+    /// A result was not finite although every input was. Weights of any
+    /// positive finite size are handled, so this is a safeguard.
     Overflow,
 }
 

@@ -114,6 +114,19 @@ same way as `coincident`: a filter, then exact arithmetic.
 
 **Source.** PR #69.
 
+### Exactly coplanar `orient3d` is slow
+
+**Limit.** `orient3d` on exactly coplanar points, which is common for points
+on a plane face, takes about 90 times as long as a call the filter decides,
+because the filter cannot decide and the exact expansion runs.
+
+**When it matters.** When many predicates run on planar data.
+
+**Option.** A cheaper exact path for the zero case, such as a staged
+adaptive evaluation that stops early.
+
+**Source.** Stress test of aa7f2c2.
+
 ## Fitting
 
 ### A rank check that can miss ill-conditioning
@@ -139,6 +152,10 @@ have not shown it.
 3. **Singular values of `R`**: exact, but dense and `O(columns^3)`.
 
 **Source.** Task 30.
+
+**Evidence (stress test of aa7f2c2).** The check also passes some exactly
+rank-deficient systems: about 13 in 160k random cases, with ratios from
+1.3e-12 to 8.9e-10, all just above the 1e-12 threshold.
 
 ### Input the solver and parameters refuse
 
@@ -199,21 +216,21 @@ would make the break list depend on a tolerance.
 
 **Source.** PR #88 (task 25).
 
-### Weights that underflow in point evaluation
+### Shape-check false positives near piece ends of rational splines
 
-**Limit.** `point_at` (and `evaluate`) runs de Boor on the weights as given,
-so weights so small that their blend underflows give `Overflow`, though the
-curve is well defined. Derivatives already divide the local weights by
-their largest first, which the curve does not notice.
+**Limit.** The shared shape checks report a fault on about 10% of random
+smooth rational splines, at samples at the very end of a smooth piece. The
+curve's derivative matches exact arithmetic to 1e-12 there; the check's
+finite-difference error model underestimates the truncation error near piece
+ends for rational curves.
 
-**When it matters.** Only for weights near `f64::MIN_POSITIVE`, which no
-fitting or import produces today.
+**When it matters.** When the checks are run on arbitrary rational splines
+rather than chosen ones.
 
-**Option.** Divide the local weights by their largest before de Boor too.
-It changes the bits `point_at` returns, so check the exact-end tests still
-hold.
+**Option.** Widen the error model near piece ends, or use a one-sided
+stencil there.
 
-**Source.** PR #88 (task 25).
+**Source.** Stress test of aa7f2c2.
 
 ### Finite-difference checks of high-order rational derivatives
 

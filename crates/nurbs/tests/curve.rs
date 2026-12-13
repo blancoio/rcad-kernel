@@ -130,13 +130,24 @@ fn extreme_coordinates_do_not_overflow_in_the_middle() {
 }
 
 #[test]
-fn weights_so_small_their_sum_underflows_give_an_error() {
+fn the_smallest_weights_give_the_same_curve_as_any_equal_weights() {
+    // Equal weights are a uniform scale: the curve is the line, even when
+    // the weights' sum is below the smallest subnormal's resolution.
     let tiny = f64::from_bits(1); // the smallest positive subnormal
     let c = line_curve(vec![tiny, tiny]).unwrap();
-    assert!(matches!(c.point_at(0.5), Err(NurbsError::Overflow)));
+    assert!(close(
+        c.point_at(0.5).unwrap(),
+        Point3::new(1.0, 2.0, 3.0),
+        1e-15
+    ));
+    assert!(close(
+        c.point_at(0.25).unwrap(),
+        Point3::new(0.5, 1.0, 1.5),
+        1e-15
+    ));
     // The ends are unaffected.
-    assert!(c.point_at(0.0).is_ok());
-    assert!(c.point_at(1.0).is_ok());
+    assert_eq!(c.point_at(0.0).unwrap(), Point3::new(0.0, 0.0, 0.0));
+    assert_eq!(c.point_at(1.0).unwrap(), Point3::new(2.0, 4.0, 6.0));
 }
 
 // ---- evaluation at knots ----

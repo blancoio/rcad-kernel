@@ -245,3 +245,38 @@ impl KnotVector {
         rows
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! `span_from` at the domain's first knot. The curves' public methods
+    //! refuse `Side::Before` there before they search for a span, so this
+    //! guard is out of the public API's reach; without it the search would
+    //! subtract 1 from 0.
+
+    use super::*;
+
+    #[test]
+    fn before_at_the_first_knot_is_the_first_span() {
+        for degree in 1..=5 {
+            for (start, interior, end) in [
+                (0.0, vec![], 1.0),
+                (-3.0, vec![-1.0, 2.0], 4.0),
+                (2.0, vec![2.5], 5.0),
+            ] {
+                let mut k = vec![start; degree + 1];
+                k.extend_from_slice(&interior);
+                k.extend(vec![end; degree + 1]);
+                let knots = KnotVector::new(degree, k).unwrap();
+                assert_eq!(
+                    knots.span_from(start, Side::Before).unwrap(),
+                    degree,
+                    "degree {degree} start {start}"
+                );
+                assert_eq!(
+                    knots.span_from(start, Side::Before),
+                    knots.span_from(start, Side::After)
+                );
+            }
+        }
+    }
+}

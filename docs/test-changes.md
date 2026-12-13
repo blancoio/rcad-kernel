@@ -160,3 +160,18 @@ changed and none was removed. What changed is how strict the shared checks are:
 New tests: `meets_the_curve_contract_at_any_size` (circle, line),
 `meets_the_surface_contract_at_any_size` (cylinder, plane) in the geometry
 shape tests, and `crates/shape-checks/tests/splines.rs`.
+
+## Subnormal weights in point evaluation — 2026-12-12
+
+Two tests asserted the fault that is now fixed, `point_at` giving `Overflow`
+for weights of 5e-324. `weights_so_small_their_sum_underflows_give_an_error`
+in `crates/nurbs/tests/curve.rs` is renamed
+`the_smallest_weights_give_the_same_curve_as_any_equal_weights` and expects
+the line's points (equal weights are a uniform scale) and the exact ends.
+`a_weight_sum_that_underflows_is_a_geometry_overflow` in
+`crates/nurbs/tests/derivatives.rs` is renamed
+`a_weight_sum_that_would_underflow_still_gives_the_point_and_derivatives` and
+expects the point and derivatives of the same line. Its `derivatives` call
+returned `Overflow` only because the point failed first. No other assertion
+changed.
+

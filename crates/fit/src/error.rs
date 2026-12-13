@@ -21,6 +21,9 @@ pub enum FitError {
     Overflow,
     /// A least-squares system had no columns or a zero bandwidth.
     InvalidShape { columns: usize, bandwidth: usize },
+    /// A least-squares system's storage, `columns * bandwidth` values, is
+    /// too large to size or to allocate.
+    ShapeTooLarge { columns: usize, bandwidth: usize },
     /// A row was empty or wider than the bandwidth.
     InvalidRowWidth {
         row: usize,
@@ -44,7 +47,7 @@ pub enum FitError {
     NonFiniteRow { row: usize },
     /// The smallest `|R_ii|` over the largest was below
     /// [`RANK_RATIO_MIN`](crate::RANK_RATIO_MIN); `column` holds the
-    /// smallest.
+    /// smallest, the first of them if several tie.
     RankDeficient { ratio: f64, column: usize },
     /// A parameter was smaller than the one before it.
     ParametersNotSorted { index: usize },
@@ -85,6 +88,10 @@ impl fmt::Display for FitError {
                 f,
                 "a system needs at least one column and a bandwidth of at least 1, \
                  not {columns} columns and bandwidth {bandwidth}"
+            ),
+            Self::ShapeTooLarge { columns, bandwidth } => write!(
+                f,
+                "a system of {columns} columns and bandwidth {bandwidth} is too large to store"
             ),
             Self::InvalidRowWidth {
                 row,

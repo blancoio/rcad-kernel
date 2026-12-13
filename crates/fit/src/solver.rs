@@ -2,7 +2,8 @@ use crate::FitError;
 
 /// The smallest accepted ratio of the smallest `|R_ii|` to the largest in
 /// [`BandedLeastSquares::solve`]. A ratio strictly below it is
-/// [`FitError::RankDeficient`]; a ratio exactly at it is accepted.
+/// [`FitError::RankDeficient`] (naming the first column among tied smallest
+/// diagonals); a ratio exactly at it is accepted.
 pub const RANK_RATIO_MIN: f64 = 1e-12;
 
 /// A banded linear least-squares problem `min |A x - b|`, solved by Givens
@@ -45,16 +46,27 @@ pub struct Solution<const K: usize> {
 
 impl<const K: usize> BandedLeastSquares<K> {
     /// An empty system with `columns` unknowns and rows of at most
-    /// `bandwidth` values. Both must be at least 1.
+    /// `bandwidth` values. Both must be at least 1 ([`FitError::InvalidShape`]),
+    /// and `columns * bandwidth` values must fit in memory
+    /// ([`FitError::ShapeTooLarge`], whether the size overflows or the
+    /// allocation is refused).
     pub fn new(columns: usize, bandwidth: usize) -> Result<Self, FitError> {
         if columns == 0 || bandwidth == 0 {
             return Err(FitError::InvalidShape { columns, bandwidth });
         }
+        let too_large = FitError::ShapeTooLarge { columns, bandwidth };
+        let len = columns.checked_mul(bandwidth).ok_or(too_large)?;
+        let mut r: Vec<f64> = Vec::new();
+        r.try_reserve_exact(len).map_err(|_| too_large)?;
+        r.resize(len, 0.0);
+        let mut qtb: Vec<[f64; K]> = Vec::new();
+        qtb.try_reserve_exact(columns).map_err(|_| too_large)?;
+        qtb.resize(columns, [0.0; K]);
         Ok(Self {
             columns,
             bandwidth,
-            r: vec![0.0; columns * bandwidth],
-            qtb: vec![[0.0; K]; columns],
+            r,
+            qtb,
             rows: 0,
             last_first: None,
         })
@@ -114,7 +126,7 @@ impl<const K: usize> BandedLeastSquares<K> {
         let mut x = vec![0.0; bandwidth];
         x[..width].copy_from_slice(values);
         let mut y = rhs;
-        let end = (first + bandwidth).min(self.columns);
+        let end = first.saturating_add(bandwidth).min(self.columns);
         for j in first..end {
             let b = x[0];
             if b != 0.0 {
@@ -141,7 +153,7 @@ impl<const K: usize> BandedLeastSquares<K> {
             x.rotate_left(1);
             x[bandwidth - 1] = 0.0;
         }
-        self.rows += 1;
+        self.rows = self.rows.saturating_add(1);
         self.last_first = Some(first);
         Ok(())
     }
