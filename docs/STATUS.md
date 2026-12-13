@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 6 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return (P6-1), with its checker and a join of
   the reports of two steps.
@@ -59,7 +59,9 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9
+  record, and STEP export refuses it by name until G9. G1 adds
+  `RigidTransform`, a rotation and a translation, and every curve and surface
+  can be moved by one, keeping its type and parameters
 - [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -88,7 +90,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1861 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2096 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -100,6 +102,16 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: `RigidTransform` is new (`new`, `frame`, `IDENTITY`,
+  `apply_point`, `apply_vector`, `apply_frame`, `compose`, `inverse`): a
+  rotation and a translation stored as a `Frame`, so never a mirror or a
+  scale. Breaking: `Curve` and `Surface` each gain a required method `moved`,
+  which returns the shape moved, as the same type with the same parameter,
+  domains and breaks, so every implementor, test types included, must add it.
+  `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `NurbsCurve` and
+  `NurbsSurface` implement it. No new error variant: the only error is
+  `GeometryError::Overflow`. `Curve2` has no such method. Nothing else
+  changed.
 - `geometry`: new `tangent_mismatch`, with `TangentMismatch`: the largest gap
   and the largest angle between normals found along a shared boundary, from the
   same samples as `curvature_mismatch`. It reuses `BoundarySide`, `PathSide`,
