@@ -2,9 +2,8 @@
 //! structure so; this is a second line of defence.
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use geometry::Winding;
+use geometry::{Circle2, Curve2, Ellipse2, Line2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
-use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -481,12 +480,102 @@ impl Body {
 
     /// Which way a loop winds in (u, v), or `None` for a loop this cannot
     /// decide, which is for the caller to skip. See
-    /// [`validate_winding`](Self::validate_winding).
+    /// [`validate`](Self::validate).
     fn winding(&self, bound: Handle<Loop>) -> Result<Option<Winding>, ValidationError> {
         let entity = Entity::Loop(bound);
+        let steps = self.walk(bound)?;
+        match Row::of(&steps) {
+            Row::Skipped | Row::Mixed => Ok(None),
+            Row::OneEdge => {
+                let step = &steps[0];
+                let any = step.pcurve.as_any();
+                // A closed edge on a circle or an ellipse: it winds as the
+                // curve turns, which a halfedge against the edge reverses.
+                if let Some(circle) = any.downcast_ref::<Circle2>() {
+                    return Ok(Some(along(circle.winding(), step.along)));
+                }
+                let Some(ellipse) = any.downcast_ref::<Ellipse2>() else {
+                    return Ok(None);
+                };
+                // The ellipse turns from `start` towards `quarter`.
+                let (first, quarter) = (ellipse.start(), ellipse.quarter());
+                let turn = match orient2d([0.0, 0.0], [first.u, first.v], [quarter.u, quarter.v]) {
+                    Some(Sign::Positive) => Winding::CounterClockwise,
+                    Some(Sign::Negative) => Winding::Clockwise,
+                    // Not from an accepted `Ellipse2`.
+                    _ => {
+                        return Err(ValidationError {
+                            fault: Fault::DegenerateLoop,
+                            entity,
+                        });
+                    }
+                };
+                Ok(Some(along(turn, step.along)))
+            }
+            Row::Straight => straight_winding(&steps, entity).map(Some),
+        }
+    }
+
+    /// The signed (u, v) area of a loop, anticlockwise positive, with a bound
+    /// on its rounding; `None` for a loop that has no area to speak of: the
+    /// lone vertex of a loop with no edges, and a loop with a p-curve that is
+    /// not a [`Line2`](geometry::Line2), a [`Circle2`] or an [`Ellipse2`],
+    /// including one that has no record. (A loop with a spline p-curve is also
+    /// `None` for now.) Other loops get an area, even those
+    /// [`validate`](Self::validate) judges by an exact rule instead.
+    ///
+    /// The area is that of the polygon through the evaluated ends of every
+    /// halfedge, `[s1, e1, ..., sn, en]` in the order the loop runs from its
+    /// stored first halfedge, plus, for each arc, the area between it and its
+    /// chord (its `chord_area`, negated for a halfedge that runs against its
+    /// edge), added one at a time in that order. Straight p-curves add
+    /// nothing, so the area of a loop of lines is the polygon's alone. The
+    /// bound covers the rounding of that arithmetic given the evaluated ends
+    /// and the p-curves' stored parameters; it does not cover the error of
+    /// [`evaluate`](geometry::Curve2::evaluate) itself.
+    ///
+    /// Fails with the walk's faults, the first in cycle order, as
+    /// [`validate`](Self::validate) does: [`Fault::DanglingHandle`] for a
+    /// missing loop, halfedge or edge, [`Fault::LoopNotClosed`] for a halfedge
+    /// with no p-curve, and [`Fault::NonFinitePosition`] where a halfedge's
+    /// start or end cannot be evaluated. Reading the area does not judge it:
+    /// whether it is large enough to say which way the loop winds is for
+    /// [`SignedArea::winding`].
+    pub fn loop_area(&self, bound: Handle<Loop>) -> Result<Option<SignedArea>, ValidationError> {
+        let steps = self.walk(bound)?;
+        if matches!(Row::of(&steps), Row::Skipped) {
+            return Ok(None);
+        }
+        let corners: Vec<Point2> = steps.iter().flat_map(|s| [s.start, s.end]).collect();
+        let mut area = SignedArea::polygon(&corners);
+        for step in &steps {
+            let any = step.pcurve.as_any();
+            let chord = if let Some(circle) = any.downcast_ref::<Circle2>() {
+                circle.chord_area()
+            } else if let Some(ellipse) = any.downcast_ref::<Ellipse2>() {
+                ellipse.chord_area()
+            } else {
+                continue;
+            };
+            area = area.plus(if step.along { chord } else { chord.reversed() });
+        }
+        Ok(Some(area))
+    }
+
+    /// Every halfedge of a loop in the order the loop runs from its stored
+    /// first halfedge, with where each starts and ends in (u, v): the one
+    /// walk behind both [`winding`](Self::winding) and
+    /// [`loop_area`](Self::loop_area). None for a lone vertex.
+    ///
+    /// The whole cycle is gathered first, so a missing halfedge anywhere in it
+    /// is a fault at the loop before any halfedge is looked at. Then, for the
+    /// halfedges in order, the first fault: a missing halfedge or edge
+    /// ([`Fault::DanglingHandle`]), no p-curve ([`Fault::LoopNotClosed`]), a
+    /// start that cannot be evaluated, and then an end that cannot
+    /// ([`Fault::NonFinitePosition`]).
+    fn walk(&self, bound: Handle<Loop>) -> Result<Vec<Step<'_>>, ValidationError> {
         let cycle = self.cycle(bound)?;
-        let mut corners = Vec::with_capacity(cycle.len());
-        let mut all_lines = true;
+        let mut steps = Vec::with_capacity(cycle.len());
         for &handle in &cycle {
             let entity = Entity::HalfEdge(handle);
             let halfedge = follow(&self.halfedges, handle, entity)?;
@@ -497,101 +586,27 @@ impl Body {
             })?;
             // The p-curve has the edge's parameter, so a halfedge running
             // against the edge starts at the end of its domain.
+            let along = edge.halfedge == handle;
             let domain = pcurve.domain();
-            let at = if edge.halfedge == handle {
-                domain.start()
+            let (first, last) = if along {
+                (domain.start(), domain.end())
             } else {
-                domain.end()
+                (domain.end(), domain.start())
             };
-            let start = pcurve.evaluate(at).map_err(|_| ValidationError {
+            let cannot = |_| ValidationError {
                 fault: Fault::NonFinitePosition,
                 entity,
-            })?;
-            match Curve2Record::of(pcurve) {
-                Some(Curve2Record::Line2 { .. }) => {}
-                Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
-                    // A closed edge on a circle: it winds as the circle
-                    // turns, which a halfedge against the edge reverses.
-                    return Ok(Some(along(winding, edge.halfedge == handle)));
-                }
-                Some(Curve2Record::Ellipse2 {
-                    start: first,
-                    quarter,
-                    ..
-                }) if cycle.len() == 1 => {
-                    // The same for an ellipse, which turns from `first`
-                    // towards `quarter`.
-                    let turn =
-                        match orient2d([0.0, 0.0], [first.u, first.v], [quarter.u, quarter.v]) {
-                            Some(Sign::Positive) => Winding::CounterClockwise,
-                            Some(Sign::Negative) => Winding::Clockwise,
-                            // Not from an accepted `Ellipse2`.
-                            _ => {
-                                return Err(ValidationError {
-                                    fault: Fault::DegenerateLoop,
-                                    entity: Entity::Loop(bound),
-                                });
-                            }
-                        };
-                    return Ok(Some(along(turn, edge.halfedge == handle)));
-                }
-                _ => all_lines = false,
-            }
-            corners.push([start.u, start.v]);
+            };
+            let start = pcurve.evaluate(first).map_err(cannot)?;
+            let end = pcurve.evaluate(last).map_err(cannot)?;
+            steps.push(Step {
+                pcurve,
+                along,
+                start,
+                end,
+            });
         }
-        if cycle.is_empty() || !all_lines {
-            return Ok(None);
-        }
-        // For a simple polygon, the corner with the lowest v, and of those
-        // the lowest u, is on the convex hull, so the polygon turns there the
-        // way it winds as a whole. Both neighbours are strictly later in this
-        // order, so they lie in one open half-plane from the corner: the turn
-        // is straight only if they lie on one ray, and then the polygon
-        // doubles back on itself, and has no winding. Repeated corners from
-        // zero-length edges are skipped. The rule needs a simple polygon;
-        // nothing yet checks that p-curves do not cross. The sign of the
-        // single determinant `orient2d` is
-        // exact, where the sign of the polygon's area summed in `f64` is
-        // not: the sum rounds, and a thin sliver is lost in it.
-        let n = corners.len();
-        // `+ 0.0` turns -0.0 into 0.0: `total_cmp` sorts -0.0 below 0.0, which
-        // could pick a collinear corner at the same height.
-        let key = |x: f64| x + 0.0;
-        let lowest = (0..n)
-            .min_by(|&i, &j| {
-                let (a, b) = (corners[i], corners[j]);
-                key(a[1])
-                    .total_cmp(&key(b[1]))
-                    .then(key(a[0]).total_cmp(&key(b[0])))
-            })
-            .unwrap_or(0);
-        let corner = corners[lowest];
-        let different = |step: &dyn Fn(usize) -> usize| {
-            (1..n)
-                .map(|k| corners[step(k)])
-                .find(|&other| other != corner)
-        };
-        let next = different(&|k| (lowest + k) % n);
-        let previous = different(&|k| (lowest + n - k) % n);
-        let degenerate = ValidationError {
-            fault: Fault::DegenerateLoop,
-            entity,
-        };
-        // No other corner: all the same point, so there is nothing to wind.
-        let (Some(previous), Some(next)) = (previous, next) else {
-            return Err(degenerate);
-        };
-        match orient2d(previous, corner, next) {
-            Some(Sign::Positive) => Ok(Some(Winding::CounterClockwise)),
-            Some(Sign::Negative) => Ok(Some(Winding::Clockwise)),
-            Some(Sign::Zero) => Err(degenerate),
-            // A NaN or infinite coordinate; `evaluate` refuses those, but
-            // not every p-curve might.
-            None => Err(ValidationError {
-                fault: Fault::NonFinitePosition,
-                entity,
-            }),
-        }
+        Ok(steps)
     }
 
     /// The halfedges of a loop that is known to close; none for a lone vertex.
@@ -609,6 +624,108 @@ impl Body {
             }
         }
         Ok(cycle)
+    }
+}
+
+/// One halfedge of a loop that has been walked.
+struct Step<'a> {
+    pcurve: &'a (dyn Curve2 + Send + Sync),
+    /// Whether the halfedge runs along its edge, and so with its p-curve.
+    along: bool,
+    /// Where the halfedge starts and ends in (u, v).
+    start: Point2,
+    end: Point2,
+}
+
+/// How [`Body::validate`] judges a walked loop.
+enum Row {
+    /// A lone vertex, or a p-curve of a kind with no rule: not judged.
+    Skipped,
+    /// Only `Line2`s: the exact rule on the corners.
+    Straight,
+    /// One `Circle2` or `Ellipse2` closing on itself: the way it turns.
+    OneEdge,
+    /// Several p-curves of which some are arcs. Not yet judged.
+    Mixed,
+}
+
+impl Row {
+    fn of(steps: &[Step<'_>]) -> Self {
+        if steps.is_empty() {
+            return Self::Skipped;
+        }
+        let (mut lines, mut arcs) = (0, 0);
+        for step in steps {
+            let any = step.pcurve.as_any();
+            if any.is::<Line2>() {
+                lines += 1;
+            } else if any.is::<Circle2>() || any.is::<Ellipse2>() {
+                arcs += 1;
+            } else {
+                return Self::Skipped;
+            }
+        }
+        match (lines, arcs) {
+            (_, 0) => Self::Straight,
+            (0, 1) => Self::OneEdge,
+            _ => Self::Mixed,
+        }
+    }
+}
+
+/// The winding of a loop of straight p-curves, exactly, from where each
+/// halfedge starts.
+///
+/// For a simple polygon, the corner with the lowest v, and of those the lowest
+/// u, is on the convex hull, so the polygon turns there the way it winds as a
+/// whole. Both neighbours are strictly later in this order, so they lie in one
+/// open half-plane from the corner: the turn is straight only if they lie on
+/// one ray, and then the polygon doubles back on itself, and has no winding.
+/// Repeated corners from zero-length edges are skipped. The rule needs a
+/// simple polygon; nothing yet checks that p-curves do not cross. The sign of
+/// the single determinant `orient2d` is exact, where the sign of the
+/// polygon's area summed in `f64` is not: the sum rounds, and a thin sliver is
+/// lost in it.
+fn straight_winding(steps: &[Step<'_>], entity: Entity) -> Result<Winding, ValidationError> {
+    let corners: Vec<[f64; 2]> = steps.iter().map(|s| [s.start.u, s.start.v]).collect();
+    let n = corners.len();
+    // `+ 0.0` turns -0.0 into 0.0: `total_cmp` sorts -0.0 below 0.0, which
+    // could pick a collinear corner at the same height.
+    let key = |x: f64| x + 0.0;
+    let lowest = (0..n)
+        .min_by(|&i, &j| {
+            let (a, b) = (corners[i], corners[j]);
+            key(a[1])
+                .total_cmp(&key(b[1]))
+                .then(key(a[0]).total_cmp(&key(b[0])))
+        })
+        .unwrap_or(0);
+    let corner = corners[lowest];
+    let different = |step: &dyn Fn(usize) -> usize| {
+        (1..n)
+            .map(|k| corners[step(k)])
+            .find(|&other| other != corner)
+    };
+    let next = different(&|k| (lowest + k) % n);
+    let previous = different(&|k| (lowest + n - k) % n);
+    let degenerate = ValidationError {
+        fault: Fault::DegenerateLoop,
+        entity,
+    };
+    // No other corner: all the same point, so there is nothing to wind.
+    let (Some(previous), Some(next)) = (previous, next) else {
+        return Err(degenerate);
+    };
+    match orient2d(previous, corner, next) {
+        Some(Sign::Positive) => Ok(Winding::CounterClockwise),
+        Some(Sign::Negative) => Ok(Winding::Clockwise),
+        Some(Sign::Zero) => Err(degenerate),
+        // A NaN or infinite coordinate; `evaluate` refuses those, but not
+        // every p-curve might.
+        None => Err(ValidationError {
+            fault: Fault::NonFinitePosition,
+            entity,
+        }),
     }
 }
 
