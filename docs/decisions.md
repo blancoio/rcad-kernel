@@ -599,3 +599,8 @@ Task 20, part 2.
   Revisit: when a task checks p-curves against their curves; `validate()` could then judge a loop only when its p-curves are known to be on the face's surface, and `validate_structure` could be dropped from tests that no longer need it.
 - A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
   Revisit: mixed line and arc loops, as in part 1.
+
+## PR #74 — 2026-12-12
+- CI tests on Linux, macOS, Windows and 32-bit Linux, and builds the libraries for wasm32 and aarch64 Linux. Rejected: waiting until an FFI crate exists, since platform bugs (64-bit `usize` assumptions, software `mul_add` without FMA, CRLF checkouts) are cheaper to catch while the code is small.
+- `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.
+Revisit: if a platform's runner time becomes a burden, drop it to a nightly schedule; if an FFI crate needs a target that hosted runners can't build, add `cross` there.
