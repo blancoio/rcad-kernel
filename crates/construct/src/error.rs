@@ -272,7 +272,8 @@ impl fmt::Display for ConstructError {
                 gap,
             } => write!(
                 f,
-                "segment {segment} of the section is {gap} from the neighbouring surface at                  parameter {parameter}"
+                "segment {segment} of the section is {gap} from the neighbouring surface at \
+                 parameter {parameter}"
             ),
             Self::Fit(error) => error.fmt(f),
         }
