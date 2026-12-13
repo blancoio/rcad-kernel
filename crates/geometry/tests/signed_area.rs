@@ -1,7 +1,6 @@
 //! S8a-1: `SignedArea`, a signed (u, v) area with a bound on how far rounding
 //! can have moved it. Behavioural tests for the public API only; the
 //! threshold and range-end cases are in `signed_area_boundaries.rs`.
-//! NOT COMPILED until the API exists. Names are provisional (spec Q1).
 //!
 //! Oracles: dyadic corners have an exact shoelace value, checked against hand
 //! rational computations (`oracle/signed_area.py`, exact Fractions). For

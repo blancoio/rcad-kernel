@@ -1,9 +1,8 @@
-//! S8a-1 boundaries of `SignedArea` (second set, from the boundaries writer;
-//! `signed_area_boundaries.rs` was overwritten by another writer): the strict
-//! threshold of `winding()`, NaN and infinity, degenerate corner lists,
-//! repeated corners, the exact height at which a sliver is first certified,
-//! corners near overflow and corners that are subnormal, and `plus` at
-//! overflow.
+//! S8a-1 boundaries of `SignedArea`, a second set beside
+//! `signed_area_boundaries.rs`: the strict threshold of `winding()`, NaN and
+//! infinity, degenerate corner lists, repeated corners, the exact height at
+//! which a sliver is first certified, corners near overflow and corners that
+//! are subnormal, and `plus` at overflow.
 //!
 //! Written before the implementation (spec: S8 section 1.1, 2.1, 3).
 //!
@@ -13,8 +12,8 @@
 //! - An infinite value with a finite bound: section 1.1 says `|value| > bound`
 //!   gives `Some`, section 3 says any infinite value gives `None`. Either is
 //!   safe; the test requires only that the sign is never wrong.
-//! - A negative bound is not constructible by any rule of the spec and is not
-//!   tested.
+//! - A negative bound is not made by any rule of the spec; that `winding()`
+//!   refuses one is tested in `signed_area_boundaries.rs`.
 
 use Winding::{Clockwise, CounterClockwise};
 use geometry::{Point2, SignedArea, Winding};

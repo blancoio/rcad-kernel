@@ -1,6 +1,5 @@
 //! S8a-1 boundaries for `SignedArea`: the threshold (`>` certifies, `<=`
 //! refuses), zero and non-finite inputs, and the ends of the dynamic range.
-//! NOT COMPILED until the API exists. Names are provisional (spec Q1).
 //!
 //! The decision rule (spec 1.1): `value > bound` is anticlockwise,
 //! `-value > bound` is clockwise, everything else (`<=`, a NaN value, a
@@ -185,7 +184,7 @@ fn the_range_ends_never_give_the_wrong_sign_on_an_l_shape() {
         let mirrored: Vec<_> = ccw.iter().map(|c| p(c.v, c.u)).collect();
         let mut back = ccw.clone();
         back.reverse();
-        let right = |w: Option<Winding>, want| matches!(w, None) || w == want;
+        let right = |w: Option<Winding>, want| w.is_none() || w == want;
         assert!(right(SignedArea::polygon(&ccw).winding(), CCW), "k = {k}");
         assert!(right(SignedArea::polygon(&back).winding(), CW), "k = {k}");
         assert!(
