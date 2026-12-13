@@ -1159,8 +1159,11 @@ What it does, in order:
   sources in the opposite order, each curve run the other way, the p-curves made
   again. A line keeps its origin and has its direction negated, a circle takes the
   frame `(centre, -z, x)`, and both take the negated domain, so the point at `-t`
-  is the original's at `t`. A spline is reversed by `NurbsCurve::reversed`, on
-  its own domain. `Profile::area()` is the outer loop's area plus the holes'
+  is the original's at `t`. A full-turn circle on `[s, e]` whose negated span is
+  a rounding longer than `Circle::new` accepts ends at `-e + TAU` instead, a
+  rounding short of `-s`: there `-s` is outside the domain, and the end point is
+  the original's at `s` within the linear tolerance. A spline is reversed by
+  `NurbsCurve::reversed`, on its own domain. `Profile::area()` is the outer loop's area plus the holes'
   (which are negative): the net area.
 
 The errors are reported stage by stage over all loops (the outer loop, then the
