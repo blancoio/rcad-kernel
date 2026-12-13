@@ -298,7 +298,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### Groundwork in `geometry`
 
-- [ ] **21. Breaks and undefined normals.** _Decision._
+- [x] **21. Breaks and undefined normals.** _Decision._
   - **Breaks.** Shapes are continuous, but splines may have breaks in a
     derivative at knots. Add default trait methods for:
     - derivatives from a chosen side;

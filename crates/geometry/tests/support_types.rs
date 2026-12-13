@@ -3,7 +3,7 @@
 
 use geometry::{
     BoundingBox, CurveDerivatives, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Point3,
-    SurfaceDerivatives, Vector3,
+    Side, SurfaceDerivatives, Vector3,
 };
 
 mod vector {
@@ -340,6 +340,24 @@ fn error_messages_put_each_value_in_its_place() {
         (
             GeometryError::ExceedsFullTurn { domain },
             "angular domain [1, 2] is longer than a full turn",
+        ),
+        (
+            GeometryError::SideOutOfDomain {
+                parameter: 3.0,
+                side: Side::After,
+            },
+            "the After side of parameter 3 is outside the domain",
+        ),
+        (
+            GeometryError::SideOutOfDomain {
+                parameter: 1.5,
+                side: Side::Before,
+            },
+            "the Before side of parameter 1.5 is outside the domain",
+        ),
+        (
+            GeometryError::UndefinedTangent { parameter: 0.5 },
+            "tangent is undefined at parameter 0.5",
         ),
     ] {
         assert_eq!(error.to_string(), message);

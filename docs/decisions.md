@@ -494,3 +494,11 @@ Task 23, the owner's decision: the record enums move to a new `records` crate ab
 - a visitor trait: more code for the same effect;
 - PR #33's open registry: shapes found by name at run time.
 The JSON format is unchanged: record tags are shape names, not paths.
+
+## PR #64 — 2026-12-12
+
+Task 21:
+- One-sided derivatives use `Side::{Before, After}` and default trait methods. Rejected: a signed step or direction, which cannot say "exactly at the break".
+- A break is wherever any derivative up to the order cap may jump, wider than plan.md's "not twice differentiable". Otherwise a cubic spline's C''' jump would go unlisted.
+- The undefined-normal rule is a magnitude test, |S_u × S_v|·L ≤ tol·max|S_u|·max|S_v| with `<=`. It is a free function over a caller-supplied `NormalScale`, because a surface does not know its face's size. Rejected: an angle test between S_u and S_v, which stays at 90° all the way into a sphere's pole.
+- A tangent where C' vanishes comes from the first non-vanishing higher derivative, as a one-sided limit. Rejected: reporting it as missing.
