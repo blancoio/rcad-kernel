@@ -15,8 +15,8 @@ Explicitly out of scope, so work doesn't drift into them:
 - Mesh repair, healing, or import of dirty geometry
 - Direct/synchronous modeling (push-pull on imported bodies)
 - Any UI, app shell, or rendering beyond producing tessellation output
-- File format I/O other than the debug JSON below (STEP read/write is a
-  later, separately designed effort)
+- File formats other than STEP AP242 and the debug JSON, both below. No
+  IGES, AP203 or AP214, and no mesh formats on import
 
 Free-form surfacing (NURBS, lofts, G2 continuity) *is* in scope — later
 phase, not out of scope. See NURBS and free-form surfaces below.
@@ -27,13 +27,18 @@ phase, not out of scope. See NURBS and free-form surfaces below.
   storage, geometry primitives, halfedge topology, Euler operators, basic
   solid construction, JSON round-trip for test shapes. Invariant checks use
   tolerance-based `f64` comparisons as a known-temporary placeholder.
-- **Phase 2 — exact arithmetic.** Replace placeholder comparisons with
-  exact predicates (`robust` crate). No change to the topology structure's
-  shape — only the comparison implementations behind `Tolerance` and
-  `validate()` change.
-- **Phase 3+ — booleans, NURBS, feature tree, tessellation/rendering.** Not
-  decomposed yet. Boolean ops depend on phase 2; NURBS and feature tree can
-  likely start in parallel once phase 1 primitives exist.
+- **Phase 2 — exact arithmetic.** Make the decisions that build topology
+  exact: which side of a line or plane a point lies on, and whether two
+  vertices coincide. Both are computed from coordinates with adaptive-precision
+  arithmetic (Shewchuk). Comparisons that model geometry within a tolerance
+  stay `f64`: whether an extent is zero, whether axes are parallel, whether an
+  angular range exceeds a turn. No change to the topology structure's shape.
+  Callers of the exact decisions change, because an exact answer needs the
+  coordinates, not a value already rounded from them.
+- **Phase 3 — NURBS and fitting**, decomposed in [plan.md](plan.md).
+- **Phase 4+ — construction operations, booleans, feature tree,
+  tessellation/rendering.** Not decomposed yet. Boolean ops depend on
+  phase 2; the feature tree can likely start in parallel.
 
 This split exists so "is the structure right" and "is the structure exact"
 are reviewed as separate efforts, rather than one task trying to be both.
@@ -185,12 +190,21 @@ Two different notions of "exact" apply, and they must not be conflated:
 
 - **Topological predicates** — orientation tests (`orient2d`, `orient3d`):
   which side of a line/plane a point falls on. These are exactly decidable
-  with adaptive-precision arithmetic. Phase 1 uses tolerance-based `f64`
-  comparisons; phase 2 replaces them with the `robust` crate (Shewchuk's
-  algorithms, the same technique used inside Parasolid/ACIS/OpenCascade).
-  No `f64` epsilon comparison survives phase 2 for anything deciding
-  topology. (`incircle`/`insphere` are Delaunay predicates — they belong to
-  tessellation, not B-rep classification.)
+  with adaptive-precision arithmetic. Phase 1 computes their sign in plain
+  `f64`; phase 2 makes it exact with Shewchuk's algorithms, the same technique
+  used inside Parasolid/ACIS/OpenCascade. Whether through the `robust` crate
+  or our own implementation from the paper is decided in phase 2.
+  (`incircle`/`insphere` are Delaunay predicates — they belong to
+  tessellation, not B-rep classification.) After phase 2, no `f64`
+  comparison decides topology:
+  - orientation and vertex coincidence are exact;
+  - every other comparison is listed in decisions.md as tolerant modeling,
+    with its reason.
+- **Vertex coincidence** — whether two points are closer than the linear
+  tolerance. This is a distance against a tolerance, not a sign, but it can
+  still be decided exactly from the coordinates: the sum of squared
+  differences against the tolerance squared, without rounding. It stays
+  non-transitive, so `validate()` keeps checking transitivity.
 - **Curve/surface intersections** — not exactly solvable in general;
   they're transcendental. These use tolerant modeling: every geometric
   entity carries an explicit tolerance, and topology is built to be
@@ -200,9 +214,12 @@ Two different notions of "exact" apply, and they must not be conflated:
   symbolic perturbation — applies; not needed until intersection-curve
   construction, noted so it isn't rediscovered from scratch.
 
-`Tolerance` is introduced in phase 1 even though it wraps plain `f64`
-comparisons at first, so it's threaded through from the start. Swapping its
-internals in phase 2 must not require changing call sites.
+`Tolerance` is introduced in phase 1 and threaded through from the start. Its
+helpers take values already computed in `f64` (a length, an angle). They stay
+as they are, for tolerant modeling. The exact decisions are separate functions
+in `numeric` that take coordinates, so their callers change in phase 2.
+Rejected: making `Tolerance` the only seam, which cannot be exact, because
+rounding has already happened before its helpers see the value.
 
 ## Geometry layer
 
@@ -327,8 +344,71 @@ or app shell.
 
 This is a **debug and test format, not a persistence format** — no
 stability guarantee across versions, no migration path. Real persistence is
-STEP (later, separately designed). Keeping that explicit prevents the JSON
+STEP, below. Keeping that explicit prevents the JSON
 from accreting compatibility obligations it was never meant to carry.
+
+## STEP (ISO 10303 AP242)
+
+STEP is how bodies leave and enter the kernel. It lives in its own `step`
+crate, over `geometry` and `topology`, so the core never depends on a file
+format.
+
+- **Target.** AP242 Edition 4, written as a Part 21 text file, using the
+  ISO 10303-42 B-rep entities. Not AP203 or AP214. The exact schema name in
+  the file header is taken from the standard when the writer is built, not
+  from memory or another kernel's output.
+- **Our own reader and writer.** Part 21 is a small grammar, and the kernel
+  stays near-dependency-free. A STEP crate would also bring its whole
+  generated schema, far more than the entities used here.
+- **Export first.** Export reads finished bodies and changes nothing in the
+  kernel, so it can start once phase 1 is done. Import needs more: valid
+  geometry only, as the Non-goals say.
+
+**Mapping.** One body is one `MANIFOLD_SOLID_BREP` when its shell is closed,
+otherwise a `SHELL_BASED_SURFACE_MODEL` holding an `OPEN_SHELL`.
+
+| Kernel | STEP |
+|---|---|
+| Vertex | `VERTEX_POINT` on a `CARTESIAN_POINT` |
+| Edge and its 3D curve | `EDGE_CURVE` on a `LINE` or `CIRCLE` |
+| HalfEdge | `ORIENTED_EDGE`, its orientation relative to the edge's curve |
+| Loop of halfedges | `EDGE_LOOP` |
+| Lone-vertex loop | `VERTEX_LOOP` |
+| Outer and inner loops | `FACE_OUTER_BOUND` and `FACE_BOUND` |
+| Face | `ADVANCED_FACE` on a `PLANE` or `CYLINDRICAL_SURFACE` |
+| Shell | `CLOSED_SHELL` or `OPEN_SHELL` |
+
+Around the body sit the product and context entities a reader needs to find
+it: product, shape representation, millimetre and radian units, and an
+uncertainty for lengths.
+
+- **Face sense.** `ADVANCED_FACE`'s `same_sense` says whether the surface's
+  normal points out of the solid. It follows whichever rule phase 2's task 20
+  settles: the surface normal always points out, or a per-face flag.
+- **P-curves on export.** Left out. AP242 allows a B-rep without them, and
+  most readers compute their own. Writing them, as `PCURVE` on a
+  `SURFACE_CURVE`, is a later option if a reader needs them.
+- **P-curves on import.** Every halfedge must have a p-curve (Topology
+  representation). Files often lack them, so the importer computes them. On
+  a plane or a cylinder they follow from the 3D curve in closed form. On a
+  spline surface they must be fitted, which phase 5 plans for intersection
+  curves anyway, and is why spline import waits for it.
+- **Stable IDs.** Part 21 instance numbers (`#12`) are local to one file and
+  are renumbered freely. Whether stable IDs also travel in the file, in each
+  entity's name, is decided when export is built.
+- **Import tolerance.** Imported geometry is checked against the import
+  tolerance (Tolerance model), not kernel precision. Imported entities keep
+  that looser value as their own per-entity tolerance (Tier 2), so a valid
+  import is not rejected for gaps its source kernel accepted.
+- **Rejection, not repair.** An entity the kernel can't represent, or a body
+  that fails `validate()` at the import tolerance, is an error naming the
+  entity and its instance number. Nothing is skipped silently and nothing is
+  healed. Healing stays a non-goal.
+- **Supported set grows with the geometry.** Import accepts what the
+  geometry layer has: lines, circles, planes and cylinders now; B-spline
+  curves and surfaces after phase 3, with fitted p-curves. Spheres, cones and
+  tori wait until those surfaces exist, which needs the collapsed-boundary
+  decision.
 
 ## Feature tree
 
@@ -384,7 +464,7 @@ stand-ins for a first version.
 ## Crate layout
 
 - `numeric` — `Tolerance` (per-entity, see Tolerance model), orientation
-  predicates (phase 1: `f64`-backed; phase 2: `robust`)
+  predicates and exact coincidence (phase 1: `f64`; phase 2: exact)
 - `geometry` — `Curve`/`Surface` traits; `Line`, `Plane`, `Circle`/`Arc`,
   `Cylinder`
 - `topology` — arenas, halfedge structure with p-curves, Euler operators,
@@ -394,6 +474,7 @@ stand-ins for a first version.
 - (later) `kernel` — geometry + topology together, boolean ops, loft/sweep,
   feature tree
 - (later) `tessellate` — B-rep → triangle mesh
+- `step` — AP242 Part 21 export and import, over `geometry` and `topology`
 
 ## Licensing
 

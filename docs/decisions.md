@@ -459,3 +459,17 @@ since fitting takes its degree from the caller and only lofts need matching
 degrees. Work runs in parallel bundles, each followed by a breaker pass before
 its dependants start. Rejected: strictly serial tasks with review as the only
 check.
+
+## PR #54 — 2026-12-12
+
+Phase 2's exact decisions are new functions in `numeric` that take
+coordinates: orientation, and vertex coincidence. `Tolerance`'s helpers stay
+`f64` for tolerant modeling. Rejected: `Tolerance` as the only seam for
+exactness, because its helpers receive values already rounded. Extent,
+parallel-axes and full-turn checks stay tolerant on purpose.
+
+## PR #55 — 2026-12-12
+
+STEP is AP242 Edition 4, read and written by our own Part 21 code in a `step` crate. Rejected: a STEP crate, which would bring a whole generated schema and break near-dependency-freedom; and AP203/AP214, which AP242 supersedes.
+P-curves stay mandatory, as PR #8 made them. The importer computes them: in closed form on planes and cylinders, and fitted on splines, which waits for phase 5. Rejected: making p-curves optional so that files without them load, which would undo the reason PR #8 made them structural. Export leaves p-curves out, since AP242 allows that and most readers compute their own.
+Imported entities keep the import tolerance as their own per-entity tolerance. Rejected: tightening them to kernel precision, which rejects gaps their source kernel accepted. Unsupported entities fail by name. Rejected: skipping them silently.

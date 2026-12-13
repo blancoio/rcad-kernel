@@ -28,7 +28,8 @@ Other tolerance checks stay ordinary floating-point comparisons, by design.
 Phase 2 also adds the first check of which way a face's boundary runs.
 Phase 3 adds NURBS curves and surfaces, and a `fit` crate that fits splines to
 point data within a tolerance. [docs/plan.md](docs/plan.md) lists both phases'
-tasks, and how they run in parallel. Later phases add construction operations
+tasks, and how they run in parallel. Alongside them, a STEP track exports
+and imports bodies as AP242 files. Later phases add construction operations
 such as lofts, then Booleans, a feature tree and tessellation.
 
 [docs/usage.md](docs/usage.md) shows how to build and check a body. Its
