@@ -215,6 +215,8 @@ The oracles share no code with `intersect` or `kernel`:
 
 ## 7. Tasks
 
+**Stages 0 to 3 are in plan.md too, and plan.md holds where the wording differs.**
+
 Every task is one reviewable change and writes its tests first. Thresholds are
 tested exactly at, just under and just over, with the `<` or `<=` stated. Each
 **decision** goes into decisions.md with the rejected alternative.

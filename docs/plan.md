@@ -558,17 +558,15 @@ and STEP. These tasks run beside phase 3's. Each has to finish before the first
 task that names it, not before phase 4 as a whole.
 
 - **Labels.** These tasks keep the labels of their drafts (B1, T1, S3), instead of
-  continuing the numbers, so that a task and its draft can be compared. `P4-*` is
-  phase 4, below. Labels not found here are in [drafts/tracks.md](drafts/tracks.md),
-  and `P5-*` in [drafts/phase-5.md](drafts/phase-5.md). A draft's task isn't in the queue until it
+  continuing the numbers, so that a task and its draft can be compared. `P4-*` and
+  `P5-*` are phases 4 and 5, below. Labels not found here are in
+  [drafts/tracks.md](drafts/tracks.md) and [drafts/phase-5.md](drafts/phase-5.md). A draft's task isn't in the queue until it
   is in this file. Where a draft and this file differ, this file holds.
 - **Order.** 23a is done, so B1 is next in `topology`: B1 to B4, then T1, T2 and S3
   run one after the other, because they change the same files. S0, S2, G3, G5 and
   X2 can start at any time, and P6-1 follows S0. S7 follows task 32.
-- **Left in the drafts for now:** rigid moves (G1, G2), tolerance in STEP files
-  (T3), the winding of mixed loops and which side is out (S8, S9), several shells,
-  more STEP formats, import repair, mass properties and queries. Phase 4 doesn't
-  wait for them.
+- **Left in the drafts for now:** several shells and voids (V1, V3), more STEP
+  formats, import repair, the rest of mass properties (M2), and queries.
 
 ### B. Free halfedges and body kind
 
@@ -1094,6 +1092,165 @@ Rules for every shape in this track:
     coordinates are compared with the value rounded once.
   - **Boundary:** a gap at the tolerance in a file in inches.
   _Depends on: nothing._
+
+### For phase 5
+
+Phase 4 doesn't wait for these. Phase 5 does.
+
+- [ ] **T3. STEP import and export carry tolerance.** _Decisions._
+  - **The problem.** The default import tolerance is `1e-4` mm and the
+    kernel's is `1e-5` mm, so an imported entity sits *exactly* at 10x
+    (`10.0 * 1e-5 == 1e-4` in `f64`). It is valid, but nothing may loosen it.
+  - **The rule:** the limit is 10x the tolerance of the model being
+    worked on, and an imported body is worked on at its import tolerance. It
+    then has room up to `1e-3` mm, and the guard band moves to `1e-2` mm.
+    `ImportedBody::tolerance` stays and says so.
+  - Import stores what it measured, not one value
+    for everything. An entity whose gaps are under the kernel's tolerance
+    stores none; another stores the next `f64` above its largest gap. A clean
+    body, such as one we wrote, then comes back as tight as it left and can be
+    worked on at `1e-5`. Import already measures these gaps
+    (`crates/step/src/import/gaps.rs`).
+  - **The boundary on the way back in.** Confirmed in the code: import accepts
+    a gap strictly under its tolerance (`Tolerance::is_zero`, `coincident`), so
+    a gap of exactly `1e-4` mm is refused at the default.
+    - An edge whose *tolerance* is exactly `1e-4` is not itself refused: S3 is
+      strict, so its gap is under that.
+    - But it has no margin. The p-curve is worked out or fitted again on
+      import, and can land on the other side.
+    - So the caller may ask import to use the file's own uncertainty when it is
+      larger than the option's, and then the next `f64` above it. Off by
+      default, since a file can state any number; the result says which was
+      used. Round-trip tests turn it on.
+    - A refitted p-curve aims at a tenth of the tolerance, so it doesn't spend
+      the margin.
+  - **Decision:** measured values. Rejected: the import tolerance on every
+    entity. Every imported edge would then look as
+    loose as the worst one could be.
+  - Export writes the largest tolerance in the body as the file's uncertainty,
+    using the existing `context_uncertainty`. A caller may raise it, never
+    lower it.
+  - Loss, documented on `export_body`: the file has one uncertainty, not one
+    per entity.
+  - **Oracle:** files with one vertex moved by a known distance: only the
+    entities at that vertex come back with a tolerance, and it is that
+    distance to within rounding.
+  - **Boundaries:** a gap just under, exactly at and just over `1e-5` and
+    `1e-4`; an edge at exactly 10x written and read back, with and without the
+    file's uncertainty.
+  _Depends on: T2._
+
+- [ ] **G1. Rigid transforms of shapes.** _Decision._
+  - `RigidTransform` in `geometry`: rotation and translation, stored as a
+    `Frame`. Composition and inverse.
+  - A required method on `Curve` and `Surface` returns the moved shape, with
+    the same parameters. P-curves never change.
+  - Scaling and mirroring are not included: a mirror would make right-handed
+    frames left-handed. A later task, not a non-goal.
+  - **Decision:** a `Frame`. Rejected: a 4x4 matrix, which admits shears and
+    drifts from a rotation.
+  - **Decision:** a trait method. Rejected: matching on records, which fails
+    for a shape with no record; and a wrapper shape, which hides the type that
+    every "is it a plane" test looks for.
+  - **Oracle:** `moved(S)(u,v)` equals the transform applied to `S(u,v)` with
+    plain arithmetic in the test; a quarter turn with exact coordinates; a
+    transform then its inverse returns the points within a stated error.
+  _Depends on: 23a._
+
+- [ ] **G2. Transform a body.**
+  - `Body::transform` moves every vertex, curve and surface. Same structure,
+    IDs, kind, tolerances and p-curves. If a shape fails, the body is
+    unchanged.
+  - **Oracle:** every pairwise distance between vertices is unchanged within a
+    stated error; `validate()` passes; a box moved by whole millimetres has
+    exactly the expected coordinates.
+  - **Boundary:** translation far enough that rounding reaches the linear
+    tolerance is an error. State the limit; just under passes.
+  _Depends on: G1, T1._
+
+- [ ] **M1. Volume and area.** _Decisions._
+  - In `topology`, over the shape traits only, per face, shell and body. A
+    sheet or an open shell has an area and no volume: a typed error.
+  - Breaks in curves and surfaces split the integration. Seams and markers need
+    no special case: the loop is followed as it is.
+  - **Decision:** integrals on the exact shapes. Rejected: summing over a mesh,
+    whose error is the mesh's, and which needs phase 7.
+  - **Decision:** in `topology`, so that `validate_geometry` can use it.
+    Rejected: `kernel`, which S9 couldn't reach.
+  - **Oracle:** closed forms: box, cylinder, an obliquely cut cylinder
+    (`πr²` times the length on its axis), and as they land frustum, sphere and
+    torus (`2π²Rr²`). Random boxes cut from integer tetrahedra, with volumes in
+    exact integers. Moving a body doesn't change it; inverting changes the sign.
+  - **Boundary:** the caller's error just over, at and just under what a
+    given number of points reaches; the returned error is never below the true
+    one in any of these.
+  - P5-9 stays separate and shares no code with this. The two check each other
+    on every boolean result.
+  _Depends on: B4, S2. Split volume and area if large._
+
+- [ ] **S8. Winding of every loop.** _Decisions. Two PRs._
+  Checked in the code: `winding()` in `validate.rs` judges loops of `Line2`,
+  and a single `Circle2`. It returns "can't judge" for anything else, and the
+  body passes. Phase 4's caps have spline p-curves, and most faces a boolean
+  makes mix lines and arcs.
+  - **S8a: lines, arcs and ellipses.** Signed area in `(u, v)`, closed form for
+    each piece, with a bound on rounding. An area `<=` its bound is a fault:
+    too thin to judge.
+  - **S8b: splines.** The same by quadrature on each Bézier piece: exact up to
+    rounding for polynomial pieces with enough points. Rational pieces carry a
+    bound from their derivatives.
+  - Straight-sided loops keep today's exact rule.
+  - **Markers are followed, not skipped.** The path along a collapsed side is
+    one more piece of the loop, of any type. Without it a sphere's loop encloses
+    no area, and a cone's has a gap. P4-19 does this for straight paths;
+    whichever lands second makes the two agree.
+  - **Decision:** area with a bound. Rejected: replacing arcs by chords, which
+    can give the wrong sign for a slot; and PR #72's suggestion of the lowest
+    point on the arcs, which needs the sign of a tangent where two smooth
+    pieces join.
+  - Existing bodies may begin to fail: flag it and log it in test-changes.md.
+  - **Oracle:** slot, half disc, lens, crescent and rounded rectangle, by
+    hand; each reversed; each arc written as a rational spline gives the same
+    sign. Areas just above and just below the bound.
+  _Depends on: G3. S8b on 28 as well._
+
+- [ ] **S9. A solid is the right way out.** _Decision._
+  - Checked in the code: nothing looks at this today. A box with every face
+    reversed passes `validate()`.
+  - **Shell by shell.** Each outer shell has a positive volume and each void a
+    negative one. The body's total says nothing: a block with a cavity turned
+    the wrong way still has a positive total.
+  - The volume comes from M1's face integral, with its error. A volume `<=` its
+    error is reported as undecided, not as valid.
+  - Part of `validate_geometry`, not of `validate()`, since it evaluates
+    shapes. Sheets are not judged.
+  - **The signed volume of each shell is also returned by a function of its
+    own.** Phase 5 (P5-30) calls that first, so that it can report a negative
+    shell in its own result as a cavity, where this check reports a fault.
+  - Before V1, every shell counts as an outer one, as in phase 5's first
+    version.
+  - **Decision:** volume. Rejected: a ray from outside (P5-30's plan), which
+    needs phase 5's intersections and can hit an edge. P5-30 uses this one, and
+    may keep the ray as a second opinion in tests.
+  - It doesn't show that shells are apart, or that a void is inside its outer
+    shell. P5-47 does.
+  - **Oracle:** S2's bodies and their inverses (S1); a box in a box with the
+    inner one both ways.
+  - **Boundary:** a plate thin enough that its volume is just above, then just
+    below, the error.
+  _Depends on: M1, S1, S3._
+
+- [ ] **V2. STEP: several pieces, both ways.**
+  - Several outer shells are several `MANIFOLD_SOLID_BREP`s in one
+    representation. Import reads them as one body with several shells.
+  - Several `SHELL_BASED_SURFACE_MODEL` shells the same way, as a sheet.
+  - A solid beside a sheet stays `MultipleBodies`: X5 reads them apart.
+  - Before V1 this needs no role: every shell is outer. So it can be ready for
+    phase 5's first version.
+  - The representation's rules allow
+    [several items](https://www.steptools.com/stds/stp_aim/html/t_advanced_brep_shape_representation.html).
+  - **Oracle:** golden file for two boxes; it reads back equal, IDs too.
+  _Depends on: B6._
 
 ---
 
@@ -1636,14 +1793,419 @@ holds.
 
 ---
 
+## Phase 5 — boolean operations, first version
+
+Union, intersection and subtraction of solids made of planes and cylinders, at any
+angle, with shared, coincident and tangent faces. design.md's Boolean operations
+section has the choices. How it works, the errors, the oracles and the later stages
+(voids, sheets, spheres, cones, tori, splines and real files) are in
+[drafts/phase-5.md](drafts/phase-5.md). Where it differs from this file, this file
+holds.
+
+- **Can start** once the tasks each one names are done. It needs phase 3 and the
+  shared tracks. From phase 4 it needs P4-20 only, and only if P5-1 chooses
+  counting. So it can run beside phase 4.
+- **Labels** are the draft's. P5-8 is dropped: S8 and S9 do what it was for. P5-44
+  onward are the later stages, except for P5-72, which closes this version.
+- **A refusal is a stage.** A case that isn't handled yet returns a typed error that
+  names the entities, never a wrong body.
+- **Stage 2 alone isn't useful.** Users make flush and stacked faces first, so the
+  version is done at the end of stage 3.
+- **Recheck the sizes** before starting, least certain P5-7, 15, 22, 25, 26, 29, 36
+  and 38. Split any that pass 30 minutes.
+- **Open the papers before citing them.** Section 10 of the draft lists the ones that
+  nobody has read yet.
+- **Breaker passes** follow P5-35 and P5-72.
+
+### Stage 0: groundwork
+
+- [ ] **P5-1. Sewing, or building from known counts?** _Decision, time-boxed._
+  Two ways to make the result body:
+  - **Sew** (the default): split both operands in the working body, remove
+    unwanted faces, join the free halfedges left along each imprint.
+  - **Count**: the imprint gives every kept vertex, edge, loop and face, hence
+    each shell's genus. Build each shell in a new body with MVFS, MEV, MEF and
+    KEMH, and KFMRH where the genus isn't zero.
+
+  Write both out by hand, as test code inside `topology` (a trial sew needs its
+  private fields), for four results: two overlapping
+  boxes; a box with a through hole (genus 1, a seam, faces with holes); a slab
+  cut into two lumps; a box with a notch in one edge. No general algorithm, one
+  PR, nothing in the public API.
+  Choose **count** only if all of these hold:
+  - it needs no operator beyond KFMRH;
+  - the order of its calls follows a written rule that looks at pairings only,
+    never at geometry;
+  - whole faces and edges keep their IDs;
+  - no case needs more temporary edges than the result has faces;
+  - an untouched part of an operand needn't be rebuilt, or the cost of doing so
+    is shown to be linear.
+
+  Otherwise sew. If the four cases don't settle it in one PR, sew.
+  **Oracle:** hand-counted V, E, F, L and genus for each; `validate()`.
+  _Depends on: B1, B2, B3 (free halfedges, and the operator that removes a
+  face), S2 (builders); P4-20 (the genus operator) if counting wins._
+
+- [ ] **P5-2. The contract.** _Decision._ The `intersect` crate, empty; in
+  `kernel`, `Operation`, `BooleanOptions` (the tolerance, nothing else),
+  `BooleanResult` and `BooleanError`, with the variants in section 4 of
+  [the draft](drafts/phase-5.md), each naming the entities by stable ID. Operands
+  are taken by value, and a failed call hands them back inside its error.
+  Rejected: losing the caller's model on failure.
+  Tests: each variant's message; the default tolerance.
+  _Depends on: S0 (the `kernel` crate)._
+
+- [ ] **P5-3. Part of a curve.** A method on `Curve` and `Curve2` giving the same
+  curve on a smaller range, with the parameter unchanged: `Line`, `Circle`,
+  `Ellipse`, NURBS, and their 2D forms. An edge has one curve and no range of its
+  own, so splitting one needs this.
+  **Oracle:** equal points at equal parameters, bit for bit where no knot is
+  inserted. Boundaries: a range equal to the domain; ends one ulp outside, an
+  error; a length of exactly the tolerance, under and over.
+  _Depends on: 26, G3 (ellipse)._
+
+- [ ] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
+  point on `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder`, and the distance.
+  An angle comes back in the domain given, whatever turn it is on.
+  **Oracle:** points built by moving off the shape along its normal; brute-force
+  sampling for the ellipse. Boundaries: a point on an axis or at a centre is a
+  typed error; both sides of a seam; the ends of a domain.
+  _Depends on: G3 (ellipse)._
+
+- [ ] **P5-5. Split an edge.** _Decision._ A `topology` operator that puts a
+  vertex inside an edge, and its inverse. MEV only grows an edge from a corner.
+  The caller gives the geometry of both halves; as in PR #14, the operator checks
+  structure only. Decision: both halves are new edges with new IDs.
+  Rejected: one half keeping the old edge, as the textbook operator does.
+  **Oracle:** V and E up by one, the rest unchanged; split then join gives the
+  same body, apart from IDs. Tests: a seam; a closed edge; a free edge; running
+  out of IDs changes nothing.
+  _Depends on: B2 (free halfedges in records and checks)._
+
+- [ ] **P5-6. Two bodies in one.** _Decision._ `topology`: copy a body into
+  another, keeping every stable ID; copy with new IDs, returning the map; and give
+  an entity a new ID, for a face that MEF split in place. `Body` can't be cloned
+  today. Equal IDs in the two bodies are an error. Rejected: going through
+  `BodyRecord`, which fails for a shape with no record and checks the
+  transitivity of coincidence before the two bodies are joined.
+  **Oracle:** compare records before and after, ID by ID. Tests: colliding IDs of
+  the same and of different kinds; a retired ID is never found again.
+  _Depends on: B2, T1, S2 (builders)._
+
+- [ ] **P5-6a. Parent records.** _Changes the record format._ Each entity may name
+  the entities it came from, by stable ID, even ones that no longer exist. Saved with the body; absent in old files. Nothing in `validate()` reads
+  them, except to refuse an entity that names itself.
+  **Oracle:** JSON fixtures unchanged, byte for byte, when there are no parents;
+  round trip when there are. Tests: none, one and two parents; a removed entity
+  takes its record with it.
+  _Depends on: P5-6._
+
+- [ ] **P5-7. Sew two free edges.** _If P5-1 chose sewing._ A `topology` operator
+  that joins two free halfedges into one edge, merging their end vertices where
+  needed, and joining two shells into one or adding a handle. Its inverse cuts an
+  edge open. The caller says which vertices and edge survive; nothing is compared
+  by position.
+  **Oracle:** Euler-Poincaré for open shells after every call; a box sewn from six
+  squares; a torus from one square; sew then cut. Tests: halfedges running the
+  same way refused; the last of a fan closes it; a join that would pinch a vertex
+  refused; seeded random sequences. If P5-1 chose counting, this task is not
+  needed, except that import repair then writes the sewing it needs. It never makes the
+  genus operator: that is P4-20's.
+  _Depends on: P5-1._
+
+- [ ] **P5-9. Measure a body, in test support.** The integral of a function over a
+  face: by Green's theorem, around its loops in (u, v). From it come volume, area
+  and the solid angle seen from a point, which is 4π inside and 0 outside and so
+  tells membership. Uses shape evaluation and nothing from `intersect` or
+  `kernel`.
+  **Oracle:** box, cylinder, a box with a hole; unchanged by a rigid motion; an
+  integer-cornered box gives its volume exactly (`==`).
+  _Depends on: S2 (builders)._
+
+- [ ] **P5-10. The cell and membership oracles, in test support.** The draft's section 6:
+  box cells, with lumps, cavities, χ and non-manifold detection; "inside" from a
+  primitive's parameters and placement; seeded generators of placements.
+  **Oracle:** hand-counted cases: touching at a face, an edge and a vertex; a
+  cavity; a ring of cells with genus 1.
+  _Depends on: S2 (builders), G2 (transform a body)._
+
+### Stage 1: planes and cylinders, as surfaces (`intersect`)
+
+- [ ] **P5-11. Results, and a checker for them.** What intersecting two surfaces
+  returns: nothing; curves, each with its p-curves, its error and whether it is
+  closed; isolated points; touching curves; crossing points; or the same surface.
+  In test support, a checker that samples a result densely: points on both
+  surfaces, p-curves on the 3D curve, and no branch missing compared with a sign
+  grid. Analytic surfaces only, so it needs nothing from NURBS.
+  **Oracle:** the checker rejects results damaged by hand, one per rule.
+  _Depends on: P5-2, P5-4._
+
+- [ ] **P5-12. P-curves of an intersection curve.** _Decision._ Closed form where
+  one exists: a line or circle on a plane or cylinder, an ellipse on its plane.
+  The closed forms are G4's: it moves them out of `step`'s `import/pcurves.rs`
+  into `geometry`, and this task uses them. Otherwise the shared fit, S7, at the
+  curve's parameter, with its error. Rejected: a second copy of the closed forms
+  (G4's decision). Also rejected: an exact cosine p-curve type. design.md
+  chose fitting, and a type for one pair of surfaces costs a record and a STEP rule.
+  **Oracle:** `v0 + A cos t` for the ellipse. Boundary: an error at, under and
+  over the tolerance asked for.
+  _Depends on: P5-11, T1, S7, G3, G4._
+
+- [ ] **P5-13. Plane with plane and with cylinder.** Closed forms: a line; a
+  circle; an ellipse; two lines; one touching line; nothing; the same surface. The
+  rule for each case is stated as a distance across the faces' extent, not a bare
+  angle, so that "parallel" means the gap stays under tolerance where it matters.
+  **Oracle:** the checker; plane equations solved by hand. Boundaries: a plane at
+  exactly the tolerance from touching, and either side; tilts of 1e-12, 1e-11,
+  1e-10 and 1e-5 rad; a very long ellipse, whose box outgrows the faces.
+  _Depends on: P5-12._
+
+- [ ] **P5-14. Cylinder with cylinder, closed forms.** Parallel axes: two lines,
+  one, or none. One axis: the same surface, or nothing. Equal radii with axes that
+  meet: two ellipses, with their two crossing points marked.
+  **Oracle:** the checker; the lens's corner angles. Boundaries: centre distance
+  against `r1 + r2` and `|r1 − r2|`; radii that differ by the tolerance; axes that
+  miss by the tolerance.
+  _Depends on: P5-13._
+
+- [ ] **P5-15. Cylinder with cylinder, general.** _Decision._ On each ruling of one
+  cylinder the other is met where a quadratic is zero. That formula is
+  sampled and fitted. If every ruling of one cylinder meets the other, the curve
+  has two smooth branches in its angle. If not, it is one closed loop with two
+  turning points, where the square root has infinite slope. There,
+  `angle = middle + half·cos s` makes it smooth in `s`. Swapping the cylinders must
+  give the same points. Decision: how closeness between samples is bounded.
+  **Oracle:** the checker, whose distance to a cylinder is closed form; the curve
+  for axes that meet at right angles. Boundary: a discriminant whose smallest value
+  is just above zero, at zero (`SingularIntersection`) and just below.
+  _Depends on: P5-12, P5-14, 32._
+
+- [ ] **P5-16. Edge curve with a plane or cylinder.** Lines, circles and ellipses.
+  Returns parameters, points, whether each crosses or touches, or "lies in it".
+  **Oracle:** roots chosen first, curves built through them. Boundaries: two roots
+  merging into one; a root exactly at an end; a line inside the surface to within
+  tolerance.
+  _Depends on: P5-4, P5-11._
+
+- [ ] **P5-17. Fitted edge curve with a plane or cylinder.** A result of one
+  boolean has spline edges, so a second one needs this. Isolate roots with the
+  convex hull of each Bézier piece, then refine. A step budget gives
+  `BudgetExceeded`.
+  **Oracle:** an analytic curve written as NURBS gives P5-16's points; a spline
+  with known roots. Boundaries: a root at a knot; a double root; hulls that just
+  touch the tolerance band.
+  _Depends on: P5-16, 26._
+
+- [ ] **P5-18. Is a point in a face?** In `kernel`: inside, outside, on an edge or
+  on a vertex. Exact for straight-sided loops. Tolerant for curved ones, with
+  distance to the boundary measured in 3D, since (u, v) has mixed units. Seams and
+  holes included.
+  **Oracle:** shapes with a closed-form inside; P5-9's integral. Boundaries: the
+  tolerance from an edge and from a vertex; a ray through a corner.
+  _Depends on: P5-4, S8._
+
+### Stage 2: solids that cross cleanly (`kernel`)
+
+Coincident, tangent and singular cases return their errors here.
+
+- [ ] **P5-19. Preconditions.** Both bodies are solids; pass `validate()` and the
+  geometric check at the operation's tolerance; no tolerance over the growth limit;
+  no shared IDs; the model's size; and the guard band between each operand's
+  vertices. `numeric` gains "within, or exactly at" beside the strict
+  `coincident`, since design.md wants separation of **more than** 100x.
+  **Oracle:** distances built from exact sums of squares (3-4-5 triangles).
+  Boundaries: exactly 100x is refused (`<=`), one ulp over is accepted; a size of
+  exactly 1e11 tolerances is accepted (`<=`), one ulp over is refused.
+  _Depends on: P5-2, P5-6, T1, T2, B4, S3 (validity check)._
+
+- [ ] **P5-20. The hard-case corpus, before the algorithm.** Like task 14b: cases
+  with their expected answer and, until the pipeline exists, their current one.
+  Faces coincident and at 0.5, 1, 2, 10, 100 and 101 tolerances apart; tangent
+  cylinders; a corner on an edge; slivers; operands at 1 km; a rotated copy of each.
+  **Oracle:** P5-10, or a closed form stated beside the case.
+  _Depends on: P5-9, P5-10, P5-19._
+
+- [ ] **P5-21. Which faces can meet.** Face boxes, grown by the tolerances, and the
+  pairs that overlap. A face's box comes from its edges and surface, not from the
+  surface's whole domain.
+  **Oracle:** all pairs, by brute force. Boundary: boxes exactly the tolerance
+  apart count as overlapping (`<=`).
+  _Depends on: P5-19._
+
+- [ ] **P5-22. New vertices.** _Decision._ Every edge of one body against the faces
+  it can meet in the other, keeping points inside the face or on its boundary. Join
+  points that coincide with each other or with old vertices, using the same
+  predicate as `validate()`. A joined vertex takes the old position if there is
+  one (A's, if both bodies have one), and a tolerance that covers the rest. A chain that isn't transitive is
+  `AmbiguousVertices`. Rejected: averaging positions, which moves existing geometry.
+  Boundaries: A near B, B near C, C at exactly the tolerance from A, under and over;
+  a tolerance at the growth limit (`<=` allowed) and over it; points of the two
+  bodies exactly 100x the tolerance apart (`GuardBandViolation`) and one ulp over.
+  **Oracle:** crossings of two boxes written down as coordinates.
+  _Depends on: P5-16, P5-17, P5-18, P5-21._
+
+- [ ] **P5-23. New arcs.** For each face pair: intersect the surfaces, cut each
+  curve at P5-22's vertices on it, keep arcs whose midpoint is inside both faces.
+  One arc is one object, shared by both bodies. An end with no vertex is an internal
+  fault and an error, never dropped.
+  **Oracle:** arcs of box pairs listed by hand. Tests: a curve through a hole; whole
+  closed curves; a curve that crosses a seam. Boundary: an arc as long as the
+  tolerance.
+  _Depends on: P5-13, P5-22; P5-14 and P5-15 for pairs of cylinders._
+
+- [ ] **P5-24. Split the edges.** Cut each edge at its new vertices; the pieces
+  share the parameter of their p-curves.
+  **Oracle:** counts; the geometric check. Tests: several cuts in any order give the
+  same body; a cut at an existing vertex does nothing; a seam.
+  _Depends on: P5-3, P5-5, P5-22._
+
+- [ ] **P5-25. Split faces along open chains.** Arcs that start and end on a face's
+  boundary, added one by one with MEV and MEF. At a vertex with several corners,
+  the corner is found from the directions in (u, v): exact for lines, tolerant for
+  curves. A tie is `TangentContact`. Both pieces get new IDs.
+  **Oracle:** areas of the pieces add up to the face's. Tests: two crossing chains;
+  a cylinder cut across, seam to seam, and along; a chain between two loops of one
+  face. Boundary: directions exactly the angular tolerance apart.
+  _Depends on: P5-6, P5-23, P5-24._
+
+- [ ] **P5-26. Split faces along closed curves, and place the holes.** A curve
+  inside a face is made with a temporary edge, a closed MEF and KEMH. A hole goes to
+  the piece that contains it, by PR #22's join, split and cut.
+  **Oracle:** areas. Tests: a disc in a square; nested curves; a hole on each side of
+  a cut; no temporary edge is left.
+  _Depends on: P5-18, P5-25._
+
+- [ ] **P5-27. Is a point in a solid?** A ray and the faces it hits: inside, outside,
+  or on. A ray that passes within tolerance of an edge, a vertex or a tangent is
+  dropped for the next of a fixed list; when the list runs out, `BudgetExceeded`.
+  **Oracle:** P5-9's solid angle; membership. Boundaries: a point at the tolerance
+  from a face; every ray of the list blocked in turn.
+  _Depends on: P5-16, P5-18._
+
+- [ ] **P5-28. Classify and select.** Connected groups of faces, bounded by arcs; one
+  well-inside point of each is tested. A second point from each group must agree, or
+  it is an error. Then the table: which groups each operation keeps. Only faces are
+  classified: the edges and vertices follow from them.
+  **Oracle:** membership for every group; the whole table, entry by entry.
+  _Depends on: P5-26, P5-27._
+
+- [ ] **P5-29. Assemble, with history.** _Decision._ P5-1's method. Each arc must have
+  no kept sides or exactly two, running opposite ways; four is `NonManifoldResult`.
+  Empty and several-shell results. Pieces record their parents (P5-6a), and the
+  result carries P6-1's account by stable ID: kept, moved,
+  piece, merged or made for each entity of the result, and one fate for each operand
+  entity. An intersection edge names its two operand faces, not the pieces beside it.
+  Decision: the rule that decides which entity is which when two become one.
+  The new one gets a new ID and records both parents.
+  If it is too large, history is a second PR.
+  **Oracle:** every entity of the result has exactly one origin, and every operand
+  entity one fate. Tests: the same body whatever order the operands were built in.
+  _Depends on: P5-6a, P5-7, P5-28, S1 (invert), P6-1 (the account)._
+
+- [ ] **P5-30. The check before returning.** `validate()`; the geometric check (S3);
+  and S9's check that each shell is the right way out, shell by shell, by the sign
+  of its volume. A ray from outside (P5-27) stays in the tests, as a second
+  opinion. Before voids are modelled (V1), S9's check calls a negative shell a fault, so this task asks
+  S9 for each shell's signed volume first: a negative one in the result of a
+  boolean is a cavity, `VoidResult`.
+  **Oracle:** bodies damaged by hand, one per rule; the one box pair in 2197 with a
+  cavity.
+  _Depends on: P5-27, P5-29, S3 (validity check), S8, S9._
+
+- [ ] **P5-31. The AP242 round trip, as a test helper.** The draft's section 8, used by
+  every end-to-end task from here on.
+  **Oracle:** P5-9 on both sides, and counts.
+  _Depends on: P5-9, STEP 37, T3, V2 (for results in several pieces)._
+
+- [ ] **P5-32. Boxes, end to end.** Every relation of the 2197 where no faces, edges
+  or vertices touch, with all three operations; then rotated boxes.
+  **Oracle:** cells; identities of volume, area and χ; membership. Round trip.
+  _Depends on: P5-10, P5-20, P5-30, P5-31._
+
+- [ ] **P5-33. Box and cylinder.** Blind hole, through hole (genus 1), boss, a cut at
+  an angle. The first fitted p-curves in a body.
+  **Oracle:** closed-form volumes; genus. Round trip for square cuts at once; for
+  angled cuts when STEP writes ellipses.
+  _Depends on: P5-32._
+
+- [ ] **P5-34. Two cylinders.** Parallel; unequal, crossing; partly piercing.
+  **Oracle:** lens; the one-variable integral; identities. Round trip when STEP
+  writes splines.
+  _Depends on: P5-33._
+
+- [ ] **P5-35. Random pairs, and chains.** Seeded placements; chains of ten booleans,
+  in which tolerances stay under the limit or the call fails cleanly;
+  `A − (B ∪ C)` against `(A − B) − C`.
+  **Oracle:** identities and membership.
+  _Depends on: P5-34._
+
+### Stage 3: touching and coincident
+
+- [ ] **P5-36. Curve with curve.** On a shared plane or cylinder: crossings, touches
+  and overlapping stretches of lines, circles, ellipses and fitted edges. First
+  needed here. Closed forms and fitted curves may be two PRs.
+  **Oracle:** crossings chosen first. Boundaries: touching at the tolerance; an
+  overlap as long as the tolerance; end to end.
+  _Depends on: P5-17._
+
+- [ ] **P5-37. Edges and vertices on faces.** An edge lying in a face, along an edge,
+  or a vertex on either. The arc is then the existing edge, not a new curve.
+  **Oracle:** cells. Boundary: an edge at the tolerance from the face at one end.
+  _Depends on: P5-32, P5-36._
+
+- [ ] **P5-38. Faces on one plane.** Overlapping faces are split by each other's
+  edges. Where they overlap there is one region, facing the same or the opposite
+  way, and selection keeps one copy or none. Lifts `CoincidentFaces` for planes.
+  **Oracle:** cells. Tests: flush, stacked, partly overlapping, with holes. Boundary:
+  offsets of exactly the tolerance.
+  _Depends on: P5-37._
+
+- [ ] **P5-39. Faces on one cylinder.** The same, with seams that don't line up.
+  **Oracle:** volumes of stacked and turned cylinders. Boundaries: radii and axes off
+  by the tolerance.
+  _Depends on: P5-38._
+
+- [ ] **P5-40. All 2197 box pairs.** Every relation, all three operations, with the
+  expected error where one is due. `A ∪ A = A`, `A − A` empty, using a copy with new
+  IDs.
+  **Oracle:** cells.
+  _Depends on: P5-38._
+
+- [ ] **P5-41. Tangent faces.** A plane or cylinder touching a cylinder along a line.
+  Touching from outside doesn't change a subtraction; a union or a wall thinned to
+  nothing is `NonManifoldResult`.
+  **Oracle:** closed-form volumes; the expected error from the configuration.
+  Boundary: the tolerance from touching, both sides.
+  _Depends on: P5-39._
+
+- [ ] **P5-42. Branches that cross.** Two equal cylinders crossing: four arcs meet at
+  two points. Lifts `SingularIntersection` for cylinders.
+  **Oracle:** `16r³/3`; identities. Boundary: radii that differ by the tolerance, where
+  the curve changes shape.
+  _Depends on: P5-41._
+
+- [ ] **P5-43. A larger tolerance, asked for.** The caller may raise the operation's
+  tolerance so that near misses merge. Each merge and its distance is in the result.
+  Our answer to OpenCascade's fuzzy option.
+  **Oracle:** P5-20's offsets give the answer of the exactly coincident case. Boundary:
+  an offset of exactly that tolerance stays apart (`<`).
+  _Depends on: P5-39._
+
+- [ ] **P5-72. Audit of comparisons.** As task 19 did: every comparison in
+  `intersect` and `kernel`, exact or tolerant, with its reason. It runs again when
+  the later stages are done.
+  **Oracle:** every comparison of two `f64`s in both crates is in the list.
+  _Depends on: P5-35, P5-40, P5-42, P5-43._
+
+---
+
 ## Later phases (not yet decomposed)
 
 Decompose only when the phase before it is done — sizing tasks accurately
 needs the code that precedes them to exist.
 
-- **Phase 5 — boolean operations.** Face-face intersection and
-  reclassification. Depends on phase 2 being solid, and on the shared tracks.
-  Draft: [drafts/phase-5.md](drafts/phase-5.md).
+- **Phase 5's later stages.** Voids, sheets, the other analytic surfaces, spline
+  faces and real files. Draft: [drafts/phase-5.md](drafts/phase-5.md), from stage 4.
 - **Features phase — chamfers, fillets, offsets, shelling and draft.** After
   booleans and before the feature tree. Draft:
   [drafts/phase-features.md](drafts/phase-features.md).
