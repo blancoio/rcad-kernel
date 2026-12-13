@@ -388,7 +388,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     checks from task 22.
   _Depends on: 22, 24._
 
-- [ ] **26. Knot insertion, splitting and restriction.**
+- [x] **26. Knot insertion, splitting and restriction.**
   - Insert knots, with shape and derivatives unchanged.
   - Split a curve, and restrict it to a sub-range by inserting knots:
     trimming never adds a separate domain field.

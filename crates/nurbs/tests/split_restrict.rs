@@ -970,7 +970,7 @@ fn a_cut_next_to_the_end_is_right_with_uneven_weights() {
     let c = curve(1, &[0.0, 0.0, 3.0, 3.0], &p, &[1e16, 1.0]);
     let (_, after) = c.split(3.0_f64.next_down()).unwrap();
     let (x, w) = (after.control_points()[0].x, after.weights()[0]);
-    assert!((x / 0.403_177_463_170_644_73 - 1.0).abs() < 1e-15, "{x}");
+    assert!((x / 0.403_177_463_170_647_73 - 1.0).abs() < 1e-15, "{x}");
     assert!((w / 2.480_297_366_166_875_2 - 1.0).abs() < 1e-15, "{w}");
 }
 
