@@ -29,8 +29,13 @@ fn vec3(x: f64, y: f64, z: f64) -> Vector3 {
 }
 
 fn frame(o: [f64; 3], z: [f64; 3], x: [f64; 3]) -> Frame {
-    Frame::new(pt(o[0], o[1], o[2]), vec3(z[0], z[1], z[2]), vec3(x[0], x[1], x[2]), tol())
-        .expect("test frame is valid")
+    Frame::new(
+        pt(o[0], o[1], o[2]),
+        vec3(z[0], z[1], z[2]),
+        vec3(x[0], x[1], x[2]),
+        tol(),
+    )
+    .expect("test frame is valid")
 }
 
 fn xf(o: [f64; 3], z: [f64; 3], x: [f64; 3]) -> RigidTransform {
@@ -56,7 +61,12 @@ fn mag(a: [f64; 3]) -> f64 {
 /// The test's own arithmetic for a placement, same expression order as the
 /// spec: `o + (X*p.x + Y*p.y + Z*p.z)`, read through the accessors.
 fn plain(f: &Frame, p: [f64; 3]) -> [f64; 3] {
-    let (o, x, y, z) = (arr(f.origin()), varr(f.x_axis()), varr(f.y_axis()), varr(f.z_axis()));
+    let (o, x, y, z) = (
+        arr(f.origin()),
+        varr(f.x_axis()),
+        varr(f.y_axis()),
+        varr(f.z_axis()),
+    );
     let mut out = [0.0; 3];
     for i in 0..3 {
         out[i] = o[i] + (x[i] * p[0] + y[i] * p[1] + z[i] * p[2]);
@@ -88,7 +98,10 @@ const AXIS_K: f64 = 8.0;
 fn assert_within(got: [f64; 3], want: [f64; 3], k: f64, m: f64, what: &str) {
     let d = dist(got, want);
     let bound = k * EPS * m;
-    assert!(d <= bound, "{what}: error {d:e} > bound {bound:e} (got {got:?}, want {want:?})");
+    assert!(
+        d <= bound,
+        "{what}: error {d:e} > bound {bound:e} (got {got:?}, want {want:?})"
+    );
 }
 
 /// A frame's axes are orthonormal within `4 EPS` and right-handed.
@@ -96,14 +109,29 @@ fn assert_orthonormal(f: &Frame, what: &str) {
     let (x, y, z) = (varr(f.x_axis()), varr(f.y_axis()), varr(f.z_axis()));
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     for (name, d) in [("xy", dot(x, y)), ("yz", dot(y, z)), ("zx", dot(z, x))] {
-        assert!(d.abs() <= 4.0 * EPS, "{what}: axes {name} not orthogonal: {d:e}");
+        assert!(
+            d.abs() <= 4.0 * EPS,
+            "{what}: axes {name} not orthogonal: {d:e}"
+        );
     }
     for (name, a) in [("x", x), ("y", y), ("z", z)] {
-        assert!((mag(a) - 1.0).abs() <= 4.0 * EPS, "{what}: axis {name} not unit: {:e}", mag(a) - 1.0);
+        assert!(
+            (mag(a) - 1.0).abs() <= 4.0 * EPS,
+            "{what}: axis {name} not unit: {:e}",
+            mag(a) - 1.0
+        );
     }
-    let c = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+    let c = [
+        x[1] * y[2] - x[2] * y[1],
+        x[2] * y[0] - x[0] * y[2],
+        x[0] * y[1] - x[1] * y[0],
+    ];
     assert!(dot(c, z) > 0.0, "{what}: not right-handed");
-    assert!(dist(c, z) <= 4.0 * EPS, "{what}: x cross y differs from z by {:e}", dist(c, z));
+    assert!(
+        dist(c, z) <= 4.0 * EPS,
+        "{what}: x cross y differs from z by {:e}",
+        dist(c, z)
+    );
 }
 
 /// Seeded 64-bit LCG, uniform in [-1, 1): no dependency, reproducible.
@@ -111,17 +139,28 @@ struct Lcg(u64);
 
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64 / (1u64 << 52) as f64) - 1.0
     }
     fn triple(&mut self, scale: f64) -> [f64; 3] {
-        [self.next() * scale, self.next() * scale, self.next() * scale]
+        [
+            self.next() * scale,
+            self.next() * scale,
+            self.next() * scale,
+        ]
     }
     fn transform(&mut self, scale: f64) -> RigidTransform {
         loop {
             let (z, x) = (self.triple(1.0), self.triple(1.0));
             if let Ok(f) = Frame::new(
-                pt(self.next() * scale, self.next() * scale, self.next() * scale),
+                pt(
+                    self.next() * scale,
+                    self.next() * scale,
+                    self.next() * scale,
+                ),
                 vec3(z[0], z[1], z[2]),
                 vec3(x[0], x[1], x[2]),
                 tol(),
@@ -161,7 +200,9 @@ fn cube(t: [f64; 3]) -> Vec<RigidTransform> {
 fn identity_leaves_points_bitwise() {
     // Oracle: identity maps p to 0 + (1*p.x + 0*p.y + 0*p.z) = p, for finite p.
     for p in [[0.0, 0.0, 0.0], [1.5, -2.25, 3.0e5], [1e-300, -1e300, 0.1]] {
-        let q = RigidTransform::IDENTITY.apply_point(pt(p[0], p[1], p[2])).unwrap();
+        let q = RigidTransform::IDENTITY
+            .apply_point(pt(p[0], p[1], p[2]))
+            .unwrap();
         assert_eq!(arr(q), p);
     }
 }
@@ -183,7 +224,9 @@ fn new_keeps_the_frame_it_is_given() {
 
 #[test]
 fn identity_vector_is_unchanged_bitwise() {
-    let v = RigidTransform::IDENTITY.apply_vector(vec3(0.1, -0.2, 0.3)).unwrap();
+    let v = RigidTransform::IDENTITY
+        .apply_vector(vec3(0.1, -0.2, 0.3))
+        .unwrap();
     assert_eq!(varr(v), [0.1, -0.2, 0.3]);
 }
 
@@ -194,14 +237,20 @@ fn quarter_turn_takes_points_to_exact_integers() {
     // oracle/rigid.py case C1: z=(0,0,1), x=(0,1,0), o=(10,20,30) gives axes
     // X=(0,1,0), Y=(-1,0,0), Z=(0,0,1); (1,2,3) -> o + 1X + 2Y + 3Z = (8,21,33).
     let t = xf([10.0, 20.0, 30.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
-    assert_eq!(arr(t.apply_point(pt(1.0, 2.0, 3.0)).unwrap()), [8.0, 21.0, 33.0]);
+    assert_eq!(
+        arr(t.apply_point(pt(1.0, 2.0, 3.0)).unwrap()),
+        [8.0, 21.0, 33.0]
+    );
 }
 
 #[test]
 fn apply_vector_is_rotation_only() {
     // oracle C1: the same turn without the translation: (1,2,3) -> (-2,1,3).
     let t = xf([10.0, 20.0, 30.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
-    assert_eq!(varr(t.apply_vector(vec3(1.0, 2.0, 3.0)).unwrap()), [-2.0, 1.0, 3.0]);
+    assert_eq!(
+        varr(t.apply_vector(vec3(1.0, 2.0, 3.0)).unwrap()),
+        [-2.0, 1.0, 3.0]
+    );
 }
 
 #[test]
@@ -227,10 +276,22 @@ fn rotation_by_thirds_maps_multiples_of_three_to_integers() {
     let o = [10.0, 20.0, 30.0];
     let t = xf(o, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let got = arr(t.apply_point(pt(3.0, 6.0, 9.0)).unwrap());
-    assert_within(got, [11.0, 31.0, 32.0], 32.0, m_point(o, [3.0, 6.0, 9.0]), "Q1(3,6,9)");
+    assert_within(
+        got,
+        [11.0, 31.0, 32.0],
+        32.0,
+        m_point(o, [3.0, 6.0, 9.0]),
+        "Q1(3,6,9)",
+    );
     // The vector alone: (1,11,2), no translation. M = 3 + 6 + 9 = 18.
     let v = varr(t.apply_vector(vec3(3.0, 6.0, 9.0)).unwrap());
-    assert_within(v, [1.0, 11.0, 2.0], 32.0, m_vector([3.0, 6.0, 9.0]), "Q1 vector (3,6,9)");
+    assert_within(
+        v,
+        [1.0, 11.0, 2.0],
+        32.0,
+        m_vector([3.0, 6.0, 9.0]),
+        "Q1 vector (3,6,9)",
+    );
 }
 
 #[test]
@@ -239,10 +300,22 @@ fn rotation_by_thirds_maps_a_unit_step_to_exact_thirds() {
     let o = [10.0, 20.0, 30.0];
     let t = xf(o, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let got = arr(t.apply_point(pt(1.0, 0.0, 0.0)).unwrap());
-    assert_within(got, [32.0 / 3.0, 61.0 / 3.0, 88.0 / 3.0], 32.0, m_point(o, [1.0, 0.0, 0.0]), "Q1(1,0,0)");
+    assert_within(
+        got,
+        [32.0 / 3.0, 61.0 / 3.0, 88.0 / 3.0],
+        32.0,
+        m_point(o, [1.0, 0.0, 0.0]),
+        "Q1(1,0,0)",
+    );
     // oracle Q1: (1,-2,0.5) -> (73/6, 58/3, 91/3).
     let got = arr(t.apply_point(pt(1.0, -2.0, 0.5)).unwrap());
-    assert_within(got, [73.0 / 6.0, 58.0 / 3.0, 91.0 / 3.0], 32.0, m_point(o, [1.0, -2.0, 0.5]), "Q1(1,-2,.5)");
+    assert_within(
+        got,
+        [73.0 / 6.0, 58.0 / 3.0, 91.0 / 3.0],
+        32.0,
+        m_point(o, [1.0, -2.0, 0.5]),
+        "Q1(1,-2,.5)",
+    );
 }
 
 #[test]
@@ -253,7 +326,13 @@ fn rotation_by_sevenths_maps_multiples_of_seven_to_integers() {
     let o = [-5.0, 7.0, 1.0];
     let t = xf(o, [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]);
     let got = arr(t.apply_point(pt(7.0, 14.0, 21.0)).unwrap());
-    assert_within(got, [16.0, 14.0, 15.0], 32.0, m_point(o, [7.0, 14.0, 21.0]), "Q2(7,14,21)");
+    assert_within(
+        got,
+        [16.0, 14.0, 15.0],
+        32.0,
+        m_point(o, [7.0, 14.0, 21.0]),
+        "Q2(7,14,21)",
+    );
 }
 
 #[test]
@@ -264,7 +343,13 @@ fn apply_frame_moves_origin_and_rotates_axes() {
     let t = xf(o, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let f = frame([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let g = t.apply_frame(&f).unwrap();
-    assert_within(arr(g.origin()), [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0], 32.0, m_point(o, [1.0, 2.0, 3.0]), "origin");
+    assert_within(
+        arr(g.origin()),
+        [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0],
+        32.0,
+        m_point(o, [1.0, 2.0, 3.0]),
+        "origin",
+    );
     let want_x = [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0];
     let want_y = [-2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0];
     let want_z = [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0];
@@ -287,7 +372,13 @@ fn compose_applies_the_argument_first() {
     let c = q1.compose(&q2).unwrap();
     let got = arr(c.apply_point(pt(7.0, 14.0, 21.0)).unwrap());
     let m = mag(o1) + m_point(o2, [7.0, 14.0, 21.0]);
-    assert_within(got, [49.0 / 3.0, 134.0 / 3.0, 74.0 / 3.0], 32.0, m, "Q1 after Q2");
+    assert_within(
+        got,
+        [49.0 / 3.0, 134.0 / 3.0, 74.0 / 3.0],
+        32.0,
+        m,
+        "Q1 after Q2",
+    );
 }
 
 #[test]
@@ -299,10 +390,34 @@ fn compose_matches_the_oracle_frame() {
     let q1 = xf(o1, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let q2 = xf(o2, [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]);
     let f = *q1.compose(&q2).unwrap().frame();
-    assert_within(arr(f.origin()), [7.0 / 3.0, 71.0 / 3.0, 95.0 / 3.0], 32.0, m_point(o1, o2), "origin");
-    assert_within(varr(f.x_axis()), [20.0 / 21.0, -5.0 / 21.0, 4.0 / 21.0], AXIS_K, 1.0, "x");
-    assert_within(varr(f.y_axis()), [5.0 / 21.0, 4.0 / 21.0, -20.0 / 21.0], AXIS_K, 1.0, "y");
-    assert_within(varr(f.z_axis()), [4.0 / 21.0, 20.0 / 21.0, 5.0 / 21.0], AXIS_K, 1.0, "z");
+    assert_within(
+        arr(f.origin()),
+        [7.0 / 3.0, 71.0 / 3.0, 95.0 / 3.0],
+        32.0,
+        m_point(o1, o2),
+        "origin",
+    );
+    assert_within(
+        varr(f.x_axis()),
+        [20.0 / 21.0, -5.0 / 21.0, 4.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "x",
+    );
+    assert_within(
+        varr(f.y_axis()),
+        [5.0 / 21.0, 4.0 / 21.0, -20.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "y",
+    );
+    assert_within(
+        varr(f.z_axis()),
+        [4.0 / 21.0, 20.0 / 21.0, 5.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "z",
+    );
     assert_orthonormal(&f, "compose result");
 }
 
@@ -314,12 +429,41 @@ fn compose_is_not_commutative() {
     let q1 = xf(o1, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let q2 = xf(o2, [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]);
     let other = *q2.compose(&q1).unwrap().frame();
-    assert_within(arr(other.origin()), [25.0, 17.0, 21.0], 32.0, m_point(o2, o1), "other order");
-    assert_within(varr(other.x_axis()), [8.0 / 21.0, -16.0 / 21.0, -11.0 / 21.0], AXIS_K, 1.0, "other x");
-    assert_within(varr(other.y_axis()), [4.0 / 21.0, 13.0 / 21.0, -16.0 / 21.0], AXIS_K, 1.0, "other y");
-    assert_within(varr(other.z_axis()), [19.0 / 21.0, 4.0 / 21.0, 8.0 / 21.0], AXIS_K, 1.0, "other z");
+    assert_within(
+        arr(other.origin()),
+        [25.0, 17.0, 21.0],
+        32.0,
+        m_point(o2, o1),
+        "other order",
+    );
+    assert_within(
+        varr(other.x_axis()),
+        [8.0 / 21.0, -16.0 / 21.0, -11.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "other x",
+    );
+    assert_within(
+        varr(other.y_axis()),
+        [4.0 / 21.0, 13.0 / 21.0, -16.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "other y",
+    );
+    assert_within(
+        varr(other.z_axis()),
+        [19.0 / 21.0, 4.0 / 21.0, 8.0 / 21.0],
+        AXIS_K,
+        1.0,
+        "other z",
+    );
     assert_orthonormal(&other, "Q2 after Q1");
-    assert!(dist(arr(other.origin()), arr(q1.compose(&q2).unwrap().frame().origin())) > 1.0);
+    assert!(
+        dist(
+            arr(other.origin()),
+            arr(q1.compose(&q2).unwrap().frame().origin())
+        ) > 1.0
+    );
 }
 
 #[test]
@@ -331,15 +475,45 @@ fn inverse_matches_the_oracle_frame() {
     let o1 = [10.0, 20.0, 30.0];
     let q1 = xf(o1, [1.0, 2.0, 2.0], [2.0, 1.0, -2.0]);
     let f = *q1.inverse().unwrap().frame();
-    assert_within(arr(f.origin()), [20.0 / 3.0, 10.0 / 3.0, -110.0 / 3.0], 32.0, m_vector(o1), "origin");
-    assert_within(varr(f.x_axis()), [2.0 / 3.0, -2.0 / 3.0, 1.0 / 3.0], AXIS_K, 1.0, "x");
-    assert_within(varr(f.y_axis()), [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], AXIS_K, 1.0, "y");
-    assert_within(varr(f.z_axis()), [-2.0 / 3.0, -1.0 / 3.0, 2.0 / 3.0], AXIS_K, 1.0, "z");
+    assert_within(
+        arr(f.origin()),
+        [20.0 / 3.0, 10.0 / 3.0, -110.0 / 3.0],
+        32.0,
+        m_vector(o1),
+        "origin",
+    );
+    assert_within(
+        varr(f.x_axis()),
+        [2.0 / 3.0, -2.0 / 3.0, 1.0 / 3.0],
+        AXIS_K,
+        1.0,
+        "x",
+    );
+    assert_within(
+        varr(f.y_axis()),
+        [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0],
+        AXIS_K,
+        1.0,
+        "y",
+    );
+    assert_within(
+        varr(f.z_axis()),
+        [-2.0 / 3.0, -1.0 / 3.0, 2.0 / 3.0],
+        AXIS_K,
+        1.0,
+        "z",
+    );
     // oracle Q2.inverse(): origin (55/7, 19/7, -17/7).
     let o2 = [-5.0, 7.0, 1.0];
     let q2 = xf(o2, [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]);
     let f = *q2.inverse().unwrap().frame();
-    assert_within(arr(f.origin()), [55.0 / 7.0, 19.0 / 7.0, -17.0 / 7.0], 32.0, m_vector(o2), "Q2 origin");
+    assert_within(
+        arr(f.origin()),
+        [55.0 / 7.0, 19.0 / 7.0, -17.0 / 7.0],
+        32.0,
+        m_vector(o2),
+        "Q2 origin",
+    );
 }
 
 // ------------------------------------------------------- the cube group
@@ -352,10 +526,20 @@ fn cube_rotations_have_exact_axes_and_apply_exactly() {
         for p in [[1.0, 2.0, 3.0], [-4.0, 0.0, 9.0], [0.0, 0.0, 0.0]] {
             let got = arr(t.apply_point(pt(p[0], p[1], p[2])).unwrap());
             assert_eq!(got, plain(t.frame(), p));
-            assert!(got.iter().all(|c| c.fract() == 0.0), "{got:?} is not integer");
+            assert!(
+                got.iter().all(|c| c.fract() == 0.0),
+                "{got:?} is not integer"
+            );
         }
-        for a in [varr(t.frame().x_axis()), varr(t.frame().y_axis()), varr(t.frame().z_axis())] {
-            assert!(a.iter().all(|c| *c == 0.0 || c.abs() == 1.0), "{a:?} not exact");
+        for a in [
+            varr(t.frame().x_axis()),
+            varr(t.frame().y_axis()),
+            varr(t.frame().z_axis()),
+        ] {
+            assert!(
+                a.iter().all(|c| *c == 0.0 || c.abs() == 1.0),
+                "{a:?} not exact"
+            );
         }
     }
 }
@@ -404,7 +588,10 @@ fn identity_is_the_unit_of_compose() {
         assert_eq!(RigidTransform::IDENTITY.compose(&t).unwrap(), t);
         assert_eq!(t.compose(&RigidTransform::IDENTITY).unwrap(), t);
     }
-    assert_eq!(RigidTransform::IDENTITY.inverse().unwrap(), RigidTransform::IDENTITY);
+    assert_eq!(
+        RigidTransform::IDENTITY.inverse().unwrap(),
+        RigidTransform::IDENTITY
+    );
 }
 
 // ------------------------------------------------------- random sweeps
@@ -418,13 +605,22 @@ fn sweep_inverse_round_trips_within_bound() {
         let (p, o) = (rng.triple(1e3), arr(t.frame().origin()));
         let inv = t.inverse().unwrap();
         let m = mag(o) + mag(p);
-        let a = arr(inv.apply_point(t.apply_point(pt(p[0], p[1], p[2])).unwrap()).unwrap());
+        let a = arr(inv
+            .apply_point(t.apply_point(pt(p[0], p[1], p[2])).unwrap())
+            .unwrap());
         assert_within(a, p, 32.0, m, "t^-1(t(p))");
-        let b = arr(t.apply_point(inv.apply_point(pt(p[0], p[1], p[2])).unwrap()).unwrap());
+        let b = arr(t
+            .apply_point(inv.apply_point(pt(p[0], p[1], p[2])).unwrap())
+            .unwrap());
         assert_within(b, p, 32.0, m + mag(arr(inv.frame().origin())), "t(t^-1(p))");
         let back = inv.inverse().unwrap();
-        assert_within(arr(back.apply_point(pt(p[0], p[1], p[2])).unwrap()),
-            arr(t.apply_point(pt(p[0], p[1], p[2])).unwrap()), 32.0, m, "(t^-1)^-1");
+        assert_within(
+            arr(back.apply_point(pt(p[0], p[1], p[2])).unwrap()),
+            arr(t.apply_point(pt(p[0], p[1], p[2])).unwrap()),
+            32.0,
+            m,
+            "(t^-1)^-1",
+        );
     }
 }
 
@@ -435,8 +631,14 @@ fn sweep_compose_agrees_with_sequential_apply() {
         let (a, b) = (rng.transform(1e3), rng.transform(1e3));
         let p = rng.triple(1e3);
         let m = mag(arr(a.frame().origin())) + mag(arr(b.frame().origin())) + mag(p);
-        let seq = a.apply_point(b.apply_point(pt(p[0], p[1], p[2])).unwrap()).unwrap();
-        let one = a.compose(&b).unwrap().apply_point(pt(p[0], p[1], p[2])).unwrap();
+        let seq = a
+            .apply_point(b.apply_point(pt(p[0], p[1], p[2])).unwrap())
+            .unwrap();
+        let one = a
+            .compose(&b)
+            .unwrap()
+            .apply_point(pt(p[0], p[1], p[2]))
+            .unwrap();
         assert_within(arr(one), arr(seq), 32.0, m, "compose vs sequential");
     }
 }
@@ -447,14 +649,24 @@ fn sweep_compose_is_associative_on_points() {
     for _ in 0..300 {
         let (a, b, c) = (rng.transform(1e3), rng.transform(1e3), rng.transform(1e3));
         let p = rng.triple(1e3);
-        let m = [a, b, c].iter().map(|t| mag(arr(t.frame().origin()))).sum::<f64>() + mag(p);
+        let m = [a, b, c]
+            .iter()
+            .map(|t| mag(arr(t.frame().origin())))
+            .sum::<f64>()
+            + mag(p);
         let left = a.compose(&b).unwrap().compose(&c).unwrap();
         let right = a.compose(&b.compose(&c).unwrap()).unwrap();
         let q = pt(p[0], p[1], p[2]);
         // 64 EPS M: two computed images of one point, each within the spec's
         // compose bound 32 EPS M of the exact image (spec section 3,
         // "agreement of two computed values"). Simulated worst: 1.5 EPS M.
-        assert_within(arr(left.apply_point(q).unwrap()), arr(right.apply_point(q).unwrap()), 64.0, m, "assoc");
+        assert_within(
+            arr(left.apply_point(q).unwrap()),
+            arr(right.apply_point(q).unwrap()),
+            64.0,
+            m,
+            "assoc",
+        );
     }
 }
 
@@ -468,7 +680,11 @@ fn sweep_distances_are_preserved() {
         let tq = arr(t.apply_point(pt(q[0], q[1], q[2])).unwrap());
         let m = mag(p) + mag(q) + mag(arr(t.frame().origin()));
         let err = (dist(tp, tq) - dist(p, q)).abs();
-        assert!(err <= 32.0 * EPS * m, "isometry error {err:e} > {:e}", 32.0 * EPS * m);
+        assert!(
+            err <= 32.0 * EPS * m,
+            "isometry error {err:e} > {:e}",
+            32.0 * EPS * m
+        );
     }
 }
 
@@ -523,7 +739,11 @@ fn no_mirror_can_be_built() {
         let t = rng.transform(10.0);
         let f = t.frame();
         let (x, y, z) = (varr(f.x_axis()), varr(f.y_axis()), varr(f.z_axis()));
-        let c = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+        let c = [
+            x[1] * y[2] - x[2] * y[1],
+            x[2] * y[0] - x[0] * y[2],
+            x[0] * y[1] - x[1] * y[0],
+        ];
         assert!(c[0] * z[0] + c[1] * z[1] + c[2] * z[2] > 0.0);
     }
 }
@@ -545,9 +765,23 @@ fn moves_keep_micron_precision_across_a_kilometre() {
             let moved = arr(t.apply_point(pt(p[0], p[1], p[2])).unwrap());
             let m = mag(arr(t.frame().origin())) + mag(p);
             assert_within(moved, plain(t.frame(), p), 32.0, m, "vs plain arithmetic");
-            let back = arr(t.inverse().unwrap().apply_point(pt(moved[0], moved[1], moved[2])).unwrap());
-            assert!(dist(back, p) <= 1e-7, "round trip {:e} mm at shift {shift}, at {at}", dist(back, p));
-            assert_within(back, p, 32.0, m + mag(arr(t.inverse().unwrap().frame().origin())), "round trip bound");
+            let back = arr(t
+                .inverse()
+                .unwrap()
+                .apply_point(pt(moved[0], moved[1], moved[2]))
+                .unwrap());
+            assert!(
+                dist(back, p) <= 1e-7,
+                "round trip {:e} mm at shift {shift}, at {at}",
+                dist(back, p)
+            );
+            assert_within(
+                back,
+                p,
+                32.0,
+                m + mag(arr(t.inverse().unwrap().frame().origin())),
+                "round trip bound",
+            );
         }
     }
 }
@@ -588,9 +822,15 @@ fn cube_apply_frame_is_exact_and_matches_compose() {
         let g = t.apply_frame(&f).unwrap();
         assert_eq!(arr(g.origin()), plain(t.frame(), [1.0, 2.0, 3.0]));
         for a in [varr(g.x_axis()), varr(g.y_axis()), varr(g.z_axis())] {
-            assert!(a.iter().all(|c| *c == 0.0 || c.abs() == 1.0), "{a:?} not exact");
+            assert!(
+                a.iter().all(|c| *c == 0.0 || c.abs() == 1.0),
+                "{a:?} not exact"
+            );
         }
-        assert_eq!(t.compose(&RigidTransform::new(f)).unwrap(), RigidTransform::new(g));
+        assert_eq!(
+            t.compose(&RigidTransform::new(f)).unwrap(),
+            RigidTransform::new(g)
+        );
     }
 }
 
@@ -599,8 +839,18 @@ fn cube_quarter_turn_matches_the_plans_example() {
     // The plan's quarter turn: x = (0,1,0), z = (0,0,1) takes (1,2,3) to
     // (-2,1,3), plus the translation.
     let t = xf([100.0, 200.0, 300.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
-    assert_eq!(arr(t.apply_point(pt(1.0, 2.0, 3.0)).unwrap()), [98.0, 201.0, 303.0]);
-    assert_eq!(arr(t.inverse().unwrap().apply_point(pt(98.0, 201.0, 303.0)).unwrap()), [1.0, 2.0, 3.0]);
+    assert_eq!(
+        arr(t.apply_point(pt(1.0, 2.0, 3.0)).unwrap()),
+        [98.0, 201.0, 303.0]
+    );
+    assert_eq!(
+        arr(t
+            .inverse()
+            .unwrap()
+            .apply_point(pt(98.0, 201.0, 303.0))
+            .unwrap()),
+        [1.0, 2.0, 3.0]
+    );
 }
 
 #[test]
@@ -615,7 +865,11 @@ fn general_rotation_matches_plain_arithmetic_within_bound() {
     for _ in 0..200 {
         let p = rng.triple(100.0);
         let seq = plain(t.frame(), plain(u.frame(), p));
-        let one = arr(t.compose(&u).unwrap().apply_point(pt(p[0], p[1], p[2])).unwrap());
+        let one = arr(t
+            .compose(&u)
+            .unwrap()
+            .apply_point(pt(p[0], p[1], p[2]))
+            .unwrap());
         let m = mag(arr(t.frame().origin())) + mag(arr(u.frame().origin())) + mag(p);
         assert_within(one, seq, 32.0, m, "compose vs plain");
     }

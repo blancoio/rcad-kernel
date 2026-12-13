@@ -684,7 +684,10 @@ const NEAR_MAX: f64 = 0.9 * MAX;
 fn assert_close(got: [f64; 3], want: [f64; 3], bound: f64, what: &str) {
     for k in 0..3 {
         let off = (got[k] - want[k]).abs();
-        assert!(off <= bound, "{what}[{k}]: {got:?} vs {want:?}, off {off:e}");
+        assert!(
+            off <= bound,
+            "{what}[{k}]: {got:?} vs {want:?}, off {off:e}"
+        );
     }
 }
 
@@ -749,7 +752,12 @@ fn compose_and_apply_frame_succeed_when_only_a_partial_sum_passes_max() {
     let turn = half_turn_about_diagonal([0.0; 3]);
     let far = translation([m; 3]);
     let c = turn.compose(&far).unwrap();
-    assert_close(coords(c.frame().origin()), [m; 3], near_max_bound(3.0), "compose");
+    assert_close(
+        coords(c.frame().origin()),
+        [m; 3],
+        near_max_bound(3.0),
+        "compose",
+    );
     assert_orthonormal_and_right_handed(c.frame(), "compose near MAX");
     let f = turn.apply_frame(far.frame()).unwrap();
     assert_eq!(&f, c.frame());
