@@ -12,9 +12,9 @@ use crate::{
     Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
     TopologyError, ValidationError, Vertex,
 };
-use geometry::{GeometryError, Point3};
+use geometry::Point3;
 use numeric::Tolerance;
-use records::{Curve2Record, CurveRecord, SurfaceRecord};
+use records::{Curve2Record, CurveRecord, RecordError, SurfaceRecord};
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -128,7 +128,7 @@ pub enum LoadError {
     /// A link names this ID, and no entity of the kind it needs has it.
     UnknownId(StableId),
     /// A curve or surface record was refused by its constructor.
-    Geometry(GeometryError),
+    Geometry(RecordError),
     /// The body has no room for the record's entities.
     Topology(TopologyError),
     /// The entities link up into a body that does not pass
@@ -150,8 +150,8 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-impl From<GeometryError> for LoadError {
-    fn from(error: GeometryError) -> Self {
+impl From<RecordError> for LoadError {
+    fn from(error: RecordError) -> Self {
         Self::Geometry(error)
     }
 }

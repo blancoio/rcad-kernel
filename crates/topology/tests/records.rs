@@ -6,7 +6,7 @@ use geometry::{
     Surface, SurfaceDerivatives, Vector2, Vector3,
 };
 use numeric::Tolerance;
-use records::SurfaceRecord;
+use records::{RecordError, SurfaceRecord};
 use std::sync::Arc;
 use topology::{
     Body, BodyRecord, Corner, EdgeGeometry, Fault, HalfEdge, Handle, IdSource, LoadError, Loop,
@@ -280,9 +280,9 @@ fn geometry_its_constructor_refuses_is_refused() {
     }
     assert!(matches!(
         load(&record).err(),
-        Some(LoadError::Geometry(
+        Some(LoadError::Geometry(RecordError::Geometry(
             GeometryError::InvalidParameterRange { .. }
-        ))
+        )))
     ));
 }
 

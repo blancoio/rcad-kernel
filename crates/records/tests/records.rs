@@ -7,7 +7,7 @@ use geometry::{
     SurfaceDerivatives, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
+use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
 use std::f64::consts::TAU;
 
 fn tolerance() -> Tolerance {
@@ -251,7 +251,10 @@ fn line_record(direction: Vector3, end: f64) -> CurveRecord {
 }
 
 fn error_of(record: &CurveRecord) -> Option<GeometryError> {
-    record.build(tolerance()).err()
+    match record.build(tolerance()).err()? {
+        RecordError::Geometry(error) => Some(error),
+        other => panic!("expected a geometry error, got {other:?}"),
+    }
 }
 
 #[test]
@@ -336,7 +339,9 @@ fn a_surface_record_breaking_a_constructor_rule_is_refused() {
     };
     assert!(matches!(
         plane.build(tolerance()).err(),
-        Some(GeometryError::InvalidParameterRange { .. })
+        Some(RecordError::Geometry(
+            GeometryError::InvalidParameterRange { .. }
+        ))
     ));
 }
 
@@ -350,7 +355,10 @@ fn a_parameter_space_record_breaking_a_constructor_rule_is_refused() {
             end: 1.0,
         },
     };
-    assert_eq!(line.build().err(), Some(GeometryError::InvalidDirection));
+    assert_eq!(
+        line.build().err(),
+        Some(RecordError::Geometry(GeometryError::InvalidDirection))
+    );
 }
 
 // Through JSON, a record comes back bit for bit, awkward values included.

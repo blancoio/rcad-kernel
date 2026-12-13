@@ -22,7 +22,43 @@ use geometry::{
     Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
+use nurbs::NurbsError;
+use std::fmt;
 use std::sync::Arc;
+
+/// Why a record was refused when it was built: the error of the constructor
+/// that refused it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum RecordError {
+    /// An analytic shape, a frame or a range.
+    Geometry(GeometryError),
+    /// A spline: its knots, control points or weights.
+    Nurbs(NurbsError),
+}
+
+impl fmt::Display for RecordError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Geometry(error) => error.fmt(f),
+            Self::Nurbs(error) => error.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for RecordError {}
+
+impl From<GeometryError> for RecordError {
+    fn from(error: GeometryError) -> Self {
+        Self::Geometry(error)
+    }
+}
+
+impl From<NurbsError> for RecordError {
+    fn from(error: NurbsError) -> Self {
+        Self::Nurbs(error)
+    }
+}
 
 /// The bounds of a [`ParameterRange`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -108,11 +144,9 @@ impl CurveRecord {
         })
     }
 
-    /// The curve this record names. Fails as its constructor would.
-    pub fn build(
-        &self,
-        tolerance: Tolerance,
-    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+    /// The curve this record names. Fails as its constructor would, with the
+    /// constructor's own error inside a [`RecordError`].
+    pub fn build(&self, tolerance: Tolerance) -> Result<Arc<dyn Curve + Send + Sync>, RecordError> {
         Ok(match *self {
             Self::Line {
                 origin,
@@ -170,11 +204,12 @@ impl SurfaceRecord {
         })
     }
 
-    /// The surface this record names. Fails as its constructor would.
+    /// The surface this record names. Fails as its constructor would, with the
+    /// constructor's own error inside a [`RecordError`].
     pub fn build(
         &self,
         tolerance: Tolerance,
-    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+    ) -> Result<Arc<dyn Surface + Send + Sync>, RecordError> {
         Ok(match *self {
             Self::Plane {
                 frame,
@@ -239,8 +274,9 @@ impl Curve2Record {
         })
     }
 
-    /// The p-curve this record names. Fails as its constructor would.
-    pub fn build(&self) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+    /// The p-curve this record names. Fails as its constructor would, with the
+    /// constructor's own error inside a [`RecordError`].
+    pub fn build(&self) -> Result<Arc<dyn Curve2 + Send + Sync>, RecordError> {
         Ok(match *self {
             Self::Line2 {
                 origin,
