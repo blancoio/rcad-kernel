@@ -32,6 +32,7 @@
 mod context;
 mod error;
 mod export;
+mod import;
 mod reader;
 mod shapes;
 mod text;
@@ -42,8 +43,9 @@ pub use context::{
     AP242_APPLICATION_PROTOCOL_YEAR, AP242_ED4_OBJECT_ID, AP242_FILE_SCHEMA, AP242_SCHEMA_NAME,
     ContextIds, ProductSpec, context_uncertainty, write_ap242_header_and_context,
 };
-pub use error::{ExportError, ShapeKind, StepError};
+pub use error::{ExportError, ImportError, ShapeKind, StepError};
 pub use export::{ExportOptions, export_body};
+pub use import::{IMPORT_LINEAR_TOLERANCE_MM, IdOrigin, ImportOptions, ImportedBody, import_body};
 pub use reader::{
     Part21File, RawEntity, RawInstance, ReadError, ReadErrorKind, ReadLimits, read,
     read_with_limits,
