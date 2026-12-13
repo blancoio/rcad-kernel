@@ -275,7 +275,7 @@ fn a_kink_is_a_crease_at_the_angular_tolerance_and_smooth_just_under() {
     let above = Tolerance::new(1e-5, next_up(angle)).unwrap();
     let frames = PathFrames::new(&curve, rmf(v(0.0, 0.0, 1.0)), above).unwrap();
     // The break is a piece boundary, so it is a sample.
-    assert!(frames.samples().iter().any(|&s| s == 1.0));
+    assert!(frames.samples().contains(&1.0));
     // The same for the other rules: smooth at the larger tolerance.
     assert!(PathFrames::new(&curve, FrameRule::FixedDirection(v(0.0, 0.0, 1.0)), above).is_ok());
     assert!(PathFrames::new(&curve, FrameRule::Frenet, above).is_ok());
