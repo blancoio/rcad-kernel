@@ -383,3 +383,11 @@ The usage guide lives in docs/usage.md and runs as doctests of `topology`,
 through `include_str!` on a `#[cfg(doctest)]` item. Rejected: a guide with
 untested snippets, which drifts from the API. Rejected: the same code in
 crate-level rustdoc, which the docs folder and README cannot link to as a page.
+
+## PR #43 — 2026-12-12
+
+`validate()` finds coincidence candidates on a hash grid of cells twice the
+tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
+one axis, which is quadratic when vertices share that coordinate, and a
+k-d tree, which is more code for the same result at this size. Rejected: cells
+one tolerance wide, which rounding far from the origin can split.
