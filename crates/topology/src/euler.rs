@@ -101,7 +101,7 @@ impl Body {
     /// shell whose only boundary is the lone vertex of `outer`.
     ///
     /// Fails with [`TopologyError::LoopHasEdges`] if `outer` has edges, or
-    /// [`TopologyError::ShellHasOtherLoops`] if it is not the shell's only
+    /// [`TopologyError::ShellHasOtherFaces`] if it is not the shell's only
     /// loop.
     pub fn kill_vertex_face_shell(&mut self, outer: Handle<Loop>) -> Result<(), TopologyError> {
         let bound = self.loops.get(outer)?;
@@ -112,7 +112,7 @@ impl Body {
         let face = self.faces.get(face_handle)?;
         let shell = face.shell;
         if !face.inner.is_empty() || self.shells.get(shell)?.faces.len() != 1 {
-            return Err(TopologyError::ShellHasOtherLoops);
+            return Err(TopologyError::ShellHasOtherFaces);
         }
         self.vertices.remove(vertex)?;
         self.loops.remove(outer)?;
@@ -740,7 +740,7 @@ pub(crate) mod tests {
 
     #[test]
     fn shell_with_another_loop_is_not_killed() {
-        let refused = Err(TopologyError::ShellHasOtherLoops);
+        let refused = Err(TopologyError::ShellHasOtherFaces);
         let mut body = Body::new(IdSource::new());
         let outer = body.make_vertex_face_shell(START, plane()).unwrap();
         let other = body.make_vertex_face_shell(END, plane()).unwrap();

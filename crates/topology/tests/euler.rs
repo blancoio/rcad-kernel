@@ -1114,3 +1114,46 @@ fn random_sequences_of_all_operators_keep_every_invariant() {
     }
     assert!(successes.iter().all(|&n| n > 50), "{successes:?}");
 }
+
+// Each refusal says what is really wrong.
+
+#[test]
+fn a_face_with_a_hole_is_not_killed_and_a_hole_is_not_an_outer_loop() {
+    // Cutting the only edge frees a lone vertex at each end: A stays the outer
+    // loop, and B becomes a hole in the same face.
+    let (mut body, outer) = seed();
+    let ab = add(&mut body, Corner::LoneVertex(outer), A, B);
+    let hole = body.kill_edge_make_hole(ab).unwrap();
+    check(&body);
+    let before = snapshot(&body);
+
+    let killed = body.kill_vertex_face_shell(outer);
+    assert_refused(&body, &before, killed, TopologyError::FaceHasOtherLoops);
+    let killed = body.kill_vertex_face_shell(hole);
+    assert_refused(&body, &before, killed, TopologyError::NotOuterLoop);
+}
+
+#[test]
+fn the_edge_of_a_closed_loop_is_not_killed_with_a_vertex() {
+    // Closed at a lone vertex: the vertex has no other edges.
+    let (mut body, outer) = seed();
+    let corner = Corner::LoneVertex(outer);
+    let rim = split(&mut body, corner, corner);
+    check(&body);
+    let before = snapshot(&body);
+    for halfedge in [rim, twin(&body, rim)] {
+        let killed = body.kill_edge_vertex(halfedge);
+        assert_refused(&body, &before, killed, TopologyError::ClosedEdge);
+    }
+
+    // Closed at a corner: the vertex also has other edges, but the edge being
+    // closed is the first thing wrong.
+    let (mut body, _, _, bc) = path();
+    let made = split(&mut body, Corner::Before(bc), Corner::Before(bc));
+    check(&body);
+    let before = snapshot(&body);
+    for halfedge in [made, twin(&body, made)] {
+        let killed = body.kill_edge_vertex(halfedge);
+        assert_refused(&body, &before, killed, TopologyError::ClosedEdge);
+    }
+}
