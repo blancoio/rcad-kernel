@@ -1225,3 +1225,12 @@ A free halfedge among those an Euler operator moves.
 P4-2, reversal.
 - A reversed knot is `fl(fl(a + b) - k)`, with the end knots copied. Rejected: `a + (b - k)`, which is not exact on a domain `[-c, c]` and is not what a caller gets from `a + b - t`; and computing the ends, which can move the domain by an ulp.
 - Knots whose order rounding loses are an error, `KnotsCollide`, naming the input pair. Rejected: nudging them apart, which moves a parameter silently; and merging them, which raises a multiplicity and changes the curve. Rejected too: naming the images, which a caller cannot tie to its curve.
+
+## PR #146 — 2026-12-13
+
+P4-2, join.
+- The result keeps the first curve's parameter and moves the second's; knots are copied where the ends already line up. Rejected: requiring them to line up, which pushes the shift onto every caller; and rescaling the second curve, which changes its speed.
+- The join point is the first curve's, bit for bit. Rejected: the midpoint of a gap under tolerance, which moves both curves.
+- Equal degrees only. Rejected: raising the lower degree here, which is P4-4's work.
+- P-curves join only where their points are equal. Rejected: a gap argument in parameter units (see PR #11). Two edges that meet within tolerance in 3D need their p-curves made again.
+- The second curve's weights are scaled in wide numbers, and all are scaled by 2^52 if one would be subnormal. Rejected: an `f64` factor, which refuses curves whose weights are 1e-300 and 1e300 throughout.

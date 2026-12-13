@@ -50,8 +50,14 @@ pub enum NurbsError {
     /// A new weight would be subnormal, which has too few digits to keep the
     /// shape, and the largest weight leaves no room to scale all of them up.
     /// The new weight can be one that a split, a restriction or a curve at a
-    /// constant parameter would go on to drop. It takes a subnormal weight on
-    /// the same curve or surface as one above about `f64::MAX / 2^52`.
+    /// constant parameter would go on to drop. From knot insertion, a split or
+    /// a restriction, it takes a subnormal weight on the same curve or surface
+    /// as one above about `f64::MAX / 2^52`.
+    ///
+    /// From `join`, it means a weight of the second curve, scaled to meet the
+    /// first, is above `f64::MAX`, or still subnormal after scaling every
+    /// weight up by `2^52`. Ordinary weights far apart on the two curves are
+    /// enough.
     WeightsTooFarApart,
     /// A parameter was outside its knot vector's domain, or NaN.
     ParameterOutOfDomain {
@@ -67,6 +73,12 @@ pub enum NurbsError {
     /// them would change a knot's multiplicity. The ends of the domain count,
     /// and so does the start asked for when a closed curve's start moves.
     KnotsCollide { first: f64, second: f64 },
+    /// The two curves to join have different degrees.
+    DegreeMismatch { first: usize, second: usize },
+    /// The end of the first curve and the start of the second are `distance`
+    /// apart, which is not under the tolerance. Between p-curves any gap
+    /// counts.
+    JoinGap { distance: f64 },
 }
 
 impl fmt::Display for NurbsError {
@@ -139,7 +151,7 @@ impl fmt::Display for NurbsError {
                 domain.end()
             ),
             Self::WeightsTooFarApart => {
-                write!(f, "the weights are too far apart to store a blend of them")
+                write!(f, "the weights are too far apart to store the result")
             }
             Self::ParameterOutOfDomain { parameter, domain } => write!(
                 f,
@@ -151,6 +163,14 @@ impl fmt::Display for NurbsError {
             Self::KnotsCollide { first, second } => write!(
                 f,
                 "knots {first} and {second} are too close: their new values are not in increasing order"
+            ),
+            Self::DegreeMismatch { first, second } => write!(
+                f,
+                "the curves have degrees {first} and {second}, and joining needs them equal"
+            ),
+            Self::JoinGap { distance } => write!(
+                f,
+                "the first curve ends {distance} from where the second starts"
             ),
         }
     }
