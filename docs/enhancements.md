@@ -593,7 +593,7 @@ degree above about 8, or with many interior knots.
 2. **Do nothing; the caller reads the bound.** Today's behaviour, and enough
    while no caller raises curves above about degree 8.
 
-**Source.** P4-4.
+**Source.** PR #162 (task P4-4).
 
 ### Shape-check false positives near piece ends of rational splines
 
