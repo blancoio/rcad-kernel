@@ -16,7 +16,9 @@ mod frame;
 mod line;
 mod overflow;
 mod plane;
+mod sphere;
 mod sphere_new;
+mod sphere_normal;
 
 use geometry::{Frame, GeometryError, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
