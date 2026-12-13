@@ -395,7 +395,7 @@ first. It stays banded.
 2. **Fit the four boundary curves first** with fixed ends, then the inside with them held. Each step splits into the two directions, but the result is not the nearest surface of all that have those corners.
 3. **The whole system with constraints,** which needs a sparse solver.
 
-**Source.** PR #PRNUM.
+**Source.** PR #138.
 
 ### Surface approximation makes two fits for each knot
 
@@ -409,7 +409,7 @@ first. It stays banded.
 2. **Keep one direction's factorisation** while the other is tried, since only one changes.
 3. **Add several knots in a step.** Fewer passes, at the cost of more knots.
 
-**Source.** PR #PRNUM.
+**Source.** PR #139.
 
 ### No bound on a fitted surface between the grid points
 
@@ -419,7 +419,7 @@ first. It stays banded.
 
 **Option.** The control points of each Bezier patch against the bilinear patch of the four grid points around it, as `curve_sag_bound` does with segments.
 
-**Source.** PR #PRNUM.
+**Source.** PR #139.
 
 ### Parameters from distances can fit badly
 
