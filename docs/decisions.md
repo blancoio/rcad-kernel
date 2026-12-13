@@ -1332,6 +1332,12 @@ P4-5 part 3, cutting surfaces at creases.
 Edit (2026-12-13): `split_at_u` and `split_at_v` use task 28's `insert_knot_u` and `insert_knot_v`; with the owner's OK, P4-5's dependency line in plan.md now names 28.
 Revisit: a partial crease cutting its whole line, when trimmed or non-rectangular faces exist; `split_at_creases` in `crates/nurbs/src/crease.rs` would cut only the covered range, which changes its return type and its callers. The `out[i][j]` grid is cheap to reverse: a flat list is a wrapper over it.
 
+## PR #160 — 2026-12-13
+
+SS-1, a crease sample that rounds to the end of its span.
+- An inner sample that rounds to the end of a span a few ulps long is read from inside the span (`Side::Before`), as the last sample is. Rejected: skipping the sample, which would lose the crease on a span that short; and reading it `Side::After`, which reads the next span and so compares the wrong two normals.
+  Revisit: if a span's samples need a rule for ulp-wide spans beyond this; change the `inside` choice in `find_surface_creases` in crates/nurbs/src/crease.rs. Cheap to reverse: one condition and its test.
+
 ## PR #161 — 2026-12-13
 
 A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
