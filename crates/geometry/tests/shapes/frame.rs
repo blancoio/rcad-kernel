@@ -1,7 +1,7 @@
-use crate::contract::ROUNDING;
 use crate::{non_finite_points, tilted_frame};
 use geometry::{Frame, GeometryError, Point3, Vector3};
 use numeric::Tolerance;
+use shape_checks::ROUNDING;
 
 const ORIGIN: Point3 = Point3::new(0.0, 0.0, 0.0);
 const X: Vector3 = Vector3::new(1.0, 0.0, 0.0);

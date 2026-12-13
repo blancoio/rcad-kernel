@@ -1,7 +1,6 @@
 //! `Curve2` and its implementors, on their own and as p-curves: mapped
 //! through a surface, they must trace the matching 3D curve.
 
-use crate::contract::{ROUNDING, assert_near, check_curve};
 use crate::{assert_turn_limit, range, tilted_frame};
 use geometry::{
     BoundingBox, Circle, Circle2, Curve, Curve2, CurveDerivatives, Cylinder, Frame, GeometryError,
@@ -9,6 +8,7 @@ use geometry::{
     Vector3, Winding,
 };
 use numeric::Tolerance;
+use shape_checks::{ROUNDING, assert_near, check_curve};
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 const FULL: ParameterRange = ParameterRange::FULL_TURN;
