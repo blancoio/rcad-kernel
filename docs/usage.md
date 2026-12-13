@@ -18,7 +18,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve) and [Frames along a path](#frames-along-a-path). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path) and [Planar profiles](#planar-profiles). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
@@ -1107,6 +1107,73 @@ assert_eq!(tube.map.apply(1.5, 4.0), (1.5, 4.0));
 // Tilted, the same circle gives a spline surface.
 let tilted = extrude_circle(&circle, Vector3::new(0.0, 0.6, 0.8), 4.0, tolerance)?;
 assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Planar profiles
+
+`Profile::new(outer, holes, crease_angle, tolerance)` takes one outer loop and
+any number of holes. Each loop is a `Vec<ProfileCurve>`, a ring in order: a
+`Line`, a `Circle` (or an arc of one) or a `NurbsCurve`, each ending where the
+next starts and the last at the first. A curve is a `Line` or a `Circle` because
+the caller made it one: a straight or circular spline stays a spline.
+
+What it does, in order:
+
+- The crease angle must satisfy `0 < angle <= pi`; use `tolerance.angular()`
+  unless the data's joins are rounded more than that (see
+  [Creases](#creases)).
+- No loop is empty. Zero holes is fine.
+- Each curve's end must be strictly under the linear tolerance from the start of
+  the next (`Point3::coincides_with`). A one-curve loop compares its own end with
+  its start. Nothing is snapped and smooth neighbours are not merged.
+- Each spline is cut at its creases. A piece is an edge of its own, and
+  `ProfileLoop::sources()` gives, for each edge, the index of the caller's curve
+  it came from.
+- The plane comes from the outer loop alone: the normal is Newell's vector of
+  the control polygon, with the sign chosen so that its component of largest
+  magnitude is positive (so a profile in the xy plane always has +z, whichever
+  way it runs), and the origin is the mean of the polygon's vertices. The frame's
+  x axis follows the world axis the normal is least along. A loop whose polygon
+  is collinear or goes out and back has no plane: `ConstructError::NoPlane`.
+- Every control point of every loop must be strictly less than
+  `PLANARITY_FRACTION * tolerance.linear()` from the plane, a tenth of the linear
+  tolerance. A distance equal to it is refused with `ConstructError::NotPlanar`,
+  which names the loop, the caller's curve and the distance. Control points bound
+  a curve, so every point of it is under the limit. A tilted arc can be refused
+  though its own points are within the limit, by up to `sqrt(2)`; a spline's
+  control points can be further out than the spline.
+- Each edge gets its p-curve on the plane, with the same parameter: a `Line2`, a
+  `Circle2` (counterclockwise when the circle's axis points along the plane's
+  normal, clockwise when against it) or, for a spline, a `NurbsCurve2` with the
+  control points in the plane's axes and the knots and weights unchanged.
+
+The errors are reported stage by stage over all loops (the outer loop, then the
+holes in order, lowest curve first): `InvalidCreaseAngle`, `EmptyLoop`, `Gap`,
+`Crease`, `NoPlane`, `NotPlanar`. Whether a loop crosses itself, and whether a
+hole lies inside the outer loop, is not checked.
+
+```rust
+use construct::{Profile, ProfileCurve};
+use geometry::{Line, Point3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let corners = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)];
+let outer: Vec<ProfileCurve> = (0..4)
+    .map(|i| {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let line = Line::between(
+            Point3::new(a.0, a.1, 0.0),
+            Point3::new(b.0, b.1, 0.0),
+            tolerance,
+        )?;
+        Ok(ProfileCurve::Line(line))
+    })
+    .collect::<Result<_, geometry::GeometryError>>()?;
+let profile = Profile::new(outer, vec![], tolerance.angular(), tolerance)?;
+assert_eq!(profile.outer().edges().len(), 4);
+assert_eq!(profile.outer().sources(), &[0, 1, 2, 3]);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

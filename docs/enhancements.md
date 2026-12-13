@@ -1448,6 +1448,55 @@ use to a loft.
 made during the freeze before the release of PRs #158 to #168 (tasks P4-3 and
 P4-4).
 
+## Construct
+
+### A profile that crosses itself, or a hole outside the outer loop
+
+**Limit.** `Profile::new` checks that each loop closes and that its curves lie
+in one plane. It does not check that a loop avoids crossing itself, that the
+holes avoid the outer loop and each other, or that each hole lies inside the
+outer loop. Such a profile is accepted, and its signed area, orientation and
+every later step that relies on a simple region are then wrong.
+
+**When it matters.** As soon as a profile comes from imported or sketched
+curves, rather than from a caller who built them to be simple.
+
+**Options**
+
+1. **A pairwise intersection test on the p-curves.** Recommended. It needs curve
+   against curve intersection in 2D, which no task provides yet (plan.md's
+   self-crossing check waits for phase 5's intersection code), and a
+   point-in-loop test for each hole, as P5-18 does for faces; it costs a pass
+   over every pair of edges.
+2. **Leave it to the caller.** Cheapest; a bad profile is found only when a
+   boolean fails.
+
+**Source.** P4-9, in this PR (the plan says it is not checked).
+
+### Planarity is tested at control points
+
+**Limit.** Each control point must be strictly under a tenth of the linear
+tolerance from the plane. The control points bound the curve, so every point of
+it is, but the converse fails: a circle tilted a little off the plane has its own
+points within the limit while a control point at a corner, up to `sqrt(2)` times
+as far out, is not. A spline's control points can be further out than the
+spline, so a spline that stays within the limit can be refused.
+
+**When it matters.** For imported flat faces whose arcs are slightly tilted, or
+splines with control points out of the plane that cancel.
+
+**Options**
+
+1. **Keep it.** Recommended: it is the rule `from_circle_on_plane` uses, it is
+   cheap, and it never accepts a curve that is too far out.
+2. **The exact maximum of an arc's height, and sampling for splines.** Accepts
+   more, but a second rule beside P4-1's, and sampling has no bound between
+   samples.
+3. **Raise `PLANARITY_FRACTION`.** One constant in `crates/construct/src/profile.rs`,
+   if real faces are refused.
+
+**Source.** P4-9, in this PR.
+
 ## Operations
 
 ### The change report names faces, edges and vertices only

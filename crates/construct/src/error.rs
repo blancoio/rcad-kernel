@@ -1,5 +1,6 @@
+use crate::LoopIndex;
 use geometry::GeometryError;
-use nurbs::NurbsError;
+use nurbs::{CreaseError, NurbsError};
 use std::fmt;
 
 /// Error returned by the operations in the `construct` crate.
@@ -29,6 +30,34 @@ pub enum ConstructError {
     Geometry(GeometryError),
     /// A spline could not be made.
     Nurbs(NurbsError),
+    /// The crease angle of a profile is not above 0 and at most pi.
+    InvalidCreaseAngle { angle: f64 },
+    /// A loop of a profile has no curves.
+    EmptyLoop { which: LoopIndex },
+    /// The end of the caller's curve `index` is `distance` from the start of
+    /// the next curve of its loop (the last curve's next is curve 0), which is
+    /// not strictly under the linear tolerance.
+    Gap {
+        which: LoopIndex,
+        index: usize,
+        distance: f64,
+    },
+    /// The caller's spline `index` could not be cut at its creases.
+    Crease {
+        which: LoopIndex,
+        index: usize,
+        error: CreaseError,
+    },
+    /// The outer loop's control polygon has no normal: it is collinear, or
+    /// out and back, or its normal is not finite.
+    NoPlane,
+    /// A control point of the caller's curve `index` is `distance` from the
+    /// profile's plane, which is not strictly under the planarity limit.
+    NotPlanar {
+        which: LoopIndex,
+        index: usize,
+        distance: f64,
+    },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -65,6 +94,32 @@ impl fmt::Display for ConstructError {
             Self::ProfileCrossesAxis => write!(f, "the profile crosses the axis"),
             Self::Geometry(error) => error.fmt(f),
             Self::Nurbs(error) => error.fmt(f),
+            Self::InvalidCreaseAngle { angle } => {
+                write!(f, "the crease angle {angle} is not above 0 and at most pi")
+            }
+            Self::EmptyLoop { which } => write!(f, "the {which} has no curves"),
+            Self::Gap {
+                which,
+                index,
+                distance,
+            } => write!(
+                f,
+                "in the {which}, curve {index} ends {distance} mm from where the next one starts"
+            ),
+            Self::Crease {
+                which,
+                index,
+                error,
+            } => write!(f, "in the {which}, curve {index} cannot be cut: {error}"),
+            Self::NoPlane => write!(f, "the outer loop does not span a plane"),
+            Self::NotPlanar {
+                which,
+                index,
+                distance,
+            } => write!(
+                f,
+                "in the {which}, curve {index} is {distance} mm out of the profile's plane"
+            ),
         }
     }
 }

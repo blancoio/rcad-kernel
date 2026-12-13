@@ -8,6 +8,13 @@
 //! or circular stays a spline. The result says how the profile's parameter and
 //! the distance pushed map onto the surface's `(u, v)`, in a [`ParameterMap`].
 //!
+//! A [`Profile`] is one outer loop and any number of holes, each a closed ring
+//! of lines, circles and splines in one plane. It finds the plane from the
+//! outer loop, cuts splines at their creases, checks that each curve ends where
+//! the next starts, and gives every curve its p-curve on the plane. Every
+//! control point must be strictly within [`PLANARITY_FRACTION`] of the linear
+//! tolerance of the plane.
+//!
 //! [`revolve_line`], [`revolve_circle`] and [`revolve_spline`] turn a profile
 //! about an axis. A line parallel to the axis gives a
 //! [`Cylinder`](geometry::Cylinder), a perpendicular one a
@@ -63,12 +70,55 @@
 //! assert!((point - Point3::new(2.0, 1.8, 2.4)).length() < 1e-12);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! A 4 by 3 rectangle with a square hole, in a plane 5 mm up the z axis. The
+//! plane is found, the rectangle's edges are kept as lines, and each has a
+//! p-curve on the plane.
+//!
+//! ```
+//! use construct::{Profile, ProfileCurve, ProfileEdge};
+//! use geometry::{Curve2, Line, Point3};
+//! use numeric::Tolerance;
+//!
+//! let tolerance = Tolerance::default();
+//! let ring = |corners: [(f64, f64); 4]| -> Result<Vec<ProfileCurve>, Box<dyn std::error::Error>> {
+//!     (0..4)
+//!         .map(|i| {
+//!             let (a, b) = (corners[i], corners[(i + 1) % 4]);
+//!             let line = Line::between(
+//!                 Point3::new(a.0, a.1, 5.0),
+//!                 Point3::new(b.0, b.1, 5.0),
+//!                 tolerance,
+//!             )?;
+//!             Ok(ProfileCurve::Line(line))
+//!         })
+//!         .collect()
+//! };
+//! let outer = ring([(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)])?;
+//! let hole = ring([(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0)])?;
+//! let profile = Profile::new(outer, vec![hole], tolerance.angular(), tolerance)?;
+//!
+//! // The normal is +z, whichever way round the loop goes.
+//! let z = profile.frame().z_axis();
+//! assert_eq!((z.x, z.y, z.z), (0.0, 0.0, 1.0));
+//! assert_eq!(profile.outer().edges().len(), 4);
+//! assert_eq!(profile.holes().len(), 1);
+//!
+//! // The first edge runs from (0, 0) to (4, 0): in the plane's axes, measured
+//! // from the mean of the corners, (2, 1.5), it starts at (-2, -1.5).
+//! if let ProfileEdge::Line { pcurve, .. } = &profile.outer().edges()[0] {
+//!     let start = pcurve.evaluate(pcurve.domain().start())?;
+//!     assert_eq!((start.u, start.v), (-2.0, -1.5));
+//! }
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
 mod error;
 mod extrude;
 mod extrusion;
 mod frames;
 mod path_frames;
+mod profile;
 mod revolution;
 mod revolve;
 
@@ -77,5 +127,6 @@ pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
+pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
