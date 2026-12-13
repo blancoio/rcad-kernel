@@ -58,6 +58,14 @@ pub enum ConstructError {
         index: usize,
         distance: f64,
     },
+    /// The area a loop encloses, `area` (signed, seen from the profile's
+    /// normal), is smaller in size than its `perimeter` times the linear
+    /// tolerance, so it has no reliable sign. Equal is accepted.
+    AreaTooSmall {
+        which: LoopIndex,
+        area: f64,
+        perimeter: f64,
+    },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -119,6 +127,14 @@ impl fmt::Display for ConstructError {
             } => write!(
                 f,
                 "in the {which}, curve {index} is {distance} mm out of the profile's plane"
+            ),
+            Self::AreaTooSmall {
+                which,
+                area,
+                perimeter,
+            } => write!(
+                f,
+                "the {which} encloses {area} mm^2 within a perimeter of {perimeter} mm, too little to have a sign"
             ),
         }
     }

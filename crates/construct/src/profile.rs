@@ -3,12 +3,12 @@
 
 use crate::ConstructError;
 use geometry::{
-    Circle, Circle2, Curve, Curve2, Frame, GeometryError, Line, Line2, Point2, Point3, Vector2,
-    Vector3, Winding,
+    Circle, Circle2, Curve, Curve2, Frame, GeometryError, Line, Line2, ParameterRange, Point2,
+    Point3, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use nurbs::{NurbsCurve, NurbsCurve2, NurbsError};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 use std::fmt;
 
 /// How far a curve may be out of the profile's plane, as a fraction of the
@@ -94,6 +94,8 @@ impl ProfileEdge {
 pub struct ProfileLoop {
     edges: Vec<ProfileEdge>,
     sources: Vec<usize>,
+    area: f64,
+    reversed: bool,
 }
 
 impl ProfileLoop {
@@ -105,8 +107,23 @@ impl ProfileLoop {
 
     /// For each edge, the index of the caller's curve it was cut from. A
     /// spline with creases gives several edges with the same source.
+    ///
+    /// After a reversal the sources run downwards: the last curve of the
+    /// caller's loop is the first edge.
     pub fn sources(&self) -> &[usize] {
         &self.sources
+    }
+
+    /// The signed area the loop encloses, seen from the profile's normal:
+    /// positive for the outer loop, negative for a hole.
+    pub fn area(&self) -> f64 {
+        self.area
+    }
+
+    /// Whether the caller's loop ran the wrong way round and was reversed: the
+    /// outer loop clockwise, or a hole counterclockwise.
+    pub fn reversed(&self) -> bool {
+        self.reversed
     }
 }
 
@@ -151,7 +168,19 @@ impl Profile {
     /// 4. [`ConstructError::Crease`];
     /// 5. [`ConstructError::NoPlane`], or what the frame refuses;
     /// 6. [`ConstructError::NotPlanar`], or `Geometry(Overflow)`;
-    /// 7. what a p-curve refuses, which is not expected after the last stage.
+    /// 7. what a p-curve refuses, which is not expected after the last stage;
+    /// 8. [`ConstructError::AreaTooSmall`]: the loop's area is under its
+    ///    perimeter times the linear tolerance (`|area| < perimeter * linear`
+    ///    is refused; equal is accepted);
+    /// 9. what reversing a loop refuses.
+    ///
+    /// The outer loop must run counterclockwise seen from the plane's normal
+    /// and each hole clockwise. A loop that does not is reversed: its edges
+    /// and sources in the opposite order, each curve run the other way and the
+    /// p-curves made again. A line keeps its origin, with the direction
+    /// negated, and an analytic curve takes the negated domain, so its point at
+    /// `-t` is the original's at `t`. A spline is reversed as
+    /// [`NurbsCurve::reversed`] does, on the same domain.
     pub fn new(
         outer: Vec<ProfileCurve>,
         holes: Vec<Vec<ProfileCurve>>,
@@ -192,17 +221,39 @@ impl Profile {
             check_planar(*which, pieces, &frame, tolerance)?;
         }
 
-        let mut loops = rings
-            .into_iter()
-            .map(|(_, pieces)| make_loop(pieces, &frame))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter();
-        // The outer loop is first, and `rings` was never empty.
-        let outer = loops.next().ok_or(ConstructError::NoPlane)?;
+        let mut loops = Vec::with_capacity(rings.len());
+        for (which, pieces) in rings {
+            loops.push((which, make_loop(pieces, &frame)?));
+        }
+        for (which, ring) in &mut loops {
+            let (area, perimeter) = measure(&ring.edges)?;
+            // Kept as `>=` and negated, so that a NaN is refused too.
+            let big_enough = area.abs() >= perimeter * tolerance.linear();
+            if !big_enough {
+                return Err(ConstructError::AreaTooSmall {
+                    which: *which,
+                    area,
+                    perimeter,
+                });
+            }
+            ring.area = area;
+        }
+        let mut oriented = Vec::with_capacity(loops.len());
+        for (which, ring) in loops {
+            let wanted_positive = which == LoopIndex::Outer;
+            oriented.push(if (ring.area > 0.0) == wanted_positive {
+                ring
+            } else {
+                reverse_loop(ring, &frame, tolerance)?
+            });
+        }
+        let mut oriented = oriented.into_iter();
+        // The outer loop is first, and the list was never empty.
+        let outer = oriented.next().ok_or(ConstructError::NoPlane)?;
         Ok(Self {
             frame,
             outer,
-            holes: loops.collect(),
+            holes: oriented.collect(),
         })
     }
 
@@ -219,6 +270,13 @@ impl Profile {
     /// The holes, in the caller's order.
     pub fn holes(&self) -> &[ProfileLoop] {
         &self.holes
+    }
+
+    /// The area of the profile: the outer loop's, less each hole's. Positive.
+    pub fn area(&self) -> f64 {
+        self.holes
+            .iter()
+            .fold(self.outer.area, |sum, hole| sum + hole.area)
     }
 }
 
@@ -464,5 +522,184 @@ fn make_loop(pieces: Vec<Piece>, frame: &Frame) -> Result<ProfileLoop, Construct
         sources.push(piece.source);
         edges.push(make_edge(piece.curve, frame)?);
     }
-    Ok(ProfileLoop { edges, sources })
+    Ok(ProfileLoop {
+        edges,
+        sources,
+        area: 0.0,
+        reversed: false,
+    })
+}
+
+/// The signed area and the perimeter of a loop, from its p-curves.
+fn measure(edges: &[ProfileEdge]) -> Result<(f64, f64), ConstructError> {
+    let (mut area, mut perimeter) = (0.0, 0.0);
+    for edge in edges {
+        let (a, p) = match edge {
+            ProfileEdge::Line { pcurve, .. } => measure_line(pcurve)?,
+            ProfileEdge::Circle { pcurve, .. } => measure_circle(pcurve)?,
+            ProfileEdge::Spline { pcurve, .. } => measure_spline(pcurve)?,
+        };
+        area += a;
+        perimeter += p;
+    }
+    Ok((area, perimeter))
+}
+
+/// `1/2 (u0 v1 - v0 u1)` of the end points: half the integral of
+/// `u dv - v du` along the segment.
+fn measure_line(line: &Line2) -> Result<(f64, f64), GeometryError> {
+    let d = line.domain();
+    let (a, b) = (line.evaluate(d.start())?, line.evaluate(d.end())?);
+    Ok((
+        0.5 * (a.u * b.v - a.v * b.u),
+        line.velocity().length() * d.length(),
+    ))
+}
+
+/// With the centre `c` and the radius vector `w(t)` about it, the integral of
+/// `p x p'` is `c x (w(b) - w(a))` plus `s R^2 (b - a)`, where `s` is 1 for a
+/// counterclockwise circle and -1 for a clockwise one. Half of it is the area.
+fn measure_circle(circle: &Circle2) -> Result<(f64, f64), GeometryError> {
+    let d = circle.domain();
+    let (a, b) = (circle.evaluate(d.start())?, circle.evaluate(d.end())?);
+    let c = circle.centre();
+    let start = circle.start();
+    let sweep = match circle.winding() {
+        Winding::CounterClockwise => d.length(),
+        Winding::Clockwise => -d.length(),
+    };
+    let chord = (b.u - a.u, b.v - a.v);
+    let area = 0.5 * (c.u * chord.1 - c.v * chord.0)
+        + 0.5 * (start.u * start.u + start.v * start.v) * sweep;
+    Ok((area, start.length() * d.length()))
+}
+
+/// Gauss-Legendre over each knot span, with at least 16 points and at least
+/// the curve's degree. A span of a polynomial curve is integrated exactly (the
+/// integrand `u v' - v u'` has degree `2 degree - 1`); a rational one to the
+/// accuracy of a smooth integrand.
+fn measure_spline(curve: &NurbsCurve2) -> Result<(f64, f64), GeometryError> {
+    let rule = gauss_legendre(curve.degree().max(16));
+    let domain = curve.domain();
+    let mut knots: Vec<f64> = curve
+        .knots()
+        .as_slice()
+        .iter()
+        .copied()
+        .filter(|&k| k >= domain.start() && k <= domain.end())
+        .collect();
+    knots.dedup();
+    let (mut area, mut perimeter) = (0.0, 0.0);
+    for span in knots.windows(2) {
+        let (mid, half) = (0.5 * (span[0] + span[1]), 0.5 * (span[1] - span[0]));
+        for &(x, weight) in &rule {
+            let derivatives = curve.derivatives(mid + half * x, 1)?;
+            let (p, velocity) = match derivatives.get(1) {
+                Some(velocity) => (derivatives.point(), velocity),
+                None => return Err(GeometryError::Overflow),
+            };
+            area += 0.5 * half * weight * (p.u * velocity.v - p.v * velocity.u);
+            perimeter += half * weight * velocity.length();
+        }
+    }
+    Ok((area, perimeter))
+}
+
+/// The `n` nodes and weights of Gauss-Legendre on `[-1, 1]`: each node a root
+/// of the Legendre polynomial, found by Newton from the usual cosine guess.
+fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
+    // The polynomial of degree `n` at `x`, and its derivative.
+    let legendre = |x: f64| {
+        let (mut before, mut value) = (1.0, x);
+        for k in 2..=n {
+            let k = k as f64;
+            (before, value) = (
+                value,
+                ((2.0 * k - 1.0) * x * value - (k - 1.0) * before) / k,
+            );
+        }
+        (value, n as f64 * (x * value - before) / (x * x - 1.0))
+    };
+    (0..n)
+        .map(|i| {
+            let mut x = (PI * (i as f64 + 0.75) / (n as f64 + 0.5)).cos();
+            for _ in 0..100 {
+                let (value, slope) = legendre(x);
+                let step = value / slope;
+                x -= step;
+                if step.abs() < 1e-16 {
+                    break;
+                }
+            }
+            let (_, slope) = legendre(x);
+            (x, 2.0 / ((1.0 - x * x) * slope * slope))
+        })
+        .collect()
+}
+
+fn into_curve(edge: ProfileEdge) -> ProfileCurve {
+    match edge {
+        ProfileEdge::Line { curve, .. } => ProfileCurve::Line(curve),
+        ProfileEdge::Circle { curve, .. } => ProfileCurve::Circle(curve),
+        ProfileEdge::Spline { curve, .. } => ProfileCurve::Spline(curve),
+    }
+}
+
+/// The curve run the other way. An analytic curve keeps its place and takes the
+/// negated domain, so that its point at `-t` is the original's at `t`.
+fn reverse_curve(
+    curve: ProfileCurve,
+    tolerance: Tolerance,
+) -> Result<ProfileCurve, ConstructError> {
+    Ok(match curve {
+        ProfileCurve::Line(line) => {
+            let d = line.domain();
+            ProfileCurve::Line(Line::new(
+                line.origin(),
+                line.direction() * -1.0,
+                ParameterRange::new(-d.end(), -d.start())?,
+                tolerance,
+            )?)
+        }
+        ProfileCurve::Circle(circle) => {
+            let d = circle.domain();
+            let axes = circle.frame();
+            let frame = Frame::new(
+                axes.origin(),
+                axes.z_axis() * -1.0,
+                axes.x_axis(),
+                tolerance,
+            )?;
+            let start = -d.end();
+            // A domain of a full turn, rounded up when it was made, can come
+            // out a rounding longer than a turn once negated. Cut that off.
+            let end = (-d.start()).min(start + TAU);
+            ProfileCurve::Circle(Circle::new(
+                frame,
+                circle.radius(),
+                ParameterRange::new(start, end)?,
+                tolerance,
+            )?)
+        }
+        ProfileCurve::Spline(spline) => ProfileCurve::Spline(spline.reversed()?),
+    })
+}
+
+/// The loop run the other way, its area negated.
+fn reverse_loop(
+    ring: ProfileLoop,
+    frame: &Frame,
+    tolerance: Tolerance,
+) -> Result<ProfileLoop, ConstructError> {
+    let mut pieces = Vec::with_capacity(ring.edges.len());
+    for (edge, source) in ring.edges.into_iter().zip(ring.sources).rev() {
+        pieces.push(Piece {
+            curve: reverse_curve(into_curve(edge), tolerance)?,
+            source,
+        });
+    }
+    let mut reversed = make_loop(pieces, frame)?;
+    reversed.area = -ring.area;
+    reversed.reversed = true;
+    Ok(reversed)
 }

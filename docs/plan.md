@@ -1401,7 +1401,7 @@ holds.
     error; a curve that crosses the axis is an error.
   _Depends on: 27, P4-1, P4-7._
 
-- [ ] **P4-9. Planar profiles.** _Decision._
+- [x] **P4-9. Planar profiles.** _Decision._
   - A type for one outer loop and any number of holes, each a closed ring of
     curves in one plane. It finds the plane, splits at creases (P4-5), joins the
     ends, turns loops the right way round, and gives each curve's p-curve on the

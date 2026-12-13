@@ -1531,6 +1531,14 @@ Revisit: if a caller needs profiles within a factor `sqrt(2)` of the limit; drop
 - The sweep is the cone's from `NurbsCurve::from_line`, so its `v` is the line's parameter and a line whose domain ends past `MAX_KNOT` is refused with `Nurbs(KnotOutOfRange)`, after the checks on the profile. Rejected: clamping the domain, which would change the line's parameter.
 Revisit: if a caller needs lines with parameters past `MAX_KNOT`; shift the domain in `cone`, and the map with it.
 
+## PR #186 — 2026-12-13
+
+P4-9 part 2, planar profiles: signed area and orientation.
+- Area from the p-curves: closed forms for lines and circles, Gauss-Legendre per knot span for splines (`max(16, degree)` points, nodes computed by Newton on the Legendre polynomial). Rejected: the control polygon's area, which is not the curve's. Exact for polynomial splines; rational ones and perimeters are approximate, logged in enhancements.md.
+- "Too small to have a sign" refuses `|A| < perimeter * linear`; equal is accepted, as `Tolerance::is_zero` does. Rejected: also refusing equality.
+- A loop the wrong way round is reversed; lines and circles take the negated domain `[-b, -a]`, so the point at `-t` is the original's at `t`. Rejected: the same domain, which rounds `a + b` into every point. Splines use `NurbsCurve::reversed` on their own domain (P4-2).
+Revisit: if spline loops near the threshold come out with the wrong sign; replace `measure_spline` in crates/construct/src/profile.rs with adaptive quadrature or Bezier closed forms. Moderate: the tests pin the rule, not the rounding.
+
 ## PR #187 — 2026-12-13
 
 Task G7 part 1, `Torus::new`. A torus is refused by one rule on the smallest distance from the axis over the `v` domain used, `R + r cos v <= linear`, as `GeometryError::TorusReachesAxis { distance }`, signed so G10 can tell touching from crossing. Rejected: refusing every `r >= R` (refuses pins and rounded shaft ends, which stay on the outer part); a rule on the radii plus an "outer part" flag (two checks, and "outer" is undefined for a shifted domain); a spline there (loses an exact surface); `ExtentBelowTolerance` (wrong cause); reusing `PastApex` (each shape names its own refusal, PR #166).
