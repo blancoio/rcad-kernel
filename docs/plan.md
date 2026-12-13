@@ -354,7 +354,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### `nurbs`: curves
 
-- [ ] **24. Knot vectors, curves and evaluation.** _Decisions._
+- [x] **24. Knot vectors, curves and evaluation.** _Decisions._
   - **Crate and `KnotVector`:** validation, span lookup, multiplicity.
   - **`NurbsCurve`:** construction, and de Boor evaluation of a point.
   - **Basis-function values,** which fitting needs.

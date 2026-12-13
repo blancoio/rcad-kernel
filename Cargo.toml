@@ -4,6 +4,7 @@ members = [
     "crates/numeric",
     "crates/geometry",
     "crates/shape-checks",
+    "crates/nurbs",
     "crates/topology",
     "crates/step",
 ]
