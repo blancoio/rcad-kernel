@@ -776,3 +776,16 @@ fn inverse_succeeds_when_only_a_partial_sum_passes_max() {
         assert_orthonormal_and_right_handed(inverse.frame(), "inverse near MAX");
     }
 }
+
+#[test]
+fn apply_point_origin_brings_a_rotated_image_past_max_back_into_range() {
+    // The eighth turn takes `(MAX, MAX, 0)` to `(0, 2a MAX, 0)`, about
+    // `1.41 MAX`: the rotated vector alone is not finite. The origin
+    // `(0, -MAX, 0)` brings the point back to about `0.41 MAX`, so the origin
+    // must be inside the overflow-safe sum.
+    let (t, a) = eighth_turn([0.0, -MAX, 0.0]);
+    overflow(t.apply_vector(vector([MAX, MAX, 0.0])));
+    let moved = coords(t.apply_point(point([MAX, MAX, 0.0])).unwrap());
+    let want = [0.0, (2.0 * a - 1.0) * MAX, 0.0];
+    assert_close(moved, want, (32.0 * EPS * 3.0) * MAX, "origin in the sum");
+}
