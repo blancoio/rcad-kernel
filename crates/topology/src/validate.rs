@@ -2,7 +2,8 @@
 //! structure so; this is a second line of defence.
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use numeric::Tolerance;
+use geometry::{Curve2Record, Winding};
+use numeric::{Sign, Tolerance, orient2d};
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -62,6 +63,12 @@ pub enum Fault {
     CoincidenceNotTransitive,
     /// The vertex has a NaN or infinite coordinate.
     NonFinitePosition,
+    /// A loop winds the wrong way in its face's (u, v) space for the face's
+    /// sense: an outer loop must run anticlockwise about the outward normal,
+    /// and a hole clockwise.
+    WrongLoopWinding,
+    /// A loop of straight p-curves encloses no area, so it has no winding.
+    DegenerateLoop,
 }
 
 impl fmt::Display for ValidationError {
@@ -78,6 +85,8 @@ impl fmt::Display for ValidationError {
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
+            Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
+            Fault::DegenerateLoop => "encloses no area, so has no winding",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -94,7 +103,8 @@ impl Body {
     /// transitive. Reports the first fault found.
     ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds
-    /// about its face's normal.
+    /// about its face's normal; for that, see
+    /// [`validate_winding`](Self::validate_winding).
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         // In this order because each check relies on those before it.
         self.check_handles()?;
@@ -106,6 +116,37 @@ impl Body {
         self.check_shells_connected()?;
         self.check_finite()?;
         self.check_coincidence(tolerance)
+    }
+
+    /// Everything [`validate`](Self::validate) checks, and that each loop of
+    /// each face winds the right way in the face's (u, v) space for the
+    /// face's [sense](Face::same_sense): an outer loop anticlockwise about the
+    /// outward normal, and a hole clockwise. The outward normal is `S_u × S_v`
+    /// when the sense is `true`, which is anticlockwise in (u, v); when the
+    /// sense is `false` every loop must wind the other way. Reports the first
+    /// fault found.
+    ///
+    /// For finished bodies, whose every p-curve is on its own face's surface.
+    /// A face still being built can fail it, as can any body whose faces
+    /// were not given the right sense. Task 20b folds this into `validate`,
+    /// and this method goes away then.
+    ///
+    /// The winding is decided exactly, from the p-curves' (u, v) positions
+    /// alone. A loop of straight p-curves that encloses no area, such as a
+    /// spur, fails with [`Fault::DegenerateLoop`]. Three kinds of loop are
+    /// skipped, without a fault, because there is nothing this can decide, so
+    /// nothing else checks their winding:
+    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2) or a
+    ///   [`Circle2`](geometry::Circle2), including one that cannot be saved
+    ///   because it has no record;
+    /// - a loop of several p-curves where any is a `Circle2`, such as one with
+    ///   arcs and lines together;
+    /// - the lone vertex of a loop with no edges, which has no extent.
+    ///
+    /// A loop of one `Circle2` is judged by the way the circle turns.
+    pub fn validate_winding(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        self.validate(tolerance)?;
+        self.check_winding()
     }
 
     fn check_handles(&self) -> Result<(), ValidationError> {
@@ -370,6 +411,120 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// That each loop winds the way its face's sense says.
+    fn check_winding(&self) -> Result<(), ValidationError> {
+        for (_, face) in self.faces.iter() {
+            for (index, bound) in loops_of(face).enumerate() {
+                let Some(found) = self.winding(bound)? else {
+                    continue;
+                };
+                // The first loop yielded is the outer one. An outer loop
+                // winds anticlockwise when the sense is true, a hole the
+                // other way, and a false sense swaps both.
+                let anticlockwise = (index == 0) == face.same_sense;
+                let entity = Entity::Loop(bound);
+                let wanted = if anticlockwise {
+                    Winding::CounterClockwise
+                } else {
+                    Winding::Clockwise
+                };
+                require(found == wanted, Fault::WrongLoopWinding, entity)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Which way a loop winds in (u, v), or `None` for a loop this cannot
+    /// decide, which is for the caller to skip. See
+    /// [`validate_winding`](Self::validate_winding).
+    fn winding(&self, bound: Handle<Loop>) -> Result<Option<Winding>, ValidationError> {
+        let entity = Entity::Loop(bound);
+        let cycle = self.cycle(bound)?;
+        let mut corners = Vec::with_capacity(cycle.len());
+        let mut all_lines = true;
+        for &handle in &cycle {
+            let entity = Entity::HalfEdge(handle);
+            let halfedge = follow(&self.halfedges, handle, entity)?;
+            let edge = follow(&self.edges, halfedge.edge, entity)?;
+            // The p-curve has the edge's parameter, so a halfedge running
+            // against the edge starts at the end of its domain.
+            let domain = halfedge.pcurve.domain();
+            let at = if edge.halfedge == handle {
+                domain.start()
+            } else {
+                domain.end()
+            };
+            let start = halfedge.pcurve.evaluate(at).map_err(|_| ValidationError {
+                fault: Fault::NonFinitePosition,
+                entity,
+            })?;
+            match halfedge.pcurve.record() {
+                Some(Curve2Record::Line2 { .. }) => {}
+                Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
+                    // A closed edge on a circle: it winds as the circle
+                    // turns, which a halfedge against the edge reverses.
+                    let forward = edge.halfedge == handle;
+                    return Ok(Some(match (winding, forward) {
+                        (Winding::CounterClockwise, true) | (Winding::Clockwise, false) => {
+                            Winding::CounterClockwise
+                        }
+                        _ => Winding::Clockwise,
+                    }));
+                }
+                _ => all_lines = false,
+            }
+            corners.push([start.u, start.v]);
+        }
+        if cycle.is_empty() || !all_lines {
+            return Ok(None);
+        }
+        // For a simple polygon, the corner with the lowest v, and of those
+        // the lowest u, is on the convex hull, so the polygon turns there the
+        // way it winds as a whole. Both neighbours are strictly later in this
+        // order, so they lie in one open half-plane from the corner: the turn
+        // is straight only if they lie on one ray, and then the polygon
+        // doubles back on itself, and has no winding. Repeated corners from
+        // zero-length edges are skipped. The rule needs a simple polygon;
+        // nothing yet checks that p-curves do not cross. The sign of the
+        // single determinant `orient2d` is
+        // exact, where the sign of the polygon's area summed in `f64` is
+        // not: the sum rounds, and a thin sliver is lost in it.
+        let n = corners.len();
+        let lowest = (0..n)
+            .min_by(|&i, &j| {
+                let (a, b) = (corners[i], corners[j]);
+                a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0]))
+            })
+            .unwrap_or(0);
+        let corner = corners[lowest];
+        let different = |step: &dyn Fn(usize) -> usize| {
+            (1..n)
+                .map(|k| corners[step(k)])
+                .find(|&other| other != corner)
+        };
+        let next = different(&|k| (lowest + k) % n);
+        let previous = different(&|k| (lowest + n - k) % n);
+        let degenerate = ValidationError {
+            fault: Fault::DegenerateLoop,
+            entity,
+        };
+        // No other corner: all the same point, so there is nothing to wind.
+        let (Some(previous), Some(next)) = (previous, next) else {
+            return Err(degenerate);
+        };
+        match orient2d(previous, corner, next) {
+            Some(Sign::Positive) => Ok(Some(Winding::CounterClockwise)),
+            Some(Sign::Negative) => Ok(Some(Winding::Clockwise)),
+            Some(Sign::Zero) => Err(degenerate),
+            // A NaN or infinite coordinate; `evaluate` refuses those, but
+            // not every p-curve might.
+            None => Err(ValidationError {
+                fault: Fault::NonFinitePosition,
+                entity,
+            }),
+        }
     }
 
     /// The halfedges of a loop that is known to close; none for a lone vertex.

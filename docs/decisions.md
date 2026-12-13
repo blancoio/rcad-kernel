@@ -577,3 +577,15 @@ Revisit: if a freeze is broken by accident, add branch protection on the develop
 ## PR #71 — 2026-12-12
 - design.md now records the per-face `same_sense` flag, the owner's choice for task 20, and maps STEP's `same_sense` to it one to one. Rejected: requiring every surface normal to point out of the solid, which would need inward-facing variants of every shape for holes, and reversed surface copies on STEP import.
 Revisit: if no face ever needs `same_sense = false` in practice; dropping the flag means restoring the always-outward rule here and in validate().
+
+## PR #72 — 2026-12-12
+
+Task 20, part 1.
+- A face carries `same_sense: bool`: true if the surface normal S_u × S_v points out of the solid. The owner's choice. Rejected: surface normals always pointing out, which would need an inward-normal variant of every surface a hole's face sits on (a cylinder's hole wall), and would make STEP import build reversed copies of surfaces. The flag is STEP's `same_sense` one for one, and reversing a face is a flag flip. A face made by MEF takes the sense of the face it split.
+  Revisit: if every face ends up `true` in practice and the flag is only overhead; drop the field from `Face` and `FaceRecord` (old JSON still loads, since the field has a serde default) and require outward surfaces.
+- The winding of a line-only loop is decided at its lowest corner (lowest v, then lowest u) by `orient2d(previous, corner, next)`, using the first different corner on each side. That corner is on the convex hull of a simple polygon, so the turn there is the winding, and it is one exact determinant. Rejected: the signed area summed in `f64`, which rounds and loses the sign of a sliver one ulp off a line (a test shows plain `f64` wrong on such cases). A loop of one `Circle2` is judged by the circle's own winding. Mixed line and arc loops, p-curves with no record, and lone vertices are skipped and documented; a zero-area loop is `DegenerateLoop`.
+  Revisit: when mixed line and arc loops matter (a rounded rectangle on a face); `winding` in src/validate.rs would take the lowest point of the loop on the arcs too, and the arcs' tangent there decides when the corner is a smooth join.
+- The task is split. Part 1 adds the flag and `Body::validate_winding`, with no change to `validate()`. Part 2 fixes test bodies and folds the check into `validate()`. Rejected: one PR that also changes about 45 existing tests and fixtures, which is unreviewable; and a permanent separate call, which contradicts design.md, where `validate()` checks winding. Making the check part of `validate()` showed that many existing bodies were wound wrongly (two-sided sheets with both faces sense true) and that half-built bodies mix p-curves of different faces.
+  Revisit: when part 2 lands, `validate_winding` goes away or stays as a thin wrapper.
+- `Body::set_face_sense(face, bool)` is how tests make a reversed face. Rejected: a sense parameter on `make_vertex_face_shell`, which changes every caller for something almost all faces leave at true.
+  Revisit: if STEP import needs to make faces with a given sense up front; add the parameter then, or a builder.

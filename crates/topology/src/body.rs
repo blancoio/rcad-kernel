@@ -1,4 +1,4 @@
-use crate::{Edge, Entities, Face, HalfEdge, IdSource, Loop, Shell, Vertex};
+use crate::{Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, Shell, TopologyError, Vertex};
 
 /// The topology of one model: a store for each entity type.
 ///
@@ -57,6 +57,25 @@ impl Body {
 
     pub fn shells(&self) -> &Entities<Shell> {
         &self.shells
+    }
+
+    /// Sets whether the surface's normal points out of the solid, which is
+    /// what [`Face::same_sense`] reports. Faces start with `true`, and a face
+    /// made by splitting another starts with the sense of the one it split.
+    ///
+    /// This does not rewind the face's loops. Reversing a face means setting
+    /// its sense to match the way its loops already wind, or the other way
+    /// round; [`validate`](Self::validate) reports a body where they
+    /// disagree.
+    ///
+    /// Fails with [`TopologyError::StaleHandle`] if `face` is not in this body.
+    pub fn set_face_sense(
+        &mut self,
+        face: Handle<Face>,
+        same_sense: bool,
+    ) -> Result<(), TopologyError> {
+        self.faces.get_mut(face)?.same_sense = same_sense;
+        Ok(())
     }
 }
 
@@ -118,6 +137,7 @@ mod tests {
                 outer,
                 inner: Vec::new(),
                 surface,
+                same_sense: true,
             })
             .unwrap();
         (body, vertex, outer)
