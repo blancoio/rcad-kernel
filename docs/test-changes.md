@@ -442,3 +442,10 @@ No assertion was removed or weakened.
   cycle, and that after `set_kind(Sheet)` `validate()` is `Ok`. The old `Ok` is
   still asserted, for a sheet, so nothing is weakened. The comment above the
   second test says so too.
+
+## Tolerance on vertices and edges (T1) — 2026-12-13
+
+- **`crates/topology/tests/free_halfedges.rs`, `body_kind.rs` and
+  `body_kind_boundaries.rs`**: each `VertexRecord` and `EdgeRecord` literal
+  gains `tolerance: None`, because the records have a new field. No assertion
+  changed.

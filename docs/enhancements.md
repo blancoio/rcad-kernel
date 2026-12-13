@@ -1102,8 +1102,8 @@ Boolean between them (phase 5).
 
 **Cost.** Option 1 changes the entity types, the records and `validate()`.
 
-**Plan.** T1 and T2 in plan.md store and check it, and T3 sets it on import. None
-is done yet.
+**Plan.** T1 in plan.md stores it, and is done. T2 checks it, and T3 sets it on
+import. Neither is done yet.
 
 **Source.** PR #89 (task 37).
 

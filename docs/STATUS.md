@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 8 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 9 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -65,7 +65,9 @@ stands is in [usage.md](usage.md).
   B4 gives a body a kind, solid or sheet. `validate()` reports a solid with a
   free edge and names it; a sheet may be open or closed, and
   `validate_structure()` does not read the kind. Until B6, an open body is
-  exported to STEP as a closed solid. The arc box code of `Circle` is now
+  exported to STEP as a closed solid. T1 lets a vertex or an edge store a
+  linear tolerance of its own, saved in the record; `Tolerance::with_linear_at_least`
+  combines it with the session's, and nothing reads it yet (T2 does). The arc box code of `Circle` is now
   shared with `Ellipse`, a curve with a frame, two radii and the ellipse's own
   angle as its parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
@@ -98,7 +100,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2029 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2102 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -110,6 +112,16 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: `Vertex::tolerance` and `Edge::tolerance` (an `Option<f64>`, the
+  linear tolerance in mm, `None` meaning the session's) are new, with
+  `Body::set_vertex_tolerance` and `Body::set_edge_tolerance`. They refuse a
+  stale handle with `StaleHandle`, then a value that is not positive and finite
+  with `TopologyError::InvalidTolerance`, which is new (non-exhaustive).
+  Breaking: `VertexRecord` and `EdgeRecord` have a `tolerance` field, so a struct
+  literal needs it. JSON is unchanged when it is `None`, which leaves the key
+  out. `LoadError` (non-exhaustive) gains `InvalidTolerance(StableId)`.
+  No operator changes a value it keeps, and nothing reads the values yet.
+  `step`: the import sets `None` on every vertex and edge.
 - `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear value to a
   given one if that is larger, keeps the angular value, and refuses a value that is
   not positive and finite with `ToleranceError::NotPositiveFinite`. Nothing else

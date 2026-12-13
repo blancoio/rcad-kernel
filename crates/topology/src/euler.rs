@@ -70,6 +70,7 @@ impl Body {
         let vertex = self.vertices.insert(Vertex {
             position,
             outgoing: None,
+            tolerance: None,
         })?;
         let boundary = LoopBoundary::Vertex(vertex);
         let outer = match self.loops.insert(Loop { face, boundary }) {
@@ -158,6 +159,7 @@ impl Body {
         let end = self.vertices.insert(Vertex {
             position,
             outgoing: None,
+            tolerance: None,
         })?;
         let (out, back) = match self.insert_edge(start.vertex, end, start.parent_loop, geometry) {
             Ok(pair) => pair,
@@ -589,6 +591,7 @@ impl Body {
         if let Err(error) = self.edges.insert(Edge {
             halfedge: out,
             curve: geometry.curve,
+            tolerance: None,
         }) {
             self.halfedges.remove(out)?;
             self.halfedges.remove(back)?;
