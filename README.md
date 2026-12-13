@@ -152,7 +152,8 @@ flowchart LR
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and records |
 
-Planned crates: `nurbs` and `fit` (phase 3), `step` (STEP track), then
+Planned crates: `nurbs`, `fit` and `records` (phase 3), `step` (STEP track),
+then
 `kernel` and `tessellate`.
 
 ## Roadmap

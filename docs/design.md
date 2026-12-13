@@ -340,7 +340,8 @@ consumed over FFI, and panics cannot safely unwind across an FFI boundary.
 
 A `serde` JSON representation of topology + geometry, added in phase 1, so
 test shapes can be built, diffed, and inspected without any rendering layer
-or app shell.
+or app shell. Curve and surface records live in the `records` crate (Crate
+layout).
 
 This is a **debug and test format, not a persistence format** — no
 stability guarantee across versions, no migration path. Real persistence is
@@ -467,13 +468,39 @@ stand-ins for a first version.
   predicates and exact coincidence (phase 1: `f64`; phase 2: exact)
 - `geometry` — `Curve`/`Surface` traits; `Line`, `Plane`, `Circle`/`Arc`,
   `Cylinder`
+- `nurbs` (phase 3) — B-spline/NURBS curves and surfaces, knot machinery;
+  over `numeric` and `geometry`
+- `records` — the saved form of every curve and surface: closed record enums,
+  building shapes from records and records from shapes; over `geometry` and
+  `nurbs`
 - `topology` — arenas, halfedge structure with p-curves, Euler operators,
-  `validate()`
-- (later) `nurbs` — B-spline/NURBS curves and surfaces, knot machinery
+  `validate()`; saves bodies through `records`
 - (later) `fit` — point-set interpolation and least-squares approximation
 - (later) `kernel` — geometry + topology together, boolean ops, loft/sweep,
   feature tree
 - (later) `tessellate` — B-rep → triangle mesh
+
+**Records sit above the shapes.** Each record enum is closed: one variant per
+shape the kernel can save, so saving and loading are checked exhaustively by
+the compiler (PR #33). For `nurbs` to be a crate of its own, with its
+boundary enforced by the compiler, the enums must live in a crate that sees
+both it and `geometry`. That crate is `records`. A shape trait cannot return
+its own record, since `geometry` cannot name types above it, so `records`
+recognises a shape by downcasting: every shape trait has `as_any()`, and
+`records` matches on the types it knows. A shape it does not know has no
+record. Record tags are shape names, not Rust paths, so the JSON format does
+not change with the move.
+
+Rejected:
+- NURBS as a module of `geometry`, which is cheaper today but keeps the
+  boundary only by convention, and makes a later split move more;
+- a `record()` method on each trait, which would need `geometry` to depend on
+  the crate above it;
+- a visitor trait, which is more code for the same effect as downcasting;
+- the open registry PR #33 rejected, which finds shapes by name at run time.
+
+`fit` stays its own crate: it only builds NURBS shapes, has no records, and
+keeps its solver out of the core.
 - `step` — AP242 Part 21 export and import, over `geometry` and `topology`
 
 ## Licensing
