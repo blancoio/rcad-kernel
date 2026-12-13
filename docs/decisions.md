@@ -1206,3 +1206,11 @@ Task 33, third part: a surface to a tolerance.
 - A stop is one error, `SurfaceToleranceNotMet`, with task 32's `StopReason` and a direction where the reason is about one knot. Rejected: `ToleranceNotMet`, which has one knot count and no direction.
 - The tolerance is checked at the grid points only, with no bound between them. Rejected: a surface version of `curve_sag_bound`, which plan.md does not list.
   Revisit: if design.md's bound between points is meant for surfaces too.
+
+## PR #140 — 2026-12-13
+
+Task 33, last part: the hard-input corpus for fitting. Task 33 is complete.
+- Cases record the current answer, wrong ones included, beside the right one worked from how the input was built. Rejected: recording only cases the fits get right, which hides the limits; and `#[should_panic]` or ignored tests for the wrong ones, which would not notice a change.
+- A recorded number is rewritten with a reason in this file, never loosened. Numbers from sampling or a cancellation have a tolerance stated beside them. Rejected: one wide tolerance for all.
+- The corpus follows the algorithms, where design.md asks for it first, since tasks 31 and 32 were done. Rejected: moving it to phase 4, where lofts need these cases.
+  Revisit: lofts and booleans, whose corpora come before the code.

@@ -432,7 +432,7 @@ first. It stays banded.
 1. **Leave it.** A caller who knows the parameters gives them. Recommended.
 2. **Correct the parameters** by projecting each point on the fit and fitting again (Hoschek, 1988), at the cost of several fits.
 
-**Source.** PR #PRNUM, case S1 of `crates/fit/tests/corpus_hard_inputs.rs`.
+**Source.** PR #140, case S1 of `crates/fit/tests/corpus_hard_inputs.rs`.
 
 ### A fitted surface does not keep a pole
 
@@ -445,7 +445,7 @@ first. It stays banded.
 1. **Leave it** until phase 4 decides how a collapsed side is represented. Recommended.
 2. **Hold the side at the point** when all its points are equal, which is a fixed boundary.
 
-**Source.** PR #PRNUM, case S2 of `crates/fit/tests/corpus_hard_inputs.rs`.
+**Source.** PR #140, case S2 of `crates/fit/tests/corpus_hard_inputs.rs`.
 
 ## NURBS
 
