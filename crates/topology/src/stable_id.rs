@@ -16,6 +16,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg_attr(feature = "serde", serde(transparent))]
 pub struct StableId(pub(crate) NonZeroU64);
 
+impl StableId {
+    /// The number behind the ID, for writing it into a file. The first ID a
+    /// source gives out is 1. Two IDs from one source compare as their
+    /// numbers do.
+    pub fn get(self) -> u64 {
+        self.0.get()
+    }
+}
+
 /// Where new [`StableId`]s come from.
 ///
 /// Clones share one sequence. Every body of a model must be given a clone of

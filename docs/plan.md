@@ -513,7 +513,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
   - **Decision:** which uncertainty to write when a body's entities carry
     different tolerances. Record the rejected one.
   _Depends on: phase 1._
-- [ ] **35. Export analytic bodies.** _Decision._
+- [x] **35. Export analytic bodies.** _Decision._
   Write a body using design.md's mapping. Golden `.stp` files for the sheet,
   box and cylinder in the corpus, and an `examples/to_step`. Tests: each
   halfedge's orientation and each face's sense; an open shell; a lone-vertex
@@ -524,7 +524,7 @@ made of lines, circles, planes and cylinders. Splines come after phase 3.
     box and cylinder builders making normals point out, and task 20 updates
     it if it picks a flag.
   _Depends on: 34._
-- [ ] **36. Part 21 reader.**
+- [x] **36. Part 21 reader.**
   Parse a Part 21 file into untyped instances: header, instance numbers,
   references, every value kind, comments. No AP242 meaning yet. Errors give a
   line and column, never panic. Tests: a malformed-input corpus (truncated,

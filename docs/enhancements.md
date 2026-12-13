@@ -1,0 +1,143 @@
+# Possible enhancements
+
+Things that work today but could be better, and limits we know about. None of
+these is a task yet. An item becomes a task only when the owner adds it to
+[plan.md](plan.md), and one that changes the design needs a
+[design.md](design.md) change first.
+
+The [decisions log](decisions.md) records why each choice was made, and its
+`Revisit:` lines say what would change it. This file collects the
+improvements in one place, with the options weighed against each other.
+
+Each entry gives what the limit is, when it would matter, the options with
+the recommended one first, what it would cost, and where it came from.
+
+## Topology
+
+### Open boundaries and open meshes
+
+**Limit.** Every edge has two halfedges, and each belongs to a face, so the
+kernel cannot store a surface with a real boundary edge. An open surface is
+built as a two-sided sheet instead. A mesh with a gap or a hole cannot be
+stored at all.
+
+**When it matters.** When importing meshes or STEP open shells, and whenever
+a body meant to be a solid has a gap.
+
+**Options**
+
+1. **Free halfedges plus a boundary test.** Recommended.
+   - Allow a halfedge with no face, to mark a boundary edge.
+   - A shell is closed exactly when it has no free halfedges. This is
+     topological and exact, with no geometry and no tolerance.
+   - `validate()` names the free edges, so a gap in a body meant to be a
+     solid is reported where it is.
+   - This would also replace the STEP export rule below.
+2. **Body kind flag (solid or sheet)**, set when the body is built, as
+   Parasolid and ACIS do. It records intent, not fact: it cannot find a gap
+   by itself. It is best combined with option 1, so that "solid with a free
+   edge" is a fault.
+3. **Paired faces.** A shell is open if every face has a twin with the same
+   edges, the same surface and the opposite sense. It handles bent two-sided
+   sheets, but not a mesh with a gap.
+4. **Signed volume** of zero means a sheet. It needs a volume integral for
+   every surface kind, plus a tolerance on "zero".
+
+**Cost.** Option 1 changes the core rule that every halfedge has a face. That
+means changes to design.md, the Euler operators, `validate()` and the record
+format.
+
+**Source.** PR #81: the STEP export rule calls a shell open when all its faces
+lie on one plane or one cylinder. That is correct for every body the kernel
+can build today. It would write an open mesh as a closed solid.
+
+### Winding of mixed line and arc loops
+
+**Limit.** `validate()` skips the winding check on loops that mix straight
+and circular p-curves. It also skips p-curves with no record, and lone
+vertices.
+
+**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+
+**Option.** Signed area by Green's theorem: exact for line segments, closed
+form for arcs. The sign needs care where arcs nearly cancel.
+
+**Source.** PRs #72 and #73.
+
+### Self-intersecting loops
+
+**Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer
+for a bow-tie loop, but the answer means nothing.
+
+**Option.** A separate check that a loop does not cross itself. That needs
+segment intersection, which phase 3 brings.
+
+**Source.** Stress test of the phase 2 freeze, against PR #75.
+
+### Checking loaded records in full
+
+**Limit.** `from_record` runs only `validate_structure()`, not the winding
+check, so a loaded file with wrong winding loads without error.
+
+**Option.** Run `validate()` once every shape kind in a record can be checked,
+or add an option for a strict load.
+
+**Source.** PR #73.
+
+## Numerics
+
+### Scaled limits in the remaining shape checks
+
+**Limit.** The shared shape checks (`shape-checks` crate) scale their
+derivative limits to each shape, but the normal check still uses the fixed
+`ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
+accepted" branch. For a small shape far from the origin, rounding of the
+position dominates the derivative limit, so the check is only about 1e-6
+relative there.
+
+**When it matters.** For very small features, or small features far from the
+origin, in shape tests.
+
+**Option.** Scale the normal check's limit to the shape, as the derivative
+check does. For offset shapes, also test them centred at the origin, as the
+wrong-derivative tests already do.
+
+**Source.** PR #85.
+
+### An exact extent predicate
+
+**Limit.** Bounding-box and extent comparisons stay in plain `f64`. The audit
+in PR #69 found none that decides topology.
+
+**Option.** Add one when a comparison of that kind first appears, built the
+same way as `coincident`: a filter, then exact arithmetic.
+
+**Source.** PR #69.
+
+## STEP
+
+### Checking against a real reader
+
+**Limit.** The exported files have been checked only by our own tests. Some
+details have never been checked against a real STEP reader:
+- the AP242 protocol year;
+- `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for open bodies;
+- two coincident faces with opposite sense in one `OPEN_SHELL`.
+
+**Option.** Read the golden files in one or more independent STEP readers,
+and record which ones accept them. This could run in CI if a reader under an
+allowed licence can run there.
+
+**Source.** PRs #66 and #81.
+
+### Voids, shared surfaces, per-entity tolerance
+
+- **Voids.** A body with more than one shell is refused. With voids it would
+  become `BREP_WITH_VOIDS`.
+- **Shared surfaces.** One surface entity is written per face. Sharing them
+  would make files with many faces on one surface smaller.
+- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
+  Once entities carry tolerances, it would be the largest of them, using
+  `context_uncertainty`.
+
+**Source.** PR #81.

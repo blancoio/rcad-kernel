@@ -614,7 +614,52 @@ Revisit: if a platform's runner time becomes a burden, drop it to a nightly sche
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
 
-## PR #TBD — 2026-12-12
+## PR #79 — 2026-12-12
+- A PR that completes a phase or track updates the README's markers in the same PR. Rejected: leaving it to the PR into `main`, which is how phase 2 reached main still marked 🚧.
+Revisit: if markers keep drifting, check them in CI against STATUS.md's milestones.
+
+## PR #81 — 2026-12-12
+
+Task 35.
+- Stable IDs travel in entity names, as `rcad:<n>`, on every entity made from a kernel entity: `VERTEX_POINT`, `EDGE_CURVE`, `ORIENTED_EDGE`, `EDGE_LOOP`/`VERTEX_LOOP`, `ADVANCED_FACE`, the shell. Geometry, bounds and the product entities stay unnamed. Rejected: empty names, which make STEP useless as persistence for anything that refers to entities by ID, since a re-import would give every entity a new one. IDs are unique across entity kinds, so the number alone is enough; the prefix keeps them apart from names a foreign tool wrote.
+  Revisit: if foreign readers show the names as clutter, or import meets files whose IDs collide with a model's own, make the names an export option and have import fall back to fresh IDs.
+- Output order: faces by stable ID; each loop from its halfedge with the lowest ID; vertices, edges and curves where a face first uses them (the writer allows backward references only). Rejected: arena order, which changes when slots are reused, and a file-wide sort by ID, which would put every vertex first and make a face's entities far from the face.
+  Revisit: if two bodies with equal IDs and links must give equal files whatever their creation order, canonicalise by traversal from the lowest face ID instead of using IDs at all.
+- A shell is open when all its faces lie on one surface that cannot enclose a volume alone (a plane or a cylinder), and is then a `SHELL_BASED_SURFACE_MODEL` on an `OPEN_SHELL`; otherwise a `MANIFOLD_SOLID_BREP`. Rejected: a boundary test, since every edge has two halfedges so no shell here has a boundary; and a signed-volume test, which needs integrals over every surface. The rule is a match with no catch-all, so adding a sphere or torus stops compilation until its case is decided. design.md says "closed" without saying how the halfedge structure shows it; this is the reading taken.
+  Revisit: when a one-sided open shell can be built, or a surface that closes on itself exists (sphere, torus): use a real boundary test, then.
+- Both faces of a two-sided sheet are written, each with its own `same_sense`. Rejected: writing only the front face, which is what most readers expect of an open shell, but loses the back face and would import as a different body.
+  Revisit: if readers reject coincident faces in an `OPEN_SHELL`.
+- An open body is a `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` and a closed one an `ADVANCED_BREP_SHAPE_REPRESENTATION`, since the latter's items are limited to solids. Not checked against a reader.
+  Revisit: if a reader wants `SHAPE_REPRESENTATION` for surface models.
+- Shapes are read through their records, only in `step/src/shapes.rs`, so task 23a moves one module. A shape with no record is `ExportError::NoRecord`, naming the edge or face that holds it. Rejected: skipping it, which would write a file with a hole in it. A body with no shell, or several, is refused too; voids have no mapping yet.
+  Revisit: when voids matter, `MANIFOLD_SOLID_BREP` becomes `BREP_WITH_VOIDS` for extra shells.
+- `ExportOptions` carries the time stamp and the uncertainty, so output is reproducible and the exporter reads no clock. Entities have no per-entity tolerance yet, so there is nothing to take the largest of (task 34's rule).
+  Revisit: when per-entity tolerances exist, pass them through `context_uncertainty`.
+- `StableId::get()` is added to `topology`. Rejected: reading the number out of `Debug` output.
+- One `PLANE` or `CYLINDRICAL_SURFACE` entity per face, even where faces share a surface. Rejected for now: sharing by pointer, which saves a few lines and adds an identity rule.
+  Revisit: if files with many faces on one surface grow large.
+- Negative zero is written as `0.0` in points and directions. It is a rounding artefact of frames, and made golden files differ for no reason.
+
+## PR #82 — 2026-12-12
+
+Task 36, the Part 21 reader. Written from the Part 21 grammar and this crate's writer; no other parser was read.
+- The reader reuses `Value`. A `Reference` holds an `InstanceId`, which the reader builds with the crate-private constructor; the public API still has no way to make one, so ids from a file and from a writer are the same type. Rejected: a separate reader value type with a plain `u32` reference, which would need a conversion to feed task 37's output back through the writer and duplicates every other variant.
+  Revisit: if task 37 needs references that survive a rename of instance numbers; give `RawInstance` a map then.
+- Result is untyped: `Part21File { header: Vec<RawEntity>, instances: Vec<RawInstance> }`, with `RawInstance` carrying `parts`, a `complex` flag, and the `#`'s line and column. Header entities are kept untyped too, found by `header_entity(keyword)`. Rejected: typed `FILE_NAME` and friends, which is AP242 meaning the task says to leave out, and would reject files whose headers are slightly off before an importer can say what it wants. A complex instance of one part keeps `complex: true`, since the writer can write one.
+  Revisit: task 37 may want typed header accessors; add them on top of `header_entity` there.
+- Strings decode the inverse of `encode_string`: `''`, `\\`, `\X\hh`, `\X2\...\X0\`, `\X4\...\X0\`. Also accepted: `\S\c` (read as ISO 8859-1 shifted up 128), `\PA\` (the default page, no effect), a UTF-16 surrogate pair inside `\X2\`, lower-case hex digits and raw UTF-8. Rejected by name with `UnsupportedDirective`: `\PB\` to `\PI\`, which switch code pages. Everything else after a backslash, a lone surrogate, a value above U+10FFFF and a control character are errors. A line end inside a string is `UnterminatedString`, at the opening quote. Rejected: guessing code pages (wrong text, silently), and rejecting `\S\` (other writers use it for Latin-1).
+  Revisit: if a real file needs another code page, add the table for that page then.
+- Reals follow the Part 21 grammar exactly: a digit, a `.`, optional digits, an optional upper-case `E` with sign and digits. `1E5`, `.5` and `1.5e3` are errors. The text goes to `f64::from_str`, which rounds correctly, so `encode_real` output reads back bit-exact (the property test covers -0.0, subnormals, `f64::MAX`, every power of two and ten). A real that overflows is `RealOutOfRange`; one that underflows reads as zero. Integers outside `i64` are `IntegerOverflow`. Rejected: accepting the looser forms other writers emit, which would make the reader's grammar differ from the writer's.
+  Revisit: if a file in the wild uses `.5` or `1e5`, loosen the grammar with a test per form.
+- Keywords and enumeration names are upper case only, with an optional `!` on keywords, as the writer checks. Instance numbers must fit `u32`; `#0` is accepted. Only `DATA;` is read: `DATA(...)`, a second `DATA`, `ANCHOR`, `REFERENCE` and `SIGNATURE` are `UnsupportedSection`. A reference in the header is an error. Forward references are fine; a reference to an undefined instance is `DanglingReference` at the reference, checked after the syntax, so a syntax error later in the file is reported first.
+  Revisit: edition 3 sections when a file needs them.
+- Robustness: values nest at most `ReadLimits::max_nesting_depth` (default 64), with a hard cap of 128 that applies whatever the caller passes, because a debug build overflowed a 2 MiB stack between 500 and 750 levels. The whole input is held in memory and must be at most `max_input_bytes` (default 256 MiB) bytes. Rejected: streaming, since references may point forward and the result is an in-memory model anyway, so a stream would still hold everything; and unbounded recursion with a bigger stack.
+  Revisit: if files over the limit matter, a first pass could index instances and parse them lazily.
+- `ReadError { kind, line, column, offset }`. Lines end at `\n` (so CRLF files count the same) and columns count bytes, from 1; columns in characters would make every instance's position a scan of its line. Instance positions are tracked in one pass, and an error's line is found by counting once, on the failure path.
+  Revisit: if editors need character columns, convert from `offset` and the text on demand.
+- The malformed corpus, the golden file and the round trip are tests. Task 35's golden files do not exist on this branch, so the round trip reads `context_only.stp` and anything the writer writes. Follow-up for task 37: read task 35's golden files back with this reader once they land.
+
+## PR #85 — 2026-12-12
 
 Task 22.
 - The step is `1e-5` of the length of each smooth piece's parameter range, and the limit is 16 times (rounding bound + truncation), both from the error model written at the top of `crates/shape-checks/src/lib.rs`: truncation `h^2 |f'''| / 6`, rounding `eps (|f| + |x| |f'|) / h`. Rejected: a fixed absolute step and limit (`1e-5`, `1e-6`), which at 1e-3 mm accept an error of a thousandth of the derivative and at 1e4 mm reject a correct shape.
