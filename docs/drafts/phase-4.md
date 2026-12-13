@@ -308,6 +308,8 @@ check (S3) must be written so that P4-19 can add the marker to it.
 
 ## 7. Tasks: first version
 
+**These tasks are in plan.md too, and plan.md holds where the wording differs.**
+
 Each is one change of 20-30 minutes to review. "Size uncertain" means it leans
 on code that does not exist; expect to split it.
 
