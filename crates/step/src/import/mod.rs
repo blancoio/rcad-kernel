@@ -69,8 +69,10 @@ pub struct ImportedBody {
 /// the radius, strictly, gets a domain of exactly one turn, and its p-curves
 /// are moved by under that angle to meet and to fit in it; one at or past
 /// that is refused. An edge's curve is trimmed where its vertices project
-/// onto it. A placement's axis or reference direction may be omitted (`$`),
-/// meaning ISO 10303-42's default.
+/// onto it. A placement's axis or reference direction may be omitted (`$`):
+/// the axis is then +z, and the reference direction one that the kernel picks
+/// square to the axis, which does not change the shape of these surfaces and
+/// curves.
 ///
 /// Stable IDs are restored from the entities' `rcad:<n>` names when every
 /// entity of the body has one, no two are the same, and `ids` has given out

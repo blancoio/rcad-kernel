@@ -1,7 +1,8 @@
 //! `AXIS2_PLACEMENT_3D` with its optional axis or reference direction left
-//! out (`$`). ISO 10303-42 defaults a missing axis to +z, and derives a
-//! missing reference direction from the axis: +x, or +y when the axis is +x
-//! or -x, with its part along the axis taken off.
+//! out (`$`). A missing axis is +z. A missing reference direction is the
+//! kernel's own choice: the cross product of the coordinate axis least aligned
+//! with the axis (the last of equals) and the axis. On a plane, cylinder or
+//! circle it only sets where parameters start, so the shape is the same.
 
 use geometry::{FrameRecord, Point3, SurfaceRecord, Vector3};
 use step::{ImportError, ImportOptions, ImportedBody, import_body};
@@ -50,6 +51,7 @@ fn assert_valid(import: &ImportedBody) {
 const X: Vector3 = Vector3::new(1.0, 0.0, 0.0);
 const Y: Vector3 = Vector3::new(0.0, 1.0, 0.0);
 const Z: Vector3 = Vector3::new(0.0, 0.0, 1.0);
+const MINUS_X: Vector3 = Vector3::new(-1.0, 0.0, 0.0);
 const MINUS_Y: Vector3 = Vector3::new(0.0, -1.0, 0.0);
 const MINUS_Z: Vector3 = Vector3::new(0.0, 0.0, -1.0);
 
@@ -90,9 +92,10 @@ fn a_placement_with_no_axis_and_a_reference_direction_imports() {
     assert_eq!((frame.z_axis, frame.x_axis), (Z, X));
 }
 
-// The bottom plane faces -z; +x is already square to it.
+// The bottom plane faces -z: x and y are equally far from it, so the choice
+// is y, and y cross -z is -x.
 #[test]
-fn a_downward_axis_with_no_reference_direction_takes_x() {
+fn a_downward_axis_with_no_reference_direction_takes_minus_x() {
     let text = edit(
         CYLINDER,
         "#54=AXIS2_PLACEMENT_3D('',#51,#52,#53);",
@@ -101,11 +104,11 @@ fn a_downward_axis_with_no_reference_direction_takes_x() {
     let import = imported(&text);
     assert_valid(&import);
     let frame = plane_frame(&import, Point3::new(0.0, 0.0, 0.0));
-    assert_eq!((frame.z_axis, frame.x_axis), (MINUS_Z, X));
+    assert_eq!((frame.z_axis, frame.x_axis), (MINUS_Z, MINUS_X));
 }
 
-// The box's plane at x = 1 faces +x, where +x cannot be the reference, so
-// it is +y; the file gives +y too, so the body is unchanged.
+// The box's plane at x = 1 faces +x: z cross x is +y. The file gives +y too, so
+// the body is unchanged.
 #[test]
 fn an_axis_along_x_with_no_reference_direction_takes_y() {
     let text = edit(
@@ -128,8 +131,8 @@ fn an_axis_along_x_with_no_reference_direction_takes_y() {
     assert_eq!(frames[0].x_axis, Y);
 }
 
-// The box's plane facing -y gives +z as its reference; left out, it is +x,
-// which turns the plane's parameters but not the body.
+// The box's plane facing -y gives +z as its reference; left out, it is z cross
+// -y, or +x, which turns the plane's parameters but not the body.
 #[test]
 fn an_axis_along_minus_y_with_no_reference_direction_takes_x() {
     let text = edit(
@@ -150,6 +153,35 @@ fn an_axis_along_minus_y_with_no_reference_direction_takes_x() {
         .collect();
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0].x_axis, X);
+}
+
+/// The choice changes where two components of the axis are equally small:
+/// checked at that point and just to either side, on a top plane tilted by far
+/// less than the tolerance.
+#[test]
+fn the_least_aligned_axis_is_chosen_at_and_beside_a_tie() {
+    let e = 1e-9_f64;
+    for (x, y, want) in [
+        (e, e, X),
+        (-e, e, X),
+        (e.next_up(), e, X),
+        (e, e.next_down(), X),
+        (e, e.next_up(), MINUS_Y),
+        (e.next_down(), -e, MINUS_Y),
+    ] {
+        let axis = format!("#61=DIRECTION('',({x:.40},{y:.40},1.0));");
+        let text = edit(CYLINDER, "#61=DIRECTION('',(0.0,0.0,1.0));", &axis);
+        let text = edit(&text, TOP, "#63=AXIS2_PLACEMENT_3D('',#60,#61,$);");
+        let import = imported(&text);
+        assert_valid(&import);
+        let frame = plane_frame(&import, TOP_ORIGIN);
+        assert!(
+            frame.x_axis.dot(want) > 1.0 - 1e-12,
+            "({x:e}, {y:e}): {:?}",
+            frame.x_axis
+        );
+        assert!(frame.x_axis.dot(frame.z_axis).abs() < 1e-15);
+    }
 }
 
 fn assert_malformed(text: &str, want_keyword: &str, want_instance: u32, want_detail: &str) {

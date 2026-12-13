@@ -274,12 +274,9 @@ fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, Import
     shell.arity(2)
 }
 
-/// A placement's origin and axes, as the file gives them, with ISO
-/// 10303-42's defaults for an axis or reference direction left out (`$`):
-/// the axis is +z; the reference direction is +x, or +y when the axis is
-/// exactly +x or -x, with its part along the (normalized) axis taken off and
-/// the rest normalized. A reference direction the file gives is used as it
-/// is, as before.
+/// A placement's origin and axes, as the file gives them. An axis left out
+/// (`$`) is +z, and a reference direction left out is
+/// [`default_ref_direction`]'s. One the file gives is used as it is.
 pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, ImportError> {
     let p = instance(file, id)?
         .one_of(&["AXIS2_PLACEMENT_3D"])?
@@ -304,17 +301,25 @@ pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, 
     })
 }
 
-/// ISO 10303-42's reference direction for a placement that gives none
-/// (`first_proj_axis` with no argument). Fails if the axis has no direction.
+/// A direction square to `axis`, for a placement that gives none: the cross
+/// product of the coordinate axis least aligned with `axis`, the last of
+/// equals, and `axis`. The two are at least 54 degrees apart, so the product
+/// never loses its digits. Fails if the axis has no direction.
+///
+/// This is the kernel's own choice. On a plane, cylinder or circle any
+/// direction square to the axis gives the same shape, and only moves where
+/// its parameters start. A shape that is not round about its axis, such as an
+/// ellipse, must not use it.
 fn default_ref_direction(axis: Vector3) -> Result<Vector3, geometry::GeometryError> {
-    let z = axis.normalized()?;
-    let along_x = z == Vector3::new(1.0, 0.0, 0.0) || z == Vector3::new(-1.0, 0.0, 0.0);
-    let v = if along_x {
+    let (x, y, z) = (axis.x.abs(), axis.y.abs(), axis.z.abs());
+    let least = if z <= x && z <= y {
+        Vector3::new(0.0, 0.0, 1.0)
+    } else if y <= x {
         Vector3::new(0.0, 1.0, 0.0)
     } else {
         Vector3::new(1.0, 0.0, 0.0)
     };
-    (v - z * v.dot(z)).normalized()
+    least.cross(axis).normalized()
 }
 
 impl Reader<'_> {

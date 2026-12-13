@@ -796,6 +796,8 @@ Fixes for STEP import bugs 1 and 2 of the stress test of aa7f2c2. Written from I
   Revisit: if a file gives a reference direction not square to its axis, project it as the standard does.
 - The moved-cylinder round trip compares frames within 1e-12, not re-exported text, since the exporter writes each frame's axes as the kernel normalized them, which can differ from the file in the last place.
 
+Edit (2026-12-12): the default for an omitted reference direction is replaced in PR #94 by the kernel's own rule. The code described here followed the steps of a function in ISO 10303-42, and no licence for that use had been checked.
+
 ## PR #93 — 2026-12-12
 
 NURBS weights further apart than an `f64` ratio can hold, from a stress test of c8c4d0b.
@@ -803,3 +805,8 @@ NURBS weights further apart than an `f64` ratio can hold, from a stress test of 
   Revisit: if such weights matter for speed; the change stays inside `deboor.rs`.
 - Derivatives return `Overflow` when the weight sum is under 2^-969 of the largest local weight (`<`), where subnormal rounding could reach the answer. Rejected: leaving it to a non-finite result, which let wrong numbers through; and the wide exponent for derivatives too, for weights no operation makes.
   Revisit: if a real curve hits the limit (see enhancements.md); the change would be in `Core::derivatives`.
+
+## PR #94 — 2026-12-12
+
+- A placement that omits its reference direction gets the cross product of the coordinate axis least aligned with its axis (the last of equals) and the axis. It is our own choice: planes, cylinders and circles have the same shape whichever direction is picked. Rejected: the standard's own default, implemented before from its published function, because no licence for that use had been checked; and refusing `$`, which turns valid files away.
+  Revisit: when import gains ellipses or another shape that is not round about its axis, which needs the format's own default from a source whose terms allow it (see enhancements.md). The change is one function in `import/model.rs`.
