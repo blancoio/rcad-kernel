@@ -213,3 +213,90 @@ fn a_vanishing_triangle_is_never_certified_the_wrong_way() {
         );
     }
 }
+
+// --- a negative bound ------------------------------------------------------
+
+/// No rule makes a negative bound, but `new` checks nothing, so a hand-built
+/// one must not certify a sign: with `bound = -1`, `value = 0 > bound` would
+/// otherwise read as anticlockwise. A bound of `-0.0` is a zero and certifies
+/// any nonzero value; the next value below it, `-2^-1074`, refuses.
+#[test]
+fn a_negative_bound_refuses() {
+    for value in [0.0, 1.0, -1.0, 1e300, -1e300] {
+        for bound in [-1.0, -f64::MIN_POSITIVE, -5e-324, -f64::MAX] {
+            assert_eq!(
+                SignedArea::new(value, bound).winding(),
+                None,
+                "value {value:e}, bound {bound:e}"
+            );
+        }
+    }
+    assert_eq!(SignedArea::new(1.0, -0.0).winding(), CCW);
+    assert_eq!(SignedArea::new(-1.0, -0.0).winding(), CW);
+    assert_eq!(SignedArea::new(0.0, -0.0).winding(), None);
+}
+
+// --- the bounds are the documented formulas --------------------------------
+
+const U: f64 = 1.0 / 9_007_199_254_740_992.0; // 2^-53
+const ETA: f64 = 5e-324; // 2^-1074
+
+fn gamma(n: f64) -> f64 {
+    n * U / (1.0 - n * U)
+}
+
+/// `plus` documents `bound = (a.bound + b.bound + u |value|)(1 + 4u)`. The
+/// factor keeps the bound sound after its own three roundings:
+/// `(1 - u)^3 (1 + 2u) < 1`, and `1 + 3u` is not an `f64` (it rounds to
+/// `1 + 4u`), so `1 + 4u` is the smallest such factor. It is pinned here bit
+/// for bit: another constant is a change to the contract.
+#[test]
+fn the_bound_of_plus_is_the_documented_formula() {
+    let cases = [
+        (SignedArea::new(1.0, 0.25), SignedArea::new(0.1, 0.5)),
+        (SignedArea::new(-3.7, 1e-12), SignedArea::new(2.9, 3e-13)),
+        (SignedArea::new(1e300, 1e290), SignedArea::new(1e299, 0.0)),
+        (SignedArea::new(0.0, 0.0), SignedArea::new(0.3, 0.0)),
+    ];
+    for (a, b) in cases {
+        let sum = a.plus(b);
+        let value = a.value() + b.value();
+        let expected = (a.bound() + b.bound() + U * value.abs()) * (1.0 + 4.0 * U);
+        assert_eq!(sum.value().to_bits(), value.to_bits(), "{a:?} + {b:?}");
+        assert_eq!(sum.bound().to_bits(), expected.to_bits(), "{a:?} + {b:?}");
+    }
+}
+
+/// `polygon` documents `bound = 0.5 gamma(n + 4) M (1 + 2 gamma(n + 4)) +
+/// (2n + 2) eta`, with `M` the permanent of the products. Integer corners
+/// make every product and so `M` exact, whatever the order of the sums, so
+/// the formula can be checked bit for bit: the factor `1 + 2 gamma(n + 4)`
+/// and the count `n + 4` are both pinned.
+#[test]
+fn the_bound_of_polygon_is_the_documented_formula() {
+    // (corners, permanent M worked by hand from x_i = corners[i] - corners[0])
+    let cases: [(&[(f64, f64)], f64); 3] = [
+        // 3 by 2 rectangle: x = (0,0), (3,0), (3,2), (0,2); M = 6 + 6.
+        (&[(0., 0.), (3., 0.), (3., 2.), (0., 2.)], 12.0),
+        // Triangle from (1, 1): x = (0,0), (4,0), (1,3); M = |4*3| + |0*1|.
+        (&[(1., 1.), (5., 1.), (2., 4.)], 12.0),
+        // L shape of six corners: x = (0,0), (4,0), (4,1), (1,1), (1,4),
+        // (0,4); M = 0 + |4*1| + (|4*1| + |1*1|) + (|1*4| + |1*1|) + |1*4| + 0.
+        (
+            &[(0., 0.), (4., 0.), (4., 1.), (1., 1.), (1., 4.), (0., 4.)],
+            18.0,
+        ),
+    ];
+    for (corners, m) in cases {
+        let n = corners.len() as f64;
+        let g = gamma(n + 4.0);
+        let expected = 0.5 * g * m * (1.0 + 2.0 * g) + (2.0 * n + 2.0) * ETA;
+        let area = SignedArea::polygon(&points(corners));
+        assert_eq!(
+            area.bound().to_bits(),
+            expected.to_bits(),
+            "{corners:?}: bound {:e}, expected {expected:e}",
+            area.bound()
+        );
+    }
+}
