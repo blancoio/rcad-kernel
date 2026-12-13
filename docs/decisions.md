@@ -590,7 +590,7 @@ Task 20, part 1.
 - `Body::set_face_sense(face, bool)` is how tests make a reversed face. Rejected: a sense parameter on `make_vertex_face_shell`, which changes every caller for something almost all faces leave at true.
   Revisit: if STEP import needs to make faces with a given sense up front; add the parameter then, or a builder.
 
-Edit (2026-12-12): reversing one face is not only a flag flip. Its loops then wind the wrong way, and it would no longer pair with its neighbours, so only a whole body can be inverted (PR #TBD).
+Edit (2026-12-12): reversing one face is not only a flag flip. Its loops then wind the wrong way, and it would no longer pair with its neighbours, so only a whole body can be inverted (PR #104).
 
 ## PR #73 — 2026-12-12
 
@@ -888,7 +888,7 @@ Design decisions for the work before and through phases 4 and 5, and the feature
   Revisit: if it takes review time that phase 4 needs.
 - **One report type for every operation,** proposed in the drafts as P6-1, and the merged text for design.md's rendering section, are proposals and not decided here.
 
-## PR #TBD — 2026-12-12
+## PR #104 — 2026-12-12
 
 design.md takes the wording for phases 4 and 5, from docs/drafts/design-changes.md, groups 1 to 3.
 - Where the draft blocks left an accepted decision unsaid, the text adds it: an imported body's growth limit is measured from its import tolerance, import stores the gap it measured on each entity, a boolean consumes its operands, and a collapsed side is not written to STEP. Rejected: the import tolerance on every entity, which makes every imported edge look as loose as the worst one could be.

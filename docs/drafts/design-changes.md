@@ -1,6 +1,6 @@
 # Proposed changes to design.md
 
-> **Groups 1 to 3 are in design.md since PR #TBD,** except 1.11, and where the
+> **Groups 1 to 3 are in design.md since PR #104,** except 1.11, and where the
 > wording differs design.md holds. Groups 4 and 5 are still drafts.
 >
 > **Draft, not approved.** Nothing in groups 4 and 5 is in force. design.md is protected:
