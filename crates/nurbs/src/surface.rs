@@ -230,6 +230,11 @@ impl NurbsSurface {
 
     /// The partials of total order `1..=order` at `(u, v)`. `order` is at most
     /// [`MAX_DERIVATIVE_ORDER`].
+    ///
+    /// Where the weights are further apart than [`FAST_RATIO_MIN`], or an
+    /// `f64` overflows on the way, the steps are taken in [`Wide`] numbers.
+    /// That bound suits a surface as it does a curve: a partial of total order
+    /// 16 is divided by a knot interval at most 16 times.
     fn partials(
         &self,
         (u, v): (f64, f64),
@@ -254,7 +259,12 @@ impl NurbsSurface {
                 return Ok(out);
             }
         }
-        Err(EvalError::Overflow)
+        let out = self.partials_in::<Wide>((u, v), order, spans, largest);
+        if finite(&out) {
+            Ok(out)
+        } else {
+            Err(EvalError::Overflow)
+        }
     }
 
     /// The steps of [`partials`](Self::partials), in `R`, by the quotient-rule
@@ -376,8 +386,8 @@ impl Surface for NurbsSurface {
     /// Checks `u`, `v` and then the order. Fails with
     /// [`GeometryError::Overflow`] if any partial of total order up to `order`,
     /// or the rounding error of the terms it is summed from, is too large for
-    /// an `f64`. A lower order may still succeed. It also fails so if the
-    /// smallest weight that acts there is under 2^-100 of the largest.
+    /// an `f64`. A lower order may still succeed. Weights of any positive
+    /// finite size work.
     fn derivatives(
         &self,
         u: f64,

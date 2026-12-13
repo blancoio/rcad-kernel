@@ -4,7 +4,7 @@ use crate::fixtures::*;
 use geometry::{
     GeometryError, MAX_DERIVATIVE_ORDER, Point3, Side, Surface, SurfaceDerivatives, Vector3,
 };
-use nurbs::NurbsSurface;
+use nurbs::{KnotVector, NurbsSurface};
 use std::f64::consts::FRAC_PI_2;
 
 fn get(d: &SurfaceDerivatives, i: usize, j: usize) -> Vector3 {
@@ -419,13 +419,194 @@ fn check_uneven(large: f64, w: f64, c: f64) {
     }
 }
 
+// On both sides of every limit, with weights that have no influence there.
 #[test]
-fn weights_over_2_to_the_100_apart_are_an_error() {
+fn a_huge_weight_with_no_influence_does_not_matter() {
     let limit = (-100.0_f64).exp2();
-    check_uneven(1.0, limit, 1.0);
-    check_uneven(1.0, limit.next_up(), 1.0);
-    let (s, _) = uneven(1.0, limit.next_down(), 1.0);
-    assert_eq!(s.derivatives(1.0, 1.0, 1), Err(GeometryError::Overflow));
-    assert_eq!(s.normal(1.0, 1.0), Err(GeometryError::Overflow));
-    assert!(s.evaluate(1.0, 1.0).is_ok());
+    for (large, w, c) in [
+        (1.0, 1e-30, 1.5),
+        (1.0, (-99.0_f64).exp2(), 1.0),
+        (1.0, limit.next_up(), 1.0),
+        (1.0, limit, 1.0),
+        (1.0, limit.next_down(), 1.0),
+        (f64::MAX, SUB, 1.0),
+        (f64::MAX, SUB, 3.0),
+    ] {
+        check_uneven(large, w, c);
+    }
+}
+
+/// A rational curve `X`, in one coordinate, with its derivatives at a
+/// parameter: the exact values of the tests in `wide_derivatives.rs`, worked
+/// out in rational arithmetic.
+struct Line {
+    knots: KnotVector,
+    xs: &'static [f64],
+    weights: &'static [f64],
+    at: f64,
+    side: Side,
+    want: &'static [f64],
+}
+
+fn lines() -> [Line; 3] {
+    [
+        // Each order divides by the span's length, so the small weights' part
+        // is out of range by order 7.
+        Line {
+            knots: piece(8, (0.0, 1e6)),
+            xs: &[
+                -352.334, 301.869, 71.764, -884.002, -925.009, -860.289, -150.962, -752.396,
+                254.866,
+            ],
+            weights: &[
+                1.0, 3e-292, 3e-292, 3e-292, 3e-292, 3e-292, 3e-292, 3e-292, 3e-292,
+            ],
+            at: 1e6,
+            side: Side::Before,
+            want: &[
+                0.008058095999999999,
+                9.0086976e-08,
+                9.80937552e-13,
+                8.189705999999999e-18,
+                4.952017056e-23,
+                2.2601845727999997e-28,
+                7.6006252223999996e-34,
+                -8.160768e+250,
+            ],
+        },
+        // A very short span.
+        Line {
+            knots: piece(3, (0.0, 1.2591116069967207e-198)),
+            xs: &[0.0, 1.0, 3.0, -2.0],
+            weights: &[2.36e167, 4.0e-264, 2.6e-161, 2.5e-247],
+            at: 0.0,
+            side: Side::After,
+            want: &[
+                4.0383598518642735e-233,
+                1.2508504674845464e69,
+                5.960633484118796e267,
+            ],
+        },
+        // An interior knot.
+        Line {
+            knots: knots(3, &[0.0, 0.0, 0.0, 0.0, 5e5, 1e6, 1e6, 1e6, 1e6]),
+            xs: &[0.0, 1.0, 3.0, -2.0, 5.0],
+            weights: &[1.0, 2e-280, 3e-290, 1e-300, 4e-310],
+            at: 7e5,
+            side: Side::After,
+            want: &[
+                9.999999980166667e-15,
+                6.666666642333333e-20,
+                6.666666631222223e-25,
+                8.888888826814815e-30,
+                1.4814814686666667e-34,
+                2.962962932395062e-39,
+            ],
+        },
+    ]
+}
+
+// `(X(u), v^2, X(u) v^2)` at `v = 1/2`, and the same with `u` and `v`
+// exchanged. In the last line `X` is far below 1, and the derivatives of
+// `X v^2` cancel from terms of size 1, so only those of `X` are checked.
+#[test]
+fn weights_and_spans_out_of_the_range_of_an_f64_give_right_partials() {
+    for (n, line) in lines().iter().enumerate() {
+        for exchanged in [false, true] {
+            let (count, squares) = (line.xs.len(), [0.0, 0.0, 1.0]);
+            let (mut points, mut weights) = (Vec::new(), Vec::new());
+            for k in 0..3 * count {
+                let (i, j) = if exchanged {
+                    (k % count, k / count)
+                } else {
+                    (k / 3, k % 3)
+                };
+                let (x, y) = (line.xs[i], squares[j]);
+                points.push(Point3::new(x, y, x * y));
+                weights.push(line.weights[i]);
+            }
+            let (across, half) = (piece(2, (0.0, 1.0)), Side::After);
+            let top = line.want.len();
+            let d = if exchanged {
+                let s = NurbsSurface::new(across, line.knots.clone(), points, weights).unwrap();
+                s.derivatives_from(0.5, line.at, top, half, line.side)
+            } else {
+                let s = NurbsSurface::new(line.knots.clone(), across, points, weights).unwrap();
+                s.derivatives_from(line.at, 0.5, top, line.side, half)
+            }
+            .unwrap();
+            for (i, j) in orders(top).filter(|&(i, _)| i > 0) {
+                let got = if exchanged {
+                    get(&d, j, i)
+                } else {
+                    get(&d, i, j)
+                };
+                let x = line.want[i - 1];
+                let near = |got: f64, want: f64| {
+                    let off = (got / want - 1.0).abs();
+                    assert!(
+                        off < 1e-11,
+                        "{n}, {exchanged}: ({i}, {j}) {got:e}, not {want:e}"
+                    );
+                };
+                if j == 0 {
+                    near(got.x, x);
+                } else {
+                    assert!(
+                        got.x.abs() <= 1e-11 * x.abs(),
+                        "{n}: ({i}, {j}) {:e}",
+                        got.x
+                    );
+                }
+                if n < 2 && j <= 2 {
+                    near(got.z, x * [0.25, 1.0, 2.0][j]);
+                }
+            }
+        }
+    }
+}
+
+// The second partial in `u` holds the ratio of the first row's weight to the
+// last one's, 1e400, which no `f64` can.
+#[test]
+fn a_partial_past_the_range_is_an_overflow() {
+    let x = [0.0, 1.0, 3.0];
+    let points = (0..6).map(|k| Point3::new(x[k / 2], (k % 2) as f64, 0.0));
+    let weights = [1e300, 1.5e-100, 1e-100].map(|w| [w, w]).concat();
+    let (u, v) = (piece(2, (0.0, 1.0)), piece(1, (0.0, 1.0)));
+    let s = NurbsSurface::new(u, v, points.collect(), weights).unwrap();
+    let d = s.derivatives(1.0, 0.5, 1).unwrap();
+    assert!((get(&d, 1, 0) - Vector3::new(6.0, 0.0, 0.0)).length() <= 1e-12);
+    assert!((get(&d, 0, 1) - Vector3::new(0.0, 1.0, 0.0)).length() <= 1e-12);
+    assert!(s.normal(1.0, 0.5).is_ok());
+    assert_eq!(s.derivatives(1.0, 0.5, 2), Err(GeometryError::Overflow));
+}
+
+#[test]
+fn the_highest_degrees_and_order_work_with_a_tiny_weight() {
+    let s = saddle(25, 25);
+    let mut weights = s.weights().to_vec();
+    // It acts on the first span of each parameter.
+    weights[5 * s.v_knots().control_point_count() + 5] = 1e-300;
+    let (u, v) = (s.u_knots().clone(), s.v_knots().clone());
+    let s = NurbsSurface::new(u, v, s.control_points().to_vec(), weights).unwrap();
+    assert!(s.derivatives(0.3, 0.6, MAX_DERIVATIVE_ORDER).is_ok());
+}
+
+// The weights are divided by their largest, so a power of two leaves every
+// digit alone.
+#[test]
+fn a_common_factor_on_the_weights_changes_no_partial() {
+    let plain = net(1.0, 1.0);
+    for e in [-900, -300, 300, 900] {
+        let s = net_with_weights(scaled_weights(e));
+        for k in 0..13 * 13 {
+            let (u, v) = (grid((0.0, 1.5), k / 13, 12), grid((0.0, 2.0), k % 13, 12));
+            let (a, b) = (s.derivatives(u, v, 3), plain.derivatives(u, v, 3));
+            let (a, b) = (a.unwrap(), b.unwrap());
+            for (i, j) in orders(3) {
+                assert_eq!(a.get(i, j), b.get(i, j), "2^{e}: ({i}, {j}) at ({u}, {v})");
+            }
+        }
+    }
 }
