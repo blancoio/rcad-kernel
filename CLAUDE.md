@@ -33,6 +33,11 @@
 - Every PR into main updates docs/STATUS.md in the same PR, and its
   description says what changed there.
 
+## README
+
+- Follow docs/readme-guide.md when changing README.md. It sets the layout,
+  and requires that Rust examples run as doctests.
+
 ## Decisions log
 
 - When you make a non-obvious design choice, reject an approach, or hit a
