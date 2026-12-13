@@ -7,10 +7,10 @@ stands is in [usage.md](usage.md).
 ## Milestones
 
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
-- [ ] Phase 2, exact arithmetic: 4 of 6 tasks done. Orientation and vertex
+- [ ] Phase 2, exact arithmetic: 5 of 6 tasks done. Orientation and vertex
   coincidence are exact, and `validate()` and `Line::between` agree on
-  coincidence; next: a loop-winding check, then the audit of `f64`
-  comparisons
+  coincidence, and the audit of `f64` comparisons found none to move;
+  next: a loop-winding check
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
