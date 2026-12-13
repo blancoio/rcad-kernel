@@ -77,7 +77,9 @@ impl EndDerivatives {
 /// [`loft`](crate::loft) leaves it. The default leaves both free.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LoftEnds {
+    /// The derivatives at section 0, where `v = 0`.
     pub first: Option<EndDerivatives>,
+    /// The derivatives at the last section, where `v = 1`.
     pub last: Option<EndDerivatives>,
 }
 

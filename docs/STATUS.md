@@ -108,6 +108,14 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `loft_with_ends`, `LoftEnds`, `EndDerivatives` and `LoftEnd`
+  are new (names provisional): a loft with the first and second `v`
+  derivatives prescribed at its first and last sections. Breaking for a
+  `match` that lists every variant: `ConstructError` gains
+  `EndDerivativeSegments`, `EndDerivativeCount`, `NonFiniteEndDerivative`,
+  `ZeroTangent`, `TooManyEndDerivatives` and `EndDerivativeNotJoined`.
+  `InvalidDegree` keeps its fields; its upper bound is now `sections - 1` plus
+  the end derivatives. `loft` gives the same results as before, bit for bit.
 - `construct`: `loft`, `Loft` and `LoftOptions` are new, and `construct` now
   depends on `fit`. Breaking for a `match` that lists every variant:
   `ConstructError` gains `TooFewSections`, `NoSegments`,

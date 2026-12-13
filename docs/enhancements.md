@@ -1381,3 +1381,48 @@ of a large loft.
 **Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
 
 **Source.** Task P4-13, part b.
+
+### A short tangent is checked at the given vectors, not along the field
+
+**Limit.** `loft_with_ends` refuses a first-derivative vector shorter than the
+linear tolerance, but the field `D(t)` between the vectors is a blend of them
+and can pass through zero between two opposite ones. There the surface has no
+normal, and no error is given.
+
+**When it matters.** Tangent vectors that change direction along a section,
+which a neighbouring surface does not give but hand-made vectors might.
+
+**Options**
+
+1. **Leave it.** Recommended: the vectors a neighbouring surface gives do not
+   flip, and a sampled check needs a sampling rule chosen for it.
+2. **Check the field** at the Greville sites of the compatible curve, or find
+   the minimum of its length by root finding, and refuse a length under the
+   tolerance.
+
+**Cost.** Option 1 is nothing. Option 2 is one function in
+`crates/construct/src/loft_ends.rs` and either a new error or wider use of
+`ZeroTangent`.
+
+**Source.** Task P4-15, part a.
+
+### End derivatives with a point end or sharp sections
+
+**Limit.** `loft_with_ends` takes sections that are curves and fits one loft.
+End derivatives at an end that is a point (P4-14), or at the ends of the pieces
+of a loft split at sharp sections (P4-14), are not offered.
+
+**When it matters.** A cap that closes to a point with a tangent condition, or
+a loft with a crease that must still meet a neighbour smoothly at its ends.
+
+**Options**
+
+1. **Leave it.** Recommended until a caller needs it: each piece of a split
+   loft can be built with `loft_with_ends` on its own.
+2. **Take `LoftEnds` in P4-14's functions too**, with a point end refusing a
+   tangent by name (a point has no control points to hang vectors on).
+
+**Cost.** Option 1 is nothing. Option 2 is a parameter on P4-14's functions
+and one error variant.
+
+**Source.** Task P4-15, part a.
