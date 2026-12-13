@@ -590,7 +590,7 @@ Task 20, part 1.
 - `Body::set_face_sense(face, bool)` is how tests make a reversed face. Rejected: a sense parameter on `make_vertex_face_shell`, which changes every caller for something almost all faces leave at true.
   Revisit: if STEP import needs to make faces with a given sense up front; add the parameter then, or a builder.
 
-## PR #TBD — 2026-12-12
+## PR #73 — 2026-12-12
 
 Task 20, part 2.
 - `validate()` checks winding, as design.md says. `validate_winding` is removed, since it would be a second name for `validate()`. Rejected: keeping it as a thin wrapper, which gives every caller two ways to say one thing.
