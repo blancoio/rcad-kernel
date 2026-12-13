@@ -422,6 +422,37 @@ assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Raising the degree
+
+`elevate_degree()` gives the same curve with the degree one higher, and a
+`DegreeElevation` with a bound on the change. Each distinct interior knot is
+there once more, so the continuity is kept, and the domain, the end points and
+the end weights are kept exactly. It fails with `InvalidDegree` if the new
+degree would be above `MAX_DEGREE`, with `WeightsTooFarApart` if the weights
+span too wide a range, and with `ElevationFailed` if rounding stops an added
+copy of a knot from coming out again. The route splits the curve into Bezier
+pieces, raises each and takes the added knots out again, so the bound grows
+with the degree and the number of interior knots: about 1e-4 of the curve's
+size at degree 8 with 10 knots, and large, or `ElevationFailed` with uneven
+weights, at degree 12 and above with several knots. Read the bound, and raise
+by one degree at a time, adding the bounds.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let polyline = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let (quadratic, elevation) = polyline.elevate_degree()?;
+assert_eq!(quadratic.knots().degree(), 2);
+assert!(elevation.bound < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ### Creases
 
 `find_creases(&curve, crease_angle, tolerance)` lists the breaks of a curve,
@@ -463,6 +494,23 @@ assert_eq!(creases[0].parameter, 1.0);
 assert_eq!(corner.split_at_creases(tol.angular(), tol)?.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+For a surface, `find_surface_creases(&surface, crease_angle, &scale, tolerance)`
+tests its `u` and `v` break lines. A line is sampled 8 times per span between
+the breaks of the other parameter (`CREASE_SAMPLES_PER_SPAN`), and the angle
+is the largest between the unit normals on the two sides; a crease that falls
+between samples is not seen. It is the normals that count, so a break that only
+shears the parameters of a smooth surface is no crease. A sample whose normal
+is undefined (`scale` and `tolerance.linear()` decide, as for a surface's
+normal) is left out and counted in `skipped`. Each `SurfaceCrease` names the
+direction, the parameter of the line, the angle, and where along it the angle
+was first met.
+
+`surface.split_at_creases(crease_angle, &scale, tolerance)` cuts along every
+crease it finds, and returns `out[i][j]`: strip `i` in `u`, piece `j` of it in
+`v`. A crease that covers only part of its line cuts along the whole line, so
+that every piece is a rectangle in the parameters. `split_at_u(u)` and
+`split_at_v(v)` make one cut, and the two parts share a row of control points.
 
 ## NURBS surfaces
 

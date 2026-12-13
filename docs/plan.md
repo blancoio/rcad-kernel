@@ -1325,7 +1325,7 @@ holds.
     (`<=` succeeds).
   _Size uncertain: the weighted case may be its own task._ _Depends on: 26._
 
-- [ ] **P4-4. Degree elevation.** _Decision._
+- [x] **P4-4. Degree elevation.** _Decision._
   - Split into Bézier pieces, raise each, then take the added knots out again.
     Each interior knot's multiplicity rises by exactly one.
   - **Decision:** this route. Rejected: a direct formula on the whole curve,
@@ -1335,7 +1335,7 @@ holds.
   - **Boundaries:** 24 to 25 succeeds; 25 to 26 is an error.
   _Depends on: 26, P4-3._
 
-- [ ] **P4-5. Creases.** _Decision._
+- [x] **P4-5. Creases.** _Decision._
   - Find the breaks of a curve where the two one-sided tangents meet at or above
     the crease angle, and split there. For a surface, the same for its `u` and
     `v` breaks.
