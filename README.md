@@ -12,6 +12,8 @@ Phase 1 is done. It covers:
 - A validator for the structure the operators build.
 - Saving and loading bodies as records, with JSON through the optional
   `serde` feature.
+- Runnable examples that build, modify and save bodies as JSON; see
+  [docs/usage.md](docs/usage.md#examples).
 
 There are no Boolean operations, no exact predicates and no file formats yet.
 [docs/STATUS.md](docs/STATUS.md) has the details.

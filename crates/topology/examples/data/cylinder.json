@@ -1,0 +1,390 @@
+{
+  "last_id": 18,
+  "vertices": [
+    {
+      "id": 1,
+      "position": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "outgoing": 8
+    },
+    {
+      "id": 10,
+      "position": {
+        "x": 1.0,
+        "y": 0.0,
+        "z": 2.0
+      },
+      "outgoing": 12
+    }
+  ],
+  "halfedges": [
+    {
+      "id": 7,
+      "origin": 1,
+      "twin": 8,
+      "next": 7,
+      "prev": 7,
+      "edge": 9,
+      "parent_loop": 5,
+      "pcurve": {
+        "kind": "Circle2",
+        "centre": {
+          "u": 0.0,
+          "v": 0.0
+        },
+        "start": {
+          "u": 1.0,
+          "v": 0.0
+        },
+        "winding": "CounterClockwise",
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    },
+    {
+      "id": 8,
+      "origin": 1,
+      "twin": 7,
+      "next": 11,
+      "prev": 12,
+      "edge": 9,
+      "parent_loop": 2,
+      "pcurve": {
+        "kind": "Line2",
+        "origin": {
+          "u": 6.283185307179586,
+          "v": 0.0
+        },
+        "velocity": {
+          "u": -1.0,
+          "v": 0.0
+        },
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    },
+    {
+      "id": 11,
+      "origin": 1,
+      "twin": 12,
+      "next": 17,
+      "prev": 8,
+      "edge": 13,
+      "parent_loop": 2,
+      "pcurve": {
+        "kind": "Line2",
+        "origin": {
+          "u": 6.283185307179586,
+          "v": 0.0
+        },
+        "velocity": {
+          "u": 0.0,
+          "v": 1.0
+        },
+        "domain": {
+          "start": 0.0,
+          "end": 2.0
+        }
+      }
+    },
+    {
+      "id": 12,
+      "origin": 10,
+      "twin": 11,
+      "next": 8,
+      "prev": 17,
+      "edge": 13,
+      "parent_loop": 2,
+      "pcurve": {
+        "kind": "Line2",
+        "origin": {
+          "u": 0.0,
+          "v": 0.0
+        },
+        "velocity": {
+          "u": 0.0,
+          "v": 1.0
+        },
+        "domain": {
+          "start": 0.0,
+          "end": 2.0
+        }
+      }
+    },
+    {
+      "id": 16,
+      "origin": 10,
+      "twin": 17,
+      "next": 16,
+      "prev": 16,
+      "edge": 18,
+      "parent_loop": 14,
+      "pcurve": {
+        "kind": "Circle2",
+        "centre": {
+          "u": 0.0,
+          "v": 0.0
+        },
+        "start": {
+          "u": 1.0,
+          "v": 0.0
+        },
+        "winding": "CounterClockwise",
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    },
+    {
+      "id": 17,
+      "origin": 10,
+      "twin": 16,
+      "next": 12,
+      "prev": 11,
+      "edge": 18,
+      "parent_loop": 2,
+      "pcurve": {
+        "kind": "Line2",
+        "origin": {
+          "u": 0.0,
+          "v": 2.0
+        },
+        "velocity": {
+          "u": 1.0,
+          "v": 0.0
+        },
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": 9,
+      "halfedge": 7,
+      "curve": {
+        "kind": "Circle",
+        "frame": {
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "z_axis": {
+            "x": -0.0,
+            "y": -0.0,
+            "z": -1.0
+          },
+          "x_axis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "radius": 1.0,
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    },
+    {
+      "id": 13,
+      "halfedge": 11,
+      "curve": {
+        "kind": "Line",
+        "origin": {
+          "x": 1.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "direction": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 1.0
+        },
+        "domain": {
+          "start": 0.0,
+          "end": 2.0
+        }
+      }
+    },
+    {
+      "id": 18,
+      "halfedge": 16,
+      "curve": {
+        "kind": "Circle",
+        "frame": {
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 2.0
+          },
+          "z_axis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "x_axis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "radius": 1.0,
+        "domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        }
+      }
+    }
+  ],
+  "loops": [
+    {
+      "id": 2,
+      "face": 4,
+      "boundary": {
+        "HalfEdges": 17
+      }
+    },
+    {
+      "id": 5,
+      "face": 6,
+      "boundary": {
+        "HalfEdges": 7
+      }
+    },
+    {
+      "id": 14,
+      "face": 15,
+      "boundary": {
+        "HalfEdges": 16
+      }
+    }
+  ],
+  "faces": [
+    {
+      "id": 4,
+      "shell": 3,
+      "outer": 2,
+      "inner": [],
+      "surface": {
+        "kind": "Cylinder",
+        "frame": {
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "z_axis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "x_axis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "radius": 1.0,
+        "u_domain": {
+          "start": 0.0,
+          "end": 6.283185307179586
+        },
+        "v_domain": {
+          "start": 0.0,
+          "end": 2.0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "shell": 3,
+      "outer": 5,
+      "inner": [],
+      "surface": {
+        "kind": "Plane",
+        "frame": {
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "z_axis": {
+            "x": -0.0,
+            "y": -0.0,
+            "z": -1.0
+          },
+          "x_axis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "u_domain": {
+          "start": -2.0,
+          "end": 2.0
+        },
+        "v_domain": {
+          "start": -2.0,
+          "end": 2.0
+        }
+      }
+    },
+    {
+      "id": 15,
+      "shell": 3,
+      "outer": 14,
+      "inner": [],
+      "surface": {
+        "kind": "Plane",
+        "frame": {
+          "origin": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 2.0
+          },
+          "z_axis": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "x_axis": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "u_domain": {
+          "start": -2.0,
+          "end": 2.0
+        },
+        "v_domain": {
+          "start": -2.0,
+          "end": 2.0
+        }
+      }
+    }
+  ],
+  "shells": [
+    {
+      "id": 3,
+      "faces": [
+        4,
+        6,
+        15
+      ]
+    }
+  ]
+}

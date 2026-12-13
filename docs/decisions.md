@@ -408,3 +408,12 @@ at all. CGAL's circular kernel avoids angles by storing exact arc endpoints. Non
 checks the length exactly. An exact check would differ from ours only by under
 1e-12 rad inside the bound, and TAU is itself 2.4e-16 off 2π, so we keep the
 bound and no exact check.
+
+## PR #45 — 2026-12-12
+
+Example bodies are built by code under `examples/shared/` that the examples
+and tests both include by `#[path]`, and the golden tests compare JSON byte for
+byte. Rejected: copying the builders into the tests, which drift, and comparing
+within tolerance, which the axis-aligned fixtures do not need. Broken inputs are
+made by editing a fixture inside the test. Rejected: checked-in invalid
+fixtures, which `make_bodies` could overwrite.
