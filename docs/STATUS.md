@@ -7,8 +7,10 @@ stands is in [usage.md](usage.md).
 ## Milestones
 
 - [x] Phase 1, scaffolding, primitives and structure: 17 of 17 tasks done
-- [ ] Phase 2, exact arithmetic: 2 of 6 tasks done. Orientation is exact;
-  next: exact coincidence, then a loop-winding check
+- [ ] Phase 2, exact arithmetic: 4 of 6 tasks done. Orientation and vertex
+  coincidence are exact, and `validate()` and `Line::between` agree on
+  coincidence; next: a loop-winding check, then the audit of `f64`
+  comparisons
 - [ ] Phase 3, NURBS and fitting: 2 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, and an undefined normal is decided by
   one rule; next: scaled shape checks, the records crate
@@ -19,7 +21,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 518 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 533 tests pass with `cargo test --all-features --workspace`, which CI runs.
 
 ## In progress
 
