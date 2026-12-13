@@ -11,6 +11,7 @@ mod entities;
 mod error;
 mod euler;
 mod handle;
+mod invert;
 mod record;
 mod stable_id;
 mod store;
