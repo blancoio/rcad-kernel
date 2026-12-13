@@ -293,7 +293,7 @@ searches, which phase 3 does not yet do.
 
 1. **Split at the knots into Bezier pieces** and take the union of their
    control boxes. Recommended. Task 26 has what it needs for
-   curves, and PR #PRNUM for surfaces.
+   curves, and PR #128 for surfaces.
 2. **Subdivide** each piece until its box is within a tolerance of the curve.
 3. **Solve for the extremes** of each coordinate, the roots of a polynomial
    per span: exact, but needs a polynomial root finder.
@@ -484,7 +484,7 @@ the exact partials are parallel and the rounded ones are not quite.
 
 **Option.** The curve operations of task 26, in each direction. The weights must be scaled over the whole net, as for insertion.
 
-**Source.** PR #PRNUM.
+**Source.** PR #128.
 
 ## STEP
 
