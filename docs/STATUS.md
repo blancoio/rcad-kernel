@@ -33,8 +33,10 @@ stands is in [usage.md](usage.md).
   which gets the kernel's own default
 - [ ] Shared tracks, before and alongside phase 4: 1 of 28 tasks done. The
   empty `kernel` crate is in place, where operations on whole bodies will go
-- [ ] Later phases: not yet broken into tasks. Phases 4 and 5 have draft
-  briefs in docs/drafts/, not approved
+- [ ] Phase 4, construction operations: groundwork started, in the shared
+  tracks and phase 3. No operation is written yet
+- [ ] Later phases: not yet broken into tasks in plan.md. They have draft
+  briefs in docs/drafts/
 
 ## Latest numbers
 

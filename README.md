@@ -48,7 +48,8 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
+| 🚧 | Extruded, revolved, lofted and swept bodies (groundwork started) | Phase 4 |
+| 💤 | Booleans, a feature tree, tessellation | Phases 5–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
 progress lands on `gpullela/dev` first; its
@@ -180,13 +181,14 @@ flowchart LR
     p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
     p2 --> p5["Phase 5<br/>Booleans"]
-    p3 --> p4["Phase 4<br/>lofts, sweeps"]
+    p3 --> p4["Phase 4<br/>lofts, sweeps 🚧"]
     p4 --> p5
     p5 --> p6["Phase 6<br/>feature tree"]
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phase 2 and the STEP track are done (✅). Phase 3 is in progress (🚧).
+Phase 2 and the STEP track are done (✅). Phases 3 and 4 are in
+progress (🚧); phase 4 has only its groundwork so far.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing
