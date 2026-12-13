@@ -485,8 +485,10 @@ impl Body {
         // way it winds as a whole. Both neighbours are strictly later in this
         // order, so they lie in one open half-plane from the corner: the turn
         // is straight only if they lie on one ray, and then the polygon
-        // doubles back on itself, and has no winding. Repeated corners from zero-length edges
-        // are skipped. The sign of the single determinant `orient2d` is
+        // doubles back on itself, and has no winding. Repeated corners from
+        // zero-length edges are skipped. The rule needs a simple polygon;
+        // nothing yet checks that p-curves do not cross. The sign of the
+        // single determinant `orient2d` is
         // exact, where the sign of the polygon's area summed in `f64` is
         // not: the sum rounds, and a thin sliver is lost in it.
         let n = corners.len();
