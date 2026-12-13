@@ -353,8 +353,8 @@ off, and it assumes the platform's `sin` is within one ulp, which Rust does
 not promise. An arc's bound is absolute, so a short arc can have a bound
 larger than its value.
 
-`validate()` does not use these yet, so it still skips loops that mix lines
-and arcs; see [Checking a body](#checking-a-body).
+`validate()` judges a loop that mixes lines and arcs by this area; see
+[Checking a body](#checking-a-body).
 
 ## NURBS curves and p-curves
 
@@ -1303,11 +1303,18 @@ connected, that every position is finite, and that vertex coincidence is
 transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
-decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
-area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
-with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
-several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
-skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
+decided from the p-curves' (u, v) positions: exactly for a loop of straight
+p-curves, where one that encloses no area, such as a face with a spur, fails
+with `Fault::DegenerateLoop`, and by the way the curve turns for a loop of one
+`Circle2` or `Ellipse2` edge. A loop of several edges where one is a
+`Circle2` or an `Ellipse2`, such as a slot, is judged by its signed area, the
+one `loop_area` gives, with a bound on the rounding of the arithmetic. If the
+area is no larger than its bound the loop is too thin to judge, and fails with
+`Fault::LoopTooThin`: that is not the same as `DegenerateLoop`, which says the
+area is exactly zero. The bound does not cover `evaluate` putting a corner a
+few ulps off. A loop with any p-curve other than a `Line2`, `Circle2` or
+`Ellipse2` (a `NurbsCurve2`, or one with no record) and a loop with no edges
+are skipped, not failed. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if

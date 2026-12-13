@@ -69,6 +69,11 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
+    /// A loop with arcs encloses no more area than the bound on the rounding
+    /// of its computation, so it is too thin to say which way it winds. Unlike
+    /// [`DegenerateLoop`](Self::DegenerateLoop), the area may not be zero: it
+    /// is not certified either way.
+    LoopTooThin,
 }
 
 impl fmt::Display for ValidationError {
@@ -87,6 +92,7 @@ impl fmt::Display for ValidationError {
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
+            Fault::LoopTooThin => "encloses too little area to judge its winding",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -110,19 +116,34 @@ impl Body {
     /// with spurs, or edges whose p-curves are for another face, and no
     /// winding to judge; use `validate_structure` for those.
     ///
-    /// The winding is decided exactly, from the p-curves' (u, v) positions
-    /// alone. A loop of straight p-curves that encloses no area at its lowest
-    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
-    /// kinds of loop are skipped, without a fault, because there is nothing
-    /// this can decide, so nothing else checks their winding:
-    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
-    ///   [`Circle2`](geometry::Circle2) or an [`Ellipse2`](geometry::Ellipse2),
-    ///   including one that cannot be saved because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2` or an `Ellipse2`,
-    ///   such as one with arcs and lines together;
+    /// The winding is decided from the p-curves' (u, v) positions alone, by
+    /// the rule that fits the loop:
+    /// - a loop of straight p-curves, exactly: one that encloses no area at
+    ///   its lowest corner, such as a spur, fails with
+    ///   [`Fault::DegenerateLoop`];
+    /// - a loop of one [`Circle2`] or [`Ellipse2`] edge, by the way the curve
+    ///   turns;
+    /// - a loop of several p-curves where some are arcs, by its signed area,
+    ///   as [`loop_area`](Self::loop_area) gives it, with a bound on the
+    ///   rounding of that computation. It is judged only if the area is larger
+    ///   than its bound (`>`, not `>=`): a loop whose area is no larger fails
+    ///   with [`Fault::LoopTooThin`], a loop too thin to tell, which is not
+    ///   the same as one that has no area. The bound does not cover
+    ///   [`evaluate`](geometry::Curve2::evaluate) putting an end a few ulps
+    ///   off.
+    ///
+    /// Two kinds of loop are skipped, without a fault, because there is
+    /// nothing this can decide, so nothing else checks their winding:
+    /// - a loop with any p-curve other than a [`Line2`], a `Circle2` or an
+    ///   `Ellipse2`, including one that cannot be saved because it has no
+    ///   record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// A loop of one `Circle2` or `Ellipse2` is judged by the way it turns.
+    /// The first fault is the first in this order: the structure
+    /// ([`validate_structure`](Self::validate_structure)), then each face in
+    /// the body's order, its outer loop and then its holes, and for each loop
+    /// the first halfedge, in the order the loop runs, whose start or end
+    /// cannot be read, then the loop's own fault, then the wrong winding.
     /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
@@ -485,7 +506,12 @@ impl Body {
         let entity = Entity::Loop(bound);
         let steps = self.walk(bound)?;
         match Row::of(&steps) {
-            Row::Skipped | Row::Mixed => Ok(None),
+            Row::Skipped => Ok(None),
+            // The area decides, when it is larger than its bound.
+            Row::Mixed => area_of(&steps).winding().map(Some).ok_or(ValidationError {
+                fault: Fault::LoopTooThin,
+                entity,
+            }),
             Row::OneEdge => {
                 let step = &steps[0];
                 let any = step.pcurve.as_any();
@@ -546,20 +572,7 @@ impl Body {
         if matches!(Row::of(&steps), Row::Skipped) {
             return Ok(None);
         }
-        let corners: Vec<Point2> = steps.iter().flat_map(|s| [s.start, s.end]).collect();
-        let mut area = SignedArea::polygon(&corners);
-        for step in &steps {
-            let any = step.pcurve.as_any();
-            let chord = if let Some(circle) = any.downcast_ref::<Circle2>() {
-                circle.chord_area()
-            } else if let Some(ellipse) = any.downcast_ref::<Ellipse2>() {
-                ellipse.chord_area()
-            } else {
-                continue;
-            };
-            area = area.plus(if step.along { chord } else { chord.reversed() });
-        }
-        Ok(Some(area))
+        Ok(Some(area_of(&steps)))
     }
 
     /// Every halfedge of a loop in the order the loop runs from its stored
@@ -645,7 +658,7 @@ enum Row {
     Straight,
     /// One `Circle2` or `Ellipse2` closing on itself: the way it turns.
     OneEdge,
-    /// Several p-curves of which some are arcs. Not yet judged.
+    /// Several p-curves of which some are arcs: judged by the signed area.
     Mixed,
 }
 
@@ -671,6 +684,24 @@ impl Row {
             _ => Self::Mixed,
         }
     }
+}
+
+/// The area of a walked loop: see [`Body::loop_area`].
+fn area_of(steps: &[Step<'_>]) -> SignedArea {
+    let corners: Vec<Point2> = steps.iter().flat_map(|s| [s.start, s.end]).collect();
+    let mut area = SignedArea::polygon(&corners);
+    for step in steps {
+        let any = step.pcurve.as_any();
+        let chord = if let Some(circle) = any.downcast_ref::<Circle2>() {
+            circle.chord_area()
+        } else if let Some(ellipse) = any.downcast_ref::<Ellipse2>() {
+            ellipse.chord_area()
+        } else {
+            continue;
+        };
+        area = area.plus(if step.along { chord } else { chord.reversed() });
+    }
+    area
 }
 
 /// The winding of a loop of straight p-curves, exactly, from where each

@@ -26,6 +26,7 @@ use geometry::{
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve2};
+use std::cmp::Ordering;
 use std::f64::consts::PI;
 use std::sync::Arc;
 use topology::{
@@ -446,8 +447,16 @@ fn just_below_the_bound_is_too_thin_and_just_above_is_judged() {
                 area.value().abs() <= area.bound(),
                 "{name} lo {lo:e}: {area:?}"
             );
-            assert!(!(area.value() > area.bound()), "{name} lo {lo:e}");
-            assert!(!(-area.value() > area.bound()), "{name} lo {lo:e}");
+            assert_ne!(
+                area.value().partial_cmp(&area.bound()),
+                Some(Ordering::Greater),
+                "{name} lo {lo:e}"
+            );
+            assert_ne!(
+                (-area.value()).partial_cmp(&area.bound()),
+                Some(Ordering::Greater),
+                "{name} lo {lo:e}"
+            );
             assert_eq!(area.winding(), None, "{name} lo {lo:e}");
         }
         let loops = [

@@ -76,25 +76,29 @@ Neither was designed for open boundaries.
 
 ### Winding of mixed line and arc loops
 
-**Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. A loop of one edge whose p-curve is an `Ellipse2` is
-judged; a loop with an ellipse and any other edge is skipped. It also skips loops with a NURBS
+**Limit.** `validate()` skips the winding check on loops with a NURBS
 p-curve, even a straight one, loops with a p-curve that has no record, and
-lone vertices.
+lone vertices. Loops that mix lines, circles and ellipses are judged by their
+signed area (S8, part 2): see [A signed area refuses some real thin
+loops](#a-signed-area-refuses-some-real-thin-loops) for the ones it refuses
+with `Fault::LoopTooThin`.
 
-**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+**When it matters.** On faces whose loops have a spline p-curve, such as a
+face of a body that was fitted or imported with its p-curves as splines.
 
-**Option.** Signed area by Green's theorem: exact for line segments, closed
-form for arcs. The sign needs care where arcs nearly cancel.
+**Option.** The signed area of a spline piece: `NurbsCurve2::chord_area`
+(S8b). Recommended, and planned.
 
 **Source.** PRs #72 and #73.
 
-**Plan.** Task S8 in plan.md, not done yet.
+**Plan.** Task S8 in plan.md: S8b is not done yet.
 
 ### Self-intersecting loops
 
 **Limit.** The winding rule (`orient2d` at the lowest corner) gives an answer
-for a bow-tie loop, but the answer means nothing.
+for a bow-tie loop, but the answer means nothing. For a bow-tie with arcs, the
+signed area gives either a meaningless sign or `Fault::LoopTooThin`, when the
+two lobes nearly cancel.
 
 **Option.** A separate check that a loop does not cross itself. That needs
 segment intersection, which phase 5 brings. S3 in plan.md leaves the check
@@ -347,6 +351,8 @@ constant per curve type.
 `n u M / 2` for `n` corners and a permanent `M` of the products. A loop
 thinner than that is refused, though the exact `orient2d` rule could judge a
 straight one of the same shape.
+`validate()` fails such a mixed loop with `Fault::LoopTooThin`, and
+`loop_area` gives its area and bound.
 
 **When it matters.** A mixed loop that really is a sliver, such as a thin cap
 or lens. Straight loops keep the exact rule and are not affected.
@@ -1209,20 +1215,21 @@ slivers left by an operation.
 other arc between the same two vertices. For a line, import sees that the
 vertices run against it. For an arc both choices fit, so import can accept the
 wrong one. On a half-cylinder, changing the top arc's `.T.` to `.F.` puts that
-arc on the wrong side, and `validate()` passes. The bottom arc's is refused,
-for the winding of the side face.
+arc on the wrong side. Import accepts it, and `validate()` now refuses it, for
+the winding of the top face's loop of a line and an arc (S8, part 2); the
+bottom arc's was already refused, for the winding of the side face.
 
 **When it matters.** For files from other systems that get this flag wrong on
 part of a circle.
 
 **Options**
 
-1. **Wait for the planned checks** (S3 and S8 in plan.md), and have import run
-   them. Recommended. Either would catch the half-cylinder:
+1. **Have import run `validate()`**, or wait for S3, and have import run it.
+   Recommended. Either check catches the half-cylinder:
    - S3b, on the side face: the p-curves do not meet. The loop ends a full
      turn in `u` from where it starts.
-   - S8a, on the top face: its loop of a line and an arc runs the wrong way
-     round.
+   - S8a, on the top face (done): its loop of a line and an arc runs the wrong
+     way round.
 
    S3a would not: the p-curve is made from the wrong arc, so the two agree.
 2. **Check in import alone** that each loop on a cylinder closes in `u`. This

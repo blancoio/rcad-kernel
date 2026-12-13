@@ -361,3 +361,17 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Loops of arcs and lines are judged (S8 part 2) — 2026-12-13
+
+In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`
+and `a_loop_of_half_an_ellipse_and_a_line_is_not_judged` asserted that a half
+disk passes `validate()` with every combination of its two faces' senses,
+because such a loop was skipped. `validate()` now judges it by its signed area,
+so they are renamed `..._is_judged` and share `assert_half_disk_is_judged`,
+which expects `Ok(())` only where each face's sense says how its loop winds (the
+face of the arc's halfedge winds as the arc turns, the other face the other
+way) and `WrongLoopWinding` at the first face in the arena that has the wrong
+one. The same four sense combinations and both turns of the arc are checked.
+The assertion is stricter, not weaker: of each four sense combinations, three
+used to pass and now fail.
