@@ -46,48 +46,108 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. The
-  `kernel` crate, where operations on whole bodies will go, has the change
-  report that each of them will return (P6-1), with its checker and a join of
-  the reports of two steps.
-  The test-support crate `test-bodies` (S2) builds a block, a block with a
-  blind hole, a cylinder and half a cylinder, with their counts, area and volume.
-  B1 lets a halfedge have no face: the type and its callers change, but no
-  operator can make one yet. B2 lets a record hold a free halfedge, and
-  `validate_structure()` checks the rules for one: a closed cycle, a twin on a
-  face, at most one at a vertex, and each cycle counted in the Euler-Poincaré
-  formula. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now shared with `Ellipse`,
-  a curve with a frame, two radii and the ellipse's own angle as its parameter,
-  with its record. STEP export refuses it by name (`ExportError::Unsupported`)
-  until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
-  winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
-  takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9
-- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
-  become splines with their p-curves on a plane, and the map between a
-  circle's spline parameter and its angle is public. P4-2 is done: a
-  curve or p-curve can be reversed on its own domain, two curves that meet end
-  to start can be joined into one, and a closed curve can be made to start at
-  another point. P4-3 is done: a knot can be removed from a curve within a
-  bound on the change. P4-4 is done: a curve or p-curve can be raised by
-  one degree, with a bound on the change. The bound grows with the degree and
-  the number of interior knots (about 1e-4 at degree 8 with 10 knots), and a
-  high degree with several knots and uneven weights can be refused with
-  `ElevationFailed`. P4-5 is done: the creases of a curve or a surface are found,
-  and the curve or surface is cut along them. P4-6 is done: the largest gap
-  and the largest angle between normals can be measured along a shared
-  boundary of two surfaces, or the seam of one, from the same samples as the
-  curvature measure.
-  No operation on bodies is written yet. P4-7 is done:
-  the `construct` crate pushes a line, a circle or a spline along a direction.
-  A line gives a plane, a circle along its axis a cylinder, anything else a
-  spline surface, each with the map from the profile's parameter and the
-  distance to the surface's `(u, v)`
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. Done so far:
+  the `kernel` crate with the change report, its checker and a join of the
+  reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
+  free halfedges in records, checked by `validate_structure()` (B2; until B6 an
+  open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
+  (G3) and `Cone` (G5). Task by task in [Progress](#progress)
+- [ ] Phase 4, construction operations: 7 of 34 tasks done. Curves: lines and
+  circles as splines (P4-1), reverse, join and move the start (P4-2), knot
+  removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
+  (P4-5). Surfaces: extrusion (P4-7), and the gap and normal angle along a
+  shared boundary or a seam (P4-6). No operation on bodies yet. Task by task
+  in [Progress](#progress); how to use each is in [usage.md](usage.md)
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
   design.md, not yet broken into tasks in plan.md. They have draft briefs in
   docs/drafts/
+
+## Progress
+
+<!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
+### Phase 4, task by task: 7 of 34 done
+
+| Task | | State |
+|---|---|---|
+| P4-1 | Conics and lines as splines, with their p-curves | ✅ done |
+| P4-2 | Reverse, join, and move the start | ✅ done |
+| P4-3 | Knot removal | ✅ done |
+| P4-4 | Degree elevation | ✅ done |
+| P4-5 | Creases | ✅ done |
+| P4-6 | Position and tangent match across a boundary | ✅ done |
+| P4-7 | The crate, and extruded surfaces | ✅ done |
+| P4-8 | Surfaces of revolution | 🔜 ready |
+| P4-9 | Planar profiles | 🔜 ready |
+| P4-10 | Compatible sections, and ruled surfaces | 🔜 ready |
+| P4-11 | Lining up sections | ⏳ waits on P4-9, P4-10 |
+| P4-12 | Splitting sections at matching points | ⏳ waits on P4-11 |
+| P4-13 | Lofted surfaces | ⏳ waits on P4-10 |
+| P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
+| P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
+| P4-16 | Frames along a path | 🔜 ready |
+| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-16, P4-8 |
+| P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
+| P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
+| P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
+| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S1, S3 |
+| P4-22 | Extruded bodies | ⏳ waits on P4-9, P4-21 |
+| P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
+| P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-8, P4-9, P4-21 |
+| P4-25 | Rings | ⏳ waits on P4-20, P4-24 |
+| P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
+| P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
+| P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, G7, P4-19, P4-25, P4-26 |
+| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-9, P4-10, P4-11, P4-13, P4-21 |
+| P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-14, P4-19, P4-28 |
+| P4-30 | Swept bodies | ⏳ waits on P4-17, P4-23 |
+| P4-31 | Markers in STEP | ⏳ waits on S4, S5, S6, P4-19 |
+| P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S4, S5, S6, B5, B6, G9, G10, G11, P4-22, P4-31 |
+| P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-12, P4-15, P4-29, P4-30 |
+
+### Shared tracks, task by task: 7 of 35 done
+
+| Task | | State |
+|---|---|---|
+| B1 | A halfedge may have no face | ✅ done |
+| B2 | Free halfedges in records and `validate_structure()` | ✅ done |
+| B3 | Operators that remove and add a face at a boundary | 🔜 ready |
+| B4 | Body kind | ⏳ waits on B3 |
+| B5 | STEP: read open shells with boundary edges | ⏳ waits on B4 |
+| B6 | STEP: write by kind and boundary | ⏳ waits on B5 |
+| B7 | One-sided sheet fixtures; drop `is_sheet` | ⏳ waits on B6 |
+| T1 | Storage, setters and records | ⏳ waits on B4 |
+| T2 | Checking with mixed tolerances | ⏳ waits on T1 |
+| S0 | The `kernel` crate, empty | ✅ done |
+| P6-1 | One change report for every operation | ✅ done |
+| S1 | Invert a body | 🔜 ready |
+| S2 | Bodies for tests | ✅ done |
+| S3 | Geometric validity check | ⏳ waits on T2 |
+| S4 | STEP: write splines | ⏳ waits on B6 |
+| S5 | STEP: read spline curves | ⏳ waits on S4 |
+| S6 | STEP: read spline surfaces | ⏳ waits on S3, S5, S7 |
+| S7 | Fit a p-curve at its edge's parameter | 🔜 ready |
+| G3 | `Ellipse` and `Ellipse2` | ✅ done |
+| G4 | Closed-form p-curves in `geometry` | 🔜 ready |
+| G5 | `Cone` | ✅ done |
+| G6 | `Sphere` | 🔜 ready |
+| G7 | `Torus` | 🔜 ready |
+| G8 | Seam placement shared by all periodic surfaces | ⏳ waits on G4 |
+| G9 | STEP: cone and ellipse | ⏳ waits on G8, X2, S7 |
+| G10 | STEP: torus | ⏳ waits on G7, G8 |
+| G11 | STEP: sphere, and cones to their apex | ⏳ waits on G6, G8, G9, P4-19 |
+| X2 | Units | 🔜 ready |
+| T3 | STEP import and export carry tolerance | ⏳ waits on T2 |
+| G1 | Rigid transforms of shapes | 🔜 ready |
+| G2 | Transform a body | ⏳ waits on G1, T1 |
+| M1 | Volume and area | ⏳ waits on B4 |
+| S8 | Winding of every loop | 🔜 ready |
+| S9 | A solid is the right way out | ⏳ waits on M1, S1, S3 |
+| V2 | STEP: several pieces, both ways | ⏳ waits on B6 |
+
+✅ done · 🔜 ready: everything it depends on is done · ⏳ waits on the tasks named
+<!-- progress:end -->
 
 ## Latest numbers
 
