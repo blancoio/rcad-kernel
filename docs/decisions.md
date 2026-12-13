@@ -1030,3 +1030,11 @@ Task 27, partials, normal and `Surface` for surfaces.
 - The box is the box of the control points. Rejected: sampling, which misses extremes; and Bezier pieces, which need knot insertion.
   Revisit: after knot insertion for surfaces.
 - Prior art: the formulas are from Piegl and Tiller, *The NURBS Book*, chapters 3 and 4. No other kernel's code was read.
+
+## PR #122 — 2026-12-13
+
+Task 27, weights of any size for surface partials.
+- The partials are taken again in wide numbers when the weights are further apart than 2^100 or an `f64` overflows on the way. Rejected: wide numbers always, which cost time for no gain; and `Overflow` for uneven weights, which PR #99 removed for curves.
+  Revisit: the limits are shared with curves, so move them together.
+- The retry covers the whole request. Rejected: choosing the arithmetic for each partial, which would mix bits across orders.
+- Task 27 is complete. Constant-parameter curves, knot insertion and the record are task 28, so `SurfaceRecord::of` gives `None` for a `NurbsSurface` until then.

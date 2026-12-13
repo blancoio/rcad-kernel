@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 9 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 10 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -26,8 +26,10 @@ stands is in [usage.md](usage.md).
   breaks, which NURBS surfaces need. A curve can be fitted through
   every point, or near points by least squares on given knots, with its ends fixed.
   A NURBS surface can be built, gives points, partials to order 16 and a
-  normal, and is a `Surface` (task 27, in progress).
-  Next: the rest of surfaces, and fitting to a tolerance
+  normal, takes weights of any size, and is a `Surface`, so it can be a face's
+  surface. It has no record yet. Next: knot insertion, curves at constant `u` or
+  `v` and records for surfaces, curvature across a boundary, and fitting to a
+  tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -52,7 +54,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1107 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1112 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -128,3 +130,4 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   make yet. `TopologyError::FreeHalfEdge` is new; the Euler operators and
   `Body::record` return it for a free halfedge. Records and JSON are unchanged.
 - `nurbs`: `NurbsSurface` implements `Surface`. Partials to order 16 for any degrees, a break at each distinct interior knot, `normal` along `S_u x S_v` (`UndefinedNormal` at a zero partial or a sine of 16 EPSILON or less), and the control points' box. `checked_normal` is the trait's own. Until the next PR, `derivatives` and `normal` return `Overflow` where the weights that act are more than 2^100 apart. `SurfaceRecord::of` still gives `None` for it. Nothing else changed.
+- `nurbs`: `NurbsSurface` derivatives and normals now handle any positive finite weights, including subnormal and near-`MAX` ones and weights further apart than an `f64` ratio can hold; ordinary weights give the same bits as before. They returned `Overflow` for weights over 2^100 apart; now `Overflow` means a partial, or the terms it is summed from, is too large for an `f64`. Nothing else changed.

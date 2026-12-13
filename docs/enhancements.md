@@ -372,8 +372,8 @@ range.
 **Limit.** A derivative is worked out to within rounding of the terms that are
 summed for it, not of itself. Where one weight far outweighs the rest, the curve
 is almost still and the terms nearly cancel, so a tiny derivative can have few
-right digits. If the terms are over about 2^1075, `NurbsCurve` and `NurbsCurve2`
-return `Overflow`, though the exact derivative may be finite. `NurbsSurface`
+right digits. If the terms are over about 2^1075, `NurbsCurve`, `NurbsCurve2` and
+`NurbsSurface` return `Overflow`, though the exact derivative may be finite. `NurbsSurface`
 takes its partials relative to the control point with the largest share, which
 removes most of this. Points around 1e-300 apart are a corner of their own: with
 uneven weights the ordinary numbers underflow, and a first derivative or partial

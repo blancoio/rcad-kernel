@@ -262,3 +262,7 @@ with each other. The inline `state()` in `euler.rs` does the same.
 **E. Code that tests are built on.** `topology/examples/shared/bodies.rs` takes
 `parent_loop()` with `.ok_or("the back of the sheet has no face")?`, and
 `test-bodies/src/blind_hole.rs` with `.ok_or(TopologyError::FreeHalfEdge)?`.
+
+## A surface test that pinned `Overflow` — 2026-12-13
+
+`weights_over_2_to_the_100_apart_are_an_error` in `crates/nurbs/tests/surface/partials.rs` (added in PR #121) checked that `derivatives` and `normal` return `Overflow` where the weights that act are more than 2^100 apart, and that `evaluate` still works. That `Overflow` was a stopgap of PR #121: an error, rather than a wrong number, until the retry in wide numbers existed. It exists now, so the test is replaced by `a_huge_weight_with_no_influence_does_not_matter`. It keeps the two cases at the limit and above it, drops the three assertions of `Overflow`, and checks the right partials there instead, adding the case just under the limit and cases with weights `f64::MAX` against 5e-324. Nothing was loosened: what was an error is compared with an exact value.
