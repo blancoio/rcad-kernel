@@ -1,5 +1,20 @@
 use crate::{Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, Shell, TopologyError, Vertex};
 
+/// Whether a body is meant to enclose a volume. It is stated when the body is
+/// built, and never worked out from the body's free halfedges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub enum BodyKind {
+    /// Encloses a volume, so has no free halfedge. Each face's sense says which
+    /// way is out.
+    #[default]
+    Solid,
+    /// A surface with no inside. It may have free halfedges or none. Each
+    /// face's sense says which side is the front.
+    Sheet,
+}
+
 /// The topology of one model: a store for each entity type.
 ///
 /// Other crates can only read it. Changes go through Euler operators, which
@@ -18,10 +33,11 @@ pub struct Body {
     pub(crate) loops: Entities<Loop>,
     pub(crate) faces: Entities<Face>,
     pub(crate) shells: Entities<Shell>,
+    pub(crate) kind: BodyKind,
 }
 
 impl Body {
-    /// A body with no entities, which takes their IDs from `ids`.
+    /// A solid with no entities, which takes their IDs from `ids`.
     ///
     /// Pass a clone of the same [`IdSource`] to every body of a model.
     pub fn new(ids: IdSource) -> Self {
@@ -32,7 +48,20 @@ impl Body {
             loops: Entities::new(ids.clone()),
             faces: Entities::new(ids.clone()),
             shells: Entities::new(ids),
+            kind: BodyKind::Solid,
         }
+    }
+
+    /// Whether the body is a solid or a sheet. [`Body::new`] makes a solid.
+    pub fn kind(&self) -> BodyKind {
+        self.kind
+    }
+
+    /// Sets the kind. It checks nothing and cannot fail, so a solid can be
+    /// built face by face with its kind set first. No operator changes the
+    /// kind.
+    pub fn set_kind(&mut self, kind: BodyKind) {
+        self.kind = kind;
     }
 
     pub fn vertices(&self) -> &Entities<Vertex> {

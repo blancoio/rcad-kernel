@@ -9,8 +9,8 @@
 
 use crate::entities::HalfEdgeSide;
 use crate::{
-    Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
-    TopologyError, ValidationError, Vertex,
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell,
+    StableId, TopologyError, ValidationError, Vertex,
 };
 use geometry::Point3;
 use numeric::Tolerance;
@@ -26,6 +26,9 @@ pub struct BodyRecord {
     /// The last ID the body's source had given out. Loading carries on after
     /// it, so that an ID removed before saving is not given out again.
     pub last_id: Option<StableId>,
+    /// Left out of JSON for a solid, and a solid when left out.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "is_solid"))]
+    pub kind: BodyKind,
     pub vertices: Vec<VertexRecord>,
     pub halfedges: Vec<HalfEdgeRecord>,
     pub edges: Vec<EdgeRecord>,
@@ -116,6 +119,11 @@ pub struct FaceRecord {
 #[cfg(feature = "serde")]
 fn same_sense_default() -> bool {
     true
+}
+
+#[cfg(feature = "serde")]
+fn is_solid(kind: &BodyKind) -> bool {
+    *kind == BodyKind::Solid
 }
 
 #[cfg(feature = "serde")]
@@ -217,11 +225,13 @@ impl Body {
     /// Fails with [`TopologyError::NoGeometryRecord`] if a curve or surface
     /// is of a kind the `records` crate cannot rebuild, or with
     /// [`TopologyError::StaleHandle`] if a link is dangling. A free halfedge
-    /// has no loop and no p-curve in its record.
+    /// has no loop and no p-curve in its record. The body's [kind](Self::kind)
+    /// is saved too.
     pub fn record(&self) -> Result<BodyRecord, TopologyError> {
         let no_record = TopologyError::NoGeometryRecord;
         Ok(BodyRecord {
             last_id: self.vertices.source().last(),
+            kind: self.kind,
             vertices: records(&self.vertices, |id, vertex| {
                 Ok(VertexRecord {
                     id,
@@ -298,7 +308,9 @@ impl Body {
     /// result must pass [`validate_structure`](Self::validate_structure) with it.
     /// Winding is not checked: a record from before faces had a sense has
     /// every sense `true`, and should still load; call
-    /// [`validate`](Self::validate) on a body that is finished.
+    /// [`validate`](Self::validate) on a body that is finished. The record's
+    /// kind is loaded, but not checked against the free halfedges, so an open
+    /// solid loads.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot
@@ -329,6 +341,7 @@ impl Body {
         // First every entity, with its geometry but no links, so that each
         // ID has a handle to link to.
         let mut body = Body::new(ids.clone());
+        body.kind = record.kind;
         for r in &record.vertices {
             let vertex = Vertex {
                 position: r.position,
