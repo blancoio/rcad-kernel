@@ -236,7 +236,7 @@ fn a_hole_is_moved_so_that_its_lowest_is_in_l_to_l_plus_a_turn() {
             assert_eq!(origin_u(&loops[1][0]), s0 + k * TAU, "{kind:?}: {why}");
             assert_eq!(lowest(&loops[1]), l + k * TAU, "{kind:?}: {why}");
             let low = lowest(&loops[1]);
-            assert!(L <= low && low < L + TAU, "{kind:?}: {why}: {low}");
+            assert!((L..L + TAU).contains(&low), "{kind:?}: {why}: {low}");
             // Only `origin.u` moves.
             assert_eq!(loops[1][0].pcurve.origin().v, 0.5);
             assert_eq!(
@@ -303,7 +303,7 @@ fn a_lone_point_is_moved_so_that_it_is_in_l_to_l_plus_a_turn() {
             let (u, v) = place(&*s, &mut loops, &mut points, tiny()).unwrap();
             let moved = p + k * TAU;
             assert_eq!(points, vec![pt(moved, 0.25)], "{kind:?}: {why}");
-            assert!(L <= moved && moved < L + TAU, "{kind:?}: {why}");
+            assert!((L..L + TAU).contains(&moved), "{kind:?}: {why}");
             // The range holds the point and the loop; the point may raise the
             // top.
             assert_eq!(u, (L, moved.max(0.0)), "{kind:?}: {why}");
