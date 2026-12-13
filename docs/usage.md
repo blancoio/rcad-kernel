@@ -1203,15 +1203,17 @@ radians and the tolerance. Each gives a `Revolution`: the surface, a
 `RevolutionMap`, the `collapsed` sides and a `deviation`. The profile must be in
 a plane that holds the axis and on one side of it. The turn is counter-clockwise
 about the direction, from the profile (angle 0) to `angle`, which is positive
-and at most a full turn, `std::f64::consts::TAU`. A clockwise turn is a turn
-about the reversed direction.
+and at most a full turn, `std::f64::consts::TAU` (a full turn is accepted). A
+clockwise turn is a turn about the reversed direction.
 
-`u` goes round the axis and `v` along the profile, for every kind. A line
-parallel to the axis, within the angular tolerance, gives a `Cylinder`, where
-`u` is the angle. A line perpendicular to it gives a `Plane`, whose domain holds
-the swept sector widened by the linear tolerance, as import widens one, and
-whose map is polar. Any other line, a circle and a spline give a `NurbsSurface`
-of degree 2 in `u`, where `u` is the parameter of the spline
+A line whose angle to the axis is within the angular tolerance of 0 or pi
+(`<`) gives a `Cylinder`, where `u` is the angle and `v` runs along the axis
+from the foot of the line's start on the axis. A line within the angular tolerance of a
+right angle (`<`) gives a `Plane`, whose domain holds the swept sector widened
+by the linear tolerance, as import widens one, and whose map is polar: the
+`(u, v)` of a point are its coordinates in the plane's axes. Any other line, a
+circle and a spline give a `NurbsSurface` of degree 2 in `u`, where `u` goes
+round the axis and `v` along the profile, and `u` is the parameter of the spline
 `NurbsCurve::from_circle` makes of a circle over `[0, angle]`, not the angle (see
 `AngleMap`), and `v` is the profile's own parameter. For a circle that is the
 parameter of its spline, and `AngleMap::from_circle` gives it from the angle.
@@ -1219,18 +1221,31 @@ The row of the net at `u = 0` is the profile's control points, bit for bit. A
 full turn closes to rounding.
 
 `RevolutionMap::apply(t, angle)` gives the surface's `(u, v)` for the profile's
-point at `t`, turned by `angle`. It fails for an angle outside `[0, turn]`,
-and for a circle, whose `t` is its angle, for a `t` off the arc.
+point at `t`, turned by `angle`. It fails with `Geometry(ParameterOutOfDomain)`
+for an angle outside `[0, turn]` (both ends are inside), and for a circle, whose
+`t` is its angle, for a `t` off the arc. For a line or a spline `t` is not
+checked: the surface refuses a `v` outside its domain when it is evaluated.
 `collapsed` says which ends of the profile, less than the linear tolerance from
 the axis, make a side of the surface a single point: a cone's apex, or the poles
-of a sphere. The surface is not moved onto the axis. For a line within the
+of a sphere. A cylinder and a plane have none. The surface is not moved onto the axis. For a line within the
 angular tolerance of parallel or perpendicular, `deviation` is the most a point
 can be off the true revolution.
 
-A profile on the axis, out of a plane through it, or crossing it is refused with
-`ConstructError::ProfileOnAxis`, `ProfileNotInAxisPlane` or `ProfileCrossesAxis`.
-A circle and a line are tested exactly, but a spline by its control points, so a
-curve whose control polygon reaches past the axis is refused.
+The checks run in this order. The axis direction must not be zero or non-finite
+(`Geometry(InvalidDirection)`) and the origin must be finite
+(`Geometry(NonFinitePoint)`). An `angle` that is NaN, infinite, zero or negative
+is `ConstructError::InvalidAngle`, and one over `TAU` is
+`Geometry(ExceedsFullTurn)`. A profile with every control point less than the
+linear tolerance from the axis is `ProfileOnAxis`. One with a control point at
+least the linear tolerance out of the plane through the axis and its farthest
+control point is `ProfileNotInAxisPlane`. One whose signed distance from the
+axis reaches minus the linear tolerance (`<=` crosses) is `ProfileCrossesAxis`.
+A farthest sweep under the linear tolerance is `Geometry(ExtentBelowTolerance)`.
+A line is tested at its ends, which is exact. A circle is tested on the arc,
+against the side of its point farthest from the axis; its control polygon is not
+used, as its corners reach further than the arc. A spline is tested by its
+control points, so a curve whose control polygon reaches past the axis is
+refused.
 
 ```rust
 use construct::{RevolvedSurface, revolve_circle, revolve_line};
@@ -1283,8 +1298,9 @@ The rotation-minimising frames are carried from the start by steps between
 samples that depend on the path and the tolerance only: each smooth piece starts
 as 4 equal steps (`INITIAL_STEPS_PER_PIECE`), and a step is halved while one
 step differs by more than `STEP_ERROR` (1e-12 rad) from two steps through its
-midpoint, or from two through a point 0.382 of the way along it, or until its
-chord is within the linear tolerance. The second point keeps a step that holds
+midpoint, or from two through a point 0.382 of the way along it (a difference of
+exactly `STEP_ERROR` is accepted), unless its chord is at most the linear
+tolerance. The second point keeps a step that holds
 whole turns of a helix from reading as no twist. A frame at a parameter between two
 samples is one step from the sample before it, so a frame never depends on which
 other parameters were asked, or in what order, and a second `PathFrames` on the
@@ -1293,11 +1309,15 @@ More than `MAX_STEPS` (2^18) steps is `FrameError::TooManySteps`.
 
 Failures are `FrameError`s. `new` checks, in order: the rule's vector (zero or
 not finite is `Geometry(InvalidDirection)`), then creases of the path at the
-angular tolerance (`Crease`; 180 degrees counts), then, for the rotation-
-minimising rule, that `start` is not along the start tangent
-(`DirectionAlongTangent`). Fixed direction and Frenet are checked only where
+angular tolerance (`Crease`: an angle of `tol.angular()` or more, a reversal
+included; the lowest break decides), then, for the rotation-minimising rule,
+that `start` is not along the start tangent, within `tol.angular()` of parallel
+or antiparallel (`<`; `DirectionAlongTangent`). Fixed direction and Frenet are checked only where
 asked: `frame_at` gives `DirectionAlongTangent` or `NoCurvature` at that
-parameter. `frenet_frame`, `fixed_direction_frame` and `double_reflection`
+parameter, and `Geometry(ParameterOutOfDomain)` for a parameter off the path.
+The Frenet frame is refused where the size of the part of the second derivative
+square to the tangent, times the domain's length squared over two, is at most
+the linear tolerance. `frenet_frame`, `fixed_direction_frame` and `double_reflection`
 (one step) are also public.
 
 ```rust
