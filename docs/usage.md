@@ -17,7 +17,7 @@ here and runs as a doctest of `step` instead.
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane. See [Extruding a curve](#extruding-a-curve) and [Planar profiles](#planar-profiles). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. See [Extruding a curve](#extruding-a-curve) and [Planar profiles](#planar-profiles). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -1036,10 +1036,27 @@ What it does, in order:
   normal, clockwise when against it) or, for a spline, a `NurbsCurve2` with the
   control points in the plane's axes and the knots and weights unchanged.
 
+- The area each loop encloses is found from its p-curves, in the frame's axes:
+  `ProfileLoop::area()` is signed, positive counterclockwise seen from the
+  normal. A line's and a circle's are closed forms, a spline's is Gauss-Legendre
+  over each knot span (at least 16 points), exact for a polynomial spline and
+  close to rounding for a smooth rational one. A loop whose area in size is under
+  its perimeter times the linear tolerance has no reliable sign:
+  `ConstructError::AreaTooSmall`. A loop equal to it is accepted.
+- The outer loop must have a positive area and each hole a negative one. A loop
+  the wrong way is reversed and `ProfileLoop::reversed()` says so: edges and
+  sources in the opposite order, each curve run the other way, the p-curves made
+  again. A line keeps its origin and has its direction negated, a circle takes the
+  frame `(centre, -z, x)`, and both take the negated domain, so the point at `-t`
+  is the original's at `t`. A spline is reversed by `NurbsCurve::reversed`, on
+  its own domain. `Profile::area()` is the outer loop's area plus the holes'
+  (which are negative): the net area.
+
 The errors are reported stage by stage over all loops (the outer loop, then the
 holes in order, lowest curve first): `InvalidCreaseAngle`, `EmptyLoop`, `Gap`,
-`Crease`, `NoPlane`, `NotPlanar`. Whether a loop crosses itself, and whether a
-hole lies inside the outer loop, is not checked.
+`Crease`, `NoPlane`, `NotPlanar`, `AreaTooSmall`, then what reversing a spline
+refuses. Whether a loop crosses itself, and whether a hole lies inside the outer
+loop, is not checked.
 
 ```rust
 use construct::{Profile, ProfileCurve};
@@ -1062,6 +1079,8 @@ let outer: Vec<ProfileCurve> = (0..4)
 let profile = Profile::new(outer, vec![], tolerance.angular(), tolerance)?;
 assert_eq!(profile.outer().edges().len(), 4);
 assert_eq!(profile.outer().sources(), &[0, 1, 2, 3]);
+assert_eq!(profile.area(), 12.0);
+assert!(!profile.outer().reversed());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

@@ -1131,3 +1131,29 @@ splines with control points out of the plane that cancel.
    if real faces are refused.
 
 **Source.** P4-9, in this PR.
+
+### Spline area and perimeter by quadrature
+
+**Limit.** The area and perimeter of a spline edge are summed by Gauss-Legendre
+over each knot span, with 16 points or the degree if more. That is exact for the
+area of a polynomial spline, but a rational spline, or a perimeter (the integrand
+is `|p'|`, not a polynomial), is close to rounding only where the curve is smooth
+over a span. A span with strongly uneven weights, or where the velocity nearly
+vanishes, loses digits, and the loop's area can then be off by more than its
+sign's margin.
+
+**When it matters.** When the area of a spline loop sits near the threshold
+`perimeter * linear tolerance`, or a rational spline has a weight ratio of many
+orders of magnitude within one span.
+
+**Options**
+
+1. **Keep it.** Recommended: the error is far below the threshold for any loop
+   the threshold does not already refuse.
+2. **Adaptive quadrature**, splitting a span until two rules agree. Gives a bound
+   to report, and costs a stopping rule that the result depends on.
+3. **Closed forms** by splitting a rational curve into Bezier pieces and
+   integrating each exactly. Exact for the area, but long, and not for the
+   perimeter.
+
+**Source.** P4-9 part 2, in this PR.
