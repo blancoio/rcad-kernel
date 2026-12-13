@@ -38,9 +38,11 @@ pub enum NurbsError {
     ControlPointCountMismatch { expected: usize, found: usize },
     /// The number of weights did not match the knots.
     WeightCountMismatch { expected: usize, found: usize },
-    /// A control point had a NaN or infinite coordinate.
+    /// A control point had a NaN or infinite coordinate. In a surface's net,
+    /// the index of control point `(i, j)` is `i * nv + j`.
     NonFinitePoint { index: usize },
-    /// A weight was zero, negative, NaN or infinite.
+    /// A weight was zero, negative, NaN or infinite. In a surface's net, the
+    /// index of weight `(i, j)` is `i * nv + j`.
     InvalidWeight { index: usize, weight: f64 },
     /// A new weight would be subnormal, which has too few digits to keep the
     /// curve's shape, and the largest weight leaves no room to scale all of
@@ -48,7 +50,7 @@ pub enum NurbsError {
     /// go on to drop. It takes a subnormal weight on the same curve as one
     /// above about `f64::MAX / 2^52`.
     WeightsTooFarApart,
-    /// A parameter was outside the knot vector's domain, or NaN.
+    /// A parameter was outside its knot vector's domain, or NaN.
     ParameterOutOfDomain {
         parameter: f64,
         domain: ParameterRange,
