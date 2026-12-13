@@ -386,3 +386,14 @@ has only cylinders. No assertion or expected value changed.
   `StaleHandle`.
 
 No other assertion was removed or weakened.
+
+## Rules for free halfedges (B2) — 2026-12-13
+
+In the inline tests of `crates/topology/src/validate.rs`,
+`a_cycle_of_free_halfedges_is_refused_for_now` is now
+`a_cycle_of_free_halfedges_is_accepted`. B1 refused any free halfedge with
+`LoopNotClosed` and said that rules for free halfedges would replace that
+expectation. A closed cycle with the count right now passes, so the test
+expects no fault. The comments "Inline because the public API cannot make a
+free halfedge" in `entities.rs` and `record.rs` now say that the
+tests free a halfedge by hand. No other assertion was removed or weakened.

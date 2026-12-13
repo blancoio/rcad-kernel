@@ -42,6 +42,14 @@ pub enum Fault {
     /// Following `next` from a loop's halfedge does not visit exactly the
     /// loop's halfedges, or `prev` does not lead back.
     LoopNotClosed,
+    /// A free halfedge is not followed by a free halfedge that points back
+    /// to it, so its cycle does not close.
+    BoundaryNotClosed,
+    /// Both sides of an edge are free, so no face has it.
+    WireEdge,
+    /// More than one free halfedge starts at a vertex: two open boundaries
+    /// touch there, or one touches itself.
+    PinchedBoundary,
     /// A halfedge is not its twin's twin, or is its own.
     TwinNotReciprocal,
     /// An edge and a pair of twins do not refer to each other.
@@ -78,6 +86,9 @@ impl fmt::Display for ValidationError {
             Fault::DanglingHandle => "refers to an entity that does not exist",
             Fault::OwnerMismatch => "disagrees with its owner",
             Fault::LoopNotClosed => "is not in a closed loop",
+            Fault::BoundaryNotClosed => "is not in a closed cycle of free halfedges",
+            Fault::WireEdge => "and its twin are both free, so the edge has no face",
+            Fault::PinchedBoundary => "starts more than one free halfedge",
             Fault::TwinNotReciprocal => "is not its twin's twin",
             Fault::EdgeMismatch => "edge and halfedges disagree",
             Fault::InconsistentWinding => "does not run opposite to its twin",
@@ -134,6 +145,12 @@ impl Body {
     /// shell, and that coincidence of vertices within `tolerance` is
     /// transitive. Reports the first fault found.
     ///
+    /// A free halfedge (see [`HalfEdge`]) must be in a closed cycle of free
+    /// halfedges, its twin must be on a face, and at most one free halfedge
+    /// starts at a vertex. Each cycle of free halfedges counts as one more
+    /// face in the Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G)
+    /// = 0`, in the shell of the face beside it.
+    ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds:
     /// the Euler operators keep a body sound in this sense at every step, but
     /// a body part-built with them has no winding to check yet. For a finished
@@ -145,6 +162,7 @@ impl Body {
         self.check_loops()?;
         self.check_edges()?;
         self.check_euler_poincare()?;
+        self.check_pinched_boundaries()?;
         self.check_fans()?;
         self.check_shells_connected()?;
         self.check_finite()?;
@@ -257,6 +275,13 @@ impl Body {
         for (handle, halfedge) in self.halfedges.iter() {
             let entity = Entity::HalfEdge(handle);
             let next = follow(&self.halfedges, halfedge.next, entity)?;
+            if halfedge.parent_loop().is_none() {
+                // `next` then maps the free halfedges one to one into
+                // themselves, so they fall into closed cycles.
+                let closed = next.parent_loop().is_none() && next.prev == handle;
+                require(closed, Fault::BoundaryNotClosed, entity)?;
+                continue;
+            }
             let closed = visited.contains(&handle) && next.prev == handle;
             require(closed, Fault::LoopNotClosed, entity)?;
         }
@@ -273,6 +298,9 @@ impl Body {
             let twin = follow(&self.halfedges, halfedge.twin, entity)?;
             let reciprocal = twin.twin == handle && halfedge.twin != handle;
             require(reciprocal, Fault::TwinNotReciprocal, entity)?;
+
+            let wire = halfedge.parent_loop().is_none() && twin.parent_loop().is_none();
+            require(!wire, Fault::WireEdge, entity)?;
 
             let edge = follow(&self.edges, halfedge.edge, entity)?;
             let paired = twin.edge == halfedge.edge
@@ -303,11 +331,41 @@ impl Body {
         Ok(())
     }
 
-    /// `V - E + F - (L - F) - 2(S - G) = 0` for each shell, where the number
-    /// of handles `G` is not stored and may be any whole number from 0.
+    /// `V - E + F + B - (L - F) - 2(S - G) = 0` for each shell, where the
+    /// number of handles `G` is not stored and may be any whole number from 0,
+    /// and `B` is the number of cycles of free halfedges.
     fn check_euler_poincare(&self) -> Result<(), ValidationError> {
+        // A free halfedge is counted in the shell of the face beside it, and
+        // a cycle in the shell of its first halfedge in storage order.
+        let mut free: HashMap<Handle<Shell>, (usize, usize)> = HashMap::new();
+        let mut seen = HashSet::new();
+        for (handle, halfedge) in self.halfedges.iter() {
+            if halfedge.parent_loop().is_some() {
+                continue;
+            }
+            let entity = Entity::HalfEdge(handle);
+            let twin = follow(&self.halfedges, halfedge.twin, entity)?;
+            let Some(beside) = twin.parent_loop() else {
+                return Err(ValidationError {
+                    fault: Fault::WireEdge,
+                    entity,
+                });
+            };
+            let face = follow(&self.loops, beside, entity)?.face;
+            let shell = follow(&self.faces, face, entity)?.shell;
+            let counts = free.entry(shell).or_insert((0, 0));
+            counts.0 += 1;
+            if seen.insert(handle) {
+                counts.1 += 1;
+                let mut at = halfedge.next;
+                while seen.insert(at) {
+                    at = follow(&self.halfedges, at, entity)?.next;
+                }
+            }
+        }
         for (handle, shell) in self.shells.iter() {
             let entity = Entity::Shell(handle);
+            let (open, cycles) = free.get(&handle).copied().unwrap_or((0, 0));
             let (mut loops, mut halfedges) = (0, 0);
             let mut vertices = HashSet::new();
             for &face in &shell.faces {
@@ -324,12 +382,27 @@ impl Body {
                     }
                 }
             }
-            // Twice V + 2F and twice E + L + 2, which keeps everything whole
-            // and positive. The first is smaller by 4G.
-            let gained = 2 * vertices.len() + 4 * shell.faces.len();
-            let lost = halfedges + 2 * loops + 4;
+            // Twice V + 2F + B and twice E + L + 2, which keeps everything
+            // whole and positive. The first is smaller by 4G.
+            let gained = 2 * vertices.len() + 4 * shell.faces.len() + 2 * cycles;
+            let lost = halfedges + open + 2 * loops + 4;
             let holds = gained <= lost && (lost - gained) % 4 == 0;
             require(holds, Fault::EulerPoincare, entity)?;
+        }
+        Ok(())
+    }
+
+    /// That at most one free halfedge starts at each vertex.
+    fn check_pinched_boundaries(&self) -> Result<(), ValidationError> {
+        let mut starting_at = HashMap::new();
+        for (_, halfedge) in self.halfedges.iter() {
+            if halfedge.parent_loop().is_none() {
+                *starting_at.entry(halfedge.origin).or_insert(0) += 1;
+            }
+        }
+        for (handle, _) in self.vertices.iter() {
+            let single = starting_at.get(&handle).is_none_or(|&count| count <= 1);
+            require(single, Fault::PinchedBoundary, Entity::Vertex(handle))?;
         }
         Ok(())
     }
@@ -1368,24 +1441,18 @@ mod tests {
     }
 
     // One face whose whole outer boundary is open. It is a sound disc with a
-    // lone vertex in it: V = 3, E = 2, F = 1, L = 2 and one boundary cycle.
-    // Refused until there are rules for such cycles. They should accept it,
-    // and replace this expectation.
+    // lone vertex in it: V = 3, E = 2, F = 1, L = 2 and one boundary cycle, so
+    // twice the formula has 12 on each side.
     #[test]
-    fn a_cycle_of_free_halfedges_is_refused_for_now() {
-        let mut entity = None;
+    fn a_cycle_of_free_halfedges_is_accepted() {
         let found = fault_after(|body, p| {
             for side in [p.ab, p.ba] {
                 let side = twin(body, side);
                 free(body, side);
             }
             remove_other_face(body, p);
-            // The first free halfedge in storage order.
-            entity = Some(Entity::HalfEdge(twin(body, p.ab)));
         });
-        let found = found.unwrap();
-        assert_eq!(found.fault, Fault::LoopNotClosed);
-        assert_eq!(Some(found.entity), entity);
+        assert_eq!(found, None);
     }
 
     #[test]

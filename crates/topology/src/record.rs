@@ -465,7 +465,7 @@ impl Body {
     }
 }
 
-// Inline because the public API cannot make a free halfedge.
+// Inline because the tests free a halfedge by hand.
 #[cfg(test)]
 mod tests {
     use super::*;

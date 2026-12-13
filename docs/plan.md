@@ -592,7 +592,7 @@ with boundaries, where `B` is the number of boundary cycles.
   - Breaking change to `topology`'s public API; flag it.
   _Depends on: 23a (to avoid a conflict, not for anything in it)._
 
-- [ ] **B2. Free halfedges in records and `validate_structure()`.**
+- [x] **B2. Free halfedges in records and `validate_structure()`.**
   - **Records:** `HalfEdgeRecord`'s loop and p-curve become optional and are
     left out when absent, so existing JSON is unchanged. One without the other
     is a load error.

@@ -46,14 +46,17 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 6 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return (P6-1), with its checker and a join of
   the reports of two steps.
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
-  operator can make one yet. The arc box code of `Circle` is now shared with `Ellipse`,
+  operator can make one yet. B2 lets a record hold a free halfedge, and
+  `validate_structure()` checks the rules for one: a closed cycle, a twin on a
+  face, at most one at a vertex, and each cycle counted in the Euler-Poincaré
+  formula. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its parameter,
   with its record. STEP export refuses it by name (`ExportError::Unsupported`)
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
@@ -88,7 +91,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1868 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1889 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -103,7 +106,9 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains
-  `LoopWithoutPcurve` and `PcurveWithoutLoop`. `step`: the import wraps the two
+  `LoopWithoutPcurve` and `PcurveWithoutLoop`. `validate_structure()` accepts
+  free halfedges that keep the rules, and `Fault` (non-exhaustive) gains
+  `BoundaryNotClosed`, `WireEdge` and `PinchedBoundary`. `step`: the import wraps the two
   fields in `Some`.
 - `geometry`: new `tangent_mismatch`, with `TangentMismatch`: the largest gap
   and the largest angle between normals found along a shared boundary, from the
