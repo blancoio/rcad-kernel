@@ -1,0 +1,280 @@
+use crate::frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
+use geometry::{Curve, Frame, GeometryError, Vector3};
+use numeric::Tolerance;
+use nurbs::break_angle;
+
+/// How many equal steps each smooth piece of the path starts with, before the
+/// error estimate halves any of them.
+pub const INITIAL_STEPS_PER_PIECE: usize = 4;
+
+/// The largest difference, in radians, that one step of the rotation-minimising
+/// sampling may have from two half steps. A step with a larger one is halved.
+pub const STEP_ERROR: f64 = 1e-12;
+
+/// The most steps the rotation-minimising sampling takes over one path. Exactly
+/// this many are allowed; one more is [`FrameError::TooManySteps`].
+pub const MAX_STEPS: usize = 1 << 18;
+
+/// The rule that gives the frame at each parameter of a path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum FrameRule {
+    /// The frame turns as little as it can (Wang et al. 2008, by double
+    /// reflection). Its `x` axis at the start of the path is `start` made
+    /// square to the tangent there.
+    RotationMinimising {
+        /// The direction `x` starts near; not parallel to the start tangent.
+        start: Vector3,
+    },
+    /// `x` is the given direction made square to the tangent, at every
+    /// parameter. The direction must not lie along the tangent where a frame is
+    /// asked for.
+    FixedDirection(Vector3),
+    /// `x` is the principal normal and `y` the binormal. There is no frame where
+    /// the curvature vanishes.
+    Frenet,
+}
+
+/// Frames along a smooth path, by one of the [`FrameRule`]s.
+///
+/// Every frame is a [`Frame`] whose origin is `path.evaluate(u)`, whose `z` is
+/// the unit tangent of [`Curve::tangent`], whose `x` is the rule's normal and
+/// whose `y` is `z` cross `x`. At a break of the path the tangent is the one
+/// `Curve::tangent` gives, the `After` side, or `Before` at the end of the
+/// domain; there is one frame per parameter.
+///
+/// # Rotation-minimising sampling
+///
+/// The frames of the rotation-minimising rule are carried from the start by
+/// double-reflection steps between samples. The samples are fixed by the path
+/// and the tolerance alone, never by the start direction, nor by which
+/// parameters are asked for afterwards:
+///
+/// - The domain is cut at the path's breaks, and each piece starts as
+///   [`INITIAL_STEPS_PER_PIECE`] equal steps in the parameter.
+/// - For a step from `a` to `b`, with `m = 0.5 a + 0.5 b`, one
+///   double-reflection step from `a` to `b` is compared with two, from `a` to
+///   `m` and from `m` to `b`, both from a reference frame at `a` whose `x` hint
+///   is the coordinate axis along which the tangent is smallest (the lowest
+///   index on a tie). The estimate is the angle between the two `x` axes that
+///   result. In exact arithmetic it is a turn about the tangent at `b` that does
+///   not depend on the reference `x`.
+/// - A step is accepted when that angle is at most [`STEP_ERROR`], when the
+///   chord from `a` to `b` is at most `tol.linear()`, or when `m` is not
+///   strictly between `a` and `b`. Otherwise it is halved, depth first, left
+///   first.
+/// - There are at most [`MAX_STEPS`] steps.
+///
+/// The frame at a sample is one double-reflection step from the frame at the
+/// sample before it. The frame at a parameter between two samples is one step
+/// from the frame at the sample before it, so a frame, once given, is the same
+/// for any other parameters asked, in any order, and for a second `PathFrames`
+/// built the same way, bit for bit.
+///
+/// # Other rules
+///
+/// Fixed direction and Frenet frames are pointwise: they are found, and
+/// refused, only at the parameters asked.
+pub struct PathFrames<'a> {
+    path: &'a dyn Curve,
+    rule: FrameRule,
+    tol: Tolerance,
+    /// The samples of the rotation-minimising rule and their frames, in
+    /// ascending order. Empty for the other rules.
+    frames: Vec<(f64, Frame)>,
+    parameters: Vec<f64>,
+}
+
+impl<'a> PathFrames<'a> {
+    /// Frames along `path` by `rule`.
+    ///
+    /// Fails, in this order, with:
+    /// 1. [`GeometryError::InvalidDirection`] for a zero or non-finite `start`
+    ///    or fixed direction;
+    /// 2. [`FrameError::Crease`] for the lowest break at which the tangents of
+    ///    the two sides meet at `tol.angular()` or more (a reversal is a
+    ///    crease), for any rule; or [`FrameError::Geometry`] if a break's angle
+    ///    cannot be found;
+    /// 3. [`FrameError::DirectionAlongTangent`] if `start` is parallel or
+    ///    antiparallel to the tangent at the start of the path (rotation
+    ///    minimising only);
+    /// 4. [`FrameError::Geometry`] from the first evaluation of the sampling
+    ///    that fails, and then [`FrameError::TooManySteps`] when it would need
+    ///    more than [`MAX_STEPS`] steps (rotation minimising only).
+    ///
+    /// The fixed-direction and Frenet rules check nothing else here: a frame
+    /// that has no direction or no curvature is refused by
+    /// [`frame_at`](Self::frame_at).
+    pub fn new(path: &'a dyn Curve, rule: FrameRule, tol: Tolerance) -> Result<Self, FrameError> {
+        if let FrameRule::RotationMinimising { start: vector } | FrameRule::FixedDirection(vector) =
+            rule
+        {
+            vector.normalized()?;
+        }
+        check_creases(path, tol)?;
+        let mut frames = Vec::new();
+        if let FrameRule::RotationMinimising { start } = rule {
+            frames = carried_frames(path, start, tol)?;
+        }
+        let parameters = frames.iter().map(|&(u, _)| u).collect();
+        Ok(Self {
+            path,
+            rule,
+            tol,
+            frames,
+            parameters,
+        })
+    }
+
+    /// The frame at `u`.
+    ///
+    /// Fails, in this order, with [`GeometryError::ParameterOutOfDomain`], then
+    /// with the other failures of evaluating the path, then with the rule's own:
+    /// [`FrameError::DirectionAlongTangent`] or [`FrameError::NoCurvature`].
+    pub fn frame_at(&self, u: f64) -> Result<Frame, FrameError> {
+        let domain = self.path.domain();
+        domain.check(u)?;
+        match self.rule {
+            FrameRule::FixedDirection(direction) => {
+                fixed_direction_frame(self.path, u, direction, self.tol)
+            }
+            FrameRule::Frenet => frenet_frame(self.path, u, self.tol),
+            FrameRule::RotationMinimising { .. } => {
+                let after = self.frames.partition_point(|&(s, _)| s < u);
+                if let Some(&(s, frame)) = self.frames.get(after)
+                    && s == u
+                {
+                    return Ok(frame);
+                }
+                let Some(&(_, before)) = after.checked_sub(1).and_then(|k| self.frames.get(k))
+                else {
+                    return Err(GeometryError::ParameterOutOfDomain {
+                        parameter: u,
+                        domain,
+                    }
+                    .into());
+                };
+                let point = self.path.evaluate(u)?;
+                let tangent = self.path.tangent(u, self.tol)?;
+                double_reflection(&before, point, tangent, self.tol)
+            }
+        }
+    }
+
+    /// The parameters of the rotation-minimising samples, ascending, with the
+    /// start and the end of the domain included. Empty for the other rules.
+    pub fn samples(&self) -> &[f64] {
+        &self.parameters
+    }
+}
+
+/// Fails with the lowest crease of `path`, or with the error of a break whose
+/// angle cannot be found, whichever the breaks have.
+fn check_creases(path: &dyn Curve, tol: Tolerance) -> Result<(), FrameError> {
+    let mut lowest = None;
+    for parameter in path.breaks() {
+        let angle = break_angle(path, parameter, tol)?;
+        if angle >= tol.angular() && lowest.is_none() {
+            lowest = Some(FrameError::Crease { parameter, angle });
+        }
+    }
+    lowest.map_or(Ok(()), Err)
+}
+
+/// The tangent's smallest coordinate axis, the lowest index on a tie.
+fn smallest_axis(tangent: Vector3) -> Vector3 {
+    let (x, y, z) = (tangent.x.abs(), tangent.y.abs(), tangent.z.abs());
+    if x <= y && x <= z {
+        Vector3::new(1.0, 0.0, 0.0)
+    } else if y <= z {
+        Vector3::new(0.0, 1.0, 0.0)
+    } else {
+        Vector3::new(0.0, 0.0, 1.0)
+    }
+}
+
+/// The angle in `[0, pi]` between two unit vectors.
+fn angle_between_units(a: Vector3, b: Vector3) -> f64 {
+    a.cross(b).length().atan2(a.dot(b))
+}
+
+/// Whether the step from `a` to `b` is accepted as one. See [`PathFrames`].
+fn accept_step(path: &dyn Curve, a: f64, b: f64, tol: Tolerance) -> Result<bool, FrameError> {
+    let middle = 0.5 * a + 0.5 * b;
+    let tangent_a = path.tangent(a, tol)?;
+    let point_a = path.evaluate(a)?;
+    let point_b = path.evaluate(b)?;
+    let tangent_b = path.tangent(b, tol)?;
+    if (point_b - point_a).length() <= tol.linear() || !(a < middle && middle < b) {
+        return Ok(true);
+    }
+    let point_m = path.evaluate(middle)?;
+    let tangent_m = path.tangent(middle, tol)?;
+    let reference = Frame::new(point_a, tangent_a, smallest_axis(tangent_a), tol)?;
+    let one = double_reflection(&reference, point_b, tangent_b, tol)?;
+    let half = double_reflection(&reference, point_m, tangent_m, tol)?;
+    let two = double_reflection(&half, point_b, tangent_b, tol)?;
+    Ok(angle_between_units(one.x_axis(), two.x_axis()) <= STEP_ERROR)
+}
+
+/// The parameters of the samples: the domain start, then the end of each
+/// accepted step in order.
+fn sample_parameters(path: &dyn Curve, tol: Tolerance) -> Result<Vec<f64>, FrameError> {
+    let domain = path.domain();
+    let mut cuts = vec![domain.start()];
+    cuts.extend(path.breaks());
+    cuts.push(domain.end());
+    let mut parameters = vec![domain.start()];
+    // Steps still to decide, the next one on top.
+    let mut pending = Vec::new();
+    for piece in cuts.windows(2) {
+        let (low, high) = (piece[0], piece[1]);
+        let at = |k: usize| match k {
+            0 => low,
+            INITIAL_STEPS_PER_PIECE => high,
+            _ => low + (high - low) * (k as f64 / INITIAL_STEPS_PER_PIECE as f64),
+        };
+        for k in (0..INITIAL_STEPS_PER_PIECE).rev() {
+            pending.push((at(k), at(k + 1)));
+        }
+        while let Some((a, b)) = pending.pop() {
+            if accept_step(path, a, b, tol)? {
+                if parameters.len() > MAX_STEPS {
+                    return Err(FrameError::TooManySteps { limit: MAX_STEPS });
+                }
+                parameters.push(b);
+            } else {
+                let middle = 0.5 * a + 0.5 * b;
+                pending.push((middle, b));
+                pending.push((a, middle));
+            }
+        }
+    }
+    Ok(parameters)
+}
+
+/// The frame at each sample, each one double-reflection step from the one
+/// before.
+fn carried_frames(
+    path: &dyn Curve,
+    start: Vector3,
+    tol: Tolerance,
+) -> Result<Vec<(f64, Frame)>, FrameError> {
+    let first = path.domain().start();
+    let tangent = path.tangent(first, tol)?;
+    if tol.is_parallel(angle_between_units(tangent, start.normalized()?)) {
+        return Err(FrameError::DirectionAlongTangent { parameter: first });
+    }
+    let parameters = sample_parameters(path, tol)?;
+    let mut frame =
+        Frame::new(path.evaluate(first)?, tangent, start, tol).map_err(|error| match error {
+            GeometryError::ParallelAxes => FrameError::DirectionAlongTangent { parameter: first },
+            other => other.into(),
+        })?;
+    let mut frames = Vec::with_capacity(parameters.len());
+    frames.push((first, frame));
+    for &u in parameters.iter().skip(1) {
+        frame = double_reflection(&frame, path.evaluate(u)?, path.tangent(u, tol)?, tol)?;
+        frames.push((u, frame));
+    }
+    Ok(frames)
+}

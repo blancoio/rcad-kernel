@@ -51,8 +51,10 @@ mod error;
 mod extrude;
 mod extrusion;
 mod frames;
+mod path_frames;
 
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
+pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
