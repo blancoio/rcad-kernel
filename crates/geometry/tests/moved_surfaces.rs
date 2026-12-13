@@ -80,8 +80,8 @@ fn assert_within(got: [f64; 3], want: [f64; 3], k: f64, m: f64, what: &str) {
 
 /// Spec section 3 `M_k` for a partial of total order >= 1: an upper bound on
 /// the sum of the magnitudes of its terms. Translation does not enter (the
-/// frame's axes carry none). Plane: `S_u = X`, `S_v = Y`, the rest zero, so
-/// 1. Cylinder: `S_u`, `S_uu` are `r (c X + s Y)` with `|c| + |s| <= 2`,
+/// frame's axes carry none). Plane: `S_u = X`, `S_v = Y`, the rest zero, so 1.
+/// Cylinder: `S_u`, `S_uu` are `r (c X + s Y)` with `|c| + |s| <= 2`,
 /// `S_v = Z`, the rest zero, so `max(2 r, 1)`. Never `|partial|`.
 fn partial_terms(s: &Shared) -> f64 {
     let any = s.as_any();
@@ -127,8 +127,11 @@ fn cone_at_origin() -> Cone {
     .unwrap()
 }
 
+/// A named surface, its size `M` and a list of interior (u, v).
+type Case = (&'static str, Shared, f64, Vec<(f64, f64)>);
+
 /// Each surface under test, with its size `M` and a list of interior (u, v).
-fn shapes() -> Vec<(&'static str, Shared, f64, Vec<(f64, f64)>)> {
+fn shapes() -> Vec<Case> {
     let tilted = frame([1.0, -2.0, 3.0], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
     let uv = vec![(0.0, 0.0), (0.7, 1.3), (-2.5, 4.0), (3.0, -4.0)];
     let arc = vec![(0.5, 0.0), (1.7, 1.3), (2.5, -2.5)];
@@ -515,11 +518,14 @@ fn cube(t: [f64; 3]) -> Vec<RigidTransform> {
     out
 }
 
+/// A named surface and a list of interior (u, v).
+type AlignedCase = (&'static str, Shared, Vec<(f64, f64)>);
+
 /// Surfaces whose frame axes are axis-aligned unit vectors. Only these are
 /// held to bitwise equivariance under cube rotations (spec section 5,
 /// decision G): `apply_frame` rebuilds the axes, which is exact for exact
 /// signed unit vectors and only close for a tilted frame.
-fn aligned_shapes() -> Vec<(&'static str, Shared, Vec<(f64, f64)>)> {
+fn aligned_shapes() -> Vec<AlignedCase> {
     let side = frame([1.0, -2.0, 3.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     let uv = vec![(0.0, 0.0), (0.7, 1.3), (-2.5, 4.0), (3.0, -4.0)];
     let arc = vec![(0.5, 0.0), (1.7, 1.3), (2.5, -2.5)];

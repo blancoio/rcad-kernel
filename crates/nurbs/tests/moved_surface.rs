@@ -212,8 +212,7 @@ fn term_bound(s: &NurbsSurface, mt: f64, k: usize, l: usize) -> f64 {
 fn assert_normal(
     s: &NurbsSurface,
     moved: &dyn Surface,
-    u: f64,
-    v: f64,
+    (u, v): (f64, f64),
     mt: f64,
     got: [f64; 3],
     want: [f64; 3],
@@ -328,8 +327,7 @@ fn moved_partials_and_normal_match_the_oracle() {
     assert_normal(
         &s,
         &*m,
-        0.5,
-        0.5,
+        (0.5, 0.5),
         mt,
         varr(m.normal(0.5, 0.5).unwrap()),
         want,
@@ -397,8 +395,7 @@ fn pure_cube_rotation_moves_points_and_partials_bitwise() {
                 assert_normal(
                     &s,
                     &*m,
-                    u,
-                    v,
+                    (u, v),
                     0.0,
                     varr(m.normal(u, v).unwrap()),
                     want,
@@ -495,7 +492,7 @@ fn sweep_moved_normals_keep_their_sense_within_the_bound() {
                 let (u, v) = (ud.start() + fu * ud.length(), vd.start() + fv * vd.length());
                 let want = varr(t.apply_vector(s.normal(u, v).unwrap()).unwrap());
                 let got = varr(m.normal(u, v).unwrap());
-                assert_normal(&s, &*m, u, v, mt, got, want, name);
+                assert_normal(&s, &*m, (u, v), mt, got, want, name);
                 assert!(dot(got, want) > 0.0, "{name}: normal reversed");
             }
         }
