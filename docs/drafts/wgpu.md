@@ -50,7 +50,7 @@ edges as lines of constant pixel width, picking of faces and edges, highlighting
 - Changing a body. The crate reads meshes and never sees a `Body`.
 - WebGL2. It has no storage buffers (F6), and it would be a second shader path
   to test.
-- Tessellating on the GPU (W-Q4).
+- Tessellating on the GPU (W-Q4, closed).
 
 ## 2. Decisions
 
@@ -524,10 +524,10 @@ None is answered yet.
   to both.** Without the job, image tests run only on this machine. Without the
   lock file, a new wgpu release can break CI with no change of ours. The
   kernel's own lock file can stay ignored.
-- **W-Q4. Drop GPU tessellation as the target?** **Recommended: yes,** keeping it
-  as a possible later refinement. Note: design.md's Method paragraph and
-  decisions.md's PR #113 entry already record meshing on the CPU, with compute
-  shaders rejected. The owner may close this question on that basis.
+- **W-Q4. Drop GPU tessellation as the target?** **Closed (owner, 2026-12-13):
+  yes.** Meshing stays on the CPU in `f64`, as design.md's Method paragraph and
+  decisions.md's PR #113 entry record; compute shaders stay rejected, open only
+  as a later display-only refinement.
 - **W-Q5. What did "binding" mean?** This file reads it as the Rust layer over
   wgpu. A **C or JavaScript interface to the kernel** is different work. Nothing
   in plan.md covers it, though design.md says the kernel is consumed over FFI.
@@ -564,6 +564,5 @@ None is answered yet.
    features phase has no number, so tessellation stays phase 7.
 5. **FFI.** design.md describes a kernel consumed over FFI. No FFI crate exists
    and no phase plans one (W-Q5).
-6. **This file against decisions.md.** W-Q4 stays listed as open here, while
-   decisions.md's PR #113 entry records the CPU method as decided. Only the
-   owner can close it.
+6. **This file against decisions.md.** Resolved: the owner closed W-Q4 on
+   2026-12-13, in line with decisions.md's PR #113 entry.
