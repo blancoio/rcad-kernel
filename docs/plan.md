@@ -1463,11 +1463,9 @@ holds.
     stacked in layers, with side faces between them and a cap at each end, all
     through Euler operators. The geometry is given to it. Without caps it makes a
     sheet with free edges.
-  - It returns the body and where each part came from: the cap at each end, the
+  - It returns the body and its change report (P6-1): the cap at each end, the
     side face and edges for each segment and layer, and the edge and vertices at
-    each profile point. **Open, for the owner:** whether this is one report type
-    shared by every operation (P6-1 and P6-Q7 in drafts/phase-6.md). Settle it
-    before starting this task.
+    each profile point. P6-1's checker runs on every body these tests build.
   - A ring of one closed edge gives a seam.
   - **Decision:** one routine. Rejected: one per operation, which repeats the
     part that is easiest to get wrong.
@@ -1477,8 +1475,8 @@ holds.
     halfedges.
   - **Boundaries:** one, two and three segments; one and two layers.
   _Size uncertain._ _Depends on: S0 (the crate), 28, B4 (body kind), T1, T2 (tolerance), S1
-  (invert a body), S2 (test builders), S3 (geometric validity check), and the owner's
-  answer to P6-Q7._
+  (invert a body), S2 (test builders), S3 (geometric validity check), P6-1 (the change
+  report)._
 
 - [ ] **P4-22. Extruded bodies.**
   - A profile without holes and a vector, as a solid or a sheet. Direction may
