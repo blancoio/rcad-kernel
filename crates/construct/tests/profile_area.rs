@@ -51,25 +51,40 @@ fn circle_of(c: &ProfileCurve) -> Circle {
 
 /// Outer 6k x 4k rectangle, holes clockwise about the profile's normal.
 fn plate(place: &Place, k: f64, holes: &[&str]) -> (Vec<ProfileCurve>, Vec<Vec<ProfileCurve>>) {
-    let outer = ccw_n(place, poly(place, &[(0.0, 0.0), (6.0 * k, 0.0), (6.0 * k, 4.0 * k), (0.0, 4.0 * k)]));
+    let outer = ccw_n(
+        place,
+        poly(
+            place,
+            &[
+                (0.0, 0.0),
+                (6.0 * k, 0.0),
+                (6.0 * k, 4.0 * k),
+                (0.0, 4.0 * k),
+            ],
+        ),
+    );
     let holes = holes
         .iter()
         .map(|h| match *h {
-            "circle" => cw_n(place, vec![full_circle(place, (1.5 * k, 2.0 * k), 0.5 * k, false)]),
+            "circle" => cw_n(
+                place,
+                vec![full_circle(place, (1.5 * k, 2.0 * k), 0.5 * k, false)],
+            ),
             "rect" => cw_n(
                 place,
                 poly(
                     place,
-                    &[(3.5 * k, 1.5 * k), (5.0 * k, 1.5 * k), (5.0 * k, 2.5 * k), (3.5 * k, 2.5 * k)],
+                    &[
+                        (3.5 * k, 1.5 * k),
+                        (5.0 * k, 1.5 * k),
+                        (5.0 * k, 2.5 * k),
+                        (3.5 * k, 2.5 * k),
+                    ],
                 ),
             ),
             "spline" => cw_n(
                 place,
-                spline_loop(
-                    &place_shift(place, 2.0 * k, 0.5 * k),
-                    0.2 * k,
-                    true,
-                ),
+                spline_loop(&place_shift(place, 2.0 * k, 0.5 * k), 0.2 * k, true),
             ),
             other => panic!("unknown hole {other}"),
         })
@@ -139,10 +154,20 @@ fn circle_area_is_pi_r_squared_as_a_circle_and_as_a_spline() {
             let circle = circle_of(&full_circle(&place, (0.0, 0.0), r, !along_normal(&place)));
             let exact = PI * r * r;
             let as_circle = make(vec![ProfileCurve::Circle(circle)], vec![]);
-            assert_rel(as_circle.outer().area(), exact, 1e-13, &format!("{pn} circle r={r}"));
+            assert_rel(
+                as_circle.outer().area(),
+                exact,
+                1e-13,
+                &format!("{pn} circle r={r}"),
+            );
             let spline = NurbsCurve::from_circle(&circle).unwrap();
             let as_spline = make(vec![ProfileCurve::Spline(spline)], vec![]);
-            assert_rel(as_spline.outer().area(), exact, 1e-12, &format!("{pn} spline r={r}"));
+            assert_rel(
+                as_spline.outer().area(),
+                exact,
+                1e-12,
+                &format!("{pn} spline r={r}"),
+            );
         }
     }
 }
@@ -152,7 +177,14 @@ fn ellipse_area_is_pi_a_b_for_a_rational_spline() {
     for (pn, place) in places(1.0) {
         for (r, k) in [(2.0, 1.5), (1.0, 2.5)] {
             let centre = place.pt(1.0, -0.5);
-            let circle = circle_of(&arc(&place, (1.0, -0.5), r, 0.0, 2.0 * PI, !along_normal(&place)));
+            let circle = circle_of(&arc(
+                &place,
+                (1.0, -0.5),
+                r,
+                0.0,
+                2.0 * PI,
+                !along_normal(&place),
+            ));
             let s = NurbsCurve::from_circle(&circle).unwrap();
             let x = place.frame.x_axis();
             let pts: Vec<_> = s
@@ -163,7 +195,12 @@ fn ellipse_area_is_pi_a_b_for_a_rational_spline() {
             let ellipse = NurbsCurve::new(s.knots().clone(), pts, s.weights().to_vec()).unwrap();
             let profile = make(vec![ProfileCurve::Spline(ellipse)], vec![]);
             // Semi-axes r k and r.
-            assert_rel(profile.outer().area(), PI * (r * k) * r, 1e-12, &format!("{pn} r={r} k={k}"));
+            assert_rel(
+                profile.outer().area(),
+                PI * (r * k) * r,
+                1e-12,
+                &format!("{pn} r={r} k={k}"),
+            );
         }
     }
 }
@@ -173,7 +210,12 @@ fn slot_area_is_two_r_l_plus_pi_r_squared() {
     for (pn, place) in places(1.0) {
         for (l, r) in [(4.0, 1.5), (0.5, 3.0), (20.0, 0.25)] {
             let profile = make(ccw_n(&place, slot_ccw(&place, l, r)), vec![]);
-            assert_rel(profile.outer().area(), 2.0 * r * l + PI * r * r, 1e-13, &format!("{pn} l={l} r={r}"));
+            assert_rel(
+                profile.outer().area(),
+                2.0 * r * l + PI * r * r,
+                1e-13,
+                &format!("{pn} l={l} r={r}"),
+            );
         }
     }
 }
@@ -232,7 +274,11 @@ fn outer_shapes(place: &Place) -> Vec<(&'static str, Vec<ProfileCurve>)> {
 }
 
 fn shape(place: &Place, name: &str) -> Vec<ProfileCurve> {
-    outer_shapes(place).into_iter().find(|(n, _)| *n == name).unwrap().1
+    outer_shapes(place)
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .unwrap()
+        .1
 }
 
 const NAMES: [&str; 4] = ["rectangle", "slot", "spline loop", "mixed"];
@@ -240,7 +286,12 @@ const NAMES: [&str; 4] = ["rectangle", "slot", "spline loop", "mixed"];
 /// `stored` is the reverse of the input loop `input`: edges in reverse order,
 /// sources descending, each curve run the other way.
 #[track_caller]
-fn assert_is_reverse_of(stored: &construct::ProfileLoop, input: &[ProfileCurve], scale: f64, what: &str) {
+fn assert_is_reverse_of(
+    stored: &construct::ProfileLoop,
+    input: &[ProfileCurve],
+    scale: f64,
+    what: &str,
+) {
     let n = input.len();
     assert!(stored.reversed(), "{what}: reversed()");
     assert_eq!(stored.edges().len(), n, "{what}");
@@ -251,26 +302,45 @@ fn assert_is_reverse_of(stored: &construct::ProfileLoop, input: &[ProfileCurve],
         match (e, src) {
             (ProfileEdge::Line { curve, .. }, ProfileCurve::Line(l)) => {
                 let d = l.domain();
-                assert_eq!(curve.domain(), range(-d.end(), -d.start()), "{what} edge {i}");
+                assert_eq!(
+                    curve.domain(),
+                    range(-d.end(), -d.start()),
+                    "{what} edge {i}"
+                );
                 for t in params(d, 32) {
                     let (p, q) = (curve.evaluate(-t).unwrap(), l.evaluate(t).unwrap());
                     if l.direction().x.abs() == 1.0 || l.direction().y.abs() == 1.0 {
                         // Axis-aligned: renormalizing the negated direction is exact.
-                        assert_eq!(p, q, "{what} edge {i}: line at -t is the input's at t, bit for bit");
+                        assert_eq!(
+                            p, q,
+                            "{what} edge {i}: line at -t is the input's at t, bit for bit"
+                        );
                     } else {
                         // Line::new normalizes the negated direction again, which
                         // can move a component by one rounding.
-                        assert!(dist(p, q) <= 3e-14, "{what} edge {i} t={t}: {:e}", dist(p, q));
+                        assert!(
+                            dist(p, q) <= 3e-14,
+                            "{what} edge {i} t={t}: {:e}",
+                            dist(p, q)
+                        );
                     }
                 }
             }
             (ProfileEdge::Circle { curve, .. }, ProfileCurve::Circle(c)) => {
                 let d = c.domain();
-                assert_eq!(curve.domain(), range(-d.end(), -d.start()), "{what} edge {i}");
+                assert_eq!(
+                    curve.domain(),
+                    range(-d.end(), -d.start()),
+                    "{what} edge {i}"
+                );
                 assert_close(curve.radius(), c.radius(), 0.0, what);
                 for t in params(d, 32) {
                     let (p, q) = (curve.evaluate(-t).unwrap(), c.evaluate(t).unwrap());
-                    assert!(dist(p, q) <= 1e-12 * scale, "{what} edge {i} t={t}: {:e}", dist(p, q));
+                    assert!(
+                        dist(p, q) <= 1e-12 * scale,
+                        "{what} edge {i} t={t}: {:e}",
+                        dist(p, q)
+                    );
                 }
             }
             (ProfileEdge::Spline { curve, .. }, ProfileCurve::Spline(s)) => {
@@ -279,7 +349,11 @@ fn assert_is_reverse_of(stored: &construct::ProfileLoop, input: &[ProfileCurve],
                 for t in params(d, 32) {
                     let tt = (d.start() + d.end() - t).clamp(d.start(), d.end());
                     let (p, q) = (curve.evaluate(tt).unwrap(), s.evaluate(t).unwrap());
-                    assert!(dist(p, q) <= 1e-12 * scale, "{what} edge {i} t={t}: {:e}", dist(p, q));
+                    assert!(
+                        dist(p, q) <= 1e-12 * scale,
+                        "{what} edge {i} t={t}: {:e}",
+                        dist(p, q)
+                    );
                 }
             }
             _ => panic!("{what} edge {i}: the kind changed"),
@@ -301,9 +375,15 @@ fn counterclockwise_outer_is_kept_as_given() {
             assert_eq!(l.sources(), &want[..], "{pn} {name}");
             for (e, r) in l.edges().iter().zip(&reference) {
                 match (e, r) {
-                    (ProfileEdge::Line { curve, .. }, ProfileCurve::Line(x)) => assert_eq!(curve, x),
-                    (ProfileEdge::Circle { curve, .. }, ProfileCurve::Circle(x)) => assert_eq!(curve, x),
-                    (ProfileEdge::Spline { curve, .. }, ProfileCurve::Spline(x)) => assert_eq!(curve, x),
+                    (ProfileEdge::Line { curve, .. }, ProfileCurve::Line(x)) => {
+                        assert_eq!(curve, x)
+                    }
+                    (ProfileEdge::Circle { curve, .. }, ProfileCurve::Circle(x)) => {
+                        assert_eq!(curve, x)
+                    }
+                    (ProfileEdge::Spline { curve, .. }, ProfileCurve::Spline(x)) => {
+                        assert_eq!(curve, x)
+                    }
                     _ => panic!("{pn} {name}: kind changed"),
                 }
             }
@@ -335,7 +415,10 @@ fn reversed_circles_wind_counterclockwise_about_the_normal() {
         for e in profile.outer().edges() {
             if let ProfileEdge::Circle { curve, pcurve } = e {
                 seen += 1;
-                assert!(dot(curve.frame().z_axis(), profile.frame().z_axis()) > 0.0, "{pn}");
+                assert!(
+                    dot(curve.frame().z_axis(), profile.frame().z_axis()) > 0.0,
+                    "{pn}"
+                );
                 assert_eq!(pcurve.winding(), Winding::CounterClockwise, "{pn}");
             }
         }
@@ -446,7 +529,10 @@ fn a_profile_and_its_fully_reversed_input_agree() {
                 );
             }
             // The normals agree too (the sign rule does not look at the winding).
-            assert!(a.frame().z_axis().cross(b.frame().z_axis()).length() < 1e-14, "{what}");
+            assert!(
+                a.frame().z_axis().cross(b.frame().z_axis()).length() < 1e-14,
+                "{what}"
+            );
             assert!(dot(a.frame().z_axis(), b.frame().z_axis()) > 0.0, "{what}");
             check_pcurves(&b, 1e2);
         }
@@ -477,7 +563,12 @@ fn area_is_unchanged_by_rigid_motion() {
     for name in ALL {
         let base = area_of(&place_xy(), 1.0, name);
         for (pn, place) in places(1.0) {
-            assert_rel(area_of(&place, 1.0, name), base, 1e-12, &format!("{pn} {name}"));
+            assert_rel(
+                area_of(&place, 1.0, name),
+                base,
+                1e-12,
+                &format!("{pn} {name}"),
+            );
         }
     }
 }
@@ -523,7 +614,12 @@ fn closed_form_area_scales_with_the_square_of_the_size_too() {
         let place = place_flipped(k);
         let slot = make(ccw_n(&place, slot_ccw(&place, 4.0 * k, 1.5 * k)), vec![]);
         let r = 1.5 * k;
-        assert_rel(slot.area(), 2.0 * r * 4.0 * k + PI * r * r, 1e-12, &format!("k={k}"));
+        assert_rel(
+            slot.area(),
+            2.0 * r * 4.0 * k + PI * r * r,
+            1e-12,
+            &format!("k={k}"),
+        );
         let rect = make(ccw_n(&place, rect_ccw(&place, 3.0 * k, 2.0 * k)), vec![]);
         assert_rel(rect.area(), 6.0 * k * k, 1e-12, &format!("k={k}"));
     }
