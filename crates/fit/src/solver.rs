@@ -12,9 +12,9 @@ pub const RANK_RATIO_MIN: f64 = 1e-12;
 /// columns, starting at its first column, and rows arrive in order of their
 /// first column, as the rows of a B-spline fit do when the data parameters
 /// increase. Each row is rotated into the triangular factor `R` as it is
-/// added (Golub and Van Loan, *Matrix Computations*, section 5.1.8, Givens
-/// rotations; the row-by-row banded scheme is the sequential accumulation of
-/// Lawson and Hanson, *Solving Least Squares Problems*, chapter 27), so
+/// added (Givens rotations as in Golub and Van Loan, *Matrix Computations*,
+/// chapter 5; the row-by-row banded scheme is the sequential accumulation
+/// described by Lawson and Hanson, *Solving Least Squares Problems*), so
 /// memory is `columns * bandwidth` whatever the number of rows, and each row
 /// costs `O(bandwidth^2)`.
 ///
