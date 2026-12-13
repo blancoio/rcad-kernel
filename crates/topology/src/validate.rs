@@ -1419,4 +1419,332 @@ mod tests {
         };
         assert_eq!(body.winding(p.outer), Err(expected));
     }
+
+    /// S8rest-1 boundaries: the order of faults in the walk that `loop_area`
+    /// and `validate` share. Inline because the public API cannot reach most
+    /// of these states: the Euler operators keep every link, and a halfedge
+    /// with no p-curve inside a loop, or with no edge, only comes from
+    /// damaging the arenas. (`loop_area` is the entry that does not run
+    /// `validate_structure` first, which would report the damage before the
+    /// walk saw it; `validate` is used where the damage is to p-curves only,
+    /// which `validate_structure` does not read.)
+    ///
+    /// The order, for each halfedge of a loop from the loop's stored first
+    /// halfedge: `DanglingHandle` (the halfedge, then its edge), `LoopNotClosed`
+    /// (no p-curve), `NonFinitePosition` where the start cannot be evaluated,
+    /// then where the end cannot (new in S8: the second half). The first
+    /// halfedge with any fault decides, whatever kind of fault a later one has.
+    mod walk_order {
+        use super::*;
+        use geometry::{Circle2, Curve2, ParameterRange, Point2, Vector2, Winding};
+        use std::f64::consts::FRAC_PI_2;
+        use std::sync::Arc;
+
+        type Pcurve = Arc<dyn Curve2 + Send + Sync>;
+
+        fn first_of(body: &Body, bound: Handle<Loop>) -> Handle<HalfEdge> {
+            match body.loops.get(bound).unwrap().boundary {
+                LoopBoundary::HalfEdges(first) => first,
+                LoopBoundary::Vertex(_) => panic!("a loop with edges"),
+            }
+        }
+
+        /// The two halfedges of the first face's outer loop, in cycle order.
+        fn pair(body: &Body, p: &Parts) -> [Handle<HalfEdge>; 2] {
+            let first = first_of(body, p.outer);
+            let second = body.halfedges.get(first).unwrap().next;
+            assert_eq!(body.halfedges.get(second).unwrap().next, first);
+            [first, second]
+        }
+
+        fn runs_along(body: &Body, at: Handle<HalfEdge>) -> bool {
+            let edge = body.halfedges.get(at).unwrap().edge;
+            body.edges.get(edge).unwrap().halfedge == at
+        }
+
+        fn walk_fault(fault: Fault, at: Handle<HalfEdge>) -> ValidationError {
+            ValidationError {
+                fault,
+                entity: Entity::HalfEdge(at),
+            }
+        }
+
+        fn loop_fault(fault: Fault, bound: Handle<Loop>) -> ValidationError {
+            ValidationError {
+                fault,
+                entity: Entity::Loop(bound),
+            }
+        }
+
+        fn set_pcurve(body: &mut Body, at: Handle<HalfEdge>, pcurve: Pcurve) {
+            let halfedge = body.halfedges.get_mut(at).unwrap();
+            let parent_loop = halfedge.parent_loop().expect("not free");
+            halfedge.side = HalfEdgeSide::OnFace {
+                parent_loop,
+                pcurve,
+            };
+        }
+
+        fn arc(centre: Point2, start: Vector2, winding: Winding, sweep: f64) -> Pcurve {
+            let domain = ParameterRange::new(0.0, sweep).unwrap();
+            Arc::new(Circle2::new(centre, start, winding, domain).unwrap())
+        }
+
+        /// A quarter turn of radius 1e308 about (1.5e308, 0). With `end_fails`
+        /// its point at the start of the domain is finite and its point at
+        /// the end is 2.5e308, which is not; without, the other way round.
+        /// `Circle2::new` accepts both (a finite centre and start vector);
+        /// `evaluate` refuses the infinite point.
+        fn huge_arc(end_fails: bool) -> Pcurve {
+            let centre = Point2::new(1.5e308, 0.0);
+            let start = if end_fails {
+                Vector2::new(0.0, -1e308)
+            } else {
+                Vector2::new(1e308, 0.0)
+            };
+            arc(centre, start, Winding::CounterClockwise, FRAC_PI_2)
+        }
+
+        /// Which end of a halfedge can be made to fail, whichever way it runs
+        /// against its edge: a halfedge against its edge starts at the end of
+        /// the domain of its p-curve.
+        fn failing_pcurve(body: &Body, at: Handle<HalfEdge>, at_its_start: bool) -> Pcurve {
+            huge_arc(runs_along(body, at) != at_its_start)
+        }
+
+        fn fresh() -> (Body, Parts) {
+            let mut body = Body::new(IdSource::new());
+            let parts = two_faces(&mut body);
+            (body, parts)
+        }
+
+        // --- one fault, at its halfedge ------------------------------------
+
+        #[test]
+        fn a_halfedge_with_no_pcurve_is_loop_not_closed_at_it() {
+            for index in 0..2 {
+                let (mut body, p) = fresh();
+                let at = pair(&body, &p)[index];
+                free(&mut body, at);
+                assert_eq!(
+                    body.loop_area(p.outer),
+                    Err(walk_fault(Fault::LoopNotClosed, at))
+                );
+            }
+        }
+
+        #[test]
+        fn a_halfedge_whose_edge_is_missing_is_a_dangling_handle_at_it() {
+            for index in 0..2 {
+                let (mut body, p) = fresh();
+                let at = pair(&body, &p)[index];
+                let edge = body.halfedges.get(at).unwrap().edge;
+                body.edges.remove(edge).unwrap();
+                assert_eq!(
+                    body.loop_area(p.outer),
+                    Err(walk_fault(Fault::DanglingHandle, at))
+                );
+            }
+        }
+
+        /// A halfedge of the cycle that is missing altogether is found while
+        /// the cycle is gathered, before any halfedge is walked: the fault is
+        /// at the loop, as `cycle` reports it today.
+        #[test]
+        fn a_missing_halfedge_in_the_cycle_is_a_dangling_handle_at_the_loop() {
+            let (mut body, p) = fresh();
+            let [_, second] = pair(&body, &p);
+            body.halfedges.remove(second).unwrap();
+            assert_eq!(
+                body.loop_area(p.outer),
+                Err(loop_fault(Fault::DanglingHandle, p.outer))
+            );
+        }
+
+        /// The cycle is gathered whole before the walk starts: a fault on the
+        /// first halfedge does not come before a missing second halfedge.
+        #[test]
+        fn a_missing_halfedge_is_found_before_a_fault_on_an_earlier_one() {
+            let (mut body, p) = fresh();
+            let [first, second] = pair(&body, &p);
+            free(&mut body, first);
+            body.halfedges.remove(second).unwrap();
+            assert_eq!(
+                body.loop_area(p.outer),
+                Err(loop_fault(Fault::DanglingHandle, p.outer))
+            );
+        }
+
+        /// A halfedge that has lost both its edge and its p-curve is a
+        /// dangling handle: that check comes first within a halfedge.
+        #[test]
+        fn within_a_halfedge_the_edge_is_checked_before_the_pcurve() {
+            let (mut body, p) = fresh();
+            let [first, _] = pair(&body, &p);
+            let edge = body.halfedges.get(first).unwrap().edge;
+            body.edges.remove(edge).unwrap();
+            free(&mut body, first);
+            assert_eq!(
+                body.loop_area(p.outer),
+                Err(walk_fault(Fault::DanglingHandle, first))
+            );
+        }
+
+        /// Only the start of a halfedge cannot be evaluated; only its end
+        /// cannot. Either way the fault is `NonFinitePosition` at the
+        /// halfedge: the new check on the end is as good as the old one on
+        /// the start, and from the outside the two are not told apart.
+        #[test]
+        fn a_start_or_an_end_that_cannot_be_evaluated_is_a_fault_at_its_halfedge() {
+            for index in 0..2 {
+                for at_its_start in [true, false] {
+                    let (mut body, p) = fresh();
+                    let at = pair(&body, &p)[index];
+                    let pcurve = failing_pcurve(&body, at, at_its_start);
+                    set_pcurve(&mut body, at, pcurve);
+                    assert_eq!(
+                        body.loop_area(p.outer),
+                        Err(walk_fault(Fault::NonFinitePosition, at)),
+                        "halfedge {index}, start {at_its_start}"
+                    );
+                }
+            }
+        }
+
+        // --- the order, as a table --------------------------------------------
+
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Damage {
+            None,
+            Free,
+            NoEdge,
+            NoEdgeAndFree,
+            StartFails,
+            EndFails,
+        }
+
+        const DAMAGES: [Damage; 6] = [
+            Damage::None,
+            Damage::Free,
+            Damage::NoEdge,
+            Damage::NoEdgeAndFree,
+            Damage::StartFails,
+            Damage::EndFails,
+        ];
+
+        /// The fault the walk must report for halfedges in this order with
+        /// these damages, restated from the order in the comment above
+        /// rather than from the code: the first damaged halfedge, whatever
+        /// the damage, and for one with two, `DanglingHandle`.
+        fn expected(order: [(Handle<HalfEdge>, Damage); 2]) -> Option<ValidationError> {
+            order.into_iter().find_map(|(at, damage)| match damage {
+                Damage::None => None,
+                Damage::NoEdge | Damage::NoEdgeAndFree => {
+                    Some(walk_fault(Fault::DanglingHandle, at))
+                }
+                Damage::Free => Some(walk_fault(Fault::LoopNotClosed, at)),
+                Damage::StartFails | Damage::EndFails => {
+                    Some(walk_fault(Fault::NonFinitePosition, at))
+                }
+            })
+        }
+
+        /// Every pair of damages on the two halfedges, with the loop starting
+        /// at either one: the fault is the first damaged halfedge's in the
+        /// order the loop runs, whichever kind each has. That includes an
+        /// end failure on the first halfedge against a start failure on the
+        /// second (the first wins), and the reverse, and each rotated.
+        #[test]
+        fn the_first_damaged_halfedge_in_cycle_order_decides() {
+            let mut cases = 0;
+            for a in DAMAGES {
+                for b in DAMAGES {
+                    for rotated in [false, true] {
+                        let (mut body, p) = fresh();
+                        let halfedges = pair(&body, &p);
+                        for (index, damage) in [a, b].into_iter().enumerate() {
+                            let at = halfedges[index];
+                            match damage {
+                                Damage::None => {}
+                                Damage::Free => free(&mut body, at),
+                                Damage::NoEdge | Damage::NoEdgeAndFree => {
+                                    let edge = body.halfedges.get(at).unwrap().edge;
+                                    body.edges.remove(edge).unwrap();
+                                    if damage == Damage::NoEdgeAndFree {
+                                        free(&mut body, at);
+                                    }
+                                }
+                                Damage::StartFails | Damage::EndFails => {
+                                    let pcurve =
+                                        failing_pcurve(&body, at, damage == Damage::StartFails);
+                                    set_pcurve(&mut body, at, pcurve);
+                                }
+                            }
+                        }
+                        let order = if rotated {
+                            [(halfedges[1], b), (halfedges[0], a)]
+                        } else {
+                            [(halfedges[0], a), (halfedges[1], b)]
+                        };
+                        body.loops.get_mut(p.outer).unwrap().boundary =
+                            LoopBoundary::HalfEdges(order[0].0);
+                        let result = body.loop_area(p.outer);
+                        match expected(order) {
+                            Some(fault) => assert_eq!(result, Err(fault), "{a:?} {b:?} {rotated}"),
+                            // Whatever the loop is, it has no walk fault.
+                            None => assert!(result.is_ok(), "{a:?} {b:?} {rotated}: {result:?}"),
+                        }
+                        cases += 1;
+                    }
+                }
+            }
+            assert_eq!(cases, 72);
+        }
+
+        // --- the walk against the verdict on the area ---------------------------
+
+        /// Row 3 shares the walk: a straight loop with one halfedge whose end
+        /// cannot be evaluated is `NonFinitePosition` at that halfedge, which
+        /// the old walk (starts only) could not see.
+        #[test]
+        fn a_straight_loop_with_an_end_that_fails_is_a_walk_fault_too() {
+            let (mut body, p) = fresh();
+            let [first, _] = pair(&body, &p);
+            let pcurve = failing_pcurve(&body, first, false);
+            set_pcurve(&mut body, first, pcurve);
+            let fault = walk_fault(Fault::NonFinitePosition, first);
+            assert_eq!(body.loop_area(p.outer), Err(fault));
+            assert_eq!(body.validate(Tolerance::default()), Err(fault));
+        }
+
+        // --- loops that are not walked ---------------------------------------
+
+        /// Row 1: a lone vertex has no cycle to walk. It is `Ok(None)` even
+        /// when the rest of the body is damaged, and even when its vertex is
+        /// gone (nothing is followed).
+        #[test]
+        fn a_lone_vertex_loop_is_not_walked() {
+            let (mut body, p) = fresh();
+            free(&mut body, p.ab);
+            assert_eq!(body.loop_area(p.hole), Ok(None));
+            body.vertices.remove(p.c).unwrap();
+            assert_eq!(body.loop_area(p.hole), Ok(None));
+        }
+
+        /// A loop that has been removed is a dangling handle at the loop,
+        /// from following the loop itself. (`validate` never sees this: it
+        /// walks only the loops its faces hold.)
+        #[test]
+        fn a_removed_loop_is_a_dangling_handle_at_the_loop() {
+            for pick in 0..2 {
+                let (mut body, p) = fresh();
+                let gone = [p.outer, p.hole][pick];
+                body.loops.remove(gone).unwrap();
+                assert_eq!(
+                    body.loop_area(gone),
+                    Err(loop_fault(Fault::DanglingHandle, gone))
+                );
+            }
+        }
+    }
 }
