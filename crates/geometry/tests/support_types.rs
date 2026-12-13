@@ -79,6 +79,29 @@ mod vector {
         assert_eq!(y.cross(x), z * -1.0);
     }
 
+    // The squares in a naive length overflow above about 1e154 and flush to
+    // zero below about 1e-162; the length itself must not.
+    #[test]
+    fn length_is_right_at_every_magnitude() {
+        for scale in [1e300, 1e200, 1e160, 1.0, 1e-160, 1e-200, 1e-300] {
+            let v = Vector3::new(3.0 * scale, 0.0, 4.0 * scale);
+            let ratio = v.length() / (5.0 * scale);
+            assert!((ratio - 1.0).abs() < 1e-15, "{scale}: {ratio}");
+        }
+        let smallest = f64::MIN_POSITIVE * f64::EPSILON;
+        assert_eq!(Vector3::new(0.0, smallest, 0.0).length(), smallest);
+        assert_eq!(Vector3::new(f64::MAX, 0.0, 0.0).length(), f64::MAX);
+        assert_eq!(Vector3::ZERO.length(), 0.0);
+    }
+
+    #[test]
+    fn length_is_infinite_only_when_it_exceeds_the_largest_f64() {
+        let half = Vector3::new(f64::MAX / 2.0, f64::MAX / 2.0, 0.0);
+        assert!(half.length().is_finite(), "{}", half.length());
+        let full = Vector3::new(f64::MAX, f64::MAX, 0.0);
+        assert_eq!(full.length(), f64::INFINITY);
+    }
+
     #[test]
     fn dot_and_length() {
         let v = Vector3::new(2.0, 3.0, 6.0);

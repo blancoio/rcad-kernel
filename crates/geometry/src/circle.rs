@@ -98,7 +98,7 @@ impl Curve for Circle {
 
     fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
         self.domain.check(u)?;
-        Ok(self.point_at(u))
+        self.point_at(u).finite()
     }
 
     fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {

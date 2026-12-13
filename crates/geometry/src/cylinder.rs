@@ -72,7 +72,7 @@ impl Surface for Cylinder {
 
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
         self.v_domain.check(v)?;
-        Ok(self.section.evaluate(u)? + self.axis() * v)
+        (self.section.evaluate(u)? + self.axis() * v).finite()
     }
 
     fn derivatives(

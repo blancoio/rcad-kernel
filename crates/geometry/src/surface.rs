@@ -16,6 +16,10 @@ pub trait Surface {
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] if either
     /// parameter is outside its domain.
+    ///
+    /// Fails with [`GeometryError::Overflow`] where the position has a
+    /// coordinate too large for an `f64`. Implementors return that rather
+    /// than a point with infinite coordinates.
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError>;
 
     /// The position and all partial derivatives of total order up to and

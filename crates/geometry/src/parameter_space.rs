@@ -28,6 +28,15 @@ impl Point2 {
     pub(crate) fn is_finite(self) -> bool {
         self.u.is_finite() && self.v.is_finite()
     }
+
+    /// `self`, or [`GeometryError::Overflow`] if computing it overflowed.
+    pub(crate) fn finite(self) -> Result<Self, crate::GeometryError> {
+        if self.is_finite() {
+            Ok(self)
+        } else {
+            Err(crate::GeometryError::Overflow)
+        }
+    }
 }
 
 impl Vector2 {

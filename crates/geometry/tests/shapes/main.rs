@@ -10,6 +10,7 @@ mod cylinder;
 mod fixtures;
 mod frame;
 mod line;
+mod overflow;
 mod plane;
 
 use geometry::{Frame, GeometryError, ParameterRange, Point3, Vector3};
