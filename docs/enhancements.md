@@ -302,18 +302,33 @@ range.
 **Limit.** `NurbsCurve` and `NurbsCurve2` return `Overflow` for derivatives at a
 parameter where the weighted sum of basis functions is under 2^-969 (about
 2e-292) of the largest weight acting on the span, though the exact derivative
-may be an ordinary number. Points have no such limit.
+may be an ordinary number. Near that limit and past it:
+- **High orders can be wrong, without an error.** Each order divides by the
+  span's length, so over a long span the small weights' part can underflow while
+  the weight sum does not. Degree 8, a span of 1e6 and weights of 1 and 3e-292
+  give 0 for an order 7 derivative of about 1e-33, and an error of 5e-6 in order
+  6. At degrees 12 to 25 and a span of 1e6 it starts at weights about 250
+  decades apart; a span of 100 showed none.
+- **A very short span can overflow.** With knots 1e-198 apart, orders 2 and up
+  return `Overflow`, and order 1 can come back as 0, though the exact values are
+  finite.
+- **The limit is an ulp wide.** A sum of exactly 2^-969 can round to just under
+  it, and is then refused.
 
-**When it matters.** Only for weights more than about 290 decades apart in one
-span, which no modelling operation makes. A hostile or broken file could.
+**When it matters.** Only for weights more than about 250 decades apart in one
+span, or knots about 1e-198 apart, which no modelling operation makes. A hostile
+or broken file could.
 
 **Options**
 
-1. **Leave it as an error.** Recommended: it is never a wrong number.
-2. **Carry the sums with a wide exponent,** as de Boor's step now does. The
-   recurrence subtracts, so it also needs care with cancellation.
+1. **Leave it.** Recommended.
+2. **Carry the sums with a wide exponent,** as de Boor's step now does, which
+   fixes all three. The recurrence subtracts, so it also needs care with
+   cancellation.
+3. **Refuse earlier,** by checking each order for underflow. Cheaper, but it
+   refuses some derivatives that are right today.
 
-**Source.** Stress test of c8c4d0b.
+**Source.** Stress tests of c8c4d0b and 28f4e6a.
 
 ## STEP
 
