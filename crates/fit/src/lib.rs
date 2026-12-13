@@ -24,6 +24,9 @@
 //!   knots, and [`curve_sag_bound`] bounds how far a curve is from its data
 //!   between the points.
 //!
+//! For a surface, [`grid_parameters`] gives a grid of points its parameters in
+//! both directions.
+//!
 //! [`interpolate_control_points`] and [`least_squares_control_points`] do the
 //! same for rows of any number of coordinates, such as weighted points.
 //! Beneath them are:
@@ -79,6 +82,7 @@
 
 mod approximation;
 mod error;
+mod grid;
 mod interpolation;
 mod least_squares;
 mod parameters;
@@ -93,6 +97,7 @@ pub use approximation::{
     StopReason, approximate_control_points, approximate_curve, approximate_curve_2d,
 };
 pub use error::FitError;
+pub use grid::{Direction, GridParameters, ParameterFault, grid_parameters};
 pub use interpolation::{
     INTERPOLATION_RESIDUAL_MAX, interpolate_control_points, interpolate_curve,
     interpolate_curve_2d, interpolation_knots,

@@ -51,7 +51,6 @@ impl Parameterization {
     /// total that two parameters come out equal.
     pub fn parameters(&self, points: &[Point3]) -> Result<Vec<f64>, FitError> {
         let finite = |p: &Point3| p.x.is_finite() && p.y.is_finite() && p.z.is_finite();
-        let distance = |a: &Point3, b: &Point3| (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z);
         self.weighted_parameters(points, finite, distance)
     }
 
@@ -115,7 +114,7 @@ impl Parameterization {
     /// `d` raised to the exponent, positive for any positive `d`. The
     /// presets are computed exactly or correctly rounded rather than by
     /// `powf`.
-    fn weigh(&self, d: f64) -> f64 {
+    pub(crate) fn weigh(&self, d: f64) -> f64 {
         let a = self.exponent;
         if a == 0.0 {
             1.0
@@ -127,4 +126,8 @@ impl Parameterization {
             d.powf(a)
         }
     }
+}
+
+pub(crate) fn distance(a: &Point3, b: &Point3) -> f64 {
+    (b.x - a.x).hypot(b.y - a.y).hypot(b.z - a.z)
 }

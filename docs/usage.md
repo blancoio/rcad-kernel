@@ -16,7 +16,7 @@ here and runs as a doctest of `step` instead.
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
-| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -666,6 +666,32 @@ for (p, &t) in points.iter().zip(&params) {
 `FitTolerance` is how far a fit may lie from its data. It is its own type, not
 `numeric::Tolerance`, since fitting closely and deciding that two points are
 one are different questions.
+
+### Surfaces from a grid of points
+
+A grid is a flat list of points, with the point at `u` index `k` and `v` index
+`l` at `k * v_count + l`, so `v` runs fastest, as in a control net.
+`grid_parameters` gives it one list of parameters in each direction. A step from
+one line of points to the next counts as its length (to the power of the
+`Parameterization`'s exponent), summed over the lines. A side that is one point,
+such as a pole, is accepted.
+
+```rust
+use fit::{Parameterization, grid_parameters};
+use geometry::Point3;
+
+// Three lines of four points: x = 0, 1, 4 along u and y = 0, 1, 2, 4 along v.
+let mut points = Vec::new();
+for x in [0.0, 1.0, 4.0] {
+    for y in [0.0, 1.0, 2.0, 4.0] {
+        points.push(Point3::new(x, y, 0.0));
+    }
+}
+let t = grid_parameters(&points, 3, 4, Parameterization::CHORD_LENGTH)?;
+assert_eq!(t.u, [0.0, 0.25, 1.0]);
+assert_eq!(t.v, [0.0, 0.25, 0.5, 1.0]);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Building a body
 
