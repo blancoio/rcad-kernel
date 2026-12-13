@@ -991,3 +991,88 @@ fn random_circles_from_a_fixed_seed() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// The side of the axis is the arc's, not its control polygon's. An arc of one
+// spline segment has its corner control point further from the axis than any
+// point of the arc; when the arc bows towards the axis that corner lies on the
+// far side of it. Axis `z` through the origin, circle in the plane `y = 0`
+// with `x` along `+x`, so a point's signed radius on the arc's side is its `x`.
+// ---------------------------------------------------------------------------
+
+/// The arc of the circle about `(cx, 0, 0)` of radius `r` in the plane `y = 0`
+/// that runs `half` either side of angle `pi`, the point nearest the axis.
+fn bowed_arc(cx: f64, r: f64, half: f64, tolerance: Tolerance) -> Circle {
+    let frame = Frame::new(
+        Point3::new(cx, 0.0, 0.0),
+        Vector3::new(0.0, 1.0, 0.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance,
+    )
+    .unwrap();
+    let domain = ParameterRange::new(PI - half, PI + half).unwrap();
+    Circle::new(frame, r, domain, tolerance).unwrap()
+}
+
+fn revolve_about_z(circle: &Circle, tolerance: Tolerance) -> Result<Revolution, ConstructError> {
+    revolve_circle(
+        circle,
+        Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(0.0, 0.0, 1.0),
+        1.0,
+        tolerance,
+    )
+}
+
+#[test]
+fn an_arc_clear_of_the_axis_is_accepted_though_its_corner_is_past_it() {
+    // Nearest point 0.05 from the axis; the corner is at x = 1.05 - 1/cos(0.78),
+    // about -0.36, and further from the axis than either end (about 0.34).
+    let arc = bowed_arc(1.05, 1.0, 0.78, tol());
+    let corner = NurbsCurve::from_circle(&arc).unwrap().control_points()[1];
+    assert!(corner.x < -0.3, "the corner is past the axis: {corner:?}");
+    assert!(revolve_about_z(&arc, tol()).is_ok());
+}
+
+#[test]
+fn an_arc_whose_interior_is_within_the_tolerance_past_the_axis_is_accepted() {
+    // Nearest point 0.999e-5 past the axis, inside the arc, default tolerance.
+    let arc = bowed_arc(1.0 - 0.999e-5, 1.0, 0.7, tol());
+    assert!(revolve_about_z(&arc, tol()).is_ok());
+}
+
+#[test]
+fn an_interior_nearest_point_at_minus_the_tolerance_crosses_and_just_above_does_not() {
+    // A power-of-two tolerance makes `cx - 1` exact: the nearest point, at the
+    // angle pi inside the arc, is at x = cx - 1. `<=` crosses.
+    let linear = 2f64.powi(-16);
+    let tolerance = Tolerance::new(linear, tol().angular()).unwrap();
+    let at = 1.0 - linear;
+    assert_eq!(at - 1.0, -linear);
+    let above = f64::from_bits(at.to_bits() + 1);
+    let below = f64::from_bits(at.to_bits() - 1);
+    assert!(above - 1.0 > -linear && below - 1.0 < -linear);
+
+    assert!(
+        revolve_about_z(&bowed_arc(above, 1.0, 0.7, tolerance), tolerance).is_ok(),
+        "just above minus the tolerance"
+    );
+    assert!(matches!(
+        revolve_about_z(&bowed_arc(at, 1.0, 0.7, tolerance), tolerance),
+        Err(ConstructError::ProfileCrossesAxis)
+    ));
+    assert!(matches!(
+        revolve_about_z(&bowed_arc(below, 1.0, 0.7, tolerance), tolerance),
+        Err(ConstructError::ProfileCrossesAxis)
+    ));
+}
+
+#[test]
+fn an_arc_bowed_past_the_axis_is_still_refused() {
+    // Nearest point 0.05 past the axis; both ends are about 0.19 clear of it.
+    let arc = bowed_arc(0.95, 1.0, 0.7, tol());
+    assert!(matches!(
+        revolve_about_z(&arc, tol()),
+        Err(ConstructError::ProfileCrossesAxis)
+    ));
+}

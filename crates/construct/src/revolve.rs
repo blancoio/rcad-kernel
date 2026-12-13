@@ -454,24 +454,34 @@ pub fn revolve_line(
     }
 }
 
-/// The least signed distance from the axis, along `x`, of the points of the
-/// arc: at its ends and, if it is inside the arc, where the circle's radial
-/// direction is `-x`. Exact where the control points' bound is not.
+/// The least signed distance from the axis of the points of the arc, on the
+/// arc's own side: the side of its point farthest from the axis, `x` or `-x`
+/// (the first on a tie). The control points cannot give the side: an arc's
+/// corner reaches further than the arc and can lie past the axis when the arc
+/// does not. The candidates are the ends and, where they are inside the arc,
+/// the points whose radial direction is `-x` and `x`. Exact where the control
+/// points' bound is not.
 fn least_signed_radius(circle: &Circle, axis: &Axis, x: Vector3) -> Result<f64, ConstructError> {
     let rho_at = |angle: f64| -> Result<f64, ConstructError> {
         Ok(Radial::new(circle.evaluate(angle)?, axis)?.arm.dot(x))
     };
     let domain = circle.domain();
-    let mut least = rho_at(domain.start())?.min(rho_at(domain.end())?);
-    // The signed radius is `c + R m cos(angle - delta)`, least at `delta + pi`.
+    let ends = [rho_at(domain.start())?, rho_at(domain.end())?];
+    let mut least = ends[0].min(ends[1]);
+    let mut most = ends[0].max(ends[1]);
+    // The signed radius is `c + R m cos(angle - delta)`, least at `delta + pi`
+    // and most at `delta`.
     let frame = circle.frame();
     let delta = frame.y_axis().dot(x).atan2(frame.x_axis().dot(x));
-    let base = delta + PI;
-    let angle = base + ((domain.start() - base) / TAU).ceil() * TAU;
-    if angle > domain.start() && angle < domain.end() {
-        least = least.min(rho_at(angle)?);
+    for base in [delta + PI, delta] {
+        let angle = base + ((domain.start() - base) / TAU).ceil() * TAU;
+        if angle > domain.start() && angle < domain.end() {
+            let rho = rho_at(angle)?;
+            least = least.min(rho);
+            most = most.max(rho);
+        }
     }
-    Ok(least)
+    Ok(if most >= -least { least } else { -most })
 }
 
 /// Turns `circle` by `angle` radians about the line through `axis_origin` along
@@ -489,8 +499,9 @@ fn least_signed_radius(circle: &Circle, axis: &Axis, x: Vector3) -> Result<f64, 
 /// circle too large to be a spline. The test for the far side of the axis is
 /// exact on the arc, not on the control points, whose corners reach further: the
 /// least signed distance of the arc, at its ends and where its radial direction
-/// is away from the profile's side, must be above minus the linear tolerance
-/// (`<=` crosses).
+/// is along or against the axis's radial, must be above minus the linear
+/// tolerance (`<=` crosses). The side it is signed to is that of the arc's point
+/// farthest from the axis, never a control point's.
 pub fn revolve_circle(
     circle: &Circle,
     axis_origin: Point3,

@@ -1565,3 +1565,7 @@ A `u` arc is measured at the largest distance from the axis over the `v` domain 
 
 Task G7 part 3, the torus's exact bounding box. Along a model axis the surface is `rho(v)` times `x cos u + y sin u` plus a term in `v` alone, with `rho > 0`, so every extreme lies on a `v` rim or on a meridian at an end of `u` or at an axis peak; the box is G3's `arc_bounding_box` over those at most ten arcs, with circle.rs unchanged. Rejected: a new revolved-arc routine in circle.rs (a file G6 changes in parallel, and the existing routine covers it); a third copy of the cone's peak search; the hull of the end circles (misses the tube's outer bulge); sampling (not exact).
 Revisit: if `arc_bounding_box` takes a signed radius (docs/enhancements.md, "Cone: bounding box"); nothing here changes. Cheap.
+
+## PR #PRNUM — 2026-12-13
+
+Freeze finding RB-1: `revolve_circle` signs the crossing test to the side of the arc's own point farthest from the axis (among its ends and the two points whose radial direction is along the axis's radial), so a corner control point past the axis no longer refuses an arc that clears it. Rejected: keeping the farthest control point's side (a one-segment arc's corner always reaches further than the arc and lies past the axis when the arc bows towards it). Lines and splines are unchanged: a line's control points are its ends, and a spline is judged by its control points by design.
