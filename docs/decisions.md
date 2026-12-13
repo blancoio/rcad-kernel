@@ -485,3 +485,12 @@ Task 16: exact orientation is our own code. First an `f64` filter with Shewchuk'
 ## PR #62 — 2026-12-12
 
 After measuring, Shewchuk's expansion arithmetic sits between the filter and the integers, used when every coordinate is within 2^±300. On exactly degenerate input (points on box faces) it was 4–6× faster than going straight to integers; elsewhere no slower. Rejected: integers alone after the filter, too slow on the degeneracies CAD input is full of. Integers stay as the fallback outside the range and as the check on the expansion stage.
+
+## PR #63 — 2026-12-12
+
+Task 23, the owner's decision: the record enums move to a new `records` crate above `geometry` and `nurbs`, and `nurbs` is a crate of its own, so the compiler enforces both boundaries. `records` recognises shapes by downcasting through `as_any()`. Rejected:
+- NURBS as a module of `geometry`: cheaper now, but its boundary holds only by convention, and a later split moves more;
+- a `record()` method on each trait: it would need `geometry` to depend on the crate above it;
+- a visitor trait: more code for the same effect;
+- PR #33's open registry: shapes found by name at run time.
+The JSON format is unchanged: record tags are shape names, not paths.
