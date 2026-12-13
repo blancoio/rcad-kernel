@@ -31,10 +31,12 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, before and alongside phase 4: 1 of 28 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 1 of 35 tasks done. The
   empty `kernel` crate is in place, where operations on whole bodies will go
 - [ ] Phase 4, construction operations: groundwork started, in the shared
   tracks and phase 3. No operation is written yet
+- [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
+  started
 - [ ] Later phases: not yet broken into tasks in plan.md. They have draft
   briefs in docs/drafts/
 

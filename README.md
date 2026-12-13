@@ -50,7 +50,8 @@ parametric feature history, then speed.
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (first task done) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
-| 💤 | Booleans, a feature tree, tessellation | Phases 5–7 |
+| 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
+| 💤 | A feature tree, tessellation | Phases 6–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
 progress lands on `gpullela/dev` first; its
@@ -189,7 +190,7 @@ flowchart LR
     p1 --> shared["Shared tracks<br/>tolerance, topology, geometry 🚧"]
     shared --> p4
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
-    p2 --> p5["Phase 5<br/>Booleans"]
+    p2 --> p5["Phase 5<br/>Booleans 🔜"]
     p3 --> p4["Phase 4<br/>lofts, sweeps 🚧"]
     p4 --> p5
     p5 --> p6["Phase 6<br/>feature tree"]
@@ -198,7 +199,8 @@ flowchart LR
 
 Phases 1 and 2 and the STEP track are done (✅). Phases 3 and 4 and the shared
 tracks are in progress (🚧): phase 3 and the shared tracks run side by side,
-and phase 4 has all its tasks planned but only groundwork started.
+and phase 4 has all its tasks planned but only groundwork started. Phase 5 is
+planned (🔜) and not started.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing

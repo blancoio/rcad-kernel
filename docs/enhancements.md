@@ -70,7 +70,7 @@ form for arcs. The sign needs care where arcs nearly cancel.
 
 **Source.** PRs #72 and #73.
 
-**Plan.** Task S8 ([drafts/tracks.md](drafts/tracks.md)), not done yet.
+**Plan.** Task S8 in plan.md, not done yet.
 
 ### Self-intersecting loops
 
