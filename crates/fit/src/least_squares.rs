@@ -58,10 +58,10 @@ impl<'a, P: Copy, V> EndCondition<'a, P, V> {
 /// beside the ends, and only the others are solved for.
 ///
 /// `parameters` are non-decreasing and in the knots' domain, both ends
-/// included. The first and last need not be the domain's ends. Rows at equal
-/// parameters are averaged. Neither knots nor parameters are rescaled.
-/// `rows` may be empty when the end conditions determine every control
-/// point.
+/// included. The first and last need not be the domain's ends. Every row
+/// counts, also at equal parameters: three rows at one parameter weigh three
+/// times as much as one. Neither knots nor parameters are rescaled. `rows`
+/// may be empty when the end conditions determine every control point.
 ///
 /// Each column is fitted on its own: it gives the same bits whatever the
 /// others hold and however many there are. A column that holds one value in

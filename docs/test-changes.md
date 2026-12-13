@@ -287,3 +287,11 @@ each expected `GeometryError` is wrapped in `RecordError::Geometry(..)`, and
 `crates/step/tests/import_seam.rs` two helper matches on `Curve2Record` get an
 arm for `NurbsCurve2` that panics, so that they stay exhaustive. No assertion
 changed.
+
+## Rows at equal parameters in a least-squares fit — 2026-12-13
+
+`rows_at_an_equal_parameter_are_averaged` in `crates/fit/tests/least_squares.rs`
+is now `every_row_at_an_equal_parameter_counts`. The old name was wrong in
+general: three rows at one parameter weigh three times as much as one. Its case
+has one parameter for each control point, where both readings give the same
+answer. It is kept unchanged, and a second case is added where they differ.

@@ -177,7 +177,9 @@ fn end_conditions_alone_determine_a_bezier_curve() {
 }
 
 #[test]
-fn rows_at_an_equal_parameter_are_averaged() {
+fn every_row_at_an_equal_parameter_counts() {
+    // Each control point is alone at its parameter, so it is the mean of the
+    // rows there.
     let k = knots(1, &[0.0, 0.0, 1.0, 1.0]);
     let twice = least_squares_control_points(
         &k,
@@ -188,6 +190,19 @@ fn rows_at_an_equal_parameter_are_averaged() {
     )
     .unwrap();
     assert_near(&twice, &[2.5, 5.0], 1e-14);
+
+    // A line through three parameters. The mean parameter is 1/2, the mean
+    // row 4/5 and the slope 1. One row of 1 in place of the three in the
+    // middle would give 1/6 and 7/6.
+    let line = least_squares_control_points(
+        &k,
+        &[0.0, 0.5, 0.5, 0.5, 1.0],
+        &column(&[0.0, 0.0, 0.0, 3.0, 1.0]),
+        EndCondition::Free,
+        EndCondition::Free,
+    )
+    .unwrap();
+    assert_near(&line, &[0.3, 1.3], 1e-14);
 }
 
 // ---- a known spline ----
