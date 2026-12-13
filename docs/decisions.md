@@ -599,3 +599,7 @@ Task 20, part 2.
   Revisit: when a task checks p-curves against their curves; `validate()` could then judge a loop only when its p-curves are known to be on the face's surface, and `validate_structure` could be dropped from tests that no longer need it.
 - A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
   Revisit: mixed line and arc loops, as in part 1.
+
+## PR #76 — 2026-12-12
+- The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
+Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
