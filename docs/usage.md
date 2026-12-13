@@ -1353,6 +1353,40 @@ assert!(areas.iter().all(|a| (a - disc).abs() < 1e-9 || (a - side).abs() < 1e-9)
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+A loop of a quarter arc out and the same arc back has no area, but it is not
+straight, so it is not `DegenerateLoop`: its area is no larger than its bound,
+and `validate()` fails it with `Fault::LoopTooThin`.
+
+```rust
+use geometry::{Circle2, Frame, Line, ParameterRange, Plane, Point2, Point3, Vector2, Vector3, Winding};
+use numeric::Tolerance;
+use std::f64::consts::FRAC_PI_2;
+use std::sync::Arc;
+use topology::{Body, Corner, EdgeGeometry, Fault, IdSource};
+
+let t = Tolerance::default();
+let frame = Frame::new(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0), t)?;
+let side = ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+// A quarter of the unit circle, from `start` the way `winding` says. The 3D
+// curve is a placeholder: `validate` reads only the p-curves.
+let quarter = |start: Vector2, winding: Winding| -> Result<EdgeGeometry, geometry::GeometryError> {
+    let arc = Arc::new(Circle2::new(Point2::new(0.0, 0.0), start, winding, ParameterRange::new(0.0, FRAC_PI_2)?)?);
+    let curve = Line::between(Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0), t)?;
+    Ok(EdgeGeometry { curve: Arc::new(curve), along: arc.clone(), against: arc })
+};
+let (a, b) = (Point3::new(1.0, 0.0, 0.0), Point3::new(0.0, 1.0, 0.0));
+let mut body = Body::new(IdSource::new());
+let lone = body.make_vertex_face_shell(a, plane)?;
+let out = body.make_edge_vertex(Corner::LoneVertex(lone), b, quarter(Vector2::new(1.0, 0.0), Winding::CounterClockwise)?)?;
+let twin = body.halfedges().get(out)?.twin();
+body.make_edge_face(Corner::Before(twin), Corner::Before(out), quarter(Vector2::new(0.0, 1.0), Winding::Clockwise)?, None)?;
+
+let error = body.validate(t).expect_err("too thin to judge");
+assert_eq!(error.fault, Fault::LoopTooThin);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 A body that is part-built has no winding to check yet: a face with a spur has
 no area. Check it with `validate_structure(tolerance)`, which is `validate`
 without the winding check. `Body::from_record` uses it too, so that a record

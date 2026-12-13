@@ -369,6 +369,30 @@ or lens. Straight loops keep the exact rule and are not affected.
 
 **Source.** PR #N (S8a-1).
 
+### A loop and its reverse can differ near overflow
+
+**Limit.** `SignedArea::polygon` measures every corner from the first one,
+and `loop_area` starts at the loop's stored first halfedge. A face and its
+neighbour across the same edges run the loop the other way from another
+corner, so near the top of the `f64` range one can overflow where the other
+does not: one is judged and the other fails with `Fault::LoopTooThin`.
+Neither is judged the wrong way. Found with corners near `1e154` and areas
+near `7.5e307`, well outside the `2^-500` to `2^500` range the tests cover.
+
+**When it matters.** Only for bodies whose (u, v) coordinates are within a
+few powers of two of overflow, where other checks refuse first in practice.
+
+**Options**
+
+1. **Leave it.** Recommended: it is a refusal, never a wrong verdict, and
+   far outside any modelling range.
+2. **Measure from a corner both directions agree on**, such as the lowest,
+   in `area_of` (crates/topology/src/validate.rs). The sum then has the same
+   terms both ways, but the area no longer starts at the stored first
+   halfedge, which the tests' exact comparisons assume.
+
+**Source.** PR #N (S8rest-2).
+
 ### The chord area's bound assumes a `sin` within one ulp
 
 **Limit.** `Circle2::chord_area` and `Ellipse2::chord_area` take their bound

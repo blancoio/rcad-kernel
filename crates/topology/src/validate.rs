@@ -567,6 +567,13 @@ impl Body {
     /// start or end cannot be evaluated. Reading the area does not judge it:
     /// whether it is large enough to say which way the loop winds is for
     /// [`SignedArea::winding`].
+    ///
+    /// Near the ends of the `f64` range the arithmetic can overflow, and the
+    /// value or the bound is then NaN or infinite, which `winding` refuses,
+    /// so `validate` fails the loop with [`Fault::LoopTooThin`]. The polygon
+    /// is measured from the loop's first corner, so a loop and the same loop
+    /// run the other way can overflow differently there: one may be judged
+    /// and the other refused, but neither is judged the wrong way.
     pub fn loop_area(&self, bound: Handle<Loop>) -> Result<Option<SignedArea>, ValidationError> {
         let steps = self.walk(bound)?;
         if matches!(Row::of(&steps), Row::Skipped) {
