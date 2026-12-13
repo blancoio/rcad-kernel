@@ -1,6 +1,6 @@
 use crate::{
     BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Surface,
-    SurfaceDerivatives, Vector3,
+    SurfaceDerivatives, SurfaceRecord, Vector3,
 };
 use numeric::Tolerance;
 
@@ -53,6 +53,15 @@ impl Cylinder {
 }
 
 impl Surface for Cylinder {
+    fn record(&self) -> Option<SurfaceRecord> {
+        Some(SurfaceRecord::Cylinder {
+            frame: self.section.frame().into(),
+            radius: self.section.radius(),
+            u_domain: self.section.domain().into(),
+            v_domain: self.v_domain.into(),
+        })
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.section.domain()
     }

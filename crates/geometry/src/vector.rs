@@ -3,6 +3,7 @@ use std::ops::{Add, Mul, Sub};
 
 /// A position in model space, in millimetres.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Point3 {
     pub x: f64,
     pub y: f64,
@@ -14,6 +15,7 @@ pub struct Point3 {
 /// Distinct from [`Point3`] so that adding two positions, or taking the
 /// length of one, does not compile.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Vector3 {
     pub x: f64,
     pub y: f64,

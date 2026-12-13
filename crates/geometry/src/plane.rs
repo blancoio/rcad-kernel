@@ -1,5 +1,6 @@
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives,
+    SurfaceRecord, Vector3,
 };
 use numeric::Tolerance;
 
@@ -34,6 +35,14 @@ impl Plane {
 }
 
 impl Surface for Plane {
+    fn record(&self) -> Option<SurfaceRecord> {
+        Some(SurfaceRecord::Plane {
+            frame: (&self.frame).into(),
+            u_domain: self.u_domain.into(),
+            v_domain: self.v_domain.into(),
+        })
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.u_domain
     }

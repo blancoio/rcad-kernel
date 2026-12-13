@@ -1,5 +1,8 @@
 use crate::parameter_range::check_extent;
-use crate::{BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Vector3};
+use crate::{
+    BoundingBox, Curve, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3,
+    Vector3,
+};
 use numeric::Tolerance;
 
 /// A straight segment, `C(u) = origin + u * direction`.
@@ -58,6 +61,14 @@ impl Line {
 }
 
 impl Curve for Line {
+    fn record(&self) -> Option<CurveRecord> {
+        Some(CurveRecord::Line {
+            origin: self.origin,
+            direction: self.direction,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }

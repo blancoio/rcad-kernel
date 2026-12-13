@@ -264,3 +264,17 @@ reusing `NotAnotherHole` or `EdgeInsideLoop`, which mean other things.
 The coincidence boundary is tested on the gap as stored, found by stepping the
 coordinate one float at a time. Rejected: adding the tolerance to the offset,
 which rounds past the boundary at 1 and 1e6.
+
+## PR #33 — 2026-12-13
+
+Geometry is saved as a closed enum of records, one per trait, each built back
+through its shape's constructor. Rejected: downcasting through `Any`, which
+fails silently for unregistered types, and the `typetag` crate, which relies on
+linker tricks.
+
+A record holds constructor inputs, so normalized 3D shapes come back equal
+within tolerance. Rejected: storing the fields bit for bit, which would need a
+second, looser path past the constructors' checks.
+
+`serde` is an optional feature of `geometry`. Rejected: a required dependency,
+which every user of the kernel would build.

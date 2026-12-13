@@ -1,6 +1,6 @@
 use crate::parameter_range::check_extent;
 use crate::{BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, ParameterRange};
-use crate::{Point3, Vector3};
+use crate::{CurveRecord, Point3, Vector3};
 use numeric::Tolerance;
 use std::f64::consts::{PI, TAU};
 
@@ -48,6 +48,10 @@ impl Circle {
         &self.frame
     }
 
+    pub(crate) fn radius(&self) -> f64 {
+        self.radius
+    }
+
     /// The unit vector from the centre towards the point at `u`.
     pub(crate) fn radial(&self, u: f64) -> Vector3 {
         let (sin, cos) = u.sin_cos();
@@ -80,6 +84,14 @@ pub(crate) fn unit_circle_derivative(angle: f64, k: usize) -> (f64, f64) {
 }
 
 impl Curve for Circle {
+    fn record(&self) -> Option<CurveRecord> {
+        Some(CurveRecord::Circle {
+            frame: (&self.frame).into(),
+            radius: self.radius,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }

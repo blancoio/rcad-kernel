@@ -20,6 +20,7 @@ mod line2;
 mod parameter_range;
 mod parameter_space;
 mod plane;
+mod record;
 mod surface;
 mod vector;
 
@@ -39,5 +40,6 @@ pub use line2::Line2;
 pub use parameter_range::ParameterRange;
 pub use parameter_space::{Point2, Vector2};
 pub use plane::Plane;
+pub use record::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
 pub use surface::Surface;
 pub use vector::{Point3, Vector3};
