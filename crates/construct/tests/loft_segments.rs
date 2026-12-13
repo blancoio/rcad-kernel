@@ -49,7 +49,9 @@ fn size_of_sections(sections: &[Vec<NurbsCurve>]) -> f64 {
 fn column(s: &NurbsSurface, i: usize) -> (Vec<[u64; 3]>, Vec<u64>) {
     let nv = s.v_knots().control_point_count();
     (
-        (0..nv).map(|j| bits(s.control_points()[i * nv + j])).collect(),
+        (0..nv)
+            .map(|j| bits(s.control_points()[i * nv + j]))
+            .collect(),
         (0..nv).map(|j| s.weights()[i * nv + j].to_bits()).collect(),
     )
 }
@@ -158,7 +160,11 @@ fn the_inputs_are_under_the_tolerance_and_not_all_joined() {
     let sections = open_sections();
     let gaps: Vec<f64> = (0..4).map(|k| open_gap(&sections, k)).collect();
     assert_eq!(gaps[0], 0.0);
-    assert!(gaps[1..].iter().all(|&g| g > 0.0 && g < tolerance().linear()));
+    assert!(
+        gaps[1..]
+            .iter()
+            .all(|&g| g > 0.0 && g < tolerance().linear())
+    );
 }
 
 #[test]
@@ -190,7 +196,11 @@ fn the_sections_hold_the_snapped_curves() {
         // The earlier segment is untouched, in every field.
         assert_eq!(a, &before0[k], "section {k}, segment 0");
         // The later one starts where the earlier ends, bit for bit...
-        assert_eq!(bits(first_point(&b.curve)), bits(last_point(&a.curve)), "section {k}");
+        assert_eq!(
+            bits(first_point(&b.curve)),
+            bits(last_point(&a.curve)),
+            "section {k}"
+        );
         // ...and is otherwise what make_compatible returned.
         let (got, was) = (&b.curve, &before1[k].curve);
         assert_eq!(got.degree(), was.degree());
@@ -211,7 +221,10 @@ fn the_sections_hold_the_snapped_curves() {
         assert_eq!(b.bound, before1[k].bound);
         // The first point moved by the gap (and not at all when joined).
         let moved = distance(first_point(was), first_point(got));
-        assert!((moved - open_gap(&sections, k)).abs() <= 1e-12 * size, "section {k}: moved {moved:e}");
+        assert!(
+            (moved - open_gap(&sections, k)).abs() <= 1e-12 * size,
+            "section {k}: moved {moved:e}"
+        );
         if k == 0 {
             assert_eq!(bits(first_point(got)), bits(first_point(was)));
         }
@@ -334,11 +347,27 @@ fn the_triangle_inputs_are_under_the_tolerance_and_not_all_joined() {
 fn a_closed_loft_shares_its_seam_bit_for_bit() {
     let l = run(&triangles());
     assert_eq!(l.surfaces.len(), 3);
-    assert_eq!(last_column(&l.surfaces[0]), column(&l.surfaces[1], 0), "joint 0");
-    assert_eq!(last_column(&l.surfaces[1]), column(&l.surfaces[2], 0), "joint 1");
-    assert_eq!(last_column(&l.surfaces[2]), column(&l.surfaces[0], 0), "seam");
+    assert_eq!(
+        last_column(&l.surfaces[0]),
+        column(&l.surfaces[1], 0),
+        "joint 0"
+    );
+    assert_eq!(
+        last_column(&l.surfaces[1]),
+        column(&l.surfaces[2], 0),
+        "joint 1"
+    );
+    assert_eq!(
+        last_column(&l.surfaces[2]),
+        column(&l.surfaces[0], 0),
+        "seam"
+    );
     for s in &l.surfaces {
-        assert_bits_eq(s.v_knots().as_slice(), l.surfaces[0].v_knots().as_slice(), "v knots");
+        assert_bits_eq(
+            s.v_knots().as_slice(),
+            l.surfaces[0].v_knots().as_slice(),
+            "v knots",
+        );
     }
 }
 
@@ -375,8 +404,14 @@ fn a_closed_lofts_sections_hold_the_snapped_curves_including_the_seam() {
         // Segment 1 only changed its first point; segment 2 its first and last.
         let (was1, was2) = (&cols[1][k].curve, &cols[2][k].curve);
         assert_eq!(bits(last_point(&row[1].curve)), bits(last_point(was1)));
-        assert_eq!(bits(last_point(&row[1].curve)), bits(first_point(&row[2].curve)));
-        assert_eq!(row[2].curve.control_points().len(), was2.control_points().len());
+        assert_eq!(
+            bits(last_point(&row[1].curve)),
+            bits(first_point(&row[2].curve))
+        );
+        assert_eq!(
+            row[2].curve.control_points().len(),
+            was2.control_points().len()
+        );
         assert_bits_eq(row[2].curve.weights(), was2.weights(), "weights");
     }
 }
