@@ -1,7 +1,7 @@
-use crate::contract::{assert_points_near, check_curve};
 use crate::{custom_tolerance_cases, non_finite_points, range};
 use geometry::{Curve, GeometryError, Line, Point3, Vector3};
 use numeric::Tolerance;
+use shape_checks::{assert_points_near, check_curve};
 
 const ORIGIN: Point3 = Point3::new(0.0, 0.0, 0.0);
 const X: Vector3 = Vector3::new(1.0, 0.0, 0.0);
@@ -14,6 +14,16 @@ fn meets_the_curve_contract() {
     check_curve(&skew, 3, 1e-12);
     // Flat bounding box on two axes.
     check_curve(&Line::new(ORIGIN, X, range(2.0, 3.0), t).unwrap(), 3, 1e-12);
+}
+
+#[test]
+fn meets_the_curve_contract_at_any_size() {
+    let t = Tolerance::default();
+    for length in [1e-3, 1e4] {
+        let origin = Point3::new(length, -2.0 * length, 0.5 * length);
+        let line = Line::new(origin, Vector3::new(1.0, -2.0, 3.0), range(0.0, length), t).unwrap();
+        check_curve(&line, 3, 1e-12 * length.max(1.0));
+    }
 }
 
 // Unit speed, whatever length of direction was passed in.

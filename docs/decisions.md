@@ -684,7 +684,61 @@ Task 24, `nurbs`: knot vectors, curve points, basis values.
   Revisit: if task 25 finds the arc's derivatives need a tighter evaluation near pi.
 - `KnotVector` stores its domain when it is built, where an empty domain is refused as `NotClamped`. Rejected: building it on each `domain()` call with a fallback range, which would return a wrong domain silently if the clamping check ever changed.
 
-## PR #TBD — 2026-12-12
+## PR #85 — 2026-12-12
+
+Task 22.
+- The step is `1e-5` of the length of each smooth piece's parameter range, and the limit is 16 times (rounding bound + truncation), both from the error model written at the top of `crates/shape-checks/src/lib.rs`: truncation `h^2 |f'''| / 6`, rounding `eps (|f| + |x| |f'|) / h`. Rejected: a fixed absolute step and limit (`1e-5`, `1e-6`), which at 1e-3 mm accept an error of a thousandth of the derivative and at 1e4 mm reject a correct shape.
+  Revisit: if a shape with many turns on one piece fails for truncation; split it at its turns by listing breaks, or lower `STEP_REL`.
+- Truncation is measured, as a third of the difference between the same difference at steps `h` and `2h`, and capped at `1e-8` of the largest difference on the piece. Rejected: using the measure uncapped, which let a missing break widen the limit enough to hide the jump it was meant to catch (tests show an unlisted `C'''` jump is rejected at every size). Also rejected: estimating `|f'''|` from the shape's next derivative, which a shape stopping at the minimum order 2 does not have.
+  Revisit: if the cap makes a legitimate sharply curved piece fail; raise it only with a test that an unlisted jump of that size is still caught.
+- Each piece is checked with one-sided stencils inside it, taking every value from the side that stays in the piece (`derivatives_from`). Rejected: skipping samples near a knot, which would leave exactly the points where splines go wrong unchecked.
+  Revisit: if a shape's `derivatives_from` is wrong only near a knot in a way a sample at the knot and its neighbouring floats cannot see; add samples at fractions of `h` from the knot.
+- The checks live in the unpublished crate `shape-checks`, which depends on `geometry`, while `geometry`'s tests depend on it back as a dev-dependency. Cargo allows this cycle, and the tests link the one `geometry` library. Rejected: a module copied into each crate's tests, which `nurbs` would have to copy again.
+  Revisit: if the cycle breaks a build tool (cargo-deny, a publish step); put the shapes' `Curve` and `Surface` traits in their own crate and have both depend on it.
+- Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
+  Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
+
+## PR #87 — 2026-12-12
+
+Task 30, the `fit` crate: tolerance, parameters, solver and checks. Written from Lee (1989), Golub and Van Loan, Lawson and Hanson, and de Boor; no other kernel's code was read.
+- `fit` depends on `geometry` and `nurbs` only, as design.md's crate layout has it. Rejected: the solver as a module of `nurbs`, which design.md keeps out of the evaluation core.
+- `FitTolerance` is its own type: a distance, finite and strictly positive (zero refused, the smallest subnormal accepted), with no default. Rejected: reusing `Tolerance`, since how closely a fit follows its data and when two points coincide are different concerns; and a default value, which no caller has asked for yet.
+  Revisit: when fits build edges, whether a fit tolerance below the model's linear tolerance should be refused.
+- Parameterization is one exponent `a`, `0 <= a <= 1` with both ends included and `-0.0` read as 0, with presets uniform, centripetal and chord length; the default is centripetal. Rejected: chord length as the default, which overshot uneven data by 424% in the phase 3 research against 6% for centripetal; and an enum of the three presets, which would shut out the exponents between them. The presets use `1`, `sqrt` and the length itself rather than `powf`, so they are exact or correctly rounded.
+  Revisit: if a caller needs an exponent above 1.
+- Parameters run from exactly 0 to exactly 1 and increase strictly. A point equal to the one before it is `RepeatedPoint` for every exponent, uniform included; a step lost to rounding beside the total (steps 1 and 1e-20 by chord length) is `CoincidentParameters`. Rejected: skipping repeats, which would change which caller index each parameter belongs to; allowing them under uniform, which puts a corner in the curve where the data has none; and returning equal parameters, which make interpolation singular later instead of failing here. Non-consecutive repeats (a closed loop) are fine.
+  Revisit: if real data needs repeats dropped; return the kept indices with the parameters then.
+- 2D and 3D are two methods, `parameters` and `parameters_2d`, over one private function. Rejected: a public point trait over both, which is more API for two callers.
+- The solver rotates each row into a banded `R` as it is added, by Givens rotations, so memory is `columns * bandwidth` and a row costs `O(bandwidth^2)`. Rows must arrive in order of their first column, which a B-spline fit with sorted parameters gives; then no row reaches past the band and each is absorbed in `bandwidth` steps. Rejected: normal equations, which on rows `S V^T` with singular values 1 and 1e-8 gave 20% coefficient error against 4e-16 for QR (measured; the plan's research had 27% against 1e-8); Householder QR on the stored matrix, whose memory grows with the data; and unsorted rows, which fill `R` beyond the band.
+  Revisit: if a caller cannot produce rows in order; sort them in the solver then.
+- `K` right-hand sides, one per coordinate, solved together as `[f64; K]`. Rejected: one solve per coordinate, which repeats every rotation.
+- Rank check: `min |R_ii| / max |R_ii|` strictly below `1e-12` is `RankDeficient`, naming the column with the smallest `|R_ii|`; exactly `1e-12` passes. It is tested exactly at, one ulp under and one ulp over the threshold on diagonal matrices, and 1e-6 relative either side on rotated ones, all with known singular values. Rejected: a condition estimate, which this ratio only bounds from one side (it is never below `1 / cond`, but can be far above it).
+  Revisit: if a fit passes the check with wrong coefficients; add an incremental condition estimate (enhancements.md).
+- Schoenberg-Whitney: basis `j` is non-zero strictly inside `(knots[j], knots[j+p+1])`, plus the first function at the start and the last at the end. Each function takes the earliest unused parameter in its support, strictly greater than the previous match, since equal parameters give equal rows. The first function without one is reported. Rejected: "every span has data", which tests show is neither necessary nor sufficient; and the rank test itself, which costs a solve and cannot name the function. The greedy check agreed with the solver's rank check on all 8192 subsets of a 13-point grid, for three knot vectors.
+  Revisit: if the two ever disagree on real data.
+- Measured accuracy: rows `Q S` with singular values 1 and 1e-8, relative coefficient error 5e-9 (tested below 2.2e-6); rows `S V^T`, 4e-16 (tested below 2.2e-8). On a cubic fit whose last functions see data only in `[1 - g, 1]`, QR's error was 6e-11 at `g = 1e-6` and 1.3e-7 at `g = 1e-9` (ratio 1.4e-8), with normal equations 1 to 13 times worse; that consistent data did not show the large gap.
+
+## PR #88 — 2026-12-12
+
+Task 25, `nurbs`: rational derivatives, `impl Curve` and `impl Curve2`, `NurbsCurve2`.
+- `NurbsCurve2` is a separate public type; it and `NurbsCurve` each wrap a private `Core<P, N>` holding knots, points and weights, so checks, de Boor and derivatives exist once. Rejected: one generic public type, which would let a parameter-space curve pass for a model-space one; a doctest that fails to compile shows a `NurbsCurve2` is not a `Curve`.
+  Revisit: if a third dimension is wanted (a 4D homogeneous form for export, say); it is another `Coords` impl, still private.
+- Rational derivatives use the quotient-rule recurrence on the homogeneous curve, to `MAX_DERIVATIVE_ORDER` (16) for every degree. The homogeneous derivatives come from differenced control points, evaluated with lower-degree basis values. Rejected: a degree-based cap, since rational derivatives do not vanish above the degree. Measured against exact rational arithmetic on the same data, every order to 16 on the arc is within 8e-15; at a weight ratio of 1:1e4, order 2 is within 7.4e-16 of the closed form.
+  Revisit: if a caller needs a derivative of a high-degree curve faster than O(p^2 + order^2) per call.
+- Before forming the homogeneous points, the local weights are divided by their largest and the local points are taken relative to the first. Neither changes a derivative. Rejected: the stored weights and points as they are, whose products can overflow or underflow where the curve itself is fine.
+  Revisit: if a test finds a curve whose derivatives differ measurably between the two.
+- The point reported with derivatives is always de Boor's, from the span `find_span` picks, so it matches `evaluate` bit for bit from either side; only the derivatives use the requested side's span. Rejected: the point from the homogeneous form or from the sided span, which differ from `evaluate` by rounding and fail the contract's exact check.
+  Revisit: none expected; the curve is continuous.
+- Every distinct interior knot is a break, whatever its multiplicity. `Before` at a knot uses the span ending there. Rejected: testing whether a knot is removable and leaving it out, which makes the break list depend on a tolerance.
+  Revisit: if many removable knots make break-driven work slow; remove them at import (enhancements.md).
+- `NurbsError` reaches `GeometryError` through a private `EvalError` with two variants, out of domain and overflow, the only failures evaluation has; it converts losslessly into both public errors. Rejected: `impl From<NurbsError> for GeometryError`, which would have to map construction faults (knots, weights, counts) to variants that do not describe them, or add spline variants to `GeometryError`.
+  Revisit: if a trait method ever needs to report a construction fault, add a `GeometryError` variant then.
+- `NurbsCurve::bounding_box` is the box of the control points, which holds the curve because weights are positive. Rejected: sampling, which can miss an extreme; and an exact box from Bezier pieces, which needs task 26's knot insertion.
+  Revisit: task 26 (enhancements.md).
+- The shape checks run to order 6 on NURBS curves. Rejected: order 8 or more, where on short rational pieces the finite difference is less accurate (1.8e-7) than the derivative it checks (1.5e-15 from exact). Higher orders are tested against closed forms.
+  Revisit: if `shape-checks` gains a higher-order stencil.
+
+## PR #89 — 2026-12-12
 
 Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitions and this crate's exporter; no other reader was read.
 - **Import tolerance value:** 1e-4 mm linear (`IMPORT_LINEAR_TOLERANCE_MM`), ten times the kernel's, with the kernel's angular tolerance; the caller may pass another in `ImportOptions`. Rejected: the file's `UNCERTAINTY_MEASURE_WITH_UNIT`, which is the writer's claim, not a margin for dirty input (our own files say 1e-5, the kernel's precision, so reading it would remove the looser door design.md asks for); and the larger of the two, which makes the boundary depend on each file. 1e-4 is the default design.md cites from OpenCascade's reader.

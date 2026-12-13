@@ -314,7 +314,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
   - Record the rejected alternative: an angle-based test.
   _Depends on: phase 1._
 
-- [ ] **22. Shared shape checks that work for splines.**
+- [x] **22. Shared shape checks that work for splines.**
   The contract checks use a fixed finite-difference step (`1e-5`) and limit
   (`1e-6`), which fail a correct spline at a knot where `C'''` jumps.
   - Scale the step and the limit to the shape.
@@ -376,7 +376,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - Each span lookup is tested at, just below and just above every knot.
   _Depends on: 21._
 
-- [ ] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
+- [x] **25. Curve derivatives, `impl Curve`, and `NurbsCurve2`.**
   - **Rational derivatives** by the quotient-rule recurrence, to the existing
     cap of 16. Research measured order-2 errors of about 1e-13 or better with
     weight ratios up to 1:1e4, and orders up to 16 stay near 1e-15 on the
@@ -431,7 +431,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### `fit`
 
-- [ ] **30. Crate, parameters and solver.** _Decisions._
+- [x] **30. Crate, parameters and solver.** _Decisions._
   - **`FitTolerance`,** its own type. Rejected: reusing `Tolerance`, since fit
     error and coincidence are different concerns.
   - **Parameterization:** a caller-chosen exponent `a` in `[0, 1]`, with

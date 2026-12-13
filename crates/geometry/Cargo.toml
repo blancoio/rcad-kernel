@@ -15,4 +15,5 @@ serde = { version = "1", features = ["derive"], optional = true }
 serde = ["dep:serde"]
 
 [dev-dependencies]
+shape-checks.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }

@@ -1,9 +1,9 @@
-use crate::contract::{ROUNDING, assert_near, assert_points_near, check_curve};
 use crate::{
     assert_turn_limit, custom_tolerance_cases, invalid_radii, range, tilted_frame, world_frame,
 };
 use geometry::{BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
+use shape_checks::{ROUNDING, assert_near, assert_points_near, check_curve};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
 const FULL: ParameterRange = ParameterRange::FULL_TURN;
@@ -24,6 +24,20 @@ fn meets_the_curve_contract() {
         // Order 5 goes once round the cycle of four derivatives.
         check_curve(&circle(frame, 2.0, FULL), 5, 0.02);
         check_curve(&circle(frame, 2.0, range(-4.0, -1.0)), 5, 0.02);
+    }
+}
+
+/// The step and limit follow the shape, so a circle of a micrometre-scale
+/// part and one of a ship are held to the same relative accuracy.
+#[test]
+fn meets_the_curve_contract_at_any_size() {
+    for radius in [1e-3, 1e4] {
+        for frame in [tilted_frame(), world_frame()] {
+            // The tilted frame sits 30 mm from the origin, far larger than
+            // the small circle: its rounding is that of the position.
+            check_curve(&circle(frame, radius, FULL), 5, 0.01 * radius);
+            check_curve(&circle(frame, radius, range(-4.0, -1.0)), 5, 0.01 * radius);
+        }
     }
 }
 
