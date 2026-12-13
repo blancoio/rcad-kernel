@@ -13,6 +13,8 @@
 //! `split` cuts the curve in two, and `restrict` keeps the part over a range.
 //! `remove_knot` takes copies of a knot out again, as many as keep the curve
 //! within a given distance, and reports a bound on the change.
+//! `elevate_degree` raises the degree by one and leaves the shape alone, with a
+//! bound on the change.
 //! A curve has no domain apart from its knots: a piece is a clamped curve over
 //! its own range, at the original's parameters. `from_unclamped` takes knots
 //! that are not clamped, such as uniform and periodic ones, and returns the
@@ -38,6 +40,10 @@
 //!
 //! `find_creases` finds the breaks of a curve where the two sides meet at a
 //! sharp angle, and `split_at_creases` cuts the curve there.
+//! `find_surface_creases` does the same for the `u` and `v` breaks of a
+//! surface, by the angle between the normals on the two sides; `split_at_u`
+//! and `split_at_v` cut a surface in two, and its `split_at_creases` cuts it
+//! along every crease.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -72,6 +78,7 @@ mod crease;
 mod curve;
 mod curve2;
 mod deboor;
+mod elevate;
 mod error;
 mod insert;
 mod join;
@@ -81,13 +88,18 @@ mod restrict;
 mod reverse;
 mod shared;
 mod surface;
+mod surface_split;
 mod wide;
 mod with_start;
 
 pub use angle_map::AngleMap;
-pub use crease::{Crease, CreaseError, angle_between, break_angle, find_creases};
+pub use crease::{
+    CREASE_SAMPLES_PER_SPAN, Crease, CreaseError, SurfaceCrease, SurfaceCreases, SurfaceDirection,
+    angle_between, break_angle, find_creases, find_surface_creases,
+};
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
+pub use elevate::DegreeElevation;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};
 pub use remove::KnotRemoval;

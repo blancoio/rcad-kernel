@@ -6,6 +6,7 @@
 mod angle_bound;
 mod circle;
 mod coincidence;
+mod cone;
 mod curve2;
 mod cylinder;
 mod ellipse;

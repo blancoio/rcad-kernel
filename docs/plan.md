@@ -984,7 +984,7 @@ Rules for every shape in this track:
   _Depends on: G3. Moves existing code: import tests and golden files must not
   change._
 
-- [ ] **G5. `Cone`.** _Decision._
+- [x] **G5. `Cone`.** _Decision._
   - Frame, radius at `v = 0`, and half-angle; `v` runs along the axis. One
     side of the apex only.
   - Half-angle strictly between 0 and 90°. One within the angular tolerance of
@@ -1325,7 +1325,7 @@ holds.
     (`<=` succeeds).
   _Size uncertain: the weighted case may be its own task._ _Depends on: 26._
 
-- [ ] **P4-4. Degree elevation.** _Decision._
+- [x] **P4-4. Degree elevation.** _Decision._
   - Split into Bézier pieces, raise each, then take the added knots out again.
     Each interior knot's multiplicity rises by exactly one.
   - **Decision:** this route. Rejected: a direct formula on the whole curve,
@@ -1335,7 +1335,7 @@ holds.
   - **Boundaries:** 24 to 25 succeeds; 25 to 26 is an error.
   _Depends on: 26, P4-3._
 
-- [ ] **P4-5. Creases.** _Decision._
+- [x] **P4-5. Creases.** _Decision._
   - Find the breaks of a curve where the two one-sided tangents meet at or above
     the crease angle, and split there. For a surface, the same for its `u` and
     `v` breaks.
@@ -1351,7 +1351,7 @@ holds.
   - **Boundaries:** just under the angle is smooth; at and just over it is a
     crease; 180 degrees is a crease.
   - Import repair will also use this.
-  _Depends on: 26, 27 for the surface part._
+  _Depends on: 26, 27, 28 for the surface part._
 
 - [ ] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
