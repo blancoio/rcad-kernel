@@ -614,7 +614,11 @@ Revisit: if a platform's runner time becomes a burden, drop it to a nightly sche
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
 
-## PR #TBD — 2026-12-12
+## PR #79 — 2026-12-12
+- A PR that completes a phase or track updates the README's markers in the same PR. Rejected: leaving it to the PR into `main`, which is how phase 2 reached main still marked 🚧.
+Revisit: if markers keep drifting, check them in CI against STATUS.md's milestones.
+
+## PR #81 — 2026-12-12
 
 Task 35.
 - Stable IDs travel in entity names, as `rcad:<n>`, on every entity made from a kernel entity: `VERTEX_POINT`, `EDGE_CURVE`, `ORIENTED_EDGE`, `EDGE_LOOP`/`VERTEX_LOOP`, `ADVANCED_FACE`, the shell. Geometry, bounds and the product entities stay unnamed. Rejected: empty names, which make STEP useless as persistence for anything that refers to entities by ID, since a re-import would give every entity a new one. IDs are unique across entity kinds, so the number alone is enough; the prefix keeps them apart from names a foreign tool wrote.
