@@ -51,12 +51,40 @@ format.
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
-B1 is done: a halfedge's type can hold no face, but nothing can make one yet.
-The rest is not done.
+B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
+a free halfedge, and `validate_structure()` checks the rules for one. No
+operator makes one yet (B3), and "a solid with a free edge is a fault" waits
+for B4. The rest is not done.
+
+**Status of STEP export (B2).** Until B6, `export_body` writes an open body
+loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
+unless all its faces lie on one plane or cylinder. Options: 1. leave it,
+documented on `export_body`, until B6 goes by free edges (recommended; no
+breaking change); 2. refuse an open body now with a new `ExportError` variant,
+which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
+
+### Which shell a boundary cycle is counted in
+
+**Limit.** The Euler-Poincaré check counts each free halfedge in the shell of
+its twin's face, and each cycle of free halfedges in the shell of its first
+halfedge in storage order. A cycle whose halfedges lie beside faces of two
+shells is refused as `Fault::EulerPoincare` on a shell, not with a fault that
+names the cycle. The body is invalid either way, so only the message is vague.
+
+**When it matters.** When reading why a hand-built or imported open body was
+refused.
+
+**Options**
+
+1. **Leave it.** Recommended while no operator makes free halfedges.
+2. **A fault for a cycle that crosses shells**, checked before the count. It
+   costs one more pass over the free halfedges.
+
+**Source.** PR #176 (B2 review).
 
 ### `kill_edge_vertex` on the face side of an open edge has no name of its own
 
@@ -147,19 +175,54 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 ### The curvature mismatch is a sampled maximum
 
-**Limit.** `curvature_mismatch` looks at sample points only.
+**Limit.** `curvature_mismatch` and `tangent_mismatch` look at sample points only.
 - A peak between samples is missed.
 - A path that crosses a break and comes back within 1/64 of a stretch is not cut there.
 - Breaks closer together than 1e-10 times the larger end of the domain are not told apart.
 
-**When it matters.** When a loft (P4-15) must prove G2 and not only show it.
+**When it matters.** When a loft (P4-15) must prove G2 (or G1, with `tangent_mismatch`) and not only show it.
 
 **Options**
 
 1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
 2. **A bound from Bezier pieces.** It works for splines only.
 
-**Source.** PR #134.
+**Source.** PR #134; `tangent_mismatch` has the same limit (PR #173, P4-6).
+
+### A pole or apex is left out of the angle
+
+**Limit.** `tangent_mismatch` leaves a sample with an undefined normal out of
+the angle; its gap still counts. So the angle across a pole or an apex itself is
+never measured, and if every sample is like that, `angle` is `None`, which is
+not a match.
+
+**When it matters.** Two cone halves, or a sphere's meridian from pole to pole,
+that must be shown G1 at the apex, as lofts that end in a point (P4-14) will need.
+
+**Options**
+
+1. **A limit normal from one-sided derivatives near the pole.** Recommended. It
+   needs a rule for how near, which the normal rule does not give.
+2. **Leave it to the caller,** who checks the pole by other means.
+
+**Source.** PR #173 (P4-6).
+
+### Paths that run opposite ways
+
+**Limit.** `tangent_mismatch` measures the gap at equal path parameter, so two
+paths along the same line in opposite directions show as a large gap, not as a
+reversed path.
+
+**When it matters.** Import repair, and loft joins where edges are stored in
+opposite senses.
+
+**Options**
+
+1. **Report it as it is.** Recommended: the caller reverses one path (P4-2) and
+   measures again.
+2. **Try both senses and keep the smaller gap.** It would hide a wrong topology.
+
+**Source.** PR #173 (P4-6).
 
 ### A curvature jump where breaks nearly line up
 
@@ -280,6 +343,123 @@ by `check_normal` as a failure.
 **Cost.** Small for option 1; G6 owns option 3.
 
 **Source.** PR #167, task G5.
+
+### Revolutions: a control polygon past the axis
+
+**Limit.** `revolve_spline` refuses a spline when any control point is at least
+the linear tolerance past the axis (`ProfileCrossesAxis`), though the curve
+itself may stay on one side: a control polygon reaches beyond its curve. A
+circle or a line is tested exactly, on the arc or at its ends, so a circle is
+accepted where its own spline, given to `revolve_spline`, is refused.
+
+**When it matters.** A curve that runs close to the axis, within about its own
+bulge, such as a fitted arc that nearly touches it.
+
+**Options**
+
+1. **Leave it.** Recommended: the caller can move the curve off the axis or
+   pass a circle, and a refusal is safe.
+2. **Subdivide by knot insertion until conclusive,** with a depth cap. Needs a
+   stopping rule for a curve that grazes the axis.
+
+**Cost.** Small for option 2 in `Profile::check_crossing`, plus the cap's rule.
+
+**Source.** P4-8 part 1.
+
+### Revolutions: a profile that runs along the axis
+
+**Limit.** Only the ends of a profile can collapse. A profile that runs along
+the axis between its ends, such as a spline with its middle control points on
+it, is not reported: the surface is a single line there, and
+`ConstructError::ProfileOnAxis` is for a profile wholly on the axis.
+
+**When it matters.** A spline with a stretch on the axis reaches
+`validate()`, which sees a face with a degenerate stretch.
+
+**Options**
+
+1. **Leave it to the body check.** Recommended: such a profile is not made by
+   any construction in the kernel, and `validate()` finds the result.
+2. **Report it by name** with a new error, found from the control points
+   within the linear tolerance of the axis between the ends.
+
+**Cost.** Small for option 2: a scan of the radii already found in `Profile::new`.
+
+**Source.** P4-8 part 2.
+
+### A closed path's frames do not close
+
+**Limit.** The rotation-minimising frames of a closed path come back to the start
+turned about the tangent by the holonomy angle, so a sweep of a closed path has a
+twist gap at the join.
+
+**When it matters.** Sweeping a profile along a closed path (a ring or a loop of
+pipe), when the end section must meet the first.
+
+**Options**
+
+1. **Spread the closing angle linearly over arc length.** Recommended: the
+   frames stay close to rotation-minimising and meet at the join.
+2. Leave it to the caller, who turns the end section.
+
+**Source.** P4-16.
+
+### Frenet and fixed-direction frames are checked only where asked
+
+**Limit.** `PathFrames::new` does not scan the path for an inflection (Frenet) or
+a tangent along the fixed direction. `frame_at` refuses at the parameter asked.
+A sweep that samples between its sections does not see one.
+
+**When it matters.** A Frenet sweep over a path with an inflection between
+sections; a fixed-direction sweep whose path turns through the direction.
+
+**Options**
+
+1. **Check at every section the sweep uses, and between them with a stated rule.**
+   Recommended; the sweep task (P4-17) owns the sampling.
+2. A whole-path scan at construction. It has no complete rule: a zero of
+   curvature between probes is missed.
+
+**Source.** P4-16.
+
+### Rounding-level kinks need a larger crease angle
+
+**Limit.** `PathFrames::new` refuses a break whose tangents meet at
+`tol.angular()` or more. A path from stored control points can have kinks near
+rounding size (see P4-5), and there is no parameter to allow a larger angle.
+
+**When it matters.** Paths read from files or made by joins far from the origin.
+
+**Options**
+
+1. **A crease angle in `PathFrames::new`, defaulting to `tol.angular()`.**
+   Recommended; this changes the signature, so it needs the owner's word.
+2. The caller fixes the path first.
+
+**Source.** P4-16.
+
+### The step estimate looks at two points of each step
+
+**Limit.** The rotation-minimising sampling judges a step by comparing one
+double-reflection step with two, through the step's midpoint and through a point
+0.382 of the way along it. Twist that lies entirely away from both points, or
+that comes back to the same tangent and chord at both, is not seen, and the step
+is accepted. A helix whose steps hold whole turns is caught by the second point;
+a path built to defeat both points is not.
+
+**When it matters.** A path whose twist is concentrated in short stretches much
+narrower than a quarter of a smooth piece, such as an analytic path with a sharp
+local feature. A NURBS piece of low degree cannot turn far enough between the
+points to hide it.
+
+**Options**
+
+1. **Bound the tangent's turning over a step from the curve's control points (the
+   hodograph's), and halve while it is above a fixed angle.** Recommended for
+   NURBS paths: the bound is complete. Analytic paths would need their own.
+2. More probes per step: cheaper, but still a finite set that a path can defeat.
+
+**Source.** P4-16.
 
 ## Numerics
 
@@ -1212,6 +1392,111 @@ instead of reversing back.
 
 **Source.** PR 161, from the pre-freeze stress run.
 
+### Reversing a curve with many knots drifts its parameters
+
+**Limit.** `reversed()` gives each interior knot `k` the value `fl(fl(a + b) - k)`,
+and each such step rounds. Measured against the exact reversed knots, the
+parameters of a curve with about 500 knots were off by up to about 1206 ulps
+(degree 1, weights 0.2 to 5; the median was about 145), and a curve with 256
+knots by about 240. With 64 knots or fewer the error stayed small. The
+curve is the same curve to rounding at every parameter; what drifts is where
+its knots sit.
+
+**When it matters.** In a long chain of reverses and joins, as a loft or a
+sweep over many sections may make, where the drift of each step can add to the
+next and knots packed closely can collide (see the entry above).
+
+**Options**
+
+1. **Compute the reversed knots relative to the domain ends, in compensated
+   arithmetic.** Recommended. `b - (k - a)` for a knot in the lower half and
+   `a + (b - k)` in the upper, with the sum of the pair kept exact by a
+   two-sum, so the error no longer grows with the number of knots. It changes
+   the formula recorded for P4-2 and can move knots by an ulp.
+2. **Accept and document it.** The error is far under the linear tolerance for
+   any length of curve in use.
+
+**Source.** This session's measurement of reversed curves of 1 to 500 knots at
+degrees 1 to 25 (task P4-2).
+
+### Long chains of knot operations lose digits at a high degree
+
+**Limit.** In a chain of 64 operations that repeats insert, split, join,
+reverse and the removal of a knot's `p` copies, the curve drifted by up to
+about 3e9 ulps of its size at degree 25, 7.6e4 at degree 16 and 1.8e3 at
+degree 12. At degree 8 or less it stayed under about 1.2e3 ulps. The
+measurement did not separate the steps, so how much comes from the removals
+and how much from the reversals (see "Reversing a curve with many knots drifts
+its parameters") is not known. The bound `remove_knot` returned stayed honest: it was above
+the true change in every measured run.
+
+**When it matters.** For P4-10, compatible sections, which raises curves to a
+common degree: `elevate_degree` takes each added knot out again, so it meets
+this at high degree (see "Degree elevation loses digits at a high degree").
+The bound still tells a caller the result is poor, but a wide bound is of no
+use to a loft.
+
+**Options**
+
+1. **Cap the degree P4-10 elevates to**, and record the cap in decisions.md.
+   Recommended while no task needs a higher degree.
+2. **Use a better-conditioned removal formulation**, for example one that
+   solves for the removed control points from the nearer side of the knot, so
+   that the large cancelling terms do not appear.
+
+**Source.** A measurement of chains of knot operations at degrees 1 to 25,
+made during the freeze before the release of PRs #158 to #168 (tasks P4-3 and
+P4-4).
+
+## Construct
+
+### A profile that crosses itself, or a hole outside the outer loop
+
+**Limit.** `Profile::new` checks that each loop closes and that its curves lie
+in one plane. It does not check that a loop avoids crossing itself, that the
+holes avoid the outer loop and each other, or that each hole lies inside the
+outer loop. Such a profile is accepted, and its signed area, orientation and
+every later step that relies on a simple region are then wrong.
+
+**When it matters.** As soon as a profile comes from imported or sketched
+curves, rather than from a caller who built them to be simple.
+
+**Options**
+
+1. **A pairwise intersection test on the p-curves.** Recommended. It needs curve
+   against curve intersection in 2D, which no task provides yet (plan.md's
+   self-crossing check waits for phase 5's intersection code), and a
+   point-in-loop test for each hole, as P5-18 does for faces; it costs a pass
+   over every pair of edges.
+2. **Leave it to the caller.** Cheapest; a bad profile is found only when a
+   boolean fails.
+
+**Source.** P4-9, in this PR (the plan says it is not checked).
+
+### Planarity is tested at control points
+
+**Limit.** Each control point must be strictly under a tenth of the linear
+tolerance from the plane. The control points bound the curve, so every point of
+it is, but the converse fails: a circle tilted a little off the plane has its own
+points within the limit while a control point at a corner, up to `sqrt(2)` times
+as far out, is not. A spline's control points can be further out than the
+spline, so a spline that stays within the limit can be refused.
+
+**When it matters.** For imported flat faces whose arcs are slightly tilted, or
+splines with control points out of the plane that cancel.
+
+**Options**
+
+1. **Keep it.** Recommended: it is the rule `from_circle_on_plane` uses, it is
+   cheap, and it never accepts a curve that is too far out.
+2. **The exact maximum of an arc's height, and sampling for splines.** Accepts
+   more, but a second rule beside P4-1's, and sampling has no bound between
+   samples.
+3. **Raise `PLANARITY_FRACTION`.** One constant in `crates/construct/src/profile.rs`,
+   if real faces are refused.
+
+**Source.** P4-9, in this PR.
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
@@ -1253,3 +1538,46 @@ complete report.
 its own.
 
 **Source.** PR 164.
+
+### Joined reports cannot merge what the first step made
+
+**Limit.** `Report::join` fails with `JoinError::MergedFromMade` when the
+second step merges an entity that the first step made, because it cannot know
+the role of the merged one.
+
+**When it matters.** When an operation made of several steps merges its own
+new faces at the end, for example two caps on one plane.
+
+**Options**
+
+1. **The second step says `Made`**, with a role, and marks the sources
+   removed. Recommended; it works today.
+2. **A function passed to `join`** that picks the role from those of the
+   sources.
+
+**Cost.** Option 1 is nothing here. Option 2 is one more argument, and a rule
+for a merge of a made entity with one of an operand.
+
+**Source.** PR #171.
+
+### Joining reports takes time cubic in the worst case
+
+**Limit.** `Report::join` copies, for each entity the second step made, the
+sources and request indices of every made entity it names. With `n` made
+entities in each step, each naming all `n` of the other step and `n` request
+indices, that is `n^3` work: about half a second at `n = 400` in release.
+
+**When it matters.** Only for a step that makes hundreds of entities, each
+from hundreds of others. Real operations name a few sources and a few request
+indices per entity, which makes the join close to linear.
+
+**Options**
+
+1. **Leave it** until a profile shows the join. Recommended.
+2. **Work out each first-step entity's sources and request indices once** per
+   join and share them, which makes the copy the only cost left.
+
+**Cost.** Option 2 is a cache inside `join` in `crates/kernel/src/join.rs`,
+with no change to the API.
+
+**Source.** PR #171.

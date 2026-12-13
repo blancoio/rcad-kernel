@@ -1014,6 +1014,8 @@ Task B1.
 - `from_record` builds each halfedge `OnFace` with a stand-in loop, not `Free`, so a bad p-curve is still reported before an unknown ID.
 - Prior art: Parasolid attaches SP-curves to fins (PR #8); nothing else was consulted.
 
+Edit (2026-12-13): B2 keeps the one private `HalfEdgeSide` in memory. Only the record has two `Option`s, because the JSON of a halfedge on a face had to stay the same, and loading checks that they agree. `from_record` now builds a free halfedge `Free`, with no stand-in loop, and checks the side before it builds the p-curve. `record()` no longer refuses a free halfedge.
+
 ## PR #121 — 2026-12-13
 
 Task 27, partials, normal and `Surface` for surfaces.
@@ -1332,6 +1334,12 @@ P4-5 part 3, cutting surfaces at creases.
 Edit (2026-12-13): `split_at_u` and `split_at_v` use task 28's `insert_knot_u` and `insert_knot_v`; with the owner's OK, P4-5's dependency line in plan.md now names 28.
 Revisit: a partial crease cutting its whole line, when trimmed or non-rectangular faces exist; `split_at_creases` in `crates/nurbs/src/crease.rs` would cut only the covered range, which changes its return type and its callers. The `out[i][j]` grid is cheap to reverse: a flat list is a wrapper over it.
 
+## PR #160 — 2026-12-13
+
+SS-1, a crease sample that rounds to the end of its span.
+- An inner sample that rounds to the end of a span a few ulps long is read from inside the span (`Side::Before`), as the last sample is. Rejected: skipping the sample, which would lose the crease on a span that short; and reading it `Side::After`, which reads the next span and so compares the wrong two normals.
+  Revisit: if a span's samples need a rule for ulp-wide spans beyond this; change the `inside` choice in `find_surface_creases` in crates/nurbs/src/crease.rs. Cheap to reverse: one condition and its test.
+
 ## PR #161 — 2026-12-13
 
 A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
@@ -1386,3 +1394,150 @@ Task G5, part 2, `Surface for Cone`.
   Revisit: if a face size becomes available to `normal`; replace the stored tolerance in `Cone` (crates/geometry/src/cone.rs) and change the trait for every shape, which is expensive.
 - The bounding box finds its extremes itself, one rim at a time. Rejected: G3's `arc_bounding_box` (crates/geometry/src/circle.rs), which takes one positive radius and cannot hold a rim of radius zero at the apex or slightly negative past it; a `Circle` per rim, for the same reason.
   Revisit: when G6 and G7 need the same for the sphere and torus; let `arc_bounding_box` take a signed radius and call it once per rim from `Cone::bounding_box`. Cheap to reverse; one method. Listed in docs/enhancements.md.
+
+## PR #168 — 2026-12-13
+
+Task G5, part 3, records and STEP.
+- A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
+- STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
+  Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #171 — 2026-12-13
+
+Task P6-1, second half.
+- `join` checks both reports before it joins them. Rejected: joining unchecked, which can turn two wrong reports into one that passes, and lets a forgotten entity pass as removed.
+- `join` refuses to merge an entity that the first step made. Rejected: picking a role for the merged entity, which is a guess. The operation says `Made` with a role instead.
+- A part of a merged entity, or a merge of parts, is `Merged` from the whole operand entities. Rejected: a list of parents on `Piece`, which would say the same as `Merged`; and refusing to join such steps, when every operation must return one report.
+- `join` takes no request length and no inventories, so the caller checks the answer. Rejected: `usize::MAX` as a stand-in for the length, which would refuse that index; and inventories as arguments, which would repeat the check that the caller makes anyway.
+- If the second step cuts a body with a tool that the first one made, the caller adds that body to the first report as `Kept`. Rejected: letting `join` take unknown entities of the second report as operands, which hides a mistake.
+  Revisit: if operations often end by merging faces they made themselves; add an optional role-picking function to `Report::join` in `crates/kernel/src/join.rs` (cheap to add, existing callers keep working because it is a new function or argument at one call site).
+- The operands of a join are the entities the first report gives a fate. One named only as a source of a `Made` entry fails as `First(UnknownSource)`. Rejected: adding the sources to the operands, which would let a first report that forgot that entity's fate through.
+- Joining copies the sources and request indices of each made entity it names, which is cubic in the worst case. Rejected for now: a per-join cache, since real operations name few sources. See docs/enhancements.md.
+
+## PR #173 — 2026-12-13
+
+P4-6 `tangent_mismatch`.
+- The gap is taken at equal path parameter; rejected nearest point, which needs phase 5's search and hides paths that disagree.
+- A gap is measured, never an error; rejected task 29's `BoundaryGap` below the tolerance, which would make the figure useless where it is wanted (patches moved apart).
+- A sample with an undefined normal is left out of the angle only and counted in `skipped`; its gap counts. Rejected: leaving it out of both, which hides a gap at a pole or apex. plan.md says only "left out and counted", so this is our reading of it.
+- A path with no direction is compared, not skipped as in task 29; the angle does not use the path's direction.
+- Normal sense comes from the interior sides, b flipped when `a.interior == b.interior`; rejected flipping when the dot product is negative, which calls a fold smooth.
+- The angle is `atan2(|n_a x n_b|, n_a . n_b)` on unit normals; rejected `acos`, which gives 0 for 1e-11 and loses accuracy near pi.
+- The sampler of task 29 is shared (`pub(crate)`, derivative order an argument: 1 here, 2 for task 29); rejected copying it, and asking for order 2, which fails where only a second derivative overflows.
+- One function returns both numbers; rejected two functions, which would sample twice and could disagree.
+Revisit (undefined normals): if a consumer needs `compared` to mean the same for the gap and the angle; change `tangent_mismatch` in crates/geometry/src/tangent_mismatch.rs to count gap samples apart, and the tests that check `compared + skipped`. Cheap.
+Revisit (names): `tangent_mismatch` and `TangentMismatch` are provisional until the owner confirms them; renaming touches lib.rs, the module, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+
+## PR #174 — 2026-12-13
+
+B2, records. Decision named by the plan: how the record holds a halfedge's side.
+- A halfedge record has two `Option` fields, `parent_loop` and `pcurve`, and loading checks that they agree. Rejected: a record enum `side: Side { OnFace {..}, Free }`, which changes the JSON of every halfedge on a face; the plan asks for the fields to be left out when absent.
+  Revisit: when the JSON format gets a version; change `HalfEdgeRecord` to the enum in `topology/src/record.rs` and read the old shape too. Breaking again for code that reads the record fields.
+- A missing key loads as `None` (`serde(default)`), so a halfedge with both keys missing is free. Rejected: requiring an explicit `null`, which changes no saved file and only moves the error. A halfedge wrongly left free fails `validate_structure()` (its loop no longer closes). Cheap to reverse: it is the serde attribute.
+- Two load errors, `LoopWithoutPcurve` and `PcurveWithoutLoop`. Rejected: one mismatch variant, which does not say which field is missing; a `TopologyError`, since the record is wrong, not the body.
+- `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
+- `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
+  Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
+
+## PR #175 — 2026-12-13
+
+P4-6, spline tests for `tangent_mismatch`. The spline sphere halves are exact rational quadratic patches, so the oracle is the closed-form sphere, not a fit; rejected fitted patches, whose own error would set the bound. Agreement with `find_surface_creases` uses a surface against itself across its creased knot line, so both measures see the same two one-sided normals.
+
+
+## PR #176 — 2026-12-13
+
+B2, rules.
+- Three new `Fault`s, one per rule: `BoundaryNotClosed`, `WireEdge`, `PinchedBoundary`. Rejected: `LoopNotClosed` (a free halfedge is in no loop; B1 used it as a stand-in), `TwinNotReciprocal` for a wire (the twins are reciprocal), `NonManifoldVertex` for a pinch (true, but it does not name the free halfedges).
+- Closure is checked locally: `next` is free and `next.prev` is the halfedge. Rejected: walking each cycle, which needs a visited set to stop on a lasso. The local rule makes `next` a permutation of the free halfedges, so every cycle closes.
+- `B` is counted per shell: a free halfedge in the shell of its twin's face, a cycle in the shell of its first halfedge. Rejected: one count for the body, which lets a boundary in one shell hide an error in another. A cycle beside two shells is refused as `EulerPoincare`, not by name (docs/enhancements.md).
+- A wire is refused (`WireEdge`), not read as a lone edge. design.md has no wires.
+  Revisit: if wires are wanted; they need their own type, and the rule in `check_edges` in `topology/src/validate.rs` goes.
+- `PinchedBoundary` is its own check, before `check_fans`. Rejected: leaving it to the fan check, which passes a pinch whose cycles link across the vertex.
+- No rule on whether `Vertex::outgoing` or `Edge::halfedge` refers to a free halfedge. Rejected: preferring a free one, so that boundary vertices are quick to find, which every operator would have to keep up with nothing needing it yet.
+  Revisit: when B3 or B4 needs to find boundary vertices fast; add the preference in the operators. Cheap: no record changes.
+- No rule about geometry: where a free halfedge lies, or what a cycle bounds. Left to `validate()` (B4).
+
+## PR #181 — 2026-12-13
+
+P4-16 part 1, pointwise frames and the double-reflection step.
+- A frame along a path has `z` along the unit tangent and `x` along the rule's normal (Frenet N, the fixed direction made square to the tangent, the carried normal), so a profile lies in the frame's `xy` plane as an extrusion's profile lies across its direction. Rejected: `x` along the tangent.
+Revisit: if P4-17 or a caller wants the fixed direction as `y`; a swap of axes in `crates/construct/src/frames.rs`, cheap before P4-17 lands, breaking after.
+- New `FrameError`. Rejected: new variants on `ConstructError`, which every match on an extrusion's error would then have to handle.
+- Frenet's curvature vanishes when `|C''perp| L^2 / 2 <= tol.linear()` (L the domain length): the same form and side as the vanishing rule of `Curve::tangent_from`. Rejected: a curvature threshold in 1/mm, which is not scale-free.
+- The double-reflection step is implemented from Wang, Juttler, Zheng and Liu (2008), "Computation of rotation minimizing frames", ACM TOG 27(1), not from any implementation of it.
+
+## PR #182 — 2026-12-13
+
+P4-16 part 2, frames along a path and the sampling rule.
+- Sampling: per smooth piece, 4 equal steps, each halved while one double-reflection step differs by more than 1e-12 rad (`STEP_ERROR`) from two steps through the midpoint, or from two steps through the point `(3 - sqrt 5) / 2` of the way along; or until the chord is within the linear tolerance; at most 2^18 steps. Measured on a two-turn helix against the closed form (angle from Frenet N towards B is phi0 - tau s, tau = c/(a^2+c^2)): uniform steps have error per step ~ kappa^2 tau^3 ds^5/720 and halving divides the total by 16 (a = c = 1: 64 steps 4.6e-6, 128 2.9e-7, 256 1.8e-8); the rule gives 7.0e-11 rad in 1024 steps (a = c = 1), 4.6e-11 in 512 (c = 0.2), 2.3e-10 in 512 (c = 5), 1.0e-11 in 256 (a = 0.01, c = 1), the same far from the origin; 8 turns 2.8e-10 in 4096, 16 turns 5.6e-10 in 8192.
+  Rejected: the midpoint probe alone (the rule as first specified). On a helix whose steps and half steps hold whole turns, the tangents and chords at both ends and the midpoint match, the estimate reads 0, and 8 turns were taken in 4 steps with 2.9 rad of error. Rejected: a four-way split as the second probe, which 16 turns defeat the same way, and a bound on the angle between the end tangents, which reads 0 there too. Rejected (plan): samples that follow the sweep's refinement, which would move earlier sections. Rejected: a fixed count per piece or per span, with no error control. Rejected: a count from the tangent's turning alone; the error goes as kappa^2 tau^3, so a steep helix at the same turning per step is 100-1000x worse. Rejected: `STEP_ERROR` = `tol.angular()`, which would make frames move with the tolerance.
+Revisit: a path whose twist hides from both probes (enhancements.md), a sweep needing better than ~1e-10 rad per helix turn, or cost from many samples; change `STEP_ERROR`, the probes or add a control-point bound on turning in `accept_step` of `crates/construct/src/path_frames.rs`. Cheap in code, but every rotation-minimising frame changes bits.
+- The samples depend on the tolerance as well as the path (the chord rule, and the tangent's own vanishing rule). The plan says "the path alone"; a fixed tolerance per sweep keeps it repeatable bit for bit.
+- Frenet and fixed direction are pointwise, refused where asked. Rejected: a whole-path scan at construction, which has no complete rule (a zero of curvature between probes is missed).
+Revisit: a sweep that must know before sampling; a check in P4-17's sampling, not here.
+- Creases: the lowest break that is a crease, or whose angle cannot be found, decides the error; breaks above it are not looked at. The crease angle is `tol.angular()`, `>=` a crease, 180 degrees included. Rejected: a caller-given angle, pending the owner (enhancements.md).
+
+## PR #183 — 2026-12-13
+
+P4-9 part 1, planar profiles: plane, creases, planarity limit and p-curves.
+- Decision: a control point may be out of the plane by strictly under a tenth of the linear tolerance (`PLANARITY_FRACTION = 0.1`, `distance < limit`; equal is refused). Rejected: the whole linear tolerance, which leaves nothing for the p-curve, extrusion and booleans, each of which adds error while the edge must still end within tolerance.
+Revisit: if imported flat faces are refused; change the constant in crates/construct/src/profile.rs and its boundary tests in crates/construct/tests/profile_limits.rs. Cheap to reverse.
+- The plane is Newell's vector of the outer loop's control polygon, the origin the mean of its vertices; holes are checked against it but do not steer it. Rejected: least squares (needs an eigen solver), minimax (a search), three chosen points (depends on which).
+- The normal's sign is canonical: its component of largest magnitude is positive. Rejected: the sign from the outer loop's winding, under which a clockwise outer loop could never be reversed.
+- Planarity is tested at control points (a circle through `from_circle`'s), on the pieces after the crease split. Rejected: the exact maximum of an arc's height (a second rule beside P4-1's) and sampling (no bound between samples). Conservative, by up to `sqrt(2)` for a tilted arc; logged in enhancements.md.
+- "Joins the ends" is read as a check: each curve's end strictly within the linear tolerance of the next one's start, curves left as given. Rejected: snapping ends (impossible for lines and circles) and merging smooth neighbours (P4-12's job, and recognition).
+- The crease angle is an argument of `Profile::new`, as design.md lets the caller give a larger one. Rejected: always `tolerance.angular()`.
+Revisit (names): `Profile`, `ProfileCurve`, `ProfileEdge`, `ProfileLoop`, `LoopIndex`, `PLANARITY_FRACTION` and the new `ConstructError` variants are provisional until the owner confirms them; renaming touches profile.rs, error.rs, lib.rs, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+
+## PR #184 — 2026-12-13
+
+P4-8 part 1, surfaces of revolution: the types and `revolve_spline`.
+- The parameter round the axis is the turn spline's own, P4-1's `AngleMap`: `u_knots` and the circle weights are those of `NurbsCurve::from_circle` for a circle over `[0, angle]`, bit for bit. Rejected: the angle, which no rational surface can follow; keeping it would mean fitting, and the circles would no longer match P4-1's spline circles on neighbouring faces. A `Cylinder` keeps the angle, because its type defines it.
+Revisit: no; the surface would have to be fitted, and every face that shares a circle with it would change.
+- `u` goes round the axis and `v` along the profile, for every kind. Rejected: the profile in `u` as in extrusion, which disagrees with `Cylinder` (`u` = angle) on the same body.
+Revisit: if extrusion changes its order; swap the two in `spline_core` (crates/construct/src/revolve.rs) and in `RevolutionMap::apply`. Cheap until P4-24 relies on it.
+- A separate `RevolvedSurface` enum. Rejected: reusing `ExtrudedSurface`, which will never hold `Cone`, `Sphere` or `Torus` (P4-27).
+Revisit: cheap; the enum gains variants with P4-27.
+- `RevolutionMap::apply` is fallible, with `Geometry(ParameterOutOfDomain)` for an angle outside `[0, turn]`. Rejected: the affine `ParameterMap`, which cannot hold the polar plane map or the turn spline's parameter.
+Revisit: no.
+- Rows are built as `Q_ij = foot_j + cx_i a_j + cy_i (z x a_j)` from each control point's foot and radial vector, with row 0 copied bit for bit from the profile. Rejected: projecting the control points into the profile plane, which moves the `u = 0` row off the profile, so an offset under the tolerance would not be revolved as given.
+Revisit: if a caller needs an exactly planar net; project in `spline_core` and drop the bit-for-bit row.
+- A side is collapsed when its end is less than the linear tolerance from the axis (`<`, as `Tolerance::is_zero`). The net is not snapped onto the axis, and the 100x guard band is left to the body operations that make edges (P4-24, P4-26). Rejected: refusing ends between 1x and 100x here, which would refuse sheets the caller may trim; and snapping, which would move the `u = 0` row.
+Revisit: if the body operations cannot cope with an unsnapped row; snap in `spline_core`.
+- The crossing test on a spline is on its control points: any at or below minus the linear tolerance (`<=`) crosses. Rejected: subdividing until conclusive, which needs a stopping rule. Logged in enhancements.md.
+Revisit: if a caller meets a refused curve that does not cross; knot insertion with a depth cap in `Profile::check_crossing`.
+- The angle is positive and the axis is signed; a clockwise turn is a turn about the reversed axis, and `TAU` is accepted. Rejected: a signed angle, as P4-7 rejected a signed length.
+Revisit: if callers want a signed angle; accept a negative one in `check_angle` and reverse the axis there. Cheap until P4-24 relies on it.
+- A turn shorter than the linear tolerance at unit radius still builds its spline: the turn circle is doubled in size until `Circle::new` accepts it, and its control points are divided by the same power of two, which is exact. Rejected: refusing it, since the sweep test is on `r_max * angle`, which a far profile passes.
+Revisit: cheap; if `nurbs` gains a turn spline that needs no circle, build it in `Turn::new` and drop the doubling.
+- A net control point whose distance from its foot on the axis is more than an `f64` holds is refused with `Nurbs(Overflow)`, though its coordinates fit (a corner of a quarter turn lies `sqrt(2)` radii out). This is stricter than `NurbsCurve::from_circle`, which refuses only a coordinate that does not fit. Rejected: accepting it, since nothing could take its radius.
+Revisit: if a caller needs profiles within a factor `sqrt(2)` of the limit; drop the check in `spline_core`. Cheap.
+
+## PR #185 — 2026-12-13
+
+P4-8 part 2, `revolve_line` and `revolve_circle`.
+- A line within the angular tolerance of perpendicular to the axis gives a `Plane` (`<`), as one within it of parallel gives a `Cylinder`, with `deviation`. Parallel is tested first. Rejected: exact perpendicular only, which would turn a line off by 1e-12 rad into a cone with an apex a kilometre away.
+Revisit: no; the `Plane` is exact in model space and `deviation` says how far off.
+- The `Plane` has the start's foot as origin and `x` towards the farther end, and its domain is the swept sector's bounding box widened by the linear tolerance on each side. Rejected: the box itself, since a p-curve on its rim would round out of the domain (import widens for the same reason); and the box of the whole disc, which would be far larger than the face.
+Revisit: if the body operations want the plane to be exactly the box; drop the widening in `plane` (crates/construct/src/revolve.rs). Cheap.
+- A `Cylinder` keeps the axis as `z`, never flipped, with `v` from 0 to `(d . z) L`, negative for a line against the axis. Rejected: flipping the frame for a line against the axis, which would reverse the angle (the same as PR #153).
+Revisit: if P4-24 wants `v` to run with the line; flip the frame in `cylinder` and negate `u` in `RevolutionMap::apply`. Cheap until P4-24 relies on it.
+- A line is tested for crossing at its two ends, exactly, and a circle on the arc: at its ends and where its radial direction is away from the profile's side. Rejected: the control points of a circle's spline for the circle, since a corner reaches `1/cos(half arc)` times as far and would refuse an arc that clears the axis; the spline function keeps its test on control points (enhancements.md).
+Revisit: no; both tests are exact.
+- `revolve_circle` gives the spline surface of the circle's own spline and its map takes the circle's angle, through `AngleMap::from_circle`, to `v`, so `apply` refuses a `t` off the arc with `Geometry(ParameterOutOfDomain)`, where the other kinds pass `t` through. Rejected: giving `v` as the angle, which no rational surface can follow. A `Sphere` and a `Torus` are P4-27.
+Revisit: with P4-27; `revolve_circle` returns those types for a centre on the axis.
+- A profile with a control point further from the axis's origin than an `f64` holds is refused with `Nurbs(Overflow)`, though its coordinates fit (a corner of a circle of radius 1.5e308 is 2.1e308 from its centre). Rejected: accepting it, as `Line::between` rejected a length that does not fit.
+Revisit: if a caller needs profiles within a factor `sqrt(2)` of the limit; drop the check in `Radial::new`. Cheap.
+- The sweep is the cone's from `NurbsCurve::from_line`, so its `v` is the line's parameter and a line whose domain ends past `MAX_KNOT` is refused with `Nurbs(KnotOutOfRange)`, after the checks on the profile. Rejected: clamping the domain, which would change the line's parameter.
+Revisit: if a caller needs lines with parameters past `MAX_KNOT`; shift the domain in `cone`, and the map with it.
+
+## PR #187 — 2026-12-13
+
+Task G7 part 1, `Torus::new`. A torus is refused by one rule on the smallest distance from the axis over the `v` domain used, `R + r cos v <= linear`, as `GeometryError::TorusReachesAxis { distance }`, signed so G10 can tell touching from crossing. Rejected: refusing every `r >= R` (refuses pins and rounded shaft ends, which stay on the outer part); a rule on the radii plus an "outer part" flag (two checks, and "outer" is undefined for a shifted domain); a spline there (loses an exact surface); `ExtentBelowTolerance` (wrong cause); reusing `PastApex` (each shape names its own refusal, PR #166).
+Revisit: if P4-27 needs a spindle or horn torus; add a separate shape or a spline (docs/enhancements.md, "A torus touching its axis") rather than loosen this rule in crates/geometry/src/torus.rs. Loosening it is cheap in code but makes `normal` fallible.
+
+The axis rule is `<=`: a distance exactly at the tolerance is refused, since the normal rule of task 21 (PR #64) reduces to `rho <= linear` for a torus. Rejected: the extent rule's `<`, which accepts a circle with no normal. `R` below the linear tolerance is `ExtentBelowTolerance` and exactly at it is accepted. Rejected: accepting `R = 0` as a second spelling of the sphere (G6). design.md's "strictly less" is read as refined by the plan's tolerance, not contradicted.
+Revisit: if the owner wants `R = linear` refused too; one comparison in `Torus::new`, cheap now, costly once tori are stored.
+
+`Torus::axis_distance(v)` is public, with its rounding order stated, so tests, G10 and P4-27 name the quantity the rule uses. Rejected: private, where each caller re-derives it. The name is provisional (owner question).
+Revisit: if the owner prefers another name or private; a rename in torus.rs and its tests, cheap before release.

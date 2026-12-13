@@ -9,7 +9,7 @@
 ![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange.svg)
 ![Status: experimental](https://img.shields.io/badge/status-experimental-red.svg)
 
-[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
+[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
 
 </div>
 
@@ -48,7 +48,7 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP. Done so far: free halfedges in the types, the change report in the `kernel` crate, test bodies and the cone | Shared tracks |
+| 🚧 | Open surfaces, a tolerance per entity, spheres and tori, splines in STEP. Done so far: free halfedges in the types, records and structure check, the change report in the `kernel` crate with a join of two steps, test bodies and the cone | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
 | 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
@@ -56,7 +56,10 @@ parametric feature history, then speed.
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
 progress lands on `gpullela/dev` first; its
 [STATUS.md](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md)
-is the live view.
+is the live view, with every task of phase 4 and the shared tracks marked done,
+ready or waiting in its
+[Progress](https://github.com/blancoio/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress)
+section.
 
 ## A first body
 
@@ -183,7 +186,7 @@ joins two crates, a direct one is left out.
 | Crate | Holds |
 |---|---|
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
-| [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves. Curvature at a point, and the mismatch along a shared boundary |
+| [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves. Curvature at a point, and the gap, normal angle and curvature mismatch along a shared boundary |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve, spline curves included |
 | [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation, derivatives and knot insertion. Splitting, reversing, joining and restarting of curves, knot removal within a bound, and finding and cutting curves and surfaces at their creases. Splitting a surface at a `u` or `v`. The curves of a surface at constant `u` or `v`. Lines and circles as splines, with the map to the circle's angle |
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts. Surfaces from a grid of points, on given knots or to a tolerance |
@@ -192,7 +195,7 @@ joins two crates, a direct one is left out.
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
-| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, and its checker |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, with its checker and a join of two steps |
 
 Every crate sets `publish = false`; none is released. Planned crates: `intersect`, `blend`, `history`, `tessellate` and `mesh-files`.
 
