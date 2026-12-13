@@ -698,7 +698,7 @@ Task 22.
 - Each check has a `*_fault` form returning the first fault, and the panicking form calls it. Rejected: `#[should_panic]` or `catch_unwind` for testing the checks, which the repository's rules forbid or which would hide an unrelated panic.
   Revisit: if the fault strings are wanted as a structured type, so tests can match on the kind of fault.
 
-## PR #TBD — 2026-12-12
+## PR #87 — 2026-12-12
 
 Task 30, the `fit` crate: tolerance, parameters, solver and checks. Written from Lee (1989), Golub and Van Loan, Lawson and Hanson, and de Boor; no other kernel's code was read.
 - `fit` depends on `geometry` and `nurbs` only, as design.md's crate layout has it. Rejected: the solver as a module of `nurbs`, which design.md keeps out of the evaluation core.
