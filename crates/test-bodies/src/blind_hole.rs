@@ -138,6 +138,7 @@ pub fn block_with_blind_hole(
     };
     body.make_edge_face(at_floor, at_floor, floor_rim, Some(floor_face))?;
     let wall = body.halfedges().get(on_wall)?.parent_loop();
+    let wall = wall.ok_or(topology::TopologyError::FreeHalfEdge)?;
     body.set_face_sense(body.loops().get(wall)?.face(), false)?;
 
     let block = block.facts();

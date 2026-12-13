@@ -124,7 +124,12 @@ fn twin(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<HalfEdge> {
 }
 
 fn face_of(body: &Body, halfedge: Handle<HalfEdge>) -> Handle<Face> {
-    let bound = body.halfedges().get(halfedge).unwrap().parent_loop();
+    let bound = body
+        .halfedges()
+        .get(halfedge)
+        .unwrap()
+        .parent_loop()
+        .unwrap();
     body.loops().get(bound).unwrap().face()
 }
 

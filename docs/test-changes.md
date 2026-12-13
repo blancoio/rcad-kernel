@@ -228,3 +228,37 @@ The bug went unnoticed because the one test surface with breaks, `Extrusion` in
 `crates/shape-checks/tests/splines.rs`, ignored its `v` side. It now refuses a side
 that leaves the domain in either parameter, as the trait requires, and fails with
 the old check. No assertion changed.
+
+## A halfedge may have no face (B1) — 2026-12-13
+
+`HalfEdge::parent_loop()` and `pcurve()` now return `Option`, and the loop and
+p-curve are one private field, `side`. Every edit below only follows that. No
+case, expected value or assertion was removed or weakened.
+
+**A. `.unwrap()` added.** Every halfedge in these bodies is on a face, so a
+`None` would fail the test. `topology/tests/box.rs` (`pcurve()`),
+`topology/tests/cylinder.rs` (`pcurve()` five times, `parent_loop()` once),
+`topology/tests/winding.rs` (`parent_loop()`), `topology/tests/euler.rs` (two
+`pcurve()`, one `parent_loop()`), `step/tests/export.rs` (`parent_loop()`),
+`step/tests/import.rs`, `import_holes.rs` and `import_seam.rs` (`parent_loop()`
+and `pcurve()`), `test-bodies/tests/measure/mod.rs` (`parent_loop()` once,
+`pcurve()` four times), and the inline tests in `topology/src/body.rs` (three reads),
+`euler.rs` (one read) and `validate.rs` (three reads). rustfmt reflowed
+some of the lines.
+
+**B. Compared as an `Option`.** `topology/tests/euler.rs` now asserts
+`parent == Some(bound)` where it compared the handle, and compares
+`Some(loop_of(..))` with `h.parent_loop()`; `body.rs` compares with
+`Some(outer)`. Same checks, no weaker.
+
+**C. Same text, new output.** Two strings in `topology/tests/euler.rs` print
+`parent_loop()` with `{:?}`, so they now show `Some(..)`. They are compared only
+with each other. The inline `state()` in `euler.rs` does the same.
+
+**D. Inline tests that used the private fields.** The two `HalfEdge` literals in
+`topology/src/body.rs` use `side: HalfEdgeSide::OnFace { .. }`. Four writes in
+`validate.rs` use `set_loop(..).unwrap()`.
+
+**E. Code that tests are built on.** `topology/examples/shared/bodies.rs` takes
+`parent_loop()` with `.ok_or("the back of the sheet has no face")?`, and
+`test-bodies/src/blind_hole.rs` with `.ok_or(TopologyError::FreeHalfEdge)?`.

@@ -452,7 +452,7 @@ let front = body.make_edge_face(
 // The other is the back: it winds the other way, so its normal points into
 // the solid, which is what a sense of `false` says.
 let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
-let back = body.loops().get(back)?.face();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
 body.set_face_sense(back, false)?;
 
 assert_eq!(body.vertices().len(), 4);
@@ -474,7 +474,9 @@ that made it. `body.vertices()`, `halfedges()`, `edges()`, `loops()`,
 `faces()` and `shells()` look them up, and each entity's methods follow the
 links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
-`inner_loops()` and `surface()`.
+`inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
+`None` if there is no face on its side of the edge, but nothing makes such a
+halfedge yet.
 
 For anything that must outlive a rebuild, use the `StableId` from
 `body.vertices().id(handle)` and the like. IDs come from an `IdSource`, and a

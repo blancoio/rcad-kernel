@@ -7,6 +7,7 @@
 //! for debugging and tests only: it carries no promise that a later version
 //! of this crate can read it.
 
+use crate::entities::HalfEdgeSide;
 use crate::{
     Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
     TopologyError, ValidationError, Vertex,
@@ -192,8 +193,10 @@ impl Body {
     /// rebuilds it.
     ///
     /// Fails with [`TopologyError::NoGeometryRecord`] if a curve or surface
-    /// is of a kind the `geometry` crate cannot rebuild, or with
-    /// [`TopologyError::StaleHandle`] if a link is dangling.
+    /// is of a kind the `geometry` crate cannot rebuild, with
+    /// [`TopologyError::StaleHandle`] if a link is dangling, or with
+    /// [`TopologyError::FreeHalfEdge`] if a halfedge is free, which a record
+    /// cannot hold yet.
     pub fn record(&self) -> Result<BodyRecord, TopologyError> {
         let no_record = TopologyError::NoGeometryRecord;
         Ok(BodyRecord {
@@ -206,6 +209,7 @@ impl Body {
                 })
             })?,
             halfedges: records(&self.halfedges, |id, halfedge| {
+                let pcurve = halfedge.pcurve().ok_or(TopologyError::FreeHalfEdge)?;
                 Ok(HalfEdgeRecord {
                     id,
                     origin: self.vertices.id(halfedge.origin)?,
@@ -213,8 +217,8 @@ impl Body {
                     next: self.halfedges.id(halfedge.next)?,
                     prev: self.halfedges.id(halfedge.prev)?,
                     edge: self.edges.id(halfedge.edge)?,
-                    parent_loop: self.loops.id(halfedge.parent_loop)?,
-                    pcurve: Curve2Record::of(&*halfedge.pcurve).ok_or(no_record)?,
+                    parent_loop: self.loops.id(halfedge.require_loop()?)?,
+                    pcurve: Curve2Record::of(pcurve).ok_or(no_record)?,
                 })
             })?,
             edges: records(&self.edges, |id, edge| {
@@ -313,8 +317,10 @@ impl Body {
                 next: unlinked(),
                 prev: unlinked(),
                 edge: unlinked(),
-                parent_loop: unlinked(),
-                pcurve: r.pcurve.build()?,
+                side: HalfEdgeSide::OnFace {
+                    parent_loop: unlinked(),
+                    pcurve: r.pcurve.build()?,
+                },
             };
             body.halfedges.insert_with_id(halfedge, r.id)?;
         }
@@ -370,7 +376,7 @@ impl Body {
             halfedge.next = next;
             halfedge.prev = prev;
             halfedge.edge = edge;
-            halfedge.parent_loop = parent_loop;
+            halfedge.set_loop(parent_loop)?;
         }
         for r in &record.edges {
             let halfedge = find(&body.halfedges, r.halfedge)?;
@@ -420,5 +426,43 @@ impl Body {
             ids.skip_past(id);
         }
         Ok(body)
+    }
+}
+
+// Inline because the public API cannot make a free halfedge.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Corner;
+    use crate::euler::tests::{plane, segment};
+
+    #[test]
+    fn a_body_with_a_free_halfedge_has_no_record() {
+        let mut body = Body::new(IdSource::new());
+        let start = Point3::new(0.0, 0.0, 0.0);
+        let end = Point3::new(1.0, 0.0, 0.0);
+        let outer = body.make_vertex_face_shell(start, plane()).unwrap();
+        let made = body
+            .make_edge_vertex(Corner::LoneVertex(outer), end, segment())
+            .unwrap();
+        assert!(body.record().is_ok());
+        body.halfedges.get_mut(made).unwrap().side = HalfEdgeSide::Free;
+        assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
+    }
+
+    #[test]
+    fn a_free_halfedge_is_reported_before_other_faults_on_it() {
+        let mut body = Body::new(IdSource::new());
+        let start = Point3::new(0.0, 0.0, 0.0);
+        let end = Point3::new(1.0, 0.0, 0.0);
+        let outer = body.make_vertex_face_shell(start, plane()).unwrap();
+        let made = body
+            .make_edge_vertex(Corner::LoneVertex(outer), end, segment())
+            .unwrap();
+        let halfedge = body.halfedges.get_mut(made).unwrap();
+        halfedge.side = HalfEdgeSide::Free;
+        let edge = halfedge.edge;
+        body.edges.remove(edge).unwrap();
+        assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
     }
 }

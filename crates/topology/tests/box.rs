@@ -314,7 +314,7 @@ fn check_box(body: &Body, spec: &Spec) {
         for &h in &bound {
             let halfedge = body.halfedges().get(h).unwrap();
             let curve = body.edges().get(halfedge.edge()).unwrap().curve();
-            let pcurve = halfedge.pcurve();
+            let pcurve = halfedge.pcurve().unwrap();
             assert_eq!(pcurve.domain(), curve.domain());
             let domain = curve.domain();
             let middle = (domain.start() + domain.end()) / 2.0;

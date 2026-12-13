@@ -163,9 +163,9 @@ fn assert_full_turn(body: &Body, gap: f64) {
 /// Every p-curve's ends lie in its face's surface domain.
 fn assert_pcurves_inside_surfaces(body: &Body) {
     for (_, halfedge) in body.halfedges().iter() {
-        let bound = body.loops().get(halfedge.parent_loop()).unwrap();
+        let bound = body.loops().get(halfedge.parent_loop().unwrap()).unwrap();
         let surface = body.faces().get(bound.face()).unwrap().surface();
-        let pcurve = halfedge.pcurve();
+        let pcurve = halfedge.pcurve().unwrap();
         for t in [pcurve.domain().start(), pcurve.domain().end()] {
             let p = pcurve.evaluate(t).unwrap();
             assert!(

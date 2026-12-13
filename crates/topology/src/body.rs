@@ -84,6 +84,7 @@ impl Body {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entities::HalfEdgeSide;
     use crate::{Handle, LoopBoundary, StableId};
     use geometry::{
         Curve, Curve2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3,
@@ -198,8 +199,10 @@ mod tests {
             next: other,
             prev: other,
             edge,
-            parent_loop: outer,
-            pcurve: pcurve.clone(),
+            side: HalfEdgeSide::OnFace {
+                parent_loop: outer,
+                pcurve: pcurve.clone(),
+            },
         };
         // The first is its own twin until the second exists.
         let there = body.halfedges.next_handle().unwrap();
@@ -223,7 +226,7 @@ mod tests {
             assert_eq!(halfedge.next(), other);
             assert_eq!(halfedge.prev(), other);
             assert_eq!(halfedge.edge(), edge);
-            assert_eq!(halfedge.parent_loop(), outer);
+            assert_eq!(halfedge.parent_loop(), Some(outer));
             assert_eq!(body.vertices().get(origin).unwrap().outgoing(), Some(this));
         }
 
@@ -268,10 +271,12 @@ mod tests {
             next: other,
             prev: other,
             edge,
-            parent_loop: outer,
-            pcurve: Arc::new(
-                Line2::new(Point2::new(u, 0.0), Vector2::new(0.0, 1.0), height).unwrap(),
-            ),
+            side: HalfEdgeSide::OnFace {
+                parent_loop: outer,
+                pcurve: Arc::new(
+                    Line2::new(Point2::new(u, 0.0), Vector2::new(0.0, 1.0), height).unwrap(),
+                ),
+            },
         };
         let up = body.halfedges.next_handle().unwrap();
         body.halfedges.insert(side(start, up, TAU)).unwrap();
@@ -288,11 +293,15 @@ mod tests {
         let curve = body.edges().get(edge).unwrap().curve();
         for (handle, u) in [(up, TAU), (down, 0.0)] {
             let halfedge = body.halfedges().get(handle).unwrap();
-            let face = body.loops().get(halfedge.parent_loop()).unwrap().face();
+            let face = body
+                .loops()
+                .get(halfedge.parent_loop().unwrap())
+                .unwrap()
+                .face();
             let surface = body.faces().get(face).unwrap().surface();
-            assert_eq!(halfedge.pcurve().domain(), curve.domain());
+            assert_eq!(halfedge.pcurve().unwrap().domain(), curve.domain());
             for parameter in [0.0, 1.0, 3.0] {
-                let p = halfedge.pcurve().evaluate(parameter).unwrap();
+                let p = halfedge.pcurve().unwrap().evaluate(parameter).unwrap();
                 assert_eq!(p.u, u);
                 let gap = surface.evaluate(p.u, p.v).unwrap() - curve.evaluate(parameter).unwrap();
                 assert!(t.is_zero(gap.length() * 100.0), "{gap:?}");

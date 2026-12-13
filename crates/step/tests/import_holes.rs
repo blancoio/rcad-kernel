@@ -112,10 +112,10 @@ fn windowed(from: f64, to: f64, outer: usize, inner: usize) -> String {
 /// Every p-curve, taken through its face's surface, is on its edge's curve.
 fn assert_pcurves_follow_edges(body: &Body, what: &str) {
     for (_, halfedge) in body.halfedges().iter() {
-        let bound = body.loops().get(halfedge.parent_loop()).unwrap();
+        let bound = body.loops().get(halfedge.parent_loop().unwrap()).unwrap();
         let surface = body.faces().get(bound.face()).unwrap().surface();
         let curve = body.edges().get(halfedge.edge()).unwrap().curve();
-        let pcurve = halfedge.pcurve();
+        let pcurve = halfedge.pcurve().unwrap();
         let domain = pcurve.domain();
         for i in 0..=8 {
             let t = (domain.start() + (domain.end() - domain.start()) * f64::from(i) / 8.0)

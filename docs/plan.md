@@ -576,7 +576,7 @@ STEP export guesses (`is_sheet` in `crates/step/src/shapes.rs`) that a shell is
 open when all its faces lie on one plane or one cylinder. design.md has the count
 with boundaries, where `B` is the number of boundary cycles.
 
-- [ ] **B1. A halfedge may have no face.** _Decision._
+- [x] **B1. A halfedge may have no face.** _Decision._
   - `HalfEdge` stores one value: either "on a face", with its loop and
     p-curve, or "free". `parent_loop()` and `pcurve()` return `Option`.
   - No behaviour changes: nothing can make a free halfedge yet. This PR is the

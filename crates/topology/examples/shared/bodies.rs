@@ -91,10 +91,9 @@ pub fn square_sheet() -> Result<Body> {
     // The new face winds anticlockwise about +z, as its plane's normal says.
     // The old one is the back, and winds the other way, so it faces down.
     let back = body.halfedges().get(front)?.twin();
-    let back = body
-        .loops()
-        .get(body.halfedges().get(back)?.parent_loop())?
-        .face();
+    let back = body.halfedges().get(back)?.parent_loop();
+    let back = back.ok_or("the back of the sheet has no face")?;
+    let back = body.loops().get(back)?.face();
     body.set_face_sense(back, false)?;
     Ok(body)
 }

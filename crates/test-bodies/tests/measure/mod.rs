@@ -33,7 +33,10 @@ fn clamped(x: f64, range: ParameterRange) -> f64 {
 }
 
 fn face_of(body: &Body, halfedge: &HalfEdge) -> Handle<Face> {
-    body.loops().get(halfedge.parent_loop()).unwrap().face()
+    body.loops()
+        .get(halfedge.parent_loop().unwrap())
+        .unwrap()
+        .face()
 }
 
 /// Whether a halfedge runs the way its edge's curve does.
@@ -61,7 +64,7 @@ pub fn area_and_volume(body: &Body) -> (f64, f64) {
         let way = if is_forward(body, handle) { 1.0 } else { -1.0 };
         let sense = if face.same_sense() { 1.0 } else { -1.0 };
 
-        let pcurve = halfedge.pcurve();
+        let pcurve = halfedge.pcurve().unwrap();
         let domain = pcurve.domain();
         let round = |f: &dyn Fn(Point3, Vector3) -> f64| {
             way * integrate(domain.start(), domain.end(), |t| {
@@ -95,7 +98,7 @@ pub fn largest_gap(body: &Body) -> f64 {
         let face = body.faces().get(face_of(body, halfedge)).unwrap();
         let surface = face.surface();
         let curve = body.edges().get(halfedge.edge()).unwrap().curve();
-        let pcurve = halfedge.pcurve();
+        let pcurve = halfedge.pcurve().unwrap();
         let domain = curve.domain();
         assert_eq!(pcurve.domain(), domain);
         for i in 0..=8 {
@@ -114,7 +117,7 @@ pub fn largest_gap(body: &Body) -> f64 {
         }
 
         let ends = |h: Handle<HalfEdge>| {
-            let range = body.halfedges().get(h).unwrap().pcurve().domain();
+            let range = body.halfedges().get(h).unwrap().pcurve().unwrap().domain();
             match is_forward(body, h) {
                 true => (range.start(), range.end()),
                 false => (range.end(), range.start()),
@@ -126,7 +129,11 @@ pub fn largest_gap(body: &Body) -> f64 {
 
         let next = body.halfedges().get(halfedge.next()).unwrap();
         let here = pcurve.evaluate(end).unwrap();
-        let there = next.pcurve().evaluate(ends(halfedge.next()).0).unwrap();
+        let there = next
+            .pcurve()
+            .unwrap()
+            .evaluate(ends(halfedge.next()).0)
+            .unwrap();
         // How far a step in u and in v moves on the surface.
         let at = surface.derivatives(
             clamped(here.u, surface.u_domain()),
