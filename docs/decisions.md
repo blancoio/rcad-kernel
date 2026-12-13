@@ -306,7 +306,7 @@ halfedge's face from the body, which would let a misplaced halfedge pass.
 
 ## PR #36 — 2026-12-12
 
-The cylinder is built with closed MEFs for the caps and one seam edge, the
-side being the first face. Rejected: splitting each rim at a second vertex,
-which needs no closed edges but gives the side two seams' worth of edges for
-no gain.
+The cylinder's rims are closed edges, one vertex each, made by closed MEFs;
+the side is the first face. Rejected: splitting each rim into two arcs at a
+second vertex, which avoids closed edges but doubles the rim edges, and the
+operators already handle closed edges.
