@@ -481,3 +481,7 @@ The README's Rust example runs as a doctest, and docs/readme-guide.md makes that
 ## PR #59 — 2026-12-12
 
 Task 16: exact orientation is our own code. First an `f64` filter with Shewchuk's error bounds, then an exact integer determinant. Rejected: the `robust` crate, a new dependency that is exact only without overflow or underflow; and Shewchuk's expansion arithmetic as the exact stage, which has the same limit. The integer stage is exact for every finite input. An expansion middle stage is to be measured before it is adopted or rejected. The filter applies only when nonzero differences lie within 2^±300, since underflowing products can otherwise fool its bound.
+
+## PR #62 — 2026-12-12
+
+After measuring, Shewchuk's expansion arithmetic sits between the filter and the integers, used when every coordinate is within 2^±300. On exactly degenerate input (points on box faces) it was 4–6× faster than going straight to integers; elsewhere no slower. Rejected: integers alone after the filter, too slow on the degeneracies CAD input is full of. Integers stay as the fallback outside the range and as the check on the expansion stage.
