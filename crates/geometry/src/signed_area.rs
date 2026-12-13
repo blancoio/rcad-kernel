@@ -44,7 +44,9 @@ impl SignedArea {
         bound: 0.0,
     };
 
-    /// An area with the given value and bound. Nothing is checked.
+    /// An area with the given value and bound. Nothing is checked; a bound
+    /// should be zero or more, and [`winding`](Self::winding) refuses one
+    /// that is not.
     pub const fn new(value: f64, bound: f64) -> Self {
         Self { value, bound }
     }
@@ -66,9 +68,10 @@ impl SignedArea {
     /// value equal to its bound is refused.
     ///
     /// A NaN or infinite value or bound also gives `None`: an area that
-    /// overflowed refuses and never misjudges.
+    /// overflowed refuses and never misjudges. So does a negative bound,
+    /// which no rule here makes but [`new`](Self::new) does not check.
     pub fn winding(self) -> Option<Winding> {
-        if !self.value.is_finite() || !self.bound.is_finite() {
+        if !self.value.is_finite() || !self.bound.is_finite() || self.bound < 0.0 {
             None
         } else if self.value > self.bound {
             Some(Winding::CounterClockwise)
