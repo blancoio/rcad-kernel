@@ -558,10 +558,9 @@ and STEP. These tasks run beside phase 3's. Each has to finish before the first
 task that names it, not before phase 4 as a whole.
 
 - **Labels.** These tasks keep the labels of their drafts (B1, T1, S3), instead of
-  continuing the numbers, so that a task and its draft can be compared. `P4-*` and
-  `P5-*` are the tasks of [drafts/phase-4.md](drafts/phase-4.md) and
-  [drafts/phase-5.md](drafts/phase-5.md), and labels not found here are in
-  [drafts/tracks.md](drafts/tracks.md). A draft's task isn't in the queue until it
+  continuing the numbers, so that a task and its draft can be compared. `P4-*` is
+  phase 4, below. Labels not found here are in [drafts/tracks.md](drafts/tracks.md),
+  and `P5-*` in [drafts/phase-5.md](drafts/phase-5.md). A draft's task isn't in the queue until it
   is in this file. Where a draft and this file differ, this file holds.
 - **Order.** 23a is done, so B1 is next in `topology`: B1 to B4, then T1, T2 and S3
   run one after the other, because they change the same files. S0, S2, G3, G5 and
@@ -1098,14 +1097,550 @@ Rules for every shape in this track:
 
 ---
 
+## Phase 4 — construction operations, first version
+
+Builds surfaces and bodies from curves: extrude, revolve, ruled, loft and sweep.
+design.md's NURBS section has the choices ("Choices for phase 4"). The reasons, the
+comparison with other kernels, what is refused and what comes later (`P4-L*`) are in
+[drafts/phase-4.md](drafts/phase-4.md). Where it differs from this file, this file
+holds.
+
+- **Can start** once the tasks each one names are done. The shortest way to
+  something useful is extruded solids: P4-1, 2 and 5, then 7, 9, 21 and 22.
+- **Task 31 must accept rows of weighted 4D points,** or P4-13 is blocked. Settle
+  it when task 31 is written.
+- **Recheck the sizes** when phase 3 is done. A task marked "size uncertain" leans
+  on code that doesn't exist yet, and may be split.
+- **Breaker passes** follow P4-18 to P4-20, the first extruded and revolved bodies,
+  the lofts, and the sweeps.
+- **The phase is done** when P4-32 is: every operation's result goes out to AP242
+  and comes back.
+
+### `nurbs`
+
+- [ ] **P4-1. Conics and lines as splines, with their p-curves.** _Decision._
+  - `Line` and `Circle`, with any domain up to a full turn, as `NurbsCurve`.
+    `Ellipse` joins when G3 has it.
+  - The p-curve is made in the same call, from the same knots and weights: on a
+    plane, the curve's control points in the plane's axes.
+  - Arcs of at most a quarter turn (`<=`), with weights `cos(half-angle)`. The
+    knots are the angles where arcs join, so the domain is the circle's own.
+  - The angle map `psi` and its inverse, as public functions. P4-26a needs them.
+  - **Decision:** the parameter is the spline's. Rejected: keeping the angle,
+    which no rational curve can do; and converting one curve of an edge alone.
+  - **Oracles:** `|p - centre| = R`, and `p` in the circle's plane; the point
+    at `t` equals the analytic point at `psi(t)`; the curve and the p-curve
+    through the plane agree at equal `t`.
+  - **Boundaries:** a domain of exactly `pi/2` gives one arc, one ulp more
+    gives two; a full turn gives four.
+  _Depends on: 23a, 25._
+
+- [ ] **P4-2. Reverse, join, and move the start.**
+  - Reverse a curve or p-curve on the same domain: `C_rev(t) = C(a + b - t)`,
+    with the end knots copied, not computed.
+  - Join two curves end to start, scaling the second's weights to match.
+  - Move the start of a closed curve. Refused at a crease, which would then be
+    inside the curve.
+  - Surfaces are not reversed. A face's `same_sense` already says which way its
+    normal points.
+  - **Oracles:** the identity above, at mirrored parameters; joined pieces equal
+    the originals at mapped parameters; twice reversed is the original.
+  - **Boundaries:** a gap just under the linear tolerance joins, exactly at it
+    is refused (`<`, as coincidence is). Knots one ulp apart that meet after
+    reversal are an error, not a wrong multiplicity.
+  _Depends on: 26._
+
+- [ ] **P4-3. Knot removal.** _Decision._
+  - Remove a knot up to a given number of times while the change stays within a
+    bound. Return how many times it came out, and the bound.
+  - **Decision:** how the bound is computed, and for weighted curves, how an
+    error on weighted points becomes a distance. Record the rejected one.
+  - **Oracles:** a knot just inserted (26) comes out again; the true change,
+    measured densely in the test, is within the returned bound.
+  - **Boundaries:** a bound just under, at and just over the caller's limit
+    (`<=` succeeds).
+  _Size uncertain: the weighted case may be its own task._ _Depends on: 26._
+
+- [ ] **P4-4. Degree elevation.** _Decision._
+  - Split into Bézier pieces, raise each, then take the added knots out again.
+    Each interior knot's multiplicity rises by exactly one.
+  - **Decision:** this route. Rejected: a direct formula on the whole curve,
+    which is harder to review and gains only speed.
+  - **Oracles:** the shape is unchanged at equal parameters; the knots are as
+    stated; a polynomial of known degree.
+  - **Boundaries:** 24 to 25 succeeds; 25 to 26 is an error.
+  _Depends on: 26, P4-3._
+
+- [ ] **P4-5. Creases.** _Decision._
+  - Find the breaks of a curve where the two one-sided tangents meet at or above
+    the crease angle, and split there. For a surface, the same for its `u` and
+    `v` breaks.
+  - The angle comes from `atan2` of the cross and dot products, which stays
+    accurate near 0 and near 180 degrees.
+  - **Decision:** an angle strictly under the crease angle is smooth (`<`).
+    Rejected: `Tolerance::is_parallel`,
+    which treats a full reversal as parallel.
+  - **Limit to record:** only listed breaks are tested. A cusp inside one
+    polynomial piece is not found.
+  - **Oracles:** polylines with corners of known angle; a circle from P4-1 has
+    breaks but no creases.
+  - **Boundaries:** just under the angle is smooth; at and just over it is a
+    crease; 180 degrees is a crease.
+  - Import repair will also use this.
+  _Depends on: 26, 27 for the surface part._
+
+- [ ] **P4-6. Position and tangent match across a boundary.**
+  - The largest gap, and the largest angle between normals, along a shared
+    boundary of two surfaces, or the seam of one. It sits beside task 29's
+    curvature measure and samples the same way.
+  - Where a normal is undefined by task 21's rule, the sample is left out and
+    counted in the result.
+  - **Oracles:** two halves of a sphere; a plane tangent to a cylinder, then
+    tilted by a known angle; two patches moved apart by a known gap.
+  _Depends on: 29._
+
+### `construct`
+
+- [ ] **P4-7. The crate, and extruded surfaces.** _Decision._
+  - New crate over `numeric`, `geometry`, `nurbs` and `fit`. It never sees
+    `topology`.
+  - A `Line` gives a `Plane`. A `Circle` whose axis is parallel to the direction
+    gives a `Cylinder` with the circle's own frame and domain. Anything else,
+    including a circle pushed at an angle, gives a spline surface, linear in
+    `v`, with `v` the distance.
+  - **Decision:** the kind is chosen from the curve's *type*. Rejected: looking
+    for lines and circles among spline input, which is recognition within a
+    tolerance.
+  - **Oracles:** every point is a profile point plus `v` times the direction;
+    the cylinder's points are at the radius; a tilted circle gives points on the
+    known elliptic cylinder, as a point set.
+  - **Boundaries:** axis and direction just under the angular tolerance apart
+    give a `Cylinder`, at it and just over a spline (`<`); a length at the linear
+    tolerance is refused or accepted as `Plane::new` does it. Along the curve's
+    own plane is an error.
+  _Depends on: 23a, 27, P4-1._
+
+- [ ] **P4-8. Surfaces of revolution.** _Decision._
+  - For a curve in a plane through the axis, up to a full turn. A line parallel
+    to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
+    an exact rational surface. Spline parameters round the axis are P4-1's.
+  - The `Plane` is widened past the swept area by the linear tolerance, as
+    import does, so that p-curves on its rim stay in its domain.
+  - The result says which sides collapse onto the axis.
+  - **Decision:** the parameter round the axis. Rejected: the angle,
+    which no rational surface can follow.
+  - **Oracles:** radius and height of each point against the profile's, as point
+    sets or through `psi`; a half circle gives `|p - centre| = R`; a slanted line
+    satisfies the cone's equation.
+  - **Boundaries:** angle of a full turn accepted, one ulp more refused; a line
+    at the angular tolerance from parallel; a curve wholly on the axis is an
+    error; a curve that crosses the axis is an error.
+  _Depends on: 27, P4-1, P4-7._
+
+- [ ] **P4-9. Planar profiles.** _Decision._
+  - A type for one outer loop and any number of holes, each a closed ring of
+    curves in one plane. It finds the plane, splits at creases (P4-5), joins the
+    ends, turns loops the right way round, and gives each curve's p-curve on the
+    plane.
+  - For a spline that p-curve is its control points in the plane's axes, with
+    the same weights and knots. The distance between the two is then just the
+    distance out of the plane.
+  - Orientation is the sign of the enclosed area. An area too small to have a
+    sign, relative to the perimeter times the tolerance, is an error.
+  - **Decision:** how far out of plane a curve may be: strictly within a tenth of
+    the linear tolerance, as a named constant. Rejected:
+    the whole linear tolerance, which leaves nothing for later steps.
+  - Whether a hole lies inside the outer loop is not checked, for the same
+    reason as self-crossing.
+  - **Oracles:** areas of a rectangle, circle and ellipse in closed form; the
+    p-curve through the plane equals the curve at equal parameters.
+  - **Boundaries:** just under, at and just over the planarity limit (`<`);
+    clockwise input is reversed.
+  _Depends on: P4-1, P4-2, P4-5, P4-7._
+
+- [ ] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
+  - Give several curves one domain, one degree (P4-4) and one knot vector. The
+    parameters change, so the *stored* edge curves are the changed ones and
+    their p-curves follow them. No existing body is touched.
+  - Scale each segment's end weights to 1; refuse it if they differ.
+  - A ruled surface is then linear between two such curves.
+  - **Decision:** knots closer than a relative limit count as one. Rejected:
+    exact comparison, which leaves knots an ulp apart and the fit nearly
+    singular. Record the limit and how it was measured.
+  - **Oracles:** each curve keeps its shape, through the known map of
+    parameters; the ruled surface between two lines, in closed form; between two
+    circles, a cone or cylinder as a point set.
+  - **Boundaries:** knots just under, at and just over the limit; the changed
+    knots stay within `MAX_KNOT`; an open section with a closed one is an error.
+  _Depends on: 27, P4-4, P4-7._
+
+- [ ] **P4-11. Lining up sections.** _Decision._
+  - Check that all sections have the same number of segments. Turn them the same
+    way round. For closed sections, choose the start that gives the least twist:
+    among the segment starts, or along the curve when the section is one smooth
+    closed segment.
+  - An option to use the sections exactly as given (off by default).
+  - The result says what was turned and moved, so that the caller can see it.
+  - **Decision:** the twist measure and the rule for ties. Rejected: any
+    tie-break that depends on rounding.
+  - **Oracles:** a section rotated by a known amount comes back; a mirrored one
+    is turned; a square turned by 45 degrees has two equal answers and always
+    gives the same one.
+  - **Boundaries:** counts of `n` and `n + 1` give the named error.
+  _Depends on: P4-2, P4-9 for orientation, P4-10._
+
+- [ ] **P4-12. Splitting sections at matching points.** _Decision._
+  - The caller gives, for each section, the same number of points in order, each
+    a segment and a parameter. The helper cuts every section there, so that the
+    counts are equal.
+  - A joint the caller did not list is joined up if it is smooth. If it is a
+    crease the helper returns an error naming it. So a rounded rectangle can be
+    cut at the middles of its arcs to match a square.
+  - The list of points is a plain public type. P4-L1 returns the same one.
+  - **Decision:** points are parameters, not positions. Rejected: positions in
+    space, which need a search and a tolerance.
+  - **Oracles:** every output point is the original curve's point at the mapped
+    parameter; a circle cut at four equal angles gives four equal arcs; lofting
+    a section cut at its own corners gives the same surface as without the
+    helper.
+  - **Boundaries:** a point on an existing joint adds no piece; a piece with its
+    length just under or at the linear tolerance is an error; points out of
+    order are an error.
+  _Depends on: P4-2, P4-5, P4-11._
+
+- [ ] **P4-13. Lofted surfaces.** _Decision._
+  - Interpolate compatible sections across `v`, in weighted coordinates, with
+    the degree `min(3, sections - 1)` unless the caller chooses. Every section
+    is a curve of the result, to rounding. The first and last rows of control
+    points are the end sections, copied.
+  - The parameters and knots across sections are computed once for all segments
+    (so that neighbouring faces agree along their shared edge), using `fit`'s `Parameterization`, which defaults to centripetal.
+  - A weight at or below zero in the result is an error.
+  - **Decision:** weighted coordinates. Rejected: interpolating positions and
+    weights separately, which does not reproduce circles.
+  - **Oracles:** sections cut from a known surface give it back; each section is
+    met within 1e-12 of the model's size; circles of equal weights keep constant
+    weights; neighbouring segments share their boundary bit for bit.
+  - **Boundaries:** two, three and four sections (degree 1, 2, 3); weights that
+    interpolate to just above and just below zero; two neighbouring sections
+    under the linear tolerance apart are an error.
+  _Size uncertain: depends on 31._ _Depends on: 31, P4-10._
+
+- [ ] **P4-14. Sharp sections, and ends at a point.**
+  - A sharp flag on an inner section makes two lofts that share that section.
+    On the first or last section the flag is an error, not ignored.
+  - The first or last section may be a point. It becomes a row of equal control
+    points with its neighbour's weights, and the result says that side
+    collapses.
+  - **Oracles:** sections on a polyline with sharp flags give the ruled surface
+    between each pair; a circle and a point give a cone's equation; without the
+    flag, the surface is smooth at that section (P4-6).
+  - **Boundaries:** a flag on the second and second-last of three and four
+    sections; a point as an inner section is an error.
+  _Depends on: P4-6, P4-13._
+
+- [ ] **P4-15. Tangent and curvature at a loft's ends.**
+  - Prescribe the first and second `v` derivatives at the first and last
+    section, through task 31's end constraints with the weight's derivatives set
+    to zero. A helper takes them from a neighbouring surface.
+  - **Oracles:** the derivatives at the ends are the ones given; a loft beside a
+    sphere or cylinder has position, tangent and curvature mismatches measured
+    by P4-6 and 29, which share no code with it.
+  - **Boundaries:** a tangent of zero length is an error; the fewest sections
+    each constraint allows, and one fewer.
+  - The measured bounds go to the owner before design.md states one.
+  _Depends on: 29, 31, P4-6, P4-13._
+
+- [ ] **P4-16. Frames along a path.** _Decision._
+  - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
+    2008), fixed direction, and Frenet.
+  - The samples are fixed by the path alone: per smooth piece, by a stated rule.
+    The frame between two samples is one step from the one before. So asking for
+    more sections never changes a frame already given, and a sweep repeats bit
+    for bit.
+  - **Decision:** the sampling rule, with the error measured against a path of
+    known twist. Rejected: sampling that follows the sweep's refinement, which
+    would move earlier sections.
+  - **Oracles:** on a plane path the frame turns with the tangent and no more;
+    on a helix its turn against Frenet is the integral of torsion, in closed
+    form; halving the step divides the error by about 16.
+  - **Boundaries:** Frenet at an inflection and on a straight line is a named
+    error; a crease in the path is an error; a fixed direction parallel to the
+    tangent is an error.
+  _Depends on: 25, P4-5, P4-7._
+
+- [ ] **P4-17. Swept surfaces to a tolerance.** _Decision._
+  - Place the profile by the frames at some parameters, loft through them
+    (P4-13), compare with the exact placement between them, and add sections
+    where it is worst. Stop at the tolerance, at a budget, or when it stalls.
+    Only the first is a success.
+  - `FitTolerance` is always given: it has no default (PR #87), and none is
+    added. The end sections are exact.
+  - A path that bends more tightly than the profile's extent on that side is
+    refused, because the surface would fold.
+  - **Decision:** what the error claim covers. It is measured at stated samples
+    against the placement by P4-16's frames, not proved between them. Rejected:
+    claiming a bound that nothing supports.
+  - **Oracles:** a circular path gives P4-8's revolution, as a point set, within
+    the tolerance; a straight path gives P4-7's surface; tests sample far more
+    densely than the code does.
+  - **Boundaries:** error just under, at and just over the tolerance (`<=`
+    passes, as a fit does); the last section the budget allows, and one more; a
+    bend just above and just below the profile's extent.
+  _Size uncertain: the loop. Split the fold check out if needed._
+  _Depends on: 32 for its stopping rules, P4-13, P4-16. Tests: P4-7, P4-8._
+
+### `topology`
+
+- [ ] **P4-18. The collapsed-side marker.** _Decisions._
+  - An optional field on `HalfEdge`: the loop's path in `(u, v)` along the
+    collapsed side just before that halfedge starts. It is a p-curve and a flag
+    for which way the loop runs along it. `Corner::Before` already names the
+    place; it stores nothing itself. Tessellation will follow this path at a pole,
+    so its documentation must say which end is first.
+  - A setter and a remover on `Body`, like `set_face_sense`. A body without
+    markers is unchanged.
+  - An Euler operator that would attach at, remove, or move to another surface a
+    marked corner is refused with a typed error. The caller takes the marker off
+    first.
+  - Inverting a body moves each marker to the halfedge that now starts at its
+    corner, and flips the flag.
+  - **Decisions:** data on a halfedge, not an entity, so no stable ID and no
+    change to the counts. Rejected: an entity, which STEP could not carry;
+    and the two flagged edges that design.md rejects. Also: refusing at a marked corner.
+    Rejected: choosing a side to keep it on, which needs geometry.
+  - **Oracles:** the counts by hand: a cone has `V=2, E=2, F=2` and a sphere
+    `V=2, E=1, F=1`, and both give 0; each operator at a marked corner leaves the
+    body as it was; inverting twice gives the original.
+  - Changes the public API of `topology`: flag it.
+  _Depends on: B1, B2, B3 (free halfedges, and the operators that know them),
+  S1 (invert a body)._
+
+- [ ] **P4-19. Markers in the checks and records.** _Decision._
+  - The winding check follows the marker: its start in `(u, v)` is one more
+    corner of the polygon, and its p-curve must be a `Line2`, like the rest, for
+    the loop to be judged.
+  - The vertex-fan, edge, loop and Euler checks pass it by and are not changed.
+    Tests show why that is right: at a cone's apex one halfedge starts, and
+    the fan has one step.
+  - The geometric check confirms that the path starts and ends where its
+    neighbours do, and that the surface stays within the vertex's tolerance of
+    the vertex all along it.
+  - A record field, left out when there is no marker, as `same_sense` is. Existing
+    JSON keeps its bytes.
+  - **Decision:** what counts as collapsed: all of it strictly within the
+    vertex's tolerance. Rejected: any short
+    side, which hides real edges.
+  - **Oracles:** hand-built cone and sphere pass; the sphere without its markers
+    is `DegenerateLoop`; each is `WrongLoopWinding` when its sense is flipped
+    alone; the fan and Euler checks pass on both with no change to their code; a
+    round trip gives the same body.
+  - **Boundaries:** a surface point just under, at and just over the tolerance
+    from the vertex (`<`); a path end one step away from its neighbour's.
+  _Depends on: S3 (geometric validity check), T1, T2 (vertex tolerance and
+  checking with mixed tolerances), P4-18._
+
+- [ ] **P4-20. A hole through a solid: the genus operator.** _Decision._
+  - Mäntylä's operator that removes a face and makes its loop a hole in another
+    face of the same shell, which adds a handle, and its inverse. Given p-curves
+    for the loop on its new surface, as `make_edge_face` is.
+  - The removed face must have one loop. Two shells, where the operator would
+    join them instead, is an error.
+  - **Decision:** the same shell only. Rejected: also joining shells, which no
+    task needs.
+  - **Oracles:** the counts by hand: a closed edge, this operator, then
+    `make_edge_kill_hole` give a torus with `V=1, E=2, F=1`; the operator and its
+    inverse give back the body; the seeded random sequences in the operator tests
+    gain it.
+  _Depends on: B3 (remove a face, leaving free halfedges)._
+
+### `kernel`
+
+- [ ] **P4-21. The crate, and a builder for layered bodies.** _Decision._
+  - In `kernel`, which S0 creates, over `topology`, `construct` and what they
+    use.
+  - One routine makes every extruded, lofted and swept body: rings of `n` edges,
+    stacked in layers, with side faces between them and a cap at each end, all
+    through Euler operators. The geometry is given to it. Without caps it makes a
+    sheet with free edges.
+  - It returns the body and its change report (P6-1): the cap at each end, the
+    side face and edges for each segment and layer, and the edge and vertices at
+    each profile point. P6-1's checker runs on every body these tests build.
+  - A ring of one closed edge gives a seam.
+  - **Decision:** one routine. Rejected: one per operation, which repeats the
+    part that is easiest to get wrong.
+  - **Oracles:** counts for `n` segments and `m` layers, by formula; a box and a
+    cylinder have the counts of tasks 12 and 13 (8, 12, 6 and 2, 3, 3);
+    `validate()`; the geometric check; a sheet has exactly the expected free
+    halfedges.
+  - **Boundaries:** one, two and three segments; one and two layers.
+  _Size uncertain._ _Depends on: S0 (the crate), 28, B4 (body kind), T1, T2 (tolerance), S1
+  (invert a body), S2 (test builders), S3 (geometric validity check), P6-1 (the change
+  report)._
+
+- [ ] **P4-22. Extruded bodies.**
+  - A profile without holes and a vector, as a solid or a sheet. Direction may
+    be at an angle to the plane. `same_sense` is set so that normals point out.
+  - **Oracles:** a rectangle gives six `Plane` faces and the box of task 12; a
+    circle the cylinder of task 13; the volume, integrated in the test, is the
+    area times the height, for a spline profile too.
+  - **Boundaries:** a height at the linear tolerance; both signs of the
+    direction; a direction in the plane is an error.
+  _Depends on: P4-7, P4-9, P4-21._
+
+- [ ] **P4-23. Profiles with holes.**
+  - Each hole becomes a tunnel through P4-20. It is written in the layered
+    builder, so that sweeps get it too.
+  - **Oracles:** a plate with `k` holes has genus `k` from its counts; the
+    volume; the walls of a round hole are `Cylinder` faces with `same_sense`
+    false.
+  - **Boundaries:** one and two holes.
+  _Depends on: P4-20, P4-22._
+
+- [ ] **P4-24. Revolved bodies: part turns, and solids on the axis.**
+  - Profiles whose plane holds the axis, and whose sides come out as `Plane` and
+    `Cylinder`. Other sides are a named error until P4-26 and 27. A part turn
+    has two planar caps. On a full turn, an edge along the axis disappears; on a
+    part turn it is an edge shared by the caps.
+  - A flat end that reaches the axis is a `Plane` disc with one edge: no seam and
+    no marker.
+  - **Oracles:** a rectangle with a side on the axis gives task 13's cylinder;
+    the volume by Pappus's theorem; `validate()` and the geometric check.
+  - **Boundaries:** a full turn, one ulp less, and one more; an edge just under,
+    at and just over the linear tolerance from the axis; a profile that meets the
+    axis at one point: refused on a full turn.
+  _Size uncertain._ _Depends on: P4-8, P4-9, P4-21._
+
+- [ ] **P4-25. Rings.**
+  - A full turn of a profile clear of the axis, which has genus 1.
+  - **Oracles:** a washer has two `Plane` and two `Cylinder` faces, with
+    `V=4, E=6, F=4, L=6`; a spline profile of one closed segment gives
+    `V=1, E=2, F=1`; volume by Pappus.
+  _Depends on: P4-20, P4-24._
+
+- [ ] **P4-26. Revolved bodies with spline sides, and poles.**
+  - Sides of spline type, next to one another or to a `Plane`. The circles
+    between them are spline edges, so every p-curve is exact and nothing is
+    fitted.
+  - Poles, where a spline side meets the axis, with markers.
+  - A spline side next to a surface that uses the angle is a named error until
+    P4-26a.
+  - **Oracles:** a half circle given as a spline makes a sphere with
+    `V=2, E=1, F=1`, two markers and `|p - centre| = R`; a spline dome on a flat
+    base passes `validate()` and the geometric check.
+  - **Boundaries:** a profile end just under and at the linear tolerance from the
+    axis.
+  _Depends on: P4-19, P4-24._
+
+- [ ] **P4-26a. A spline side next to a cylinder.** _Decision._
+  - The shared edge stays an exact `Circle`, with the angle as its parameter. The
+    p-curve on the spline side is fitted to P4-1's inverse angle map, which is
+    smooth and known, so no search is needed. The fit aims far inside the linear
+    tolerance, and the error is held as the edge's tolerance when it is not.
+  - The same holds for a spline side next to a `Cone`, `Sphere` or `Torus`.
+  - **Decision:** keep the analytic circle and fit the spline side. Rejected:
+    making the whole revolution splines, which gives up exact cylinders.
+  - **Oracles:** a cylinder with a domed spline end passes the geometric check at
+    the default tolerance; the fitted path, through the surface, against the
+    circle at equal angles, sampled far more densely than the fit.
+  - **Boundaries:** a fit just under, at and just over the bound it was given
+    (`<=`, as a fit); part turns and full turns.
+  _Depends on: S7 (p-curve fitted at its edge's parameter), T1, T2
+  (edge tolerance), P4-26._
+
+- [ ] **P4-27. Cones, spheres and tori from revolution.**
+  - A slanted line gives a `Cone`, an arc centred on the axis a `Sphere`, another
+    arc in the axis plane a `Torus`. These replace the splines P4-8 gave.
+  - **Oracles:** each surface's own equation; counts equal P4-26's for the same
+    profile; P4-8's spline surface as a point set.
+  - **Boundaries:** an arc centre just under, at and just over the linear
+    tolerance from the axis; a torus whose tube and ring radii are equal is an
+    error.
+  - May be two tasks: `Cone`, then `Sphere` and `Torus`.
+  _Depends on: G5, G6, G7 (cone, sphere, torus), P4-19, P4-25, P4-26._
+
+- [ ] **P4-28. Lofted and ruled bodies.**
+  - Sections to side faces, one per segment, plus planar caps from P4-9 or none.
+    A ruled loft through more than two sections has one layer per pair, since
+    each join is a crease.
+  - An edge shared by two side faces is taken from one of them, and the check
+    confirms the other.
+  - **Oracles:** a loft between equal squares is a box in shape; between squares
+    of two sizes, a frustum's volume; three circles give one side face with a
+    seam; `validate()` and the geometric check.
+  - **Boundaries:** an end section just under, at and just over the planarity
+    limit: refused for a solid and accepted for a sheet.
+  _Depends on: P4-9, P4-10, P4-11, P4-13, P4-21._
+
+- [ ] **P4-29. Lofted bodies with sharp sections and point ends.**
+  - A sharp section is an extra layer. A point end has one vertex, no cap, and a
+    marker on each side face.
+  - **Oracles:** a square and a point give a pyramid's counts and volume; a
+    circle and a point the cone's `V=2, E=2, F=2`; with one sharp section the face
+    count doubles.
+  - **Boundaries:** points at both ends, with one section and with two between.
+  _Depends on: P4-14, P4-19, P4-28._
+
+- [ ] **P4-30. Swept bodies.**
+  - A profile with any holes along an open smooth path, as a solid or sheet. The
+    profile is given in place, at the path's start, or relative to its frame.
+  - The edges come from the stored surface, so a sweep's error never opens a gap.
+  - **Oracles:** a quarter-circle path against P4-24's part turn, as a point set;
+    a pipe with a hole has genus 1; a helix passes the checks; the volume equals
+    the area times the path's length when the path runs through the profile's
+    centroid, within the tolerance times the surface area.
+  _Depends on: P4-17, P4-23._
+
+### End of the phase
+
+- [ ] **P4-31. Markers in STEP.** _Decision._
+  - Nothing is written for the marker. The reader adds it at a loop corner where
+    one p-curve ends and the next starts at different `(u, v)` points, on one side
+    of the surface, and that side is within the import tolerance of the vertex.
+  - **Decision:** rebuild it on reading. Rejected: a `DEGENERATE_PCURVE`, since no
+    other p-curve is written, and the terms of the source for its rules are
+    unchecked.
+  - **Oracles:** a cone, sphere and pyramid each come back with the same markers
+    at the same corners; a hand-written file with the same content.
+  - **Boundaries:** a side just under, at and just over the import tolerance from
+    the vertex (`<`); a gap in `(u, v)` on a side that is not collapsed is an
+    error.
+  _Depends on: S4, S5, S6 (splines in STEP, written and read), P4-19._
+
+- [ ] **P4-32. Acceptance: every operation through AP242.** _Phase 4 is not done
+  without this._
+  - Write, read and compare a body from each of: extrude (box, cylinder, spline
+    profile, with a hole), revolve (part turn, washer, sphere, cone, domed
+    cylinder), ruled, loft (smooth, sharp, point end) and sweep; and a sheet from
+    one of them.
+  - "The same body" is PR #89's rule, with these added: spline knots, weights and
+    control points are bit for bit the same; fitted p-curves are compared as
+    paths on the surface, within the import tolerance; markers are the same.
+  - Tests and golden files only. A fault found here is its own fix, in the STEP
+    track or the operation.
+  - The round-trip comparison is a test helper that phase 5 will use too.
+  - What AP242 does not carry is listed in usage.md: p-curves, and the sections a
+    loft came from.
+  _Depends on: S4, S5, S6 (splines in STEP), B5, B6 (sheets in STEP), G9, G10,
+  G11 (cone, ellipse, torus and sphere in STEP), P4-22 to P4-31._
+
+- [ ] **P4-33. Hard inputs, and the validation case.**
+  - design.md's case: a loft through spline sections, meeting a neighbour with
+    G2, with a region of high curvature and an end that collapses. At least one
+    section is fitted from dense points with task 32, as design.md asks.
+  - A corpus with its current answers recorded, as in task 14b: nearly equal
+    knots, nearly coincident sections, sections a tolerance apart, a circle
+    lofted to an ellipse-like section at another speed, a profile on the axis,
+    weights far apart, models far from the origin.
+  _Depends on: P4-12, P4-15, P4-29, P4-30._
+
+---
+
 ## Later phases (not yet decomposed)
 
 Decompose only when the phase before it is done — sizing tasks accurately
 needs the code that precedes them to exist.
 
-- **Phase 4 — construction operations.** Ruled, extruded, revolved, lofted and swept
-  surfaces and bodies. Lofted free-form surfaces as the validation case. Its first
-  version is ready to be added here: [drafts/phase-4.md](drafts/phase-4.md).
 - **Phase 5 — boolean operations.** Face-face intersection and
   reclassification. Depends on phase 2 being solid, and on the shared tracks.
   Draft: [drafts/phase-5.md](drafts/phase-5.md).
