@@ -70,10 +70,10 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
-    /// A loop with arcs encloses no more area than the bound on the rounding
-    /// of its computation, so it is too thin to say which way it winds. Unlike
-    /// [`DegenerateLoop`](Self::DegenerateLoop), the area may not be zero: it
-    /// is not certified either way.
+    /// A loop with arcs or splines encloses no more area than the bound on
+    /// the rounding of its computation, so it is too thin to say which way it
+    /// winds. Unlike [`DegenerateLoop`](Self::DegenerateLoop), the area may
+    /// not be zero: it is not certified either way.
     LoopTooThin,
 }
 
@@ -126,10 +126,11 @@ impl Body {
     ///   turns;
     /// - a loop of several p-curves where some are arcs or splines, and a loop
     ///   of one spline, by its signed area, as [`loop_area`](Self::loop_area)
-    ///   gives it, with a bound on the rounding of that computation. It is judged only if the area is larger
-    ///   than its bound (`>`, not `>=`): a loop whose area is no larger fails
-    ///   with [`Fault::LoopTooThin`], a loop too thin to tell, which is not
-    ///   the same as one that has no area. The bound does not cover
+    ///   gives it, with a bound on the rounding of that computation. It is
+    ///   judged only if the area is larger than its bound (`>`, not `>=`): a
+    ///   loop whose area is no larger fails with [`Fault::LoopTooThin`], a
+    ///   loop too thin to tell, which is not the same as one that has no
+    ///   area. The bound does not cover
     ///   [`evaluate`](geometry::Curve2::evaluate) putting an end a few ulps
     ///   off.
     ///

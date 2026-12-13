@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 6 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return (P6-1), with its checker and a join of
   the reports of two steps.
@@ -59,10 +59,14 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9. S8 is under way:
-  `geometry::SignedArea` is an area in `(u, v)` with a bound on rounding, and
-  `Circle2` and `Ellipse2` give the area between an arc and its chord.
-  `validate()` does not use them yet, so mixed loops are still skipped
+  record, and STEP export refuses it by name until G9. S8 is done:
+  `geometry::SignedArea` is an area in `(u, v)` with a bound on rounding,
+  `Circle2`, `Ellipse2` and `NurbsCurve2` give the area between a curve and
+  its chord, and `validate()` judges every loop of lines, arcs and splines by
+  it: a loop whose area is no larger than its bound fails with
+  `Fault::LoopTooThin`. Loops of lines only, and of one `Circle2` or
+  `Ellipse2`, keep their exact rules. `Body::loop_area` gives the area of one
+  loop
 - [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -103,6 +107,17 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: `Fault` gains `LoopTooThin`, and `Body::loop_area` is new.
+  Breaking for a `match` that lists every variant of `Fault`. `validate()`
+  now judges a loop that mixes lines and arcs, or has a `NurbsCurve2`
+  p-curve, by its signed area, where before it skipped it, so a body whose
+  loop is too thin to judge now fails where it passed. A loop whose halfedge
+  has a p-curve that fails to evaluate only at its end is now
+  `NonFinitePosition` (the walk reads both ends). `topology` takes `nurbs` as
+  a normal dependency (it was a dev-dependency).
+- `nurbs`: `NurbsCurve2::chord_area` is new: the signed area between a
+  p-curve and its chord, as a `geometry::SignedArea`. It fails with
+  `Overflow` or `WeightsTooFarApart`. Nothing else changed.
 - `geometry`: new `SignedArea` (`ZERO`, `new`, `value`, `bound`, `winding`,
   `reversed`, `plus`, `polygon`), and `Circle2::chord_area` and
   `Ellipse2::chord_area`. `SignedArea::winding` returns `None` unless the
