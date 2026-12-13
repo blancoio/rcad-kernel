@@ -114,6 +114,15 @@ AGPL, MPL) will fail CI. Check the licence before adding, not after.
 This kernel should stay near-dependency-free. Ten lines of our own code beats
 a crate for anything small.
 
+## Publishing
+
+- Never publish a crate, to crates.io or any other registry. That includes
+  placeholder releases to reserve a name.
+- Every crate keeps `publish.workspace = true`, and the root Cargo.toml keeps
+  `publish = false`. A new crate gets the same line.
+- When to publish, and what the published crates are called, are mine to
+  decide. Don't propose names or prepare a release unless I ask.
+
 ## Prior art
 
 Other CAD kernels — OpenCascade, truck, fornjot, CGAL and others — are
