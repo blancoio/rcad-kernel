@@ -16,6 +16,10 @@ the tool. Confirmed by installing `cargo-deny` locally and re-running
 `cargo deny check licenses` before and after: the `private.ignore` setting
 alone left all three crates failing as unlicensed.
 
+Edit (2026-12-12): This entry is not about PR #11, which added 2D curves and
+has its own entry below. It came with the repository's initial commit, before
+PRs were numbered here.
+
 ## PR #18 — 2026-09-14
 
 `Tolerance::is_parallel` treats antiparallel directions (angle within
@@ -33,6 +37,9 @@ data point yet for what a shared "typed kernel error" needs to represent —
 guessing its shape from one caller risks designing it around the wrong
 case. Revisit once `geometry` or `topology` need their own fallible
 constructors and a real common shape is visible.
+
+Edit (2026-12-12): Like the first PR #11 entry, this came with the initial commit
+and is not about this repository's PR #18.
 
 ## PR #3 — 2026-12-11
 
@@ -279,6 +286,9 @@ second, looser path past the constructors' checks.
 `serde` is an optional feature of `geometry`. Rejected: a required dependency,
 which every user of the kernel would build.
 
+Edit (2026-12-12): The date is in UTC. Entries from #34 on use the local date,
+2026-12-12, so they look older than this one though they came after it.
+
 ## PR #34 — 2026-12-12
 
 A body is saved with each entity's links as stable IDs, and loaded in two
@@ -373,3 +383,28 @@ The usage guide lives in docs/usage.md and runs as doctests of `topology`,
 through `include_str!` on a `#[cfg(doctest)]` item. Rejected: a guide with
 untested snippets, which drifts from the API. Rejected: the same code in
 crate-level rustdoc, which the docs folder and README cannot link to as a page.
+
+## PR #43 — 2026-12-12
+
+`validate()` finds coincidence candidates on a hash grid of cells twice the
+tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
+one axis, which is quadratic when vertices share that coordinate, and a
+k-d tree, which is more code for the same result at this size. Rejected: cells
+one tolerance wide, which rounding far from the origin can split.
+
+## PR #44 — 2026-12-12
+
+Angular domains must lie within ±2^13 rad, where an angle is stored to under
+1e-12 rad, so the full-turn check and the points it places stay well inside
+tolerance for a 1 km model. Rejected: an angular tolerance on the full-turn
+check, already rejected in PR #4. An exact length check is not ruled out, but
+a bound is needed for accuracy either way.
+
+Edit (2026-12-12): Prior art, from public docs and source browsing, not code.
+OpenCascade treats a circle as periodic with period 2π, wraps trimmed ranges
+back into one period with a caller's tolerance, and bounds magnitude only at
+its 1e100 "infinite" threshold. truck and fornjot do not check angular ranges
+at all. CGAL's circular kernel avoids angles by storing exact arc endpoints. None
+checks the length exactly. An exact check would differ from ours only by under
+1e-12 rad inside the bound, and TAU is itself 2.4e-16 off 2π, so we keep the
+bound and no exact check.
