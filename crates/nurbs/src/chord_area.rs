@@ -333,7 +333,9 @@ impl NurbsCurve2 {
     /// Fails with [`NurbsError::Overflow`] if the area or its bound is too
     /// large for an `f64`, which a curve of finite points can still give, and
     /// with [`NurbsError::WeightsTooFarApart`] if the weights are rational and
-    /// the smallest is under `2^-500` of the largest, or the largest is not
+    /// the smallest is under `2^-500` of the largest rounded down to a power
+    /// of two (so the ratio that fails is between `2^-501` and `2^-500`), or
+    /// the largest is not
     /// between `2^-970` and `2^970`, or the rounding of the cuts could move a
     /// weight past zero. A finite curve never fails with
     /// [`NurbsError::NonFinitePoint`].
