@@ -31,7 +31,8 @@
 //! within a [`FitTolerance`] of every point.
 //!
 //! [`pcurve_error_bound`] gives a bound on how far a p-curve is, in space, from
-//! the curve it is for.
+//! the curve it is for, and [`fit_pcurve`] fits one at its edge's parameter
+//! until that bound meets a request.
 //!
 //! [`interpolate_control_points`], [`least_squares_control_points`] and
 //! [`least_squares_surface_control_points`] do the same for rows of any number
@@ -94,6 +95,7 @@ mod interpolation;
 mod least_squares;
 mod parameters;
 mod pcurve_bound;
+mod pcurve_fit;
 mod sag;
 mod schoenberg_whitney;
 mod shared_knots;
@@ -119,6 +121,7 @@ pub use least_squares::{
 };
 pub use parameters::Parameterization;
 pub use pcurve_bound::pcurve_error_bound;
+pub use pcurve_fit::{PcurveFit, PcurveLimits, fit_pcurve};
 pub use sag::{curve_sag_bound, curve_sag_bound_2d};
 pub use schoenberg_whitney::check_schoenberg_whitney;
 pub use shared_knots::{

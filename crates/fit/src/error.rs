@@ -141,10 +141,21 @@ pub enum FitError {
     /// The surface is of a type whose derivatives have no bound known to the
     /// p-curve fit: only a plane, a cylinder and a NURBS surface have one.
     UnsupportedSurface,
+    /// No function from the curve's parameter to `(u, v)` was given, and
+    /// there is no closed form for this surface.
+    NoParameterMap,
     /// The p-curve's parameter range is not exactly the curve's.
     PcurveDomainMismatch {
         curve: ParameterRange,
         pcurve: ParameterRange,
+    },
+    /// A p-curve fit ended with a bound of `bound` on its 3D error, over the
+    /// `tolerance`, because it reached the sample budget (or the end of
+    /// what a parameter can resolve) with `samples` samples.
+    PcurveBoundNotMet {
+        bound: f64,
+        tolerance: f64,
+        samples: usize,
     },
 }
 
@@ -331,6 +342,10 @@ impl fmt::Display for FitError {
                 f,
                 "the surface is of a type the p-curve fit has no derivative bound for"
             ),
+            Self::NoParameterMap => write!(
+                f,
+                "no map from the curve's parameter to (u, v) was given, and this surface has no closed form"
+            ),
             Self::PcurveDomainMismatch { curve, pcurve } => write!(
                 f,
                 "the p-curve's parameters [{}, {}] are not the curve's [{}, {}]",
@@ -338,6 +353,14 @@ impl fmt::Display for FitError {
                 pcurve.end(),
                 curve.start(),
                 curve.end()
+            ),
+            Self::PcurveBoundNotMet {
+                bound,
+                tolerance,
+                samples,
+            } => write!(
+                f,
+                "with {samples} samples the bound on the 3D error is {bound}, over the tolerance {tolerance}"
             ),
             Self::NotInterpolated {
                 index,

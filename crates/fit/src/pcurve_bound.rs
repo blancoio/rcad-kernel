@@ -101,6 +101,22 @@ impl SurfaceShape<'_> {
     }
 }
 
+/// Fails with `UnsupportedCurve`, then `UnsupportedSurface`, if either is of a
+/// type with no bounds.
+pub(crate) fn check_shapes(curve: &dyn Curve, surface: &dyn Surface) -> Result<(), FitError> {
+    CurveShape::of(curve)?;
+    SurfaceShape::of(surface)?;
+    Ok(())
+}
+
+/// A bound on `|S_u| + |S_v|` over the whole surface: how far a point of the
+/// surface moves for a unit change of `u` and `v`. Fails with
+/// `UnsupportedSurface`, or `Nurbs(Overflow)` for a spline.
+pub(crate) fn surface_speed(surface: &dyn Surface) -> Result<f64, FitError> {
+    let b = SurfaceShape::of(surface)?.bounds()?;
+    Ok(b[1][0] + b[0][1])
+}
+
 /// What the chain rule needs from the shapes: the bounds on the first and the
 /// third derivative of the error.
 #[derive(Debug, Clone, Copy)]
