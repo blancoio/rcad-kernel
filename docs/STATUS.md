@@ -27,9 +27,10 @@ stands is in [usage.md](usage.md).
   every point, or near points by least squares on given knots, with its ends fixed.
   A NURBS surface can be built, gives points, partials to order 16 and a
   normal, takes weights of any size, and is a `Surface`, so it can be a face's
-  surface. It has no record yet. Next: knot insertion, curves at constant `u` or
-  `v` and records for surfaces, curvature across a boundary, and fitting to a
-  tolerance
+  surface. Curves and p-curves made of splines can be saved and loaded, as records
+  and as JSON; a NURBS surface has no record yet. Next: knot insertion, curves at
+  constant `u` or `v` and records for surfaces, curvature across a boundary, and
+  fitting to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -68,6 +69,20 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- Breaking: `CurveRecord::build`, `SurfaceRecord::build` and
+  `Curve2Record::build` return `RecordError`, not `GeometryError`. New
+  `records::RecordError` (`Geometry`, `Nurbs`; non-exhaustive), with `Display`,
+  `Error` and `From` for both. `topology::LoadError::Geometry` holds a
+  `RecordError` and converts from it; its text is unchanged. `CurveRecord`,
+  `Curve2Record`, `EdgeRecord` and `HalfEdgeRecord` are no longer `Copy`.
+  `records` now depends on `nurbs`.
+- `records`: new `KnotVectorRecord`, `CurveRecord::NurbsCurve` and
+  `Curve2Record::NurbsCurve2`. A `match` that lists every variant needs one more
+  arm. JSON: new kinds `NurbsCurve` and `NurbsCurve2`; existing JSON is
+  unchanged, and a program from before this change refuses a file with one.
+- `step`: new `ExportError::Unsupported { kind, shape, id }`, for a shape that is
+  saved but that export cannot write yet. A `NurbsCurve` edge now gives it.
+  Nothing else changed.
 - Breaking: `CurveRecord`, `SurfaceRecord`, `Curve2Record`, `RangeRecord` and
   `FrameRecord` move from `geometry` to the new `records` crate (import path
   only; names, fields and JSON are unchanged). `Curve::record()`,

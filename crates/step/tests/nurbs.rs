@@ -112,3 +112,20 @@ fn spline_p_curves_are_not_written_and_change_nothing() {
     assert_eq!(text, export_body(&lines, &options).unwrap());
     assert!(!text.contains("NurbsCurve"));
 }
+
+#[test]
+fn an_unsupported_surface_is_said_to_be_of_a_face() {
+    // No surface that has a record is refused yet, so the error is made here.
+    let (body, _) = body(Arc::new(line()), Arc::new(line2()));
+    let (face, _) = body.faces().iter().next().unwrap();
+    let id = body.faces().id(face).unwrap();
+    let error = ExportError::Unsupported {
+        kind: ShapeKind::Surface,
+        shape: "NurbsSurface",
+        id,
+    };
+    let text = error.to_string();
+    for part in ["surface of face", "NurbsSurface", &id.get().to_string()] {
+        assert!(text.contains(part), "{text:?} lacks {part:?}");
+    }
+}
