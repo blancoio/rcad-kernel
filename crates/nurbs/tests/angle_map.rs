@@ -66,6 +66,13 @@ fn the_quarter_turn_is_exact_away_from_zero() {
     assert_eq!(arc_count(1.0, 1.0 + FRAC_PI_2), 1);
     assert_eq!(arc_count(1.0, (1.0 + FRAC_PI_2).next_up()), 2);
 
+    for start in [0.1, -0.3, 0.7, 100.3, 8185.0] {
+        for n in 1..=3 {
+            let end = start + n as f64 * FRAC_PI_2;
+            assert_eq!(arc_count(start, end), n, "from {start}, {n} quarter turns");
+        }
+    }
+
     let max = ParameterRange::MAX_ANGLE;
     assert_eq!(arc_count(-max, -max + TAU), 4);
     assert_eq!(arc_count(max - TAU, max), 4);

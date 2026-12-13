@@ -226,6 +226,51 @@ assert!(gap < 1e-14);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Lines and circles as splines
+
+`NurbsCurve::from_line` and `NurbsCurve::from_circle` give the spline with the
+same points and the same domain. For an edge on a planar face, use
+`from_line_on_plane` or `from_circle_on_plane`, which also give the p-curve.
+It has the curve's knots and weights, and the same point at each parameter.
+
+A line keeps its parameter. A circle's spline does not have the angle as its
+parameter, since no rational curve can. `AngleMap` gives one from the other.
+They agree where arcs meet and in the middle of each arc, and differ by at most
+0.0161 rad elsewhere.
+
+```rust
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, Vector3};
+use nurbs::{AngleMap, NurbsCurve};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let circle = Circle::new(frame, 50.0, ParameterRange::new(0.0, 3.0)?, tolerance)?;
+let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &frame, tolerance)?;
+
+// 3 rad is more than a quarter turn and less than two, so there are two arcs.
+let map = AngleMap::from_circle(&circle);
+assert_eq!(map.joins(), [0.0, 1.5, 3.0]);
+assert_eq!(map.angle_at(1.5)?, 1.5);
+
+// Between joins, the spline's point at 0.3 is the circle's at another angle.
+let point = curve.point_at(0.3)?;
+let angle = map.angle_at(0.3)?;
+assert!((point - circle.evaluate(angle)?).length() < 1e-12);
+assert!((point - circle.evaluate(0.3)?).length() > 0.5);
+assert!((map.parameter_at(angle)? - 0.3).abs() < 1e-14);
+
+// This plane is the model's xy plane, so the p-curve's (u, v) is (x, y).
+let flat = pcurve.point_at(0.3)?;
+assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,

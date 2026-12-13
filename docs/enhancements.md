@@ -448,6 +448,19 @@ the exact partials are parallel and the rounded ones are not quite.
 
 **Source.** PR #123.
 
+### A tilted arc refused for its corner
+
+**Limit.** The distance from the plane is tested at the control points. A corner of an arc is up to `sqrt(2)` times as far out as the arc itself, so a tilted arc whose points are all within the tolerance can be refused.
+
+**When it matters.** For an imported circle tilted off its plane by nearly the tolerance. Not for modelling.
+
+**Options**
+
+1. **Leave it,** and let the caller pass a looser `Tolerance`. Recommended.
+2. **Measure the curve itself,** a closed form per shape, to accept the exact band.
+
+**Source.** PR #124.
+
 ## STEP
 
 ### Checking against a real reader

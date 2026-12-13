@@ -1282,7 +1282,7 @@ holds.
 
 ### `nurbs`
 
-- [ ] **P4-1. Conics and lines as splines, with their p-curves.** _Decision._
+- [x] **P4-1. Conics and lines as splines, with their p-curves.** _Decision._
   - `Line` and `Circle`, with any domain up to a full turn, as `NurbsCurve`.
     `Ellipse` joins when G3 has it.
   - The p-curve is made in the same call, from the same knots and weights: on a

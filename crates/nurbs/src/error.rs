@@ -44,6 +44,9 @@ pub enum NurbsError {
     /// A weight was zero, negative, NaN or infinite. In a surface's net, the
     /// index of weight `(i, j)` is `i * nv + j`.
     InvalidWeight { index: usize, weight: f64 },
+    /// A control point was not within the linear tolerance of the plane its
+    /// p-curve was asked for on. `distance` is in millimetres and not negative.
+    NotOnPlane { index: usize, distance: f64 },
     /// A new weight would be subnormal, which has too few digits to keep the
     /// curve's shape, and the largest weight leaves no room to scale all of
     /// them up. The new weight can be one that a split or a restriction would
@@ -120,6 +123,10 @@ impl fmt::Display for NurbsError {
                     "weight {index} is {weight}, not a positive finite number"
                 )
             }
+            Self::NotOnPlane { index, distance } => write!(
+                f,
+                "control point {index} is {distance} mm from the plane, not within the linear tolerance"
+            ),
             Self::KnotNotInside { knot, domain } => write!(
                 f,
                 "knot {knot} is not strictly inside the domain [{}, {}]",

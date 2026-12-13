@@ -24,6 +24,8 @@
 //! [`NurbsCurve::from_line`] and [`NurbsCurve::from_circle`] turn the analytic
 //! shapes into splines. A circle's spline has the circle's points and domain,
 //! but its parameter is not the angle: [`AngleMap`] gives one from the other.
+//! [`NurbsCurve::from_line_on_plane`] and [`NurbsCurve::from_circle_on_plane`]
+//! also give the p-curve on a plane, at the same parameter.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
