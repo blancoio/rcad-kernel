@@ -151,10 +151,12 @@ flowchart LR
     nurbs["<b>nurbs</b> 🚧<br/>KnotVector, NurbsCurve<br/>p-curves: NurbsCurve2"]
     fit["<b>fit</b> 🚧<br/>Parameterization<br/>BandedLeastSquares"]
     step["<b>step</b><br/>Part 21 reader, writer<br/>AP242 export, import"]
+    kernel["<b>kernel</b> 🚧<br/>empty for now"]
     numeric --> geometry --> records --> topology
     geometry --> nurbs --> fit
     geometry --> fit
     topology --> step
+    topology --> kernel
 ```
 
 | Crate | Holds |
@@ -166,8 +168,9 @@ flowchart LR
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: parameters, the least-squares solver and its checks |
 | [`topology`](crates/topology) | Bodies, Euler operators, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
+| [`kernel`](crates/kernel) 🚧 | Operations that build bodies. Empty until the first one is written |
 
-Planned crates: `kernel` and `tessellate`.
+Planned crates: `construct`, `intersect` and `tessellate`.
 
 ## Roadmap
 
