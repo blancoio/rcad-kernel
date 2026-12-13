@@ -7,8 +7,8 @@
 //! face that must have its sense set to `false`.
 
 use geometry::{
-    Curve2, Curve2Derivatives, Curve2Record, Frame, GeometryError, Line, ParameterRange, Plane,
-    Point2, Point3, Surface, Vector2, Vector3,
+    Circle, Circle2, Curve2, Curve2Derivatives, Curve2Record, Frame, GeometryError, Line,
+    ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::sync::Arc;
@@ -510,4 +510,92 @@ fn a_pillow_needs_its_back_face_reversed() {
     assert!(body.validate(tolerance()).is_err());
     body.set_face_sense(back, false).unwrap();
     assert_eq!(body.validate(tolerance()), Ok(()));
+}
+
+/// A `-0.0` sorts below `0.0` by `total_cmp`, but it is the same height. A
+/// collinear corner on the bottom edge with v = `-0.0` must not be taken for
+/// the lowest corner, where the turn is straight and the loop would read as
+/// having no area. Found by the phase 2 stress test.
+#[test]
+fn negative_zero_does_not_pick_a_collinear_corner() {
+    let bottom = [
+        [(0.0, 0.0), (2.0, -0.0), (4.0, 0.0)],
+        [(0.0, -0.0), (2.0, -0.0), (4.0, -0.0)],
+        [(0.0, -0.0), (2.0, 0.0), (4.0, -0.0)],
+    ];
+    for row in bottom {
+        let mut corners: Vec<_> = row.iter().map(|&(x, y)| uv(x, y)).collect();
+        corners.extend([uv(4.0, 4.0), uv(0.0, 4.0)]);
+        for reversed in [false, true] {
+            let mut corners = corners.clone();
+            if reversed {
+                corners.reverse();
+            }
+            for start in 0..corners.len() {
+                let mut turned = corners.clone();
+                turned.rotate_left(start);
+                let (mut body, ordered, other) = pillow(&turned);
+                let clockwise = if reversed { ordered } else { other };
+                body.set_face_sense(clockwise, false).unwrap();
+                assert_eq!(
+                    body.validate(tolerance()),
+                    Ok(()),
+                    "{row:?} reversed {reversed} start {start}"
+                );
+            }
+        }
+    }
+}
+
+/// A disk: one circular edge in the plane, the inside one face and the outside
+/// another. One face's loop runs along the edge and the other's against it,
+/// so their windings are opposite whichever way the circle turns, and exactly
+/// one face needs sense `false`.
+#[test]
+fn a_circle_walked_against_its_edge_winds_the_other_way() {
+    for winding in [Winding::CounterClockwise, Winding::Clockwise] {
+        let geometry = || {
+            let turn = ParameterRange::FULL_TURN;
+            let frame = Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vector3::new(0.0, 0.0, 1.0),
+                Vector3::new(1.0, 0.0, 0.0),
+                tolerance(),
+            )
+            .unwrap();
+            let circle = Circle::new(frame, 2.0, turn, tolerance()).unwrap();
+            let pcurve = Arc::new(
+                Circle2::new(uv(0.0, 0.0), Vector2::new(2.0, 0.0), winding, turn).unwrap(),
+            );
+            EdgeGeometry {
+                curve: Arc::new(circle),
+                along: pcurve.clone(),
+                against: pcurve,
+            }
+        };
+        let build = || {
+            let mut body = Body::new(IdSource::new());
+            let lone = body
+                .make_vertex_face_shell(Point3::new(2.0, 0.0, 0.0), plane())
+                .unwrap();
+            let lone = Corner::LoneVertex(lone);
+            let made = body.make_edge_face(lone, lone, geometry(), None).unwrap();
+            let faces = (face_of(&body, made), face_of(&body, twin(&body, made)));
+            (body, faces)
+        };
+        let (body, _) = build();
+        assert!(
+            body.validate(tolerance()).is_err(),
+            "{winding:?}: both senses true"
+        );
+        let mut valid = 0;
+        for flip in [0, 1] {
+            let (mut body, (a, b)) = build();
+            body.set_face_sense([a, b][flip], false).unwrap();
+            if body.validate(tolerance()).is_ok() {
+                valid += 1;
+            }
+        }
+        assert_eq!(valid, 1, "{winding:?}: exactly one face is reversed");
+    }
 }

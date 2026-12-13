@@ -600,6 +600,11 @@ Task 20, part 2.
 - A zero-area loop of lines fails `validate()` with `DegenerateLoop`. Loops of mixed lines and arcs, p-curves with no record and lone vertices are skipped and documented. Rejected: skipping zero-area loops too.
   Revisit: mixed line and arc loops, as in part 1.
 
+## PR #75 — 2026-12-12
+- Phase 2 stress-test fixes. The winding check chose a loop's lowest corner with `total_cmp`, which sorts -0.0 below 0.0, so a collinear corner with v = -0.0 could be taken and a valid loop reported as `DegenerateLoop`. The comparison now adds 0.0 first, which turns -0.0 into 0.0. Rejected: `partial_cmp`, which needs a fallback for NaN that `total_cmp` already gives.
+- The filter-margin tests use cases found by searching against exact rationals with the filter's own expression. Rejected: the earlier search's rearranged determinant, whose rounding differs from the code's and caught nothing.
+Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once where p-curves are evaluated instead of at each comparison.
+
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
