@@ -14,7 +14,9 @@ use records::{Curve2Record, CurveRecord, RangeRecord, SurfaceRecord};
 use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 use step::{IdOrigin, ImportError, ImportOptions, ImportedBody, import_body};
-use topology::{Body, BodyRecord, BoundaryRecord, Fault, IdSource, LoopBoundary, StableId};
+use topology::{
+    Body, BodyKind, BodyRecord, BoundaryRecord, Fault, IdSource, LoopBoundary, StableId,
+};
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
@@ -406,6 +408,21 @@ fn an_imported_body_validates_at_the_import_tolerance() {
         let import = imported(text);
         assert_eq!(import.tolerance, ImportOptions::default().tolerance);
         assert_eq!(import.body.validate(import.tolerance), Ok(()));
+    }
+}
+
+// Until B5 reads open shells, every import is closed, and every body is
+// imported as a solid: the closed sheet of two faces and a closed shell in a
+// surface model too.
+#[test]
+fn every_imported_body_is_a_solid() {
+    let surface_model = edit(
+        BOX,
+        "#164=MANIFOLD_SOLID_BREP('box',#163);",
+        "#164=SHELL_BASED_SURFACE_MODEL('box',(#163));",
+    );
+    for text in [BOX, CYLINDER, SHEET, &surface_model] {
+        assert_eq!(imported(text).body.kind(), BodyKind::Solid);
     }
 }
 
