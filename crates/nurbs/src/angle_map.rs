@@ -18,10 +18,10 @@ const MAX_ARCS: usize = 4;
 ///
 /// `psi(t) = (a + b) / 2 + 2 atan(((2t - a - b) / (b - a)) tan(h / 2))`.
 ///
-/// Both directions increase, up to rounding, and map the domain onto itself. `psi` and its
-/// first derivative are continuous; the second jumps at each interior join. So
-/// does the inverse's. Something fitted to either must have a break there: see
-/// [`joins`](Self::joins).
+/// Both directions increase, up to rounding, and map the domain onto itself.
+/// `psi` and its first derivative are continuous; the second jumps at each
+/// interior join. So does the inverse's. Something fitted to either must have a
+/// break there: see [`joins`](Self::joins).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AngleMap {
     domain: ParameterRange,
