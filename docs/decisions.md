@@ -248,3 +248,13 @@ Edit (2026-12-12): validate() rejects two shells that share one vertex as a
 non-manifold vertex, since the design is manifold-only; rejected accepting
 them, which needs radial-edge. It accepts a face with a lone-vertex inner loop
 (a point-sized hole), an ordinary intermediate state of the Euler operators.
+
+## PR #28 — 2026-12-12
+
+Operators refuse a non-finite position before inserting anything, using
+geometry's `Point3::is_finite`, now public. Rejected: rolling back after the
+insert, and a copy of the rule in topology that could drift.
+
+Each refusal gets its own variant (`NotOuterLoop`, `ShellHasOtherFaces`,
+`ClosedEdge`), and `ShellHasOtherLoops` is renamed rather than kept. Rejected:
+reusing `NotAnotherHole` or `EdgeInsideLoop`, which mean other things.
