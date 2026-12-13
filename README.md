@@ -167,10 +167,16 @@ flowchart LR
     geometry --> checks
     checks -.->|tests only| nurbs
     checks -.->|tests only| geometry
+    nurbs -.->|tests only| topology
+    fit -.->|tests only| topology
+    nurbs -.->|tests only| step
     topology --> bodies
     bodies -.->|tests only| topology
     bodies -.->|tests only| step
 ```
+
+An arrow from a crate means the other uses it. Where a chain of arrows already
+joins two crates, a direct one is left out.
 
 | Crate | Holds |
 |---|---|

@@ -326,6 +326,10 @@ first. It stays banded.
   the model's `Tolerance`. A fit tolerance tighter than the model's linear
   tolerance cannot be told apart from coincidence and might be refused once
   fits build edges.
+- **Parameters near the smallest `f64`.** Ten parameters one subnormal step apart
+  (`i * 5e-324`) are refused with `Overflow`, because a basis value over so short
+  a span is not finite. The error is right but does not say that the span is the
+  cause.
 
 **Source.** Task 30.
 
