@@ -15,7 +15,7 @@ here and runs as a doctest of `step` instead.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
-| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
@@ -483,6 +483,37 @@ let bent = NurbsCurve2::new(
 )?;
 assert_eq!(bent.remove_knot(1.0, 1, 0.5)?.1.removed, 0);
 assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Raising the degree
+
+`elevate_degree()` gives the same curve with the degree one higher, and a
+`DegreeElevation` with a bound on the change. Each distinct interior knot is
+there once more, so the continuity is kept, and the domain, the end points and
+the end weights are kept exactly. It fails with `InvalidDegree` if the new
+degree would be above `MAX_DEGREE`, with `WeightsTooFarApart` if the weights
+span too wide a range, and with `ElevationFailed` if rounding stops an added
+copy of a knot from coming out again. The route splits the curve into Bezier
+pieces, raises each and takes the added knots out again, so the bound grows
+with the degree and the number of interior knots: about 1e-4 of the curve's
+size at degree 8 with 10 knots, and large, or `ElevationFailed` with uneven
+weights, at degree 12 and above with several knots. Read the bound, and raise
+by one degree at a time, adding the bounds.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let polyline = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let (quadratic, elevation) = polyline.elevate_degree()?;
+assert_eq!(quadratic.knots().degree(), 2);
+assert!(elevation.bound < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
