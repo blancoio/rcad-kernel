@@ -258,3 +258,9 @@ insert, and a copy of the rule in topology that could drift.
 Each refusal gets its own variant (`NotOuterLoop`, `ShellHasOtherFaces`,
 `ClosedEdge`), and `ShellHasOtherLoops` is renamed rather than kept. Rejected:
 reusing `NotAnotherHole` or `EdgeInsideLoop`, which mean other things.
+
+## PR #29 — 2026-12-12
+
+The coincidence boundary is tested on the gap as stored, found by stepping the
+coordinate one float at a time. Rejected: adding the tolerance to the offset,
+which rounds past the boundary at 1 and 1e6.
