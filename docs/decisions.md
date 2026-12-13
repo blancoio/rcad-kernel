@@ -202,6 +202,11 @@ meet their vertices, which needs a tolerance in every operator and repeats what
 An operator that fails partway removes what it added. Rejected: leaving the
 body for `validate()` to reject, which loses the caller's model.
 
+Edit (2026-12-12): `validate()` does not check geometry either: it checks
+links, counts, connectivity, finite positions and coincidence, not that curves
+and p-curves meet their vertices. Nothing checks that yet. The reason to keep
+it out of the operators still holds; where it should live instead is open.
+
 ## PR #21 — 2026-12-12
 
 `make_edge_face` returns the halfedge on the new face, so the order of its
@@ -288,6 +293,9 @@ which every user of the kernel would build.
 
 Edit (2026-12-12): The date is in UTC. Entries from #34 on use the local date,
 2026-12-12, so they look older than this one though they came after it.
+
+Edit (2026-12-12): "From #34 on" above should read "the other entries":
+#28 and #29 use the local date too.
 
 ## PR #34 — 2026-12-12
 

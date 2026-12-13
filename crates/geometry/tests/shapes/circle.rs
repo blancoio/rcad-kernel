@@ -135,7 +135,7 @@ fn overflowing_box_is_an_error() {
     let f = Frame::new(far, w.z_axis(), w.x_axis(), Tolerance::default()).unwrap();
     assert_eq!(
         circle(f, f64::MAX, FULL).bounding_box(),
-        Err(GeometryError::NonFiniteBoundingBox)
+        Err(GeometryError::Overflow)
     );
 }
 

@@ -31,7 +31,8 @@ pub trait Curve {
     /// floating-point rounding. It need not be the tightest such box, and is
     /// not padded by any modeling tolerance.
     ///
-    /// Fails if computing the extent overflows to non-finite coordinates.
+    /// Fails with [`GeometryError::Overflow`] if the extent has a coordinate
+    /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
 
     /// What to save to rebuild this curve, or `None` for a curve this crate
