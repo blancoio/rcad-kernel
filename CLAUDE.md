@@ -79,6 +79,11 @@
   the alternative you rejected. A decision with no recorded alternative is
   not a decision, it's a default.
 
+- A known limit or a possible improvement that no task covers goes in
+  docs/enhancements.md too, in the same PR: what the limit is, when it would
+  matter, the options with the recommended one first, and the PR it came
+  from. Remove an entry when a task takes it up.
+
 ## Protected files
 
 Do not create, modify, or delete any of these without asking first. They

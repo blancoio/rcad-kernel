@@ -1,7 +1,8 @@
 # Status
 
 Every pull request into `main` updates this file. Keep one short line per item.
-The task checklist is [plan.md](plan.md). How to use the kernel as it
+The task checklist is [plan.md](plan.md). Known limits and possible
+improvements are in [enhancements.md](enhancements.md). How to use the kernel as it
 stands is in [usage.md](usage.md).
 
 ## Milestones
