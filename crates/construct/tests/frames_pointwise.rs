@@ -34,7 +34,10 @@ fn angle(a: Vector3, b: Vector3) -> f64 {
 }
 
 fn max_diff(a: Vector3, b: Vector3) -> f64 {
-    (a.x - b.x).abs().max((a.y - b.y).abs()).max((a.z - b.z).abs())
+    (a.x - b.x)
+        .abs()
+        .max((a.y - b.y).abs())
+        .max((a.z - b.z).abs())
 }
 
 fn bits(f: &Frame) -> [u64; 12] {
@@ -174,7 +177,13 @@ impl Curve for Helix {
 /// last is exactly `end`).
 fn uniform(start: f64, end: f64, n: usize) -> Vec<f64> {
     (0..=n)
-        .map(|i| if i == n { end } else { start + (end - start) * (i as f64 / n as f64) })
+        .map(|i| {
+            if i == n {
+                end
+            } else {
+                start + (end - start) * (i as f64 / n as f64)
+            }
+        })
         .collect()
 }
 
@@ -252,7 +261,10 @@ fn the_ratio_holds_for_a_steep_helix() {
 fn the_ratio_holds_at_another_scale() {
     // The ratio does not depend on the radius, only on c / a.
     assert_fourth_order(&Helix::new(25.0, 25.0, p(0.0, 0.0, 0.0), 2.0), "a = c = 25");
-    assert_fourth_order(&Helix::new(0.04, 0.008, p(0.0, 0.0, 0.0), 2.0), "a = 0.04, c = 0.2 a");
+    assert_fourth_order(
+        &Helix::new(0.04, 0.008, p(0.0, 0.0, 0.0), 2.0),
+        "a = 0.04, c = 0.2 a",
+    );
 }
 
 #[test]
@@ -285,7 +297,10 @@ fn a_flipped_sign_in_the_oracle_would_not_pass() {
     let frames = march(&helix, &uniform(0.0, helix.end(), 256), helix.normal(0.0));
     let x = frames.last().unwrap().x_axis();
     let right = angle(x, helix.rmf_x(helix.end(), 0.0));
-    let wrong = angle(x, helix.rmf_x(helix.end(), 2.0 * (helix.c / helix.speed()) * helix.end()));
+    let wrong = angle(
+        x,
+        helix.rmf_x(helix.end(), 2.0 * (helix.c / helix.speed()) * helix.end()),
+    );
     assert!(right < 1e-7, "right sense: {right:e}");
     assert!(wrong > 0.1, "wrong sense: {wrong:e}");
 }
@@ -320,7 +335,10 @@ fn assert_turns_with_the_tangent_only(path: &dyn Curve, normal: Vector3, n: usiz
             "step {i}: axis square to the plane {:?} vs {normal:?}",
             f.y_axis()
         );
-        assert!(f.x_axis().dot(normal).abs() < 2e-15, "step {i}: x left the plane");
+        assert!(
+            f.x_axis().dot(normal).abs() < 2e-15,
+            "step {i}: x left the plane"
+        );
         assert!(
             max_diff(f.x_axis(), normal.cross(tangent)) < 5e-15,
             "step {i}: x is not the normal crossed with the tangent"
@@ -351,7 +369,13 @@ fn planar_s_curve() -> NurbsCurve {
     let pairs = [(0.0, 0.0), (1.0, 2.0), (2.0, -2.0), (3.0, 0.0)];
     let points = pairs
         .iter()
-        .map(|&(a, b)| p(1.0 + 2.0 * a - 2.0 * b, 2.0 + a + 2.0 * b, 3.0 - 2.0 * a - b))
+        .map(|&(a, b)| {
+            p(
+                1.0 + 2.0 * a - 2.0 * b,
+                2.0 + a + 2.0 * b,
+                3.0 - 2.0 * a - b,
+            )
+        })
         .collect();
     NurbsCurve::new(
         KnotVector::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap(),
@@ -371,7 +395,10 @@ fn a_planar_spline_with_an_inflection_turns_with_the_tangent_only() {
         let d = curve.derivatives(u, 2).unwrap();
         d.get(1).unwrap().cross(d.get(2).unwrap()).dot(normal)
     };
-    assert!(turn(0.1) * turn(0.9) < 0.0, "the test curve has no inflection");
+    assert!(
+        turn(0.1) * turn(0.9) < 0.0,
+        "the test curve has no inflection"
+    );
     assert_turns_with_the_tangent_only(&curve, normal, 32);
 }
 
@@ -389,7 +416,13 @@ fn one_large_step_on_a_plane_path_is_as_exact_as_many() {
 // ---------------------------------------------------------------------------
 
 fn sample_from() -> Frame {
-    Frame::new(p(1.0, -2.0, 0.5), v(0.3, 0.5, -0.8), v(1.0, 0.2, 0.4), tol()).unwrap()
+    Frame::new(
+        p(1.0, -2.0, 0.5),
+        v(0.3, 0.5, -0.8),
+        v(1.0, 0.2, 0.4),
+        tol(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -410,8 +443,15 @@ fn the_result_has_the_given_origin_and_tangent_and_orthonormal_axes() {
     let point = p(1.4, -1.5, 0.2);
     let unit_tangent = v(0.7, 0.2, -0.4).normalized().unwrap();
     let out = double_reflection(&from, point, unit_tangent, tol()).unwrap();
-    assert_eq!(out.origin(), point, "origin is the given point, bit for bit");
-    assert!(max_diff(out.z_axis(), unit_tangent) < 4e-16, "z is the unit tangent");
+    assert_eq!(
+        out.origin(),
+        point,
+        "origin is the given point, bit for bit"
+    );
+    assert!(
+        max_diff(out.z_axis(), unit_tangent) < 4e-16,
+        "z is the unit tangent"
+    );
     assert_orthonormal(&out);
     assert_eq!(out.y_axis(), out.z_axis().cross(out.x_axis()));
 }
@@ -439,17 +479,35 @@ fn a_step_matches_the_exact_rational_result() {
     // y = (72/125, -7/25, -96/125).
     let from = Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), tol()).unwrap();
     let out = double_reflection(&from, p(3.0, 4.0, 0.0), v(4.0, 0.0, 3.0), tol()).unwrap();
-    assert!(max_diff(out.x_axis(), v(-0.168, -0.96, 0.224)) < 2e-15, "{:?}", out.x_axis());
-    assert!(max_diff(out.y_axis(), v(0.576, -0.28, -0.768)) < 2e-15, "{:?}", out.y_axis());
+    assert!(
+        max_diff(out.x_axis(), v(-0.168, -0.96, 0.224)) < 2e-15,
+        "{:?}",
+        out.x_axis()
+    );
+    assert!(
+        max_diff(out.y_axis(), v(0.576, -0.28, -0.768)) < 2e-15,
+        "{:?}",
+        out.y_axis()
+    );
     assert!(max_diff(out.z_axis(), v(0.8, 0.0, 0.6)) < 2e-15);
 
     // Case B: from origin (1,-1,2), z = (2,3,6)/7, x = (6,2,-3)/7, to the point
     // (4,3,6) with tangent (1,4,8)/9. Exact: x = (33608/38925, 3112/7785,
     // -11981/38925), y = (-19156/38925, 6241/7785, -13208/38925).
-    let from = Frame::new(p(1.0, -1.0, 2.0), v(2.0, 3.0, 6.0), v(6.0, 2.0, -3.0), tol()).unwrap();
+    let from = Frame::new(
+        p(1.0, -1.0, 2.0),
+        v(2.0, 3.0, 6.0),
+        v(6.0, 2.0, -3.0),
+        tol(),
+    )
+    .unwrap();
     let out = double_reflection(&from, p(4.0, 3.0, 6.0), v(1.0, 4.0, 8.0), tol()).unwrap();
     let x = v(0.8634039820166988, 0.3997430956968529, -0.3077970456005138);
-    let y = v(-0.49212588310854205, 0.801669877970456, -0.33931920359666023);
+    let y = v(
+        -0.49212588310854205,
+        0.801669877970456,
+        -0.33931920359666023,
+    );
     assert!(max_diff(out.x_axis(), x) < 2e-15, "{:?}", out.x_axis());
     assert!(max_diff(out.y_axis(), y) < 2e-15, "{:?}", out.y_axis());
 }
@@ -470,12 +528,21 @@ fn the_frenet_frame_of_a_helix_points_at_the_axis() {
         for u in [0.0, 0.3, 1.0, PI, 5.5, helix.end() - 0.01, helix.end()] {
             let f = frenet_frame(&helix, u, tol()).unwrap();
             // x: towards the axis.
-            assert!(max_diff(f.x_axis(), v(-u.cos(), -u.sin(), 0.0)) < 2e-15, "u = {u}: {:?}", f.x_axis());
+            assert!(
+                max_diff(f.x_axis(), v(-u.cos(), -u.sin(), 0.0)) < 2e-15,
+                "u = {u}: {:?}",
+                f.x_axis()
+            );
             // z: the unit tangent; y: the binormal T x N. (The binormal of a
             // helix is not constant: it turns about the axis with the point.)
             let b = v(c * u.sin() / speed, -c * u.cos() / speed, a / speed);
             assert!(max_diff(f.y_axis(), b) < 2e-15, "u = {u}: {:?}", f.y_axis());
-            assert!(max_diff(f.z_axis(), v(-a * u.sin() / speed, a * u.cos() / speed, c / speed)) < 2e-15);
+            assert!(
+                max_diff(
+                    f.z_axis(),
+                    v(-a * u.sin() / speed, a * u.cos() / speed, c / speed)
+                ) < 2e-15
+            );
             assert_orthonormal(&f);
             assert_eq!(
                 f.origin(),
@@ -496,10 +563,15 @@ fn the_frenet_binormal_of_a_plane_curve_is_the_plane_normal() {
     for u in [0.0, 1.0, 2.0, 4.0, 6.0, 2.0 * PI] {
         let f = frenet_frame(&circle, u, tol()).unwrap();
         assert!(max_diff(f.y_axis(), first.y_axis()) < 4e-15, "u = {u}");
-        assert!(max_diff(f.y_axis(), frame.z_axis()) < 4e-15, "counter-clockwise: y = normal");
+        assert!(
+            max_diff(f.y_axis(), frame.z_axis()) < 4e-15,
+            "counter-clockwise: y = normal"
+        );
         // x points at the centre.
         let to_centre = frame.origin() - circle.evaluate(u).unwrap();
-        let to_centre = v(to_centre.x, to_centre.y, to_centre.z).normalized().unwrap();
+        let to_centre = v(to_centre.x, to_centre.y, to_centre.z)
+            .normalized()
+            .unwrap();
         assert!(max_diff(f.x_axis(), to_centre) < 4e-15, "u = {u}");
     }
 }
@@ -523,7 +595,10 @@ fn the_fixed_direction_frame_is_the_direction_made_square_to_the_tangent() {
         let f = fixed_direction_frame(&helix, u, d, tol()).unwrap();
         let t = helix.tangent(u, tol()).unwrap();
         assert!(max_diff(f.z_axis(), t) < 4e-16, "z is the tangent");
-        assert!(max_diff(f.x_axis(), square_to(d, t)) < 1e-15, "x is d made square to T");
+        assert!(
+            max_diff(f.x_axis(), square_to(d, t)) < 1e-15,
+            "x is d made square to T"
+        );
         assert_eq!(f.y_axis(), f.z_axis().cross(f.x_axis()), "y = T x x");
         assert!(max_diff(f.y_axis(), t.cross(f.x_axis())) < 4e-16);
         assert_eq!(f.origin(), helix.evaluate(u).unwrap());
@@ -540,11 +615,19 @@ fn along_a_plane_path_the_plane_normal_gives_a_constant_x() {
     let curve_normal = v(1.0, 2.0, 2.0).normalized().unwrap();
     for u in [0.0, 0.5, 1.0, 2.0, 3.5, 5.0, 2.0 * PI] {
         let f = fixed_direction_frame(&circle, u, normal, tol()).unwrap();
-        assert!(max_diff(f.x_axis(), normal) < 2e-15, "circle u = {u}: {:?}", f.x_axis());
+        assert!(
+            max_diff(f.x_axis(), normal) < 2e-15,
+            "circle u = {u}: {:?}",
+            f.x_axis()
+        );
     }
     for u in [0.0, 0.1, 0.5, 0.9, 1.0] {
         let f = fixed_direction_frame(&curve, u, curve_normal, tol()).unwrap();
-        assert!(max_diff(f.x_axis(), curve_normal) < 2e-15, "spline u = {u}: {:?}", f.x_axis());
+        assert!(
+            max_diff(f.x_axis(), curve_normal) < 2e-15,
+            "spline u = {u}: {:?}",
+            f.x_axis()
+        );
     }
 }
 
@@ -593,7 +676,11 @@ fn adding_a_multiple_of_the_tangent_to_the_direction_changes_nothing() {
 fn rotation_basis() -> [Vector3; 3] {
     // The images of the x, y and z axes: the columns of the matrix.
     let r = 1.0 / 3.0;
-    [v(2.0 * r, -2.0 * r, 1.0 * r), v(1.0 * r, 2.0 * r, 2.0 * r), v(-2.0 * r, -1.0 * r, 2.0 * r)]
+    [
+        v(2.0 * r, -2.0 * r, 1.0 * r),
+        v(1.0 * r, 2.0 * r, 2.0 * r),
+        v(-2.0 * r, -r, 2.0 * r),
+    ]
 }
 
 fn rotate(vec: Vector3) -> Vector3 {
@@ -606,15 +693,23 @@ fn helix_pair() -> (Helix, Helix) {
     let origin = p(3.0, -1.0, 2.0);
     let plain = Helix::new(2.0, 1.5, origin, 2.0);
     let rotated_origin = rotate(v(origin.x, origin.y, origin.z));
-    let rotated = Helix::new(2.0, 1.5, p(rotated_origin.x, rotated_origin.y, rotated_origin.z), 2.0)
-        .with_basis(rotation_basis());
+    let rotated = Helix::new(
+        2.0,
+        1.5,
+        p(rotated_origin.x, rotated_origin.y, rotated_origin.z),
+        2.0,
+    )
+    .with_basis(rotation_basis());
     (plain, rotated)
 }
 
 #[test]
 fn the_basis_is_a_rotation() {
     let b = rotation_basis();
-    assert!((b[0].cross(b[1]).dot(b[2]) - 1.0).abs() < 1e-14, "right handed");
+    assert!(
+        (b[0].cross(b[1]).dot(b[2]) - 1.0).abs() < 1e-14,
+        "right handed"
+    );
     for a in b {
         assert!((a.length() - 1.0).abs() < 1e-15);
     }
@@ -628,9 +723,18 @@ fn frenet_frames_rotate_with_the_path() {
     for u in [0.0, 1.1, 4.0, plain.end()] {
         let f = frenet_frame(&plain, u, tol()).unwrap();
         let g = frenet_frame(&turned, u, tol()).unwrap();
-        assert!(max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE, "x, u = {u}");
-        assert!(max_diff(rotate(f.y_axis()), g.y_axis()) < EQUIVARIANCE, "y, u = {u}");
-        assert!(max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE, "z, u = {u}");
+        assert!(
+            max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE,
+            "x, u = {u}"
+        );
+        assert!(
+            max_diff(rotate(f.y_axis()), g.y_axis()) < EQUIVARIANCE,
+            "y, u = {u}"
+        );
+        assert!(
+            max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE,
+            "z, u = {u}"
+        );
     }
 }
 
@@ -641,9 +745,18 @@ fn fixed_direction_frames_rotate_with_the_path_and_the_direction() {
     for u in [0.0, 1.1, 4.0, plain.end()] {
         let f = fixed_direction_frame(&plain, u, d, tol()).unwrap();
         let g = fixed_direction_frame(&turned, u, rotate(d), tol()).unwrap();
-        assert!(max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE, "x, u = {u}");
-        assert!(max_diff(rotate(f.y_axis()), g.y_axis()) < EQUIVARIANCE, "y, u = {u}");
-        assert!(max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE, "z, u = {u}");
+        assert!(
+            max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE,
+            "x, u = {u}"
+        );
+        assert!(
+            max_diff(rotate(f.y_axis()), g.y_axis()) < EQUIVARIANCE,
+            "y, u = {u}"
+        );
+        assert!(
+            max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE,
+            "z, u = {u}"
+        );
     }
 }
 
@@ -655,7 +768,13 @@ fn double_reflection_chains_rotate_with_the_path_and_the_start() {
     let a = march(&plain, &params, start);
     let b = march(&turned, &params, rotate(start));
     for (i, (f, g)) in a.iter().zip(&b).enumerate() {
-        assert!(max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE, "x, step {i}");
-        assert!(max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE, "z, step {i}");
+        assert!(
+            max_diff(rotate(f.x_axis()), g.x_axis()) < EQUIVARIANCE,
+            "x, step {i}"
+        );
+        assert!(
+            max_diff(rotate(f.z_axis()), g.z_axis()) < EQUIVARIANCE,
+            "z, step {i}"
+        );
     }
 }
