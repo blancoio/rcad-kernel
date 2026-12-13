@@ -8,33 +8,93 @@ use crate::{KnotVector, NurbsError};
 /// 2^52, which makes every subnormal number normal, exactly.
 const SUBNORMAL_TO_NORMAL: f64 = 4_503_599_627_370_496.0;
 
+/// A control polygon: points, and as many weights.
+pub(crate) type Polygon<P> = (Vec<P>, Vec<f64>);
+
 impl<P: Coords<N>, const N: usize> Core<P, N> {
     /// The same curve with `u` added `times` times to its knots.
     pub(crate) fn insert_knot(&self, u: f64, times: usize) -> Result<Self, NurbsError> {
-        self.check_inside(u)?;
-        let p = self.knots().degree();
-        let multiplicity = self.knots().multiplicity(u).saturating_add(times);
-        if multiplicity > p {
-            return Err(NurbsError::InteriorMultiplicityTooHigh {
-                knot: u,
-                multiplicity,
-                max: p,
-            });
-        }
-        Parts::of(self)
-            .with_normal_weights(|parts| parts.insert(u, times))?
-            .build()
+        let line = (self.points().to_vec(), self.weights().to_vec());
+        let (knots, mut lines) = insert_knot(self.knots(), &[line], u, times)?;
+        let (points, weights) = lines.remove(0);
+        Self::new(knots, points, weights)
     }
 
     /// Fails unless `u` is strictly inside the domain.
     pub(crate) fn check_inside(&self, u: f64) -> Result<(), NurbsError> {
-        let domain = self.knots().domain();
-        if domain.start() < u && u < domain.end() {
-            Ok(())
-        } else {
-            Err(NurbsError::KnotNotInside { knot: u, domain })
-        }
+        check_inside(self.knots(), u)
     }
+}
+
+/// Fails unless `u` is strictly inside the domain of `knots`.
+pub(crate) fn check_inside(knots: &KnotVector, u: f64) -> Result<(), NurbsError> {
+    let domain = knots.domain();
+    if domain.start() < u && u < domain.end() {
+        Ok(())
+    } else {
+        Err(NurbsError::KnotNotInside { knot: u, domain })
+    }
+}
+
+/// `knots` with `u` added `times` times, and each of `lines`, which are
+/// control polygons on `knots`, refined to match. All have their weights
+/// scaled by 2^52, or none has.
+///
+/// Fails, in this order, if `u` is not strictly inside the domain, if it
+/// would be a knot more than `degree` times, or with `WeightsTooFarApart`.
+pub(crate) fn insert_knot<P: Coords<N>, const N: usize>(
+    knots: &KnotVector,
+    lines: &[Polygon<P>],
+    u: f64,
+    times: usize,
+) -> Result<(KnotVector, Vec<Polygon<P>>), NurbsError> {
+    check_inside(knots, u)?;
+    let p = knots.degree();
+    let multiplicity = knots.multiplicity(u).saturating_add(times);
+    if multiplicity > p {
+        return Err(NurbsError::InteriorMultiplicityTooHigh {
+            knot: u,
+            multiplicity,
+            max: p,
+        });
+    }
+    let mut new_knots = knots.as_slice().to_vec();
+    let after = new_knots.partition_point(|&k| k <= u);
+    new_knots.splice(after..after, std::iter::repeat_n(u, times));
+    let new_knots = KnotVector::new(p, new_knots)?;
+
+    let refine = |scale: f64| -> Result<Vec<Polygon<P>>, NurbsError> {
+        lines
+            .iter()
+            .map(|(points, weights)| {
+                let mut parts = Parts {
+                    degree: p,
+                    knots: knots.as_slice().to_vec(),
+                    points: points.clone(),
+                    weights: weights.iter().map(|w| w * scale).collect(),
+                };
+                parts.insert(u, times)?;
+                Ok((parts.points, parts.weights))
+            })
+            .collect()
+    };
+    let refined = match refine(1.0) {
+        Err(NurbsError::WeightsTooFarApart) => {
+            // A common factor on the weights leaves the shape alone, and a
+            // power of two leaves their digits alone. It must be the same for
+            // every line, since the lines are blended with each other's
+            // weights.
+            let fits = lines
+                .iter()
+                .all(|(_, ws)| ws.iter().all(|w| (w * SUBNORMAL_TO_NORMAL).is_finite()));
+            if !fits {
+                return Err(NurbsError::WeightsTooFarApart);
+            }
+            refine(SUBNORMAL_TO_NORMAL)?
+        }
+        done => done?,
+    };
+    Ok((new_knots, refined))
 }
 
 /// A curve's knots, points and weights, taken apart to be changed. The knots
