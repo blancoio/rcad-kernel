@@ -7,6 +7,7 @@
 //! coordinate along an axis, so the gap is computed without rounding and is
 //! exactly the value written.
 
+use geometry::GeometryError;
 use numeric::Tolerance;
 use step::{IMPORT_LINEAR_TOLERANCE_MM, ImportError, ImportOptions, ImportedBody};
 use topology::IdSource;
@@ -288,6 +289,20 @@ fn a_context_with_no_length_unit_fails() {
     );
     match refused(&text) {
         ImportError::Malformed { instance, .. } => assert_eq!(instance, 14),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_refused_edge_curve_is_named_by_keyword_and_instance() {
+    // The sheet squeezed until two of its sides are far under the tolerance.
+    let squeezed = SHEET.replace(",1.0,0.0));", ",1.E-9,0.0));");
+    match refused(&squeezed) {
+        ImportError::Geometry {
+            keyword,
+            instance,
+            error: GeometryError::ExtentBelowTolerance { .. },
+        } => assert_eq!((keyword.as_str(), instance), ("LINE", 30)),
         other => panic!("{other:?}"),
     }
 }

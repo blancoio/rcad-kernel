@@ -98,6 +98,7 @@ fn point_at(pcurve: &Curve2Record, t: f64) -> Point2 {
             origin, velocity, ..
         } => origin + velocity * t,
         Curve2Record::Circle2 { .. } => panic!("no circle p-curve on a cylinder"),
+        Curve2Record::NurbsCurve2 { .. } => panic!("no spline p-curve on a cylinder"),
     }
 }
 
@@ -106,6 +107,7 @@ fn pcurve_ends(record: &BodyRecord, h: &HalfEdgeRecord) -> (Point2, Point2) {
     let edge = record.edges.iter().find(|e| e.id == h.edge).unwrap();
     let domain = match h.pcurve {
         Curve2Record::Line2 { domain, .. } | Curve2Record::Circle2 { domain, .. } => domain,
+        Curve2Record::NurbsCurve2 { .. } => panic!("no spline p-curve on a cylinder"),
     };
     let (a, b) = (
         point_at(&h.pcurve, domain.start),

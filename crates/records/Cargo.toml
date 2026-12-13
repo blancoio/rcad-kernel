@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 geometry.workspace = true
+nurbs.workspace = true
 numeric.workspace = true
 serde = { version = "1", features = ["derive"], optional = true }
 

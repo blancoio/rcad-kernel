@@ -77,8 +77,9 @@ Neither was designed for open boundaries.
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. It also skips p-curves with no record, and lone
-vertices.
+and circular p-curves. It also skips loops with a NURBS
+p-curve, even a straight one, loops with a p-curve that has no record, and
+lone vertices.
 
 **When it matters.** On faces whose loops mix lines and arcs, such as a slot.
 
@@ -691,3 +692,15 @@ is not round about its axis.
 2. **Use the format's default** once there is such a source.
 
 **Source.** PR #94.
+
+### Splines in STEP
+
+**Limit.** Export refuses a body with a `NurbsCurve` edge, and import refuses
+spline entities. A body with only spline p-curves exports, since p-curves are
+not written.
+
+**When it matters.** As soon as a body has a fitted or lofted edge.
+
+**Plan.** Tasks S4 to S6 in plan.md, not done yet.
+
+**Source.** PR #126.

@@ -274,3 +274,16 @@ interpolation, and did not say so here. It now has five points where it had
 three, and its expected parameters changed with them, from `[0, 1/3, 1]` to
 `[0, 1/6, 1/2, 2/3, 1]`. Nothing was loosened: `crates/fit/tests/parameters.rs`
 still checks the old values.
+
+## Task 28, first PR — 2026-12-13
+
+The three record builders return `RecordError`. In `crates/records/tests/records.rs`
+each expected `GeometryError` is wrapped in `RecordError::Geometry(..)`, and
+`error_of` unwraps it. In `crates/topology/tests/records.rs`,
+`geometry_its_constructor_refuses_is_refused` expects
+`LoadError::Geometry(RecordError::Geometry(..))`. No expected value changed.
+
+`CurveRecord` and `Curve2Record` have a new variant. In
+`crates/step/tests/import_seam.rs` two helper matches on `Curve2Record` get an
+arm for `NurbsCurve2` that panics, so that they stay exhaustive. No assertion
+changed.

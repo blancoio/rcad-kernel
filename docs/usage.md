@@ -153,8 +153,9 @@ refused with a `NurbsError`.
 
 Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
 `validate()` skips the winding of a loop with a NURBS p-curve (see
-[Checking a body](#checking-a-body)). Neither has a record yet, so a body that
-holds one cannot be saved, and `export_body` cannot write it.
+[Checking a body](#checking-a-body)). Both have records, so a body that holds
+one can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
+cannot write an edge on a `NurbsCurve` yet (see [Writing STEP](#writing-step)).
 
 ### Inserting knots
 
@@ -638,11 +639,40 @@ through the constructor. Lines and frames normalize their directions there,
 so one that is not along an axis can come back with its last bit changed,
 and again on each reload. Compare such geometry within tolerance.
 
-Only `Line`, `Circle`, `Plane`, `Cylinder`, `Line2` and `Circle2` have
-records: `records` recognises a shape by downcasting it through `as_any()`, and
-a shape it does not know has none. `NurbsCurve` and `NurbsCurve2` are not
-known yet. A body that uses another `Curve`, `Curve2` or `Surface` cannot be
-saved, and `record()` fails with `TopologyError::NoGeometryRecord`.
+Only `Line`, `Circle`, `Plane`, `Cylinder`, `Line2`, `Circle2`, `NurbsCurve`
+and `NurbsCurve2` have records: `records` recognises a shape by downcasting it
+through `as_any()`, and a shape it does not know has none. A body that uses
+another `Curve`, `Curve2` or `Surface` cannot be saved, and `record()` fails
+with `TopologyError::NoGeometryRecord`.
+
+A spline comes back bit for bit: its degree, knots, points and weights are
+stored as given and rebuilt by the same constructor. `build` fails with a
+`RecordError`, which wraps the `NurbsError` of a bad spline or the
+`GeometryError` of a bad analytic shape.
+
+```rust
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+use records::{CurveRecord, RecordError};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 2.0, 2.0])?;
+let curve = NurbsCurve::new(
+    knots,
+    vec![Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 0.0, 0.0)],
+    vec![1.0, 0.5],
+)?;
+let record = CurveRecord::of(&curve).expect("a NurbsCurve has a record");
+let rebuilt = record.build(Tolerance::default())?;
+let rebuilt = rebuilt.as_any().downcast_ref::<NurbsCurve>().unwrap();
+assert_eq!(rebuilt.weights(), curve.weights());
+
+// A weight of zero is refused when the record is built.
+let CurveRecord::NurbsCurve { knots, control_points, .. } = record else { unreachable!() };
+let bad = CurveRecord::NurbsCurve { knots, control_points, weights: vec![1.0, 0.0] };
+assert!(matches!(bad.build(Tolerance::default()), Err(RecordError::Nurbs(_))));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Writing STEP
 
@@ -661,8 +691,8 @@ the writer and the `ContextIds` that shapes will refer to; the doctest in the
 crate's `//!` docs shows a complete call.
 
 `export_body(&body, &options)` writes a whole body as an AP242 file. The body
-must have exactly one shell, and every edge and face must have a shape record
-(lines, circles, planes and cylinders). `ExportOptions` carries the product,
+must have exactly one shell, and every edge and face must be a line, circle,
+plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
 file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
@@ -672,8 +702,9 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape with no record, such as a NURBS curve, fails with an `ExportError`
-before any text is returned.
+a shape export cannot write, such as a NURBS curve, fails with an `ExportError`
+before any text is returned: `Unsupported` names the type and the edge or face.
+A NURBS p-curve is not written, so it does not stop the export.
 
 ## Reading STEP
 
