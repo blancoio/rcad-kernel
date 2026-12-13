@@ -147,19 +147,54 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 ### The curvature mismatch is a sampled maximum
 
-**Limit.** `curvature_mismatch` looks at sample points only.
+**Limit.** `curvature_mismatch` and `tangent_mismatch` look at sample points only.
 - A peak between samples is missed.
 - A path that crosses a break and comes back within 1/64 of a stretch is not cut there.
 - Breaks closer together than 1e-10 times the larger end of the domain are not told apart.
 
-**When it matters.** When a loft (P4-15) must prove G2 and not only show it.
+**When it matters.** When a loft (P4-15) must prove G2 (or G1, with `tangent_mismatch`) and not only show it.
 
 **Options**
 
 1. **Sample more.** Recommended. The result never falls from `n` to `2n - 1` samples.
 2. **A bound from Bezier pieces.** It works for splines only.
 
-**Source.** PR #134.
+**Source.** PR #134; `tangent_mismatch` has the same limit (P4-6).
+
+### A pole or apex is left out of the angle
+
+**Limit.** `tangent_mismatch` leaves a sample with an undefined normal out of
+the angle; its gap still counts. So the angle across a pole or an apex itself is
+never measured, and if every sample is like that, `angle` is `None`, which is
+not a match.
+
+**When it matters.** Two cone halves, or a sphere's meridian from pole to pole,
+that must be shown G1 at the apex, as lofts that end in a point (P4-14) will need.
+
+**Options**
+
+1. **A limit normal from one-sided derivatives near the pole.** Recommended. It
+   needs a rule for how near, which the normal rule does not give.
+2. **Leave it to the caller,** who checks the pole by other means.
+
+**Source.** P4-6.
+
+### Paths that run opposite ways
+
+**Limit.** `tangent_mismatch` measures the gap at equal path parameter, so two
+paths along the same line in opposite directions show as a large gap, not as a
+reversed path.
+
+**When it matters.** Import repair, and loft joins where edges are stored in
+opposite senses.
+
+**Options**
+
+1. **Report it as it is.** Recommended: the caller reverses one path (P4-2) and
+   measures again.
+2. **Try both senses and keep the smaller gap.** It would hide a wrong topology.
+
+**Source.** P4-6.
 
 ### A curvature jump where breaks nearly line up
 
