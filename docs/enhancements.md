@@ -1432,11 +1432,12 @@ and one error variant.
 **Limit.** `end_derivatives_from_surface` takes the neighbour's `D = a S_u + b
 S_v` (and `D2`) at the Greville abscissae of each given segment and solves for
 the vectors that reproduce it there. The field the loft carries between the
-sites is then `W D` in the span of the segment's basis, which equals the
-neighbour's only where `W D` already lies in that span: a sphere through a
-circle, a cylinder, a plane, and (measured) an iso-curve of a non-rational
-bicubic surface, where the gap, the normal angle and the curvature mismatch
-were all at rounding (about `1e-14`). Elsewhere it is an interpolant: the loft
+sites is then the interpolant of `W D` in the span of the segment's basis,
+which equals the neighbour's only where `W D` already lies in that span: a
+sphere through a circle, a cylinder, a plane, and (measured) an iso-curve of a
+non-rational bicubic surface, where the gap (under `1e-15`), the normal angle
+(under `2e-15` rad) and the curvature mismatch (under `1e-13` 1/mm) were at
+rounding. Elsewhere it is an interpolant: the loft
 meets the section exactly, and the normal and the curvature only approximately
 between the sites.
 
