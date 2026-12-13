@@ -227,7 +227,9 @@ rewriting it later.
 apex, a sphere pole, and a sharp edge on a lofted surface all collapse a
 surface boundary to a line or point, leaving the normal undefined there.
 Degenerate edges carry an explicit flag rather than being discovered by
-numerical accident.
+numerical accident. How a collapsed boundary is represented in topology is
+still open (drafts/phase-3.md, Q2) and is decided before phase 4 needs it. When
+the normal there counts as undefined is phase 3's shared rule, below.
 
 Phase 1 implementors: `Line`, `Plane`, `Circle`/`Arc`, `Cylinder`. The
 curved pair is deliberate — a line/plane-only phase 1 can only build boxes,
@@ -240,9 +242,9 @@ the whole stack.
 Later phase, but the requirements are recorded now because they constrain
 the trait design above.
 
-Planning brief: [drafts/phase-3.md](drafts/phase-3.md), a draft to be expanded
-by a capable model (Opus-equivalent or better). Where it differs from this
-document, this document holds until the owner changes it.
+Phase 3 is decomposed into tasks 21-33 in [plan.md](plan.md), from the
+planning brief [drafts/phase-3.md](drafts/phase-3.md) and the research behind
+it. Where the brief differs from this document, this document holds.
 
 Target validation case: **lofted free-form surfaces through spline
 sections.** They stress several things at once — dense point-set input, G2
@@ -251,10 +253,13 @@ edge that is a degenerate boundary.
 
 Required machinery:
 
-- Rational B-spline curves and surfaces of arbitrary degree; knot vectors,
-  knot insertion, degree elevation
-- de Boor evaluation (numerically stable) rather than direct basis-function
-  evaluation
+- Rational B-spline curves and surfaces up to degree 25, the limit
+  OpenCascade also uses; knot vectors and knot insertion. Degree elevation
+  arrives in phase 4, with lofts: fitting takes its degree from the caller,
+  so only making loft sections compatible needs it
+- de Boor evaluation (numerically stable) for points. Fitting needs the
+  basis-function values themselves, so those are computed too, but never
+  used to evaluate a point
 - **Fitting and approximation** — interpolation and least-squares fitting of
   a spline through point data to a specified tolerance. This is a separate
   concern from evaluation and gets its own crate: evaluation answers "given
@@ -263,6 +268,40 @@ Required machinery:
 - **Construction operations** — loft/skin through sections, sweep, ruled
   surfaces. A loft passes a surface through sections, so these are
   surface-producing operations, not primitives
+
+Choices for phase 3. Each is expensive to reverse, because saved data or many
+callers depend on it. The tasks that make them record the rejected
+alternatives in decisions.md:
+
+- **Storage.**
+  - Control points and weights are kept as a pair, never pre-multiplied, so
+    positions read back exactly.
+  - Weights are strictly positive. A negative weight takes a curve outside its
+    control points, and its bounding box is then wrong.
+  - Knots are a flat list, compared exactly and never rescaled, because a
+    p-curve shares its edge's parameter.
+  - Ends are clamped only, and other forms are converted on input; parameters
+    never wrap.
+  - Trimming inserts knots rather than adding a separate domain.
+- **2D and 3D.** Parameter-space and model-space splines are separate public
+  types over one private core, so neither can pass for the other.
+- **Derivatives.** Rational derivatives use the quotient-rule recurrence, up
+  to the existing order cap of 16. They never vanish above the degree, so
+  there is no degree-based cap.
+- **Undefined normals.** One shared rule decides when a normal is undefined
+  rather than poorly conditioned. It compares `|S_u × S_v|` with the largest
+  `|S_u|` and `|S_v|` over the face, scaled by tolerance over model size.
+  Rejected: an angle-based test, because at a sphere's pole `S_u` and `S_v`
+  stay perpendicular while both shrink to zero.
+- **Fitting.**
+  - It has its own tolerance type.
+  - Parameterization is the caller's choice, defaulting to centripetal.
+  - The solver is a banded least-squares solve by Givens QR, with a rank
+    check. Rejected: normal equations, which lose accuracy as the square of
+    the condition number without saying so.
+  - A tolerance that isn't met is an error, not a flag.
+  - The maximum-error claim is exact at the data points, and a convex-hull
+    bound between them.
 
 ## Error handling and FFI constraints
 
