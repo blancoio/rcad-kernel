@@ -1565,3 +1565,8 @@ A `u` arc is measured at the largest distance from the axis over the `v` domain 
 
 Task G7 part 3, the torus's exact bounding box. Along a model axis the surface is `rho(v)` times `x cos u + y sin u` plus a term in `v` alone, with `rho > 0`, so every extreme lies on a `v` rim or on a meridian at an end of `u` or at an axis peak; the box is G3's `arc_bounding_box` over those at most ten arcs, with circle.rs unchanged. Rejected: a new revolved-arc routine in circle.rs (a file G6 changes in parallel, and the existing routine covers it); a third copy of the cone's peak search; the hull of the end circles (misses the tube's outer bulge); sampling (not exact).
 Revisit: if `arc_bounding_box` takes a signed radius (docs/enhancements.md, "Cone: bounding box"); nothing here changes. Cheap.
+
+## PR #PRNUM — 2026-12-13
+
+CI runs the tests with cargo-nextest, split by `--partition hash:N/3` into 3 shards per platform (Linux x86_64, macOS, Windows, i686), with opt-level 1 for dev and test builds and doctests run by shard 1 of each platform; this revisits the platform entry of PR #74 above without changing its coverage of platforms. Rejected: keeping one sequential `cargo test` per platform (2.5-3 min of each job is running ~118 binaries one after another); running tests in release (drops overflow checks and debug assertions); dropping i686 (it is the slowest job but the only 32-bit check).
+Revisit: if CI times change enough that 3 shards is too many or too few; the shard count in .github/workflows/ci.yml. Cheap to reverse.
