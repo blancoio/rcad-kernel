@@ -11,9 +11,9 @@ fn a_shape_whose_size_overflows_is_an_error() {
         (usize::MAX, 1),
         (1, usize::MAX),
         (usize::MAX, usize::MAX),
-        (1 << 32, 1 << 32),
+        (1 << (usize::BITS / 2), 1 << (usize::BITS / 2)),
         // The product wraps to exactly 0 in a plain multiply.
-        (1 << 63, 2),
+        (1 << (usize::BITS - 1), 2),
         (usize::MAX / 2 + 1, 2),
         (usize::MAX / 8 + 1, 8),
     ] {
@@ -27,7 +27,13 @@ fn a_shape_whose_size_overflows_is_an_error() {
 
 #[test]
 fn a_shape_that_fits_in_usize_but_cannot_be_allocated_is_an_error() {
-    for (columns, bandwidth) in [(1usize << 59, 1usize), (1, 1 << 59), (1 << 40, 1 << 20)] {
+    // Written from `usize::BITS` so the sizes mean the same on 32-bit targets.
+    let big = 1usize << (usize::BITS - 5);
+    let (wide, deep) = (
+        1usize << (usize::BITS / 2 + 8),
+        1usize << (usize::BITS / 2 - 12),
+    );
+    for (columns, bandwidth) in [(big, 1usize), (1, big), (wide, deep)] {
         assert_eq!(
             BandedLeastSquares::<3>::new(columns, bandwidth).err(),
             Some(FitError::ShapeTooLarge { columns, bandwidth }),
