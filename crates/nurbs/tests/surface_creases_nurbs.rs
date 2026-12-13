@@ -193,6 +193,7 @@ fn a_break_one_ulp_before_the_end_is_sampled_inside_its_span() {
     assert!((found.creases[0].angle - FRAC_PI_2).abs() < 1e-12);
     let pieces = surface.split_at_creases(0.1, &scale(), tol()).unwrap();
     assert_eq!(pieces.len(), 2);
+}
 
 /// `s` with `u` and `v` swapped: knots and degrees exchanged, control point
 /// `(i, j)` moved to `(j, i)`.
