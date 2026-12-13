@@ -1035,14 +1035,13 @@ What it does, in order:
   `Circle2` (counterclockwise when the circle's axis points along the plane's
   normal, clockwise when against it) or, for a spline, a `NurbsCurve2` with the
   control points in the plane's axes and the knots and weights unchanged.
-
 - The area each loop encloses is found from its p-curves, in the frame's axes:
   `ProfileLoop::area()` is signed, positive counterclockwise seen from the
   normal. A line's and a circle's are closed forms, a spline's is Gauss-Legendre
   over each knot span (at least 16 points), exact for a polynomial spline and
-  close to rounding for a smooth rational one. A loop whose area in size is under
-  its perimeter times the linear tolerance has no reliable sign:
-  `ConstructError::AreaTooSmall`. A loop equal to it is accepted.
+  close to rounding for a smooth rational one. A loop whose area, ignoring sign,
+  is under its perimeter times the linear tolerance has no reliable sign:
+  `ConstructError::AreaTooSmall`. A loop whose area equals it is accepted.
 - The outer loop must have a positive area and each hole a negative one. A loop
   the wrong way is reversed and `ProfileLoop::reversed()` says so: edges and
   sources in the opposite order, each curve run the other way, the p-curves made
