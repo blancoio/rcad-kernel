@@ -13,14 +13,14 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
-| `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
+| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker. |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
 | `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
@@ -117,6 +117,53 @@ ellipse seen through an affine map: `centre + cos(t) * start + sin(t) * quarter`
 them if the angle between them is within the angular tolerance of 0 or pi.
 Saving and loading go through `Curve2Record::build(tolerance)`, which passes the
 tolerance on.
+
+`Cone::new(frame, radius, half_angle, u_domain, v_domain, tolerance)` is a cone
+about the frame's z axis: `radius` is the radius at `v = 0`, `half_angle` is
+between the axis and the surface, and `v` is the distance along the axis. The
+radius grows with `v`, on one side of the apex only; to narrow upwards, reverse
+the frame. A half-angle within the angular tolerance of 0 or of a right angle
+is refused as `ConeIsCylinder` or `ConeIsPlane`, since a `Cylinder` or `Plane`
+is the right shape for it. The radius may be 0, so a cone can start at its apex.
+The normal at the apex, or within the linear tolerance of it, is
+`GeometryError::UndefinedNormal`, not a guess.
+
+```rust
+use geometry::{Cone, Frame, GeometryError, ParameterRange, Point3, Surface, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+// Radius 2 at v = 0, widening at 45 degrees, from v = 0 to v = 3.
+let cone = Cone::new(
+    frame,
+    2.0,
+    std::f64::consts::FRAC_PI_4,
+    ParameterRange::new(0.0, std::f64::consts::TAU)?,
+    ParameterRange::new(0.0, 3.0)?,
+    t,
+)?;
+assert!((cone.radius_at(3.0)? - 5.0).abs() < 1e-12);
+let p = cone.evaluate(0.0, 3.0)?;
+assert!((p.x - 5.0).abs() < 1e-12 && p.z == 3.0);
+
+// A cone that starts at its apex has no normal there.
+let apex = Cone::new(
+    frame,
+    0.0,
+    std::f64::consts::FRAC_PI_4,
+    ParameterRange::new(0.0, std::f64::consts::TAU)?,
+    ParameterRange::new(0.0, 3.0)?,
+    t,
+)?;
+assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. })));
+# Ok::<(), geometry::GeometryError>(())
+```
 
 ### Curvature across a boundary
 
@@ -1334,7 +1381,7 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as an ellipse or a NURBS curve or surface, fails with an `ExportError`
+a shape export cannot write, such as an ellipse, a cone, or a NURBS curve or surface, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
 

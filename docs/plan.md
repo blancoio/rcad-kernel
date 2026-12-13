@@ -984,7 +984,7 @@ Rules for every shape in this track:
   _Depends on: G3. Moves existing code: import tests and golden files must not
   change._
 
-- [ ] **G5. `Cone`.** _Decision._
+- [x] **G5. `Cone`.** _Decision._
   - Frame, radius at `v = 0`, and half-angle; `v` runs along the axis. One
     side of the apex only.
   - Half-angle strictly between 0 and 90°. One within the angular tolerance of
