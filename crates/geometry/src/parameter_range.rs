@@ -19,6 +19,15 @@ impl ParameterRange {
         end: TAU,
     };
 
+    /// The largest magnitude, in radians, of an end of an angular range:
+    /// 2^13, about 1,300 turns.
+    ///
+    /// An angle `a` is stored to within about `1.1e-16 * a`. At this bound
+    /// that is under 1e-12 rad, so a point on a circle as large as a model
+    /// can be (1 km) moves by under 1e-6 mm, a tenth of the default linear
+    /// tolerance, and the full-turn check is exact to the same margin.
+    pub const MAX_ANGLE: f64 = 8192.0;
+
     /// Fails unless both bounds are finite and `start < end`.
     pub fn new(start: f64, end: f64) -> Result<Self, GeometryError> {
         if start.is_finite() && end.is_finite() && start < end {
@@ -46,9 +55,13 @@ impl ParameterRange {
         check_extent(self.length(), tolerance)
     }
 
-    /// For parameters that are angles: fails if the range is longer than a
+    /// For parameters that are angles: fails if an end is further from zero
+    /// than [`MAX_ANGLE`](Self::MAX_ANGLE), or the range is longer than a
     /// full turn, so that the shape would overlap itself.
     pub(crate) fn check_at_most_full_turn(&self) -> Result<(), GeometryError> {
+        if self.start < -Self::MAX_ANGLE || self.end > Self::MAX_ANGLE {
+            return Err(GeometryError::AngleOutOfRange { domain: *self });
+        }
         // Not `length() > TAU`: for a range built as `start + TAU`, rounding
         // can make the length come back longer than TAU.
         if self.end > self.start + TAU {

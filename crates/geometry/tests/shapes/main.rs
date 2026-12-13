@@ -3,6 +3,7 @@
 //! `contract` holds the checks every implementor must pass; the other
 //! modules run them and add what is specific to each shape.
 
+mod angle_bound;
 mod circle;
 mod contract;
 mod curve2;

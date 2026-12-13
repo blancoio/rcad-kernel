@@ -31,7 +31,7 @@ impl Cylinder {
     /// cover; [`ParameterRange::FULL_TURN`] in `u` to go all the way round.
     ///
     /// Fails if `radius` is negative or not finite, `u_domain` is longer than
-    /// a full turn, or the radius, the arc's length or the height is zero
+    /// a full turn or reaches past [`ParameterRange::MAX_ANGLE`], or the radius, the arc's length or the height is zero
     /// within `tolerance`.
     pub fn new(
         frame: Frame,
