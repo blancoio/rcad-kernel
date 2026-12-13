@@ -404,7 +404,7 @@ fn join_rows(rows: &mut [Vec<[f64; 3]>], closed: bool) {
 /// The Greville abscissae of `knots`: the mean of the `degree` knots after
 /// each control point's first, put back inside them if rounding left it, with
 /// the first and last exactly the domain's ends.
-fn greville(knots: &KnotVector) -> Vec<f64> {
+pub(crate) fn greville(knots: &KnotVector) -> Vec<f64> {
     let p = knots.degree();
     let all = knots.as_slice();
     let count = knots.control_point_count();

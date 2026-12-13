@@ -79,6 +79,7 @@ mod extrude;
 mod extrusion;
 mod loft;
 mod loft_ends;
+mod loft_neighbour;
 mod ruled;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE, make_compatible};
@@ -87,4 +88,5 @@ pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use loft::{Loft, LoftOptions, loft};
 pub use loft_ends::{EndDerivatives, LoftEnd, LoftEnds, loft_with_ends};
+pub use loft_neighbour::end_derivatives_from_surface;
 pub use ruled::{RuledSurface, ruled};
