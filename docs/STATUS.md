@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 10 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 11 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -27,10 +27,10 @@ stands is in [usage.md](usage.md).
   every point, or near points by least squares on given knots, with its ends fixed.
   A NURBS surface can be built, gives points, partials to order 16 and a
   normal, takes weights of any size, and is a `Surface`, so it can be a face's
-  surface. Curves and p-curves made of splines can be saved and loaded, as records
-  and as JSON. A NURBS surface takes a knot in `u` or `v` without changing shape, and
-  gives its curve at constant `u` or `v`, but has no record yet. Next: records for
-  surfaces, curvature across a boundary, and fitting to a tolerance
+  surface. It takes a knot in `u` or `v` without changing shape, and gives its
+  curve at constant `u` or `v`. A body with spline curves, p-curves and surfaces
+  saves and loads, bit for bit for the splines. Next: curvature across a boundary,
+  and fitting to a tolerance
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -57,7 +57,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1204 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1220 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -69,6 +69,12 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `records`: new `SurfaceRecord::NurbsSurface`, with JSON kind `NurbsSurface`.
+  Breaking: a `match` that lists every variant needs one more arm, and
+  `SurfaceRecord` is no longer `Copy`. Existing JSON is unchanged, and a program
+  from before this change refuses a file with one. `step`: a face on a
+  `NurbsSurface` now gives `ExportError::Unsupported`, not `NoRecord`. Nothing
+  else changed.
 - `nurbs`: `NurbsSurface::{insert_knot_u, insert_knot_v, curve_at_u, curve_at_v}`
   are new. The first two add a knot and leave the shape alone; the others give
   the `NurbsCurve` at a constant parameter. No new error variant. Nothing else

@@ -14,7 +14,7 @@ here and runs as a doctest of `step` instead.
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
-| `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. Only the shapes in `geometry` have one. |
+| `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, both also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
@@ -326,8 +326,9 @@ assert!(cylinder.point_at(1.5, 0.0).is_err());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-A `NurbsSurface` can be a face's surface in a `Body`. It has no record yet, so a
-body that holds one cannot be saved, and `export_body` cannot write it.
+A `NurbsSurface` can be a face's surface in a `Body`, and has a record, so the
+body can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
+cannot write it yet.
 
 ### Knots and curves of a surface
 
@@ -693,8 +694,8 @@ through the constructor. Lines and frames normalize their directions there,
 so one that is not along an axis can come back with its last bit changed,
 and again on each reload. Compare such geometry within tolerance.
 
-Only `Line`, `Circle`, `Plane`, `Cylinder`, `Line2`, `Circle2`, `NurbsCurve`
-and `NurbsCurve2` have records: `records` recognises a shape by downcasting it
+Only `Line`, `Circle`, `Plane`, `Cylinder`, `Line2`, `Circle2`, `NurbsCurve`,
+`NurbsCurve2` and `NurbsSurface` have records: `records` recognises a shape by downcasting it
 through `as_any()`, and a shape it does not know has none. A body that uses
 another `Curve`, `Curve2` or `Surface` cannot be saved, and `record()` fails
 with `TopologyError::NoGeometryRecord`.
@@ -728,6 +729,32 @@ assert!(matches!(bad.build(Tolerance::default()), Err(RecordError::Nurbs(_))));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+A surface is saved the same way. Its record holds the knots in `u` and in `v`,
+and the points and weights in the order `NurbsSurface::new` takes, with `v`
+fastest.
+
+```rust
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsSurface};
+use records::SurfaceRecord;
+
+let surface = NurbsSurface::new(
+    KnotVector::new(1, vec![0.0, 0.0, 3.0, 3.0])?,
+    KnotVector::new(1, vec![0.0, 0.0, 2.0, 2.0])?,
+    vec![
+        Point3::new(0.0, 0.0, 0.0), Point3::new(0.0, 2.0, 0.0),
+        Point3::new(3.0, 0.0, 0.0), Point3::new(3.0, 2.0, 1.0),
+    ],
+    vec![1.0, 1.0, 1.0, 0.5],
+)?;
+let record = SurfaceRecord::of(&surface).expect("a NurbsSurface has a record");
+let rebuilt = record.build(Tolerance::default())?;
+let rebuilt = rebuilt.as_any().downcast_ref::<NurbsSurface>().unwrap();
+assert_eq!(rebuilt, &surface);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Writing STEP
 
 The `step` crate writes ISO 10303-21 (Part 21) files. `Part21Writer` takes a
@@ -756,7 +783,7 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as a NURBS curve, fails with an `ExportError`
+a shape export cannot write, such as a NURBS curve or surface, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
 

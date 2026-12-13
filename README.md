@@ -46,7 +46,7 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves and surfaces with knot insertion, splitting and saving of curves, and curves fitted through or near points. Fitting to a tolerance comes next | Phase 3 |
+| 🚧 | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Fitting to a tolerance comes next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (started) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |

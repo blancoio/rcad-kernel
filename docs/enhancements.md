@@ -775,12 +775,12 @@ is not round about its axis.
 
 ### Splines in STEP
 
-**Limit.** Export refuses a body with a `NurbsCurve` edge, and import refuses
-spline entities. A body with only spline p-curves exports, since p-curves are
-not written.
+**Limit.** Export refuses a body with a `NurbsCurve` edge or a `NurbsSurface`
+face, and import refuses spline entities. A body with only spline p-curves
+exports, since p-curves are not written.
 
 **When it matters.** As soon as a body has a fitted or lofted edge.
 
 **Plan.** Tasks S4 to S6 in plan.md, not done yet.
 
-**Source.** PR #126.
+**Source.** PR #126 and PR #PRNUM.
