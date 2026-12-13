@@ -3,8 +3,8 @@
 //! them, because it runs `validate_structure`). They reach the `pub(crate)`
 //! fields instead. Behaviour on sound bodies is in `tests/invert*.rs`.
 //!
-//! Written before the implementation, against the spec (section 2: errors,
-//! not-errors; section 5: atomicity).
+//! Written before the implementation, against a stub: the error, the cases
+//! that are not errors, and that a failure changes nothing.
 
 use crate::euler::tests::{plane, segment};
 use crate::{Body, Corner, Entities, HalfEdge, Handle, IdSource, TopologyError};
@@ -115,7 +115,7 @@ fn remove_halfedge(body: &mut Body, gone: Handle<HalfEdge>, places: u8) {
     }
 }
 
-// One case per place `invert` reads a link that can dangle (spec section 2):
+// One case per place `invert` reads a link that can dangle:
 // (1) a halfedge's twin, (2) a vertex's outgoing halfedge, (3) an edge's own
 // halfedge. Each gives `StaleHandle`, and the body is as it was, field by
 // field. Face handles come from the face store, which holds no stale handle,
@@ -228,7 +228,7 @@ fn a_link_to_an_empty_slot_is_refused_too() {
     }
 }
 
-// Spec section 2, "Not errors": a body broken in a way `invert` does not need
+// Not an error: a body broken in a way `invert` does not need
 // to look at is turned over by the same rule and stays as broken as it was:
 // `validate_structure` gives the same error before and after.
 // Case 0: a loop whose face is gone (a link `invert` never follows).

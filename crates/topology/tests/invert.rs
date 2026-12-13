@@ -1,14 +1,14 @@
-//! Behavioural tests for `Body::invert` (task S1, part A), on the bodies of
+//! Behavioural tests for `Body::invert` (task S1), on the bodies of
 //! the `test-bodies` crate: a block, a cylinder, a block with a blind hole and
 //! a half cylinder.
 //!
 //! Oracles:
-//! - the signed volume of a block, from `oracle/volume.py` (exact fractions,
-//!   and the same sum in f64 from every start corner of every loop);
+//! - the signed volume of a block, worked out with exact fractions, and the
+//!   same sum in f64 from every start corner of every loop;
 //! - the rule for each link, written in the test from the record before;
 //! - `invert` twice is the identity, bit for bit through `Debug`.
 //!
-//! Not compiled: written before the implementation, against `api-stub.rs`.
+//! Written before the implementation, against a stub.
 
 use geometry::{Frame, Point3, Vector3};
 use numeric::Tolerance;
@@ -102,7 +102,7 @@ fn six_times_volume(body: &Body, turn: usize) -> f64 {
     sum
 }
 
-/// Volumes before and after, from `oracle/volume.py` (Fractions; box size in
+/// Volumes before and after, worked out with exact fractions (box size in
 /// the first column; dyadic ones chosen so that f64 is exact, and 2^19 is
 /// under `MAX_MM = 1e6`). Each is one boundary of the dynamic range: the unit
 /// box, a box whose sides differ (the sign is the orientation, not the
@@ -243,11 +243,11 @@ fn flipping_senses_alone_fails_validate() {
     }
 }
 
-// Spec section 2, "Not errors", through the public API: a body that fails
+// Not an error, through the public API: a body that fails
 // `validate()` (senses flipped alone) inverts without error and fails it in
 // the same way, at the same entity. Every loop is wound the wrong way before
 // and after, so the first one reported is the same loop. The structural case
-// (a body that fails `validate_structure`) is inline in `src/invert.rs`,
+// (a body that fails `validate_structure`) is inline in `src/invert/tests.rs`,
 // because `from_record` refuses such a body.
 #[test]
 fn a_body_that_fails_validate_still_fails_it_after_inverting() {
@@ -401,7 +401,7 @@ fn curves_surfaces_and_pcurves_are_the_same_objects() {
     }
 }
 
-/// The table in the spec, field by field, from the record before. The
+/// The rule in `Body::invert`'s doc comment, field by field, from the record before. The
 /// record's lists are in ID order, the same order before and after.
 #[test]
 fn every_link_follows_the_rule() {
@@ -464,7 +464,7 @@ fn every_link_follows_the_rule() {
 // >= 1. Strict `<`, as the design's rule for linear comparisons. The
 // distance is exactly 0 for line ends and cos/sin at 0, and a few ulps where
 // an arc starts at pi (half cylinder), so the strictness is never exercised;
-// no at/under/over cases, by the owner's call (spec owner question 6).
+// no at/under/over cases, as the bound only separates rounding from a wrong halfedge.
 #[test]
 fn an_edges_own_halfedge_still_starts_where_its_curve_does() {
     for (name, mut body) in all() {
