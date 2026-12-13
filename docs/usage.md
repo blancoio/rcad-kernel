@@ -1317,6 +1317,35 @@ it split, and `Body::set_face_sense(face, sense)` changes it. Setting the
 sense does not rewind the loops; `validate()` reports a face whose loops and
 sense disagree, with `Fault::WrongLoopWinding`.
 
+`loop_area(loop)` gives the signed (u, v) area of one loop with a bound on its
+rounding, as a `geometry::SignedArea`: the polygon through the ends of every
+halfedge, plus the area between each arc and its chord. It is `Ok(None)` for
+the lone vertex of a loop with no edges and for a loop with a p-curve that is
+not a `Line2`, `Circle2` or `Ellipse2` (for now that includes a `NurbsCurve2`).
+It fails with the faults of `validate` that are about reading the loop
+(`DanglingHandle`, `LoopNotClosed`, `NonFinitePosition` where a halfedge's
+start or end cannot be evaluated), the first in the order the loop runs, and
+never with a verdict on the area itself. `SignedArea::winding()` says which way
+the loop winds when its value is larger than its bound.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{cylinder, world};
+
+let solid = cylinder(2.0, 3.0, &world(), Tolerance::default())?;
+let body = solid.body;
+let mut areas = Vec::new();
+for (_, face) in body.faces().iter() {
+    let area = body.loop_area(face.outer_loop())?.expect("every p-curve here has a record");
+    areas.push(area.value().abs());
+}
+areas.sort_by(f64::total_cmp);
+// Two caps, a disc of radius 2 in (u, v) each, and the side, 2 pi by 3.
+let (disc, side) = (4.0 * std::f64::consts::PI, 6.0 * std::f64::consts::PI);
+assert!(areas.iter().all(|a| (a - disc).abs() < 1e-9 || (a - side).abs() < 1e-9));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 A body that is part-built has no winding to check yet: a face with a spur has
 no area. Check it with `validate_structure(tolerance)`, which is `validate`
 without the winding check. `Body::from_record` uses it too, so that a record
