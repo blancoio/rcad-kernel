@@ -843,6 +843,14 @@ Edit (2026-12-12): a hole in a cylinder face is now tested (PR #100), since othe
 
 - The test files are built from the golden cylinder by editing its text. Rejected: a new golden file, which would fix one position of the hole, where the risk is in how the position relates to the seam; and building the body with Euler operators and exporting it, which would test import only against our own exporter.
 
+## PR #102 — 2026-12-12
+
+Task 23a. `records` recognises a shape by downcasting through `as_any()` to the types it knows; each of `Curve`, `Curve2` and `Surface` has a required `as_any(&self) -> &dyn Any`, and a shape `records` does not know has no record. Rejected: a visitor trait, where each shape calls back into a visitor with its own data. It would need a visitor trait per shape trait in `geometry`, and every shape would write a method that only forwards its fields. It is also open the other way round: a shape outside the crate could implement the visitor and make a record, which breaks the closed record enums that PR #33 chose. Downcasting keeps `geometry` free of records, and a new shape is one more `downcast_ref` arm in `records`.
+- Consequence: a shape must be `'static`, and a wrapper shape can present another type through `as_any` (the winding test's `Segment2` does). Rejected: a default `as_any`, which cannot return `self` for an unsized implementor, and would let a shape silently have no record by forgetting it.
+- Shapes gained public accessors, so that `records` reads what it needs without `geometry` knowing about records. Rejected: a `pub(crate)` or hidden path, which `nurbs` could not use either.
+- `topology` does not re-export the record types. design.md says only that it "saves bodies through `records`", and callers that build a `BodyRecord` by hand need `records` anyway.
+Revisit: task 28 adds the NURBS arms to `of` and `build`; if arms for unknown-type chains grow slow or long, a registry of downcasters in `records` could replace the `if let` chain without changing the public API.
+
 ## PR #103 — 2026-12-12
 
 Design decisions for the work before and through phases 4 and 5, and the features phase. The owner accepted them; the wording of design.md and plan.md is approved separately. Details are in docs/drafts/.

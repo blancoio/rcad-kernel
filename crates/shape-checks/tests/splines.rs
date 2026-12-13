@@ -12,6 +12,7 @@ use geometry::{
 use shape_checks::{
     check_curve, check_surface, curve_fault, curve_pieces, curve_slopes, surface_fault,
 };
+use std::any::Any;
 
 /// Spline size (the length of its unit) and parameter scale (the length of
 /// its domain per knot interval). Sizes run from a micrometre-scale part to a
@@ -87,6 +88,10 @@ fn corner(size: f64) -> BoundingBox {
 }
 
 impl Curve for Spline {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 2.0 * self.param).unwrap()
     }
@@ -178,6 +183,11 @@ impl<'a> Wrong<'a> {
 }
 
 impl Curve for Wrong<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn domain(&self) -> ParameterRange {
         self.inner.domain()
     }
@@ -399,6 +409,10 @@ impl Extrusion {
 }
 
 impl Surface for Extrusion {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.spline.domain()
     }
@@ -481,6 +495,11 @@ impl WrongSurface<'_> {
 }
 
 impl Surface for WrongSurface<'_> {
+    // It borrows, so it can't be `self`. No record, as for any unknown shape.
+    fn as_any(&self) -> &dyn Any {
+        &()
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.inner.u_domain()
     }

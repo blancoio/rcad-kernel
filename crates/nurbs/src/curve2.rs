@@ -1,6 +1,7 @@
 use crate::shared::{Coords, Core, Derivatives};
 use crate::{KnotVector, NurbsError};
 use geometry::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Side, Vector2};
+use std::any::Any;
 
 impl Coords<2> for Point2 {
     fn to_array(self) -> [f64; 2] {
@@ -102,6 +103,10 @@ impl NurbsCurve2 {
 }
 
 impl Curve2 for NurbsCurve2 {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         self.core.knots().domain()
     }

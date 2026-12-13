@@ -16,13 +16,17 @@ const ORIGIN: Point2 = Point2::new(0.0, 0.0);
 
 /// Lifts a 2D curve to `z = 0`, so that the checks every `Curve` must pass
 /// (domain, derivatives against finite differences, order limits) run on it.
-struct Flat<'a>(&'a dyn Curve2);
+struct Flat<T>(T);
 
 fn lift(v: Vector2) -> Vector3 {
     Vector3::new(v.u, v.v, 0.0)
 }
 
-impl Curve for Flat<'_> {
+impl<T: Curve2 + 'static> Curve for Flat<T> {
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+
     fn domain(&self) -> ParameterRange {
         self.0.domain()
     }
@@ -61,12 +65,12 @@ fn line_and_circle_meet_the_curve_contract() {
         Vector2::new(0.5, 3.0),
         range(-4.0, 9.0),
     );
-    check_curve(&Flat(&l), 3, 0.02);
+    check_curve(&Flat(l), 3, 0.02);
     for winding in [Winding::CounterClockwise, Winding::Clockwise] {
         for domain in [FULL, range(-4.0, -1.0)] {
             let start = Vector2::new(1.2, -1.6);
             let c = Circle2::new(Point2::new(3.0, 4.0), start, winding, domain).unwrap();
-            check_curve(&Flat(&c), 5, 0.02);
+            check_curve(&Flat(c), 5, 0.02);
         }
     }
 }

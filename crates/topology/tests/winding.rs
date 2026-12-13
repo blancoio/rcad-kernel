@@ -7,8 +7,8 @@
 //! face that must have its sense set to `false`.
 
 use geometry::{
-    Circle, Circle2, Curve2, Curve2Derivatives, Curve2Record, Frame, GeometryError, Line,
-    ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Curve2, Curve2Derivatives, Frame, GeometryError, Line, Line2, ParameterRange,
+    Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::sync::Arc;
@@ -35,18 +35,40 @@ fn plane() -> Arc<dyn Surface + Send + Sync> {
 /// The straight p-curve from `a` to `b`, with parameter 0 to 1. Unlike
 /// `Line2` it returns `a` and `b` exactly at its ends, so that tests that
 /// depend on the last bit of a coordinate control it.
+///
+/// `records` recognises a shape by downcasting, so a `Segment2` presents a
+/// `Line2` through `as_any` to be seen as straight, as `validate` needs. That
+/// line only stands in for the type: a zero-length segment gets a unit
+/// velocity, since a `Line2` cannot have none, and nothing here is saved.
 struct Segment2 {
     a: Point2,
     b: Point2,
+    stand_in: Line2,
 }
 
 impl Segment2 {
+    fn new(a: Point2, b: Point2) -> Self {
+        let velocity = Vector2::new(b.u - a.u, b.v - a.v);
+        let velocity = if velocity == Vector2::ZERO {
+            Vector2::new(1.0, 0.0)
+        } else {
+            velocity
+        };
+        let domain = ParameterRange::new(0.0, 1.0).unwrap();
+        let stand_in = Line2::new(a, velocity, domain).unwrap();
+        Self { a, b, stand_in }
+    }
+
     fn velocity(&self) -> Vector2 {
         Vector2::new(self.b.u - self.a.u, self.b.v - self.a.v)
     }
 }
 
 impl Curve2 for Segment2 {
+    fn as_any(&self) -> &dyn std::any::Any {
+        &self.stand_in
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 1.0).unwrap()
     }
@@ -59,15 +81,6 @@ impl Curve2 for Segment2 {
             self.b
         } else {
             self.a + self.velocity() * t
-        })
-    }
-
-    fn record(&self) -> Option<Curve2Record> {
-        // Tells `validate` this is straight. It rebuilds nothing from it.
-        Some(Curve2Record::Line2 {
-            origin: self.a,
-            velocity: self.velocity(),
-            domain: self.domain().into(),
         })
     }
 
@@ -98,7 +111,7 @@ fn segment(from: Point2, to: Point2) -> EdgeGeometry {
     } else {
         (point3(from), point3(to))
     };
-    let pcurve = Arc::new(Segment2 { a: from, b: to });
+    let pcurve = Arc::new(Segment2::new(from, to));
     EdgeGeometry {
         curve: Arc::new(Line::between(a, b, tolerance()).unwrap()),
         along: pcurve.clone(),

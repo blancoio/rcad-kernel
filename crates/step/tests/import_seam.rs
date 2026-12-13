@@ -7,7 +7,8 @@
 //! by which the face would overlap itself is then under the tolerance, as a
 //! gap is. At or over that angle the face is refused.
 
-use geometry::{Curve2Record, GeometryError, Point2, SurfaceRecord, Vector3};
+use geometry::{GeometryError, Point2, Vector3};
+use records::{Curve2Record, SurfaceRecord};
 use std::f64::consts::TAU;
 use step::{ImportError, ImportOptions, ImportedBody, encode_real, import_body};
 use topology::{Body, BodyRecord, HalfEdgeRecord, IdSource};

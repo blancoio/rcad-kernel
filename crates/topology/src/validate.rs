@@ -2,8 +2,9 @@
 //! structure so; this is a second line of defence.
 
 use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use geometry::{Curve2Record, Winding};
+use geometry::Winding;
 use numeric::{Sign, Tolerance, orient2d};
+use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -496,7 +497,7 @@ impl Body {
                 fault: Fault::NonFinitePosition,
                 entity,
             })?;
-            match halfedge.pcurve.record() {
+            match Curve2Record::of(&*halfedge.pcurve) {
                 Some(Curve2Record::Line2 { .. }) => {}
                 Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
                     // A closed edge on a circle: it winds as the circle

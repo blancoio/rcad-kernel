@@ -1,9 +1,7 @@
 use crate::side::{check_side, default_side, tangent_vector};
-use crate::{
-    BoundingBox, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3, Side,
-    Vector3,
-};
+use crate::{BoundingBox, CurveDerivatives, GeometryError, ParameterRange, Point3, Side, Vector3};
 use numeric::Tolerance;
+use std::any::Any;
 
 /// A parametric curve `C(u)` in model space.
 ///
@@ -96,10 +94,8 @@ pub trait Curve {
     /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
 
-    /// What to save to rebuild this curve, or `None` for a curve this crate
-    /// cannot rebuild. Saving geometry that has none fails rather than
-    /// guessing.
-    fn record(&self) -> Option<CurveRecord> {
-        None
-    }
+    /// This curve as `&dyn Any`, which is `self`. The `records` crate
+    /// downcasts it to the curves it can save, and a curve it does not know
+    /// has no record. Implementors write `self`, so they must be `'static`.
+    fn as_any(&self) -> &dyn Any;
 }

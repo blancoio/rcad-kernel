@@ -191,3 +191,28 @@ where the choice changes.
 `derivatives_are_right_when_the_weights_at_u_are_negligible`. It expected
 `Overflow` for four sets of weights whose derivative is exactly 6, and now
 expects 6 to the same 1e-12. Nothing it checked before is checked less.
+
+## Records crate — 2026-12-12
+
+The records moved to the `records` crate, and shapes no longer have `record()`; `records` finds a shape's record by downcasting through `as_any()`. The JSON fixtures in `crates/topology/examples/data/` are byte for byte the same, regenerated with the `make_bodies` and `modify` examples. No assertion was weakened or removed. Changes, by cause:
+
+**A. Moved from `crates/geometry/tests/records.rs` to `crates/records/tests/records.rs`.** The file moved as a whole, with its imports now from `records` and each `shape.record()` now `XRecord::of(&shape)`. Same inputs, same assertions:
+- `a_line_rebuilds_from_its_record`, `an_arc_in_a_tilted_frame_rebuilds_from_its_record`, `a_plane_rebuilds_from_its_record`, `a_full_cylinder_rebuilds_from_its_record`;
+- `a_parameter_space_line_rebuilds_exactly`, `a_parameter_space_circle_rebuilds_exactly_either_way_round` (the rebuilt shape's record is read with `Curve2Record::of(&*rebuilt)`);
+- `a_shape_without_a_record_has_none` (`CurveRecord::of(&Unrecorded) == None`; the test shape gains `as_any`);
+- `a_record_breaking_a_constructor_rule_is_refused`, `a_line_record_as_short_as_the_tolerance_is_accepted`, `a_surface_record_breaking_a_constructor_rule_is_refused`, `a_parameter_space_record_breaking_a_constructor_rule_is_refused`;
+- `json::every_kind_of_record_survives_json_exactly`, `json::a_record_names_its_kind`.
+
+New tests in the same file: `a_surface_or_p_curve_without_a_record_has_none`, `a_shape_behind_a_trait_object_is_recognised`, `a_record_of_a_shape_names_what_built_it`.
+
+**B. Test shapes gain `as_any`.** Every test implementor of `Curve`, `Curve2` or `Surface` adds `fn as_any(&self) -> &dyn Any { self }`, which the trait now requires: `Poly`, `Poly2` and `Corner` in `geometry/tests/tangent.rs`; `Kinked` in `geometry/tests/breaks.rs`; `Pinch` in `geometry/tests/undefined_normal.rs`; `Helix` and `Cone` in `geometry/tests/shapes/fixtures.rs`; `Unrecorded` in `topology/tests/records.rs`. No test body changed.
+
+**C. `Flat` in `crates/geometry/tests/shapes/curve2.rs` owns its curve.** It held `&dyn Curve2`, which is not `'static` and so cannot give `as_any`. It is now `Flat<T>(T)`, built with `Flat(l)` and `Flat(c)` (both `Copy`). `line_and_circle_meet_the_curve_contract` checks the same curves the same way.
+
+**D. `Segment2` in `crates/topology/tests/winding.rs` presents a `Line2`.** `validate()` used to ask a p-curve's own `record()` whether it is straight, and `Segment2` said it was. It now asks `records`, which knows only the types it downcasts to, so `Segment2::as_any` returns a stand-in `Line2` (unit velocity for a zero-length segment, which a `Line2` cannot have). Evaluation, and so every assertion, is unchanged; all 20 winding tests pass as before.
+
+**E. Imports and calls.** `topology/tests/cylinder.rs` (`CurveRecord::of(edge.curve())` for `edge.curve().record()`), `topology/tests/records.rs` (`SurfaceRecord` imported from `records`) and `topology/examples/shared/split.rs` (`SurfaceRecord::of`). Same checks.
+
+**F. Test shapes in `nurbs`, `shape-checks` and `step`.** `Spline` and `Extrusion` in `shape-checks/tests/splines.rs`, and `Anonymous` and `AnonymousPlane` in `step/tests/export.rs`, add the same `as_any` as in B. `Wrong` and `WrongSurface` in `shape-checks/tests/splines.rs`, and `Flat` and `Unbroken` in `nurbs/tests/contract.rs`, borrow the shape they wrap, so they cannot return `self` and return `&()`, which `records` does not know. None of these tests reads a record from them. No test body changed.
+
+**G. Imports in `step`'s tests.** `import.rs`, `import_holes.rs`, `import_placement.rs` and `import_seam.rs` import the record types from `records`. Same checks.

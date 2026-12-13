@@ -12,7 +12,7 @@ stands is in [usage.md](usage.md).
   coincidence are exact, `validate()` and `Line::between` agree on
   coincidence, the audit of `f64` comparisons found none to move, and
   `validate()` checks each loop's winding exactly, given a per-face sense
-- [ ] Phase 3, NURBS and fitting: 6 of 14 tasks done. Shapes can report
+- [ ] Phase 3, NURBS and fitting: 7 of 14 tasks done. Shapes can report
   breaks and one-sided derivatives, an undefined normal is decided by one
   rule, the shape checks scale to the shape and test each smooth piece in a
   shared test-support crate, the `nurbs` crate has knot vectors, NURBS curve
@@ -20,7 +20,8 @@ stands is in [usage.md](usage.md).
   (`NurbsCurve` is a `Curve` and the p-curve `NurbsCurve2` a `Curve2`, with a
   break at each interior knot), and the `fit` crate has its tolerance,
   parameterization, a banded Givens QR solver with a rank check, and the
-  Schoenberg-Whitney check; next: the records crate
+  Schoenberg-Whitney check. The records live in their own `records` crate;
+  next: knot insertion and surfaces
 - [x] STEP track, AP242 export and import: 4 of 4 tasks done. The `step`
   crate writes Part 21 files, exports analytic bodies (lines, circles,
   planes, cylinders) as AP242, reads any Part 21 file into untyped
@@ -34,7 +35,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 903 tests pass with `cargo test --all-features --workspace`, which CI runs.
+- 906 tests pass with `cargo test --all-features --workspace`, which CI runs.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
@@ -45,6 +46,19 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- Breaking: `CurveRecord`, `SurfaceRecord`, `Curve2Record`, `RangeRecord` and
+  `FrameRecord` move from `geometry` to the new `records` crate (import path
+  only; names, fields and JSON are unchanged). `Curve::record()`,
+  `Curve2::record()` and `Surface::record()` are gone, replaced by
+  `CurveRecord::of(&dyn Curve)`, `Curve2Record::of` and `SurfaceRecord::of`,
+  which return `None` for a shape they do not know. Each shape trait has a
+  required method `as_any(&self) -> &dyn Any`, so implementors must be
+  `'static`; a shape from outside the crate must add it. `geometry`'s `serde`
+  feature now covers only points, vectors and `Winding`; `topology`'s `serde`
+  feature turns on `records/serde`. Added: `Line::{origin, direction}`,
+  `Line2::{origin, velocity}`, `Circle2::{centre, start, winding}`,
+  `Plane::frame`, `Cylinder::{frame, radius}`, and `Circle::{frame, radius}`
+  are now public.
 - New crate `fit`: `FitTolerance`, `Parameterization` (`UNIFORM`,
   `CENTRIPETAL`, `CHORD_LENGTH`, `parameters`, `parameters_2d`),
   `BandedLeastSquares`, `Solution`, `RANK_RATIO_MIN`,

@@ -1,7 +1,7 @@
 //! Saving a [`Body`] as plain data, and loading it back.
 //!
 //! Entities refer to each other by [`StableId`], since handles do not outlive
-//! the body. Geometry is saved as the records of the `geometry` crate.
+//! the body. Geometry is saved as the records of the `records` crate.
 //!
 //! With the `serde` feature, a record can be written as JSON. That format is
 //! for debugging and tests only: it carries no promise that a later version
@@ -11,8 +11,9 @@ use crate::{
     Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
     TopologyError, ValidationError, Vertex,
 };
-use geometry::{Curve2Record, CurveRecord, GeometryError, Point3, SurfaceRecord};
+use geometry::{GeometryError, Point3};
 use numeric::Tolerance;
+use records::{Curve2Record, CurveRecord, SurfaceRecord};
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU32;
@@ -213,14 +214,14 @@ impl Body {
                     prev: self.halfedges.id(halfedge.prev)?,
                     edge: self.edges.id(halfedge.edge)?,
                     parent_loop: self.loops.id(halfedge.parent_loop)?,
-                    pcurve: halfedge.pcurve.record().ok_or(no_record)?,
+                    pcurve: Curve2Record::of(&*halfedge.pcurve).ok_or(no_record)?,
                 })
             })?,
             edges: records(&self.edges, |id, edge| {
                 Ok(EdgeRecord {
                     id,
                     halfedge: self.halfedges.id(edge.halfedge)?,
-                    curve: edge.curve.record().ok_or(no_record)?,
+                    curve: CurveRecord::of(&*edge.curve).ok_or(no_record)?,
                 })
             })?,
             loops: records(&self.loops, |id, bound| {
@@ -245,7 +246,7 @@ impl Body {
                         .iter()
                         .map(|&h| self.loops.id(h))
                         .collect::<Result<_, _>>()?,
-                    surface: face.surface.record().ok_or(no_record)?,
+                    surface: SurfaceRecord::of(&*face.surface).ok_or(no_record)?,
                     same_sense: face.same_sense,
                 })
             })?,

@@ -4,7 +4,8 @@
 //! its record, and one with no record has no entity in the file. When the
 //! records move to their own crate (task 23a) only this module changes.
 
-use geometry::{Curve, CurveRecord, FrameRecord, Point3, Surface, SurfaceRecord, Vector3};
+use geometry::{Curve, Point3, Surface, Vector3};
+use records::{CurveRecord, FrameRecord, SurfaceRecord};
 
 /// An `AXIS2_PLACEMENT_3D`: where a shape is and which way it faces.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -47,7 +48,7 @@ pub(crate) enum SurfaceShape {
 
 /// The curve's shape, or `None` if it has no record.
 pub(crate) fn curve_shape(curve: &dyn Curve) -> Option<CurveShape> {
-    Some(match curve.record()? {
+    Some(match CurveRecord::of(curve)? {
         CurveRecord::Line {
             origin, direction, ..
         } => CurveShape::Line { origin, direction },
@@ -60,7 +61,7 @@ pub(crate) fn curve_shape(curve: &dyn Curve) -> Option<CurveShape> {
 
 /// The surface's shape, or `None` if it has no record.
 pub(crate) fn surface_shape(surface: &dyn Surface) -> Option<SurfaceShape> {
-    Some(match surface.record()? {
+    Some(match SurfaceRecord::of(surface)? {
         SurfaceRecord::Plane { frame, .. } => SurfaceShape::Plane(frame.into()),
         SurfaceRecord::Cylinder { frame, radius, .. } => SurfaceShape::Cylinder {
             placement: frame.into(),

@@ -8,5 +8,5 @@ publish.workspace = true
 [dependencies]
 geometry.workspace = true
 numeric.workspace = true
+records.workspace = true
 topology = { path = "../topology", version = "0.1.0" }
-
