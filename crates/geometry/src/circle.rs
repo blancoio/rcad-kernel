@@ -1,6 +1,6 @@
 use crate::parameter_range::check_extent;
 use crate::{BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, ParameterRange};
-use crate::{Point3, Vector3};
+use crate::{CurveRecord, Point3, Vector3};
 use numeric::Tolerance;
 use std::f64::consts::{PI, TAU};
 
@@ -23,7 +23,7 @@ impl Circle {
     /// [`ParameterRange::FULL_TURN`] for all of it.
     ///
     /// Fails if `radius` is negative or not finite, `domain` is longer than a
-    /// full turn, or the radius or the arc's length is zero within
+    /// full turn or reaches past [`ParameterRange::MAX_ANGLE`], or the radius or the arc's length is zero within
     /// `tolerance`.
     pub fn new(
         frame: Frame,
@@ -46,6 +46,10 @@ impl Circle {
 
     pub(crate) fn frame(&self) -> &Frame {
         &self.frame
+    }
+
+    pub(crate) fn radius(&self) -> f64 {
+        self.radius
     }
 
     /// The unit vector from the centre towards the point at `u`.
@@ -80,13 +84,21 @@ pub(crate) fn unit_circle_derivative(angle: f64, k: usize) -> (f64, f64) {
 }
 
 impl Curve for Circle {
+    fn record(&self) -> Option<CurveRecord> {
+        Some(CurveRecord::Circle {
+            frame: (&self.frame).into(),
+            radius: self.radius,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
 
     fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
         self.domain.check(u)?;
-        Ok(self.point_at(u))
+        self.point_at(u).finite()
     }
 
     fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {
@@ -96,7 +108,10 @@ impl Curve for Circle {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         let (start, end) = (self.domain.start(), self.domain.end());
-        let mut bounds = BoundingBox::from_corners(self.point_at(start), self.point_at(end))?;
+        let mut bounds = BoundingBox::from_corners(
+            self.point_at(start).finite()?,
+            self.point_at(end).finite()?,
+        )?;
         let (x, y) = (self.frame.x_axis(), self.frame.y_axis());
         // Along a model axis the circle is x * cos(u) + y * sin(u), which
         // peaks at atan2(y, x) and bottoms out half a turn later.
@@ -107,7 +122,7 @@ impl Curve for Circle {
                 // the curve is flat and the end itself is already included.
                 let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
                 if u <= end {
-                    let p = self.point_at(u);
+                    let p = self.point_at(u).finite()?;
                     bounds = bounds.union(BoundingBox::from_corners(p, p)?);
                 }
             }

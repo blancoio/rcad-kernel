@@ -9,8 +9,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Assigned when the entity is created, and never changed or given to another
 /// entity, even after this one is removed. One type serves every kind of
 /// entity, because no two entities share an ID whatever their kinds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct StableId(NonZeroU64);
+///
+/// IDs are ordered by when they were given out, by one source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(transparent))]
+pub struct StableId(pub(crate) NonZeroU64);
 
 /// Where new [`StableId`]s come from.
 ///
@@ -34,6 +38,16 @@ impl IdSource {
         Self {
             last: Arc::new(AtomicU64::new(u64::MAX - remaining)),
         }
+    }
+
+    /// The last ID given out, if any.
+    pub(crate) fn last(&self) -> Option<StableId> {
+        NonZeroU64::new(self.last.load(Ordering::Relaxed)).map(StableId)
+    }
+
+    /// Makes sure no ID up to and including `id` is given out from now on.
+    pub(crate) fn skip_past(&self, id: StableId) {
+        self.last.fetch_max(id.0.get(), Ordering::Relaxed);
     }
 
     /// Fails with [`TopologyError::IdsExhausted`] rather than start again.

@@ -1,9 +1,12 @@
 use crate::circle::unit_circle_derivative;
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::{
+    Curve2, Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Vector2,
+};
 
 /// Which way a curve turns in parameter space, seen with `u` to the right and
 /// `v` up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Winding {
     CounterClockwise,
     Clockwise,
@@ -28,7 +31,8 @@ impl Circle2 {
     /// length is the radius. `domain` need not contain 0.
     ///
     /// Fails if `centre` is not finite, `start` is zero or not finite, or
-    /// `domain` is longer than a full turn.
+    /// `domain` is longer than a full turn or reaches past
+    /// [`ParameterRange::MAX_ANGLE`](crate::ParameterRange::MAX_ANGLE).
     pub fn new(
         centre: Point2,
         start: Vector2,
@@ -62,13 +66,28 @@ impl Circle2 {
 }
 
 impl Curve2 for Circle2 {
+    fn record(&self) -> Option<Curve2Record> {
+        // `new` turned the winding into `quarter`; this reads it back.
+        let winding = if self.quarter == Vector2::new(-self.start.v, self.start.u) {
+            Winding::CounterClockwise
+        } else {
+            Winding::Clockwise
+        };
+        Some(Curve2Record::Circle2 {
+            centre: self.centre,
+            start: self.start,
+            winding,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
 
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
         self.domain.check(t)?;
-        Ok(self.centre + self.radius_derivative(t, 0))
+        (self.centre + self.radius_derivative(t, 0)).finite()
     }
 
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {

@@ -1,4 +1,6 @@
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::{
+    Curve2, Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2, Vector2,
+};
 
 /// A straight segment in parameter space, `p(t) = origin + t * velocity`.
 ///
@@ -33,13 +35,21 @@ impl Line2 {
 }
 
 impl Curve2 for Line2 {
+    fn record(&self) -> Option<Curve2Record> {
+        Some(Curve2Record::Line2 {
+            origin: self.origin,
+            velocity: self.velocity,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
 
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError> {
         self.domain.check(t)?;
-        Ok(self.origin + self.velocity * t)
+        (self.origin + self.velocity * t).finite()
     }
 
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {

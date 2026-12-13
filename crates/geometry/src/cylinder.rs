@@ -1,6 +1,6 @@
 use crate::{
     BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Surface,
-    SurfaceDerivatives, Vector3,
+    SurfaceDerivatives, SurfaceRecord, Vector3,
 };
 use numeric::Tolerance;
 
@@ -31,7 +31,7 @@ impl Cylinder {
     /// cover; [`ParameterRange::FULL_TURN`] in `u` to go all the way round.
     ///
     /// Fails if `radius` is negative or not finite, `u_domain` is longer than
-    /// a full turn, or the radius, the arc's length or the height is zero
+    /// a full turn or reaches past [`ParameterRange::MAX_ANGLE`], or the radius, the arc's length or the height is zero
     /// within `tolerance`.
     pub fn new(
         frame: Frame,
@@ -53,6 +53,15 @@ impl Cylinder {
 }
 
 impl Surface for Cylinder {
+    fn record(&self) -> Option<SurfaceRecord> {
+        Some(SurfaceRecord::Cylinder {
+            frame: self.section.frame().into(),
+            radius: self.section.radius(),
+            u_domain: self.section.domain().into(),
+            v_domain: self.v_domain.into(),
+        })
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.section.domain()
     }
@@ -63,7 +72,7 @@ impl Surface for Cylinder {
 
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
         self.v_domain.check(v)?;
-        Ok(self.section.evaluate(u)? + self.axis() * v)
+        (self.section.evaluate(u)? + self.axis() * v).finite()
     }
 
     fn derivatives(
@@ -90,7 +99,10 @@ impl Surface for Cylinder {
         let section = self.section.bounding_box()?;
         let rim = |v: f64| {
             let offset = self.axis() * v;
-            BoundingBox::from_corners(section.min() + offset, section.max() + offset)
+            BoundingBox::from_corners(
+                (section.min() + offset).finite()?,
+                (section.max() + offset).finite()?,
+            )
         };
         Ok(rim(self.v_domain.start())?.union(rim(self.v_domain.end())?))
     }

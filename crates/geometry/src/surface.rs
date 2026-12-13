@@ -1,4 +1,6 @@
-use crate::{BoundingBox, GeometryError, ParameterRange, Point3, SurfaceDerivatives, Vector3};
+use crate::{
+    BoundingBox, GeometryError, ParameterRange, Point3, SurfaceDerivatives, SurfaceRecord, Vector3,
+};
 
 /// A parametric surface `S(u, v)` in model space, over a rectangular domain.
 ///
@@ -14,6 +16,10 @@ pub trait Surface {
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] if either
     /// parameter is outside its domain.
+    ///
+    /// Fails with [`GeometryError::Overflow`] where the position has a
+    /// coordinate too large for an `f64`. Implementors return that rather
+    /// than a point with infinite coordinates.
     fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError>;
 
     /// The position and all partial derivatives of total order up to and
@@ -46,6 +52,14 @@ pub trait Surface {
     /// floating-point rounding. It need not be the tightest such box, and is
     /// not padded by any modeling tolerance.
     ///
-    /// Fails if computing the extent overflows to non-finite coordinates.
+    /// Fails with [`GeometryError::Overflow`] if the extent has a coordinate
+    /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
+
+    /// What to save to rebuild this surface, or `None` for a surface this crate
+    /// cannot rebuild. Saving geometry that has none fails rather than
+    /// guessing.
+    fn record(&self) -> Option<SurfaceRecord> {
+        None
+    }
 }

@@ -1,4 +1,4 @@
-use crate::{BoundingBox, CurveDerivatives, GeometryError, ParameterRange, Point3};
+use crate::{BoundingBox, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3};
 
 /// A parametric curve `C(u)` in model space.
 ///
@@ -11,6 +11,10 @@ pub trait Curve {
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] outside
     /// [`domain`](Self::domain).
+    ///
+    /// Fails with [`GeometryError::Overflow`] where the position has a
+    /// coordinate too large for an `f64`. Implementors return that rather
+    /// than a point with infinite coordinates.
     fn evaluate(&self, u: f64) -> Result<Point3, GeometryError>;
 
     /// The position and all derivatives up to and including `order` at `u`.
@@ -27,6 +31,14 @@ pub trait Curve {
     /// floating-point rounding. It need not be the tightest such box, and is
     /// not padded by any modeling tolerance.
     ///
-    /// Fails if computing the extent overflows to non-finite coordinates.
+    /// Fails with [`GeometryError::Overflow`] if the extent has a coordinate
+    /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
+
+    /// What to save to rebuild this curve, or `None` for a curve this crate
+    /// cannot rebuild. Saving geometry that has none fails rather than
+    /// guessing.
+    fn record(&self) -> Option<CurveRecord> {
+        None
+    }
 }

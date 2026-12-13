@@ -25,3 +25,45 @@ expected `ShellHasOtherLoops` for a face with a hole as well as for a shell with
 a second face. The first case now expects `FaceHasOtherLoops`; the second expects
 `ShellHasOtherFaces`, which replaces `ShellHasOtherLoops`. The assertions about
 what is refused are unchanged; only the error named is more accurate.
+
+## Near-coincident corpus range — 2026-12-12
+
+In `crates/topology/tests/degenerate.rs`, the exact coincidence check behind
+every case scaled all coordinates by one fixed power of two, so it accepted
+only coordinates from about 1e-6 to 1e-4 mm and could not test points far
+from the origin. It now finds the scale for each pair of points, and squares
+only gaps shorter than the tolerance, so it works across the model's range.
+Every recorded answer is unchanged. `the_exact_test_agrees_where_the_kernel_cannot_be_wrong`
+gets back the 1e-3 and 1e-7 points the old check could not take, and gains
+pairs a kilometre from the origin. No assertion was weakened or removed.
+
+A new boundary test checks that the exact check is strict: exactly at the
+tolerance counts as apart. Without it, changing its `<` to `<=` broke no test.
+
+## Orientation at every scale — 2026-12-12
+
+In `crates/numeric/tests/orientation.rs`, the two overflow tests from task 14a
+expected `None` for points about 1e154 apart, because squaring their
+differences overflowed. The predicates now rescale the differences by a power
+of two first, so those points get an answer. The tests are replaced by
+`orient2d_answers_at_every_scale` and `orient3d_answers_at_every_scale`, which
+check the sign from 1e300 down to the smallest subnormal, and by two tests that
+expect `None` only where a difference itself overflows, with a case on each
+side of that limit. A new test records that a sliver spanning the whole range
+can still read as flat. The answer changed from `None` to the correct sign; no
+assertion was weakened.
+
+## Stale header in body tests — 2026-12-12
+
+The module comment of `crates/topology/tests/body.rs` said the Euler
+operators did not exist yet. It now points to the files that test bodies built
+with them. Only the comment changed; no test did.
+
+## Overflowing circle box — 2026-12-12
+
+`overflowing_box_is_an_error` in `crates/geometry/tests/shapes/circle.rs` now
+expects `GeometryError::Overflow` instead of `NonFiniteBoundingBox`. A circle's
+or cylinder's box that overflowed reported a non-finite corner, while a line's
+or plane's, built through `evaluate`, reported `Overflow`. All four now report
+`Overflow`, as `evaluate` does. The test still requires the same input to
+fail; only the error named changed.

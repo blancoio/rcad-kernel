@@ -1,5 +1,8 @@
 use crate::parameter_range::check_extent;
-use crate::{BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Vector3};
+use crate::{
+    BoundingBox, Curve, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3,
+    Vector3,
+};
 use numeric::Tolerance;
 
 /// A straight segment, `C(u) = origin + u * direction`.
@@ -39,7 +42,8 @@ impl Line {
     /// The segment from `start` to `end`, with domain `[0, distance]`.
     ///
     /// Fails if either point is not finite, they coincide within
-    /// `tolerance`, or computing their distance overflows.
+    /// `tolerance`, or their distance is too large for an `f64`
+    /// ([`GeometryError::Overflow`]).
     pub fn between(
         start: Point3,
         end: Point3,
@@ -50,6 +54,9 @@ impl Line {
         }
         let span = end - start;
         let length = span.length();
+        if !length.is_finite() {
+            return Err(GeometryError::Overflow);
+        }
         // Before building the range, which would report coincident points as
         // an invalid range instead.
         check_extent(length, tolerance)?;
@@ -58,13 +65,21 @@ impl Line {
 }
 
 impl Curve for Line {
+    fn record(&self) -> Option<CurveRecord> {
+        Some(CurveRecord::Line {
+            origin: self.origin,
+            direction: self.direction,
+            domain: self.domain.into(),
+        })
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
 
     fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
         self.domain.check(u)?;
-        Ok(self.origin + self.direction * u)
+        (self.origin + self.direction * u).finite()
     }
 
     fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {

@@ -98,32 +98,48 @@ with attribution when it informs a choice here.
   valid and invalid structures, including a deliberately non-transitive one.
   _Depends on: 2, 9._
 
-- [ ] **11. Serialization round-trip.**
-  `serde` JSON for topology + geometry. Debug/test format only — no
-  stability guarantee, documented as such so it doesn't accrete
-  compatibility obligations. Round-trip tests: build → serialize →
-  deserialize → `validate()` → compare.
-  _Depends on: 4, 10._
+**11. Serialization round-trip.**
+`serde` JSON for topology + geometry. Debug/test format only — no
+stability guarantee, documented as such so it doesn't accrete
+compatibility obligations. Split in two to keep each review small:
 
-- [ ] **12. Construct a box.**
+- [x] **11a. Geometry records.**
+  A record per curve and surface kind that saves its constructor inputs and
+  rebuilds through the constructor. JSON round-trip tests.
+  _Depends on: 4._
+
+- [x] **11b. Body records.**
+  Save and load a body by stable ID, using 11a for its geometry. Round-trip
+  tests: build → serialize → deserialize → `validate()` → compare.
+  _Depends on: 10, 11a._
+
+- [x] **12. Construct a box.**
   Build a box (8 vertices, 12 edges, 6 faces) purely through Euler
   operators — no direct handle manipulation. `validate()` it, round-trip it
   through JSON. First end-to-end proof the stack composes.
-  _Depends on: 11._
+  _Depends on: 11b._
 
-- [ ] **13. Construct a cylinder.**
+- [x] **13. Construct a cylinder.**
   Same, but exercising curved geometry: two planar caps, one cylindrical
   lateral face, circular edges, and the seam from task 5. This is the task
   that actually tests whether the `Surface` trait boundary holds up.
   _Depends on: 5, 12._
 
-- [ ] **14. Near-degenerate test corpus.**
+**14. Near-degenerate test corpus.** Split in two, because phase 1 had no
+orientation predicate for the corpus to exercise:
+
+- [x] **14a. `numeric`: `f64` orientation predicates.**
+  `orient2d` and `orient3d` over plain `f64`, as the crate layout in the
+  design doc describes for phase 1, with the signature phase 2 keeps.
+  _Depends on: 13._
+
+- [x] **14b. The corpus.**
   Near-collinear, near-coplanar, and near-coincident inputs, recorded as
   tests with their current (phase 1, `f64`) behaviour documented — including
   the cases that fail. This is the regression target phase 2 has to fix, so
   it must exist before phase 2 starts rather than being written to match
   whatever phase 2 produces.
-  _Depends on: 13._
+  _Depends on: 14a._
 
 ---
 
@@ -134,7 +150,7 @@ with attribution when it informs a choice here.
   (`incircle`/`insphere` are Delaunay predicates and belong with
   tessellation — not this task.) Unit tests against the hard cases from
   task 14.
-  _Depends on: 14._
+  _Depends on: 14b._
 
 - [ ] **16. Swap `Tolerance` internals to exact predicates.**
   Replace the `f64` comparisons behind `Tolerance` and `validate()` with

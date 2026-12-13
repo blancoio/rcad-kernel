@@ -16,6 +16,10 @@ the tool. Confirmed by installing `cargo-deny` locally and re-running
 `cargo deny check licenses` before and after: the `private.ignore` setting
 alone left all three crates failing as unlicensed.
 
+Edit (2026-12-12): This entry is not about PR #11, which added 2D curves and
+has its own entry below. It came with the repository's initial commit, before
+PRs were numbered here.
+
 ## PR #18 — 2026-09-14
 
 `Tolerance::is_parallel` treats antiparallel directions (angle within
@@ -33,6 +37,9 @@ data point yet for what a shared "typed kernel error" needs to represent —
 guessing its shape from one caller risks designing it around the wrong
 case. Revisit once `geometry` or `topology` need their own fallible
 constructors and a real common shape is visible.
+
+Edit (2026-12-12): Like the first PR #11 entry, this came with the initial commit
+and is not about this repository's PR #18.
 
 ## PR #3 — 2026-12-11
 
@@ -195,6 +202,11 @@ meet their vertices, which needs a tolerance in every operator and repeats what
 An operator that fails partway removes what it added. Rejected: leaving the
 body for `validate()` to reject, which loses the caller's model.
 
+Edit (2026-12-12): `validate()` does not check geometry either: it checks
+links, counts, connectivity, finite positions and coincidence, not that curves
+and p-curves meet their vertices. Nothing checks that yet. The reason to keep
+it out of the operators still holds; where it should live instead is open.
+
 ## PR #21 — 2026-12-12
 
 `make_edge_face` returns the halfedge on the new face, so the order of its
@@ -264,3 +276,167 @@ reusing `NotAnotherHole` or `EdgeInsideLoop`, which mean other things.
 The coincidence boundary is tested on the gap as stored, found by stepping the
 coordinate one float at a time. Rejected: adding the tolerance to the offset,
 which rounds past the boundary at 1 and 1e6.
+
+## PR #33 — 2026-12-13
+
+Geometry is saved as a closed enum of records, one per trait, each built back
+through its shape's constructor. Rejected: downcasting through `Any`, which
+fails silently for unregistered types, and the `typetag` crate, which relies on
+linker tricks.
+
+A record holds constructor inputs, so normalized 3D shapes come back equal
+within tolerance. Rejected: storing the fields bit for bit, which would need a
+second, looser path past the constructors' checks.
+
+`serde` is an optional feature of `geometry`. Rejected: a required dependency,
+which every user of the kernel would build.
+
+Edit (2026-12-12): The date is in UTC. Entries from #34 on use the local date,
+2026-12-12, so they look older than this one though they came after it.
+
+Edit (2026-12-12): "From #34 on" above should read "the other entries":
+#28 and #29 use the local date too.
+
+## PR #34 — 2026-12-12
+
+A body is saved with each entity's links as stable IDs, and loaded in two
+passes: entities first, with unlinked handles, then links, then `validate()`.
+Rejected: saving arena handles, which are not stable across a rebuild, and
+loading by replaying Euler operators, which would need an operator history
+that the body does not keep.
+
+The record saves the source's last ID, and loading advances the given source
+past it. Rejected: advancing only past the largest saved ID, which would give
+out again an ID removed before saving.
+
+Task 11 is split into 11a and 11b in plan.md, at the owner's request, to keep
+each review small.
+
+## PR #35 — 2026-12-12
+
+The box builder lives in the test, not the library: the task asks for proof
+that the operators compose, not for a box primitive. Rejected: a public
+`make_box`, which would be API with no caller yet.
+
+P-curves are worked out from the geometry (the face with the box on a
+halfedge's left), not read back from the operators. Rejected: taking each
+halfedge's face from the body, which would let a misplaced halfedge pass.
+
+## PR #36 — 2026-12-12
+
+The cylinder's rims are closed edges, one vertex each, made by closed MEFs;
+the side is the first face. Rejected: splitting each rim into two arcs at a
+second vertex, which avoids closed edges but doubles the rim edges, and the
+operators already handle closed edges.
+
+## PR #37 — 2026-12-12
+
+Phase 1's `orient2d`/`orient3d` return the plain sign of the `f64`
+determinant, with the signature phase 2 keeps. Rejected: a tolerance band
+around zero, as design.md's "tolerance-based" suggests, because an exact sign
+has no tolerance, so phase 2 would change every call site, and a band on a
+determinant is in area or volume units, not mm.
+
+They take coordinate arrays, since `numeric` sits below `geometry` and has no
+point type; overflow and non-finite input give `None`. Rejected: a new error
+type, for a case with nothing to report but "no answer".
+
+Task 14 is split into 14a and 14b in plan.md, with the owner's approval,
+because phase 1 had no orientation predicate for the corpus to exercise.
+
+## PR #38 — 2026-12-12
+
+Each corpus case keeps its exact answer next to the phase 1 answer, and the
+tests assert the phase 1 one. Rejected: asserting only the exact answer with
+the failing cases `#[ignore]`d, which hides them from CI; and asserting only
+today's answer, which loses what phase 2 must reach.
+
+Exact answers come from how the points are built (a line and plane through
+exactly representable points) and, for distances, from integer arithmetic in
+the test. Rejected: a big-number dependency, for checks that fit in `i128`.
+
+The near-coincident cases are recorded as a distance-against-tolerance
+question, which exact orientation predicates do not settle; whether phase 2
+makes that comparison exact is left open.
+
+## PR #39 — 2026-12-12
+
+The corpus's exact coincidence check scales each pair of points by its own
+power of two and squares only gaps shorter than the tolerance. Rejected: one
+fixed scale for every input, which covered only 1e-6 to 1e-4 mm, and a
+big-number dependency, for a check that fits in `i128`.
+
+## PR #40 — 2026-12-12
+
+Orientation predicates rescale their differences by a power of two before the
+determinant, so the squares cannot overflow or flush to zero. Rejected:
+returning `None` at extreme scales, which is what the code did before.
+Rejected: computing the determinant in extended precision, which is the job
+of phase 2's exact predicates. A power of two is exact, so every answer phase 1
+gave before is unchanged.
+
+## PR #41 — 2026-12-12
+
+Results too large for an f64 fail with a new `GeometryError::Overflow`, checked
+where each result is made. Rejected: reusing `NonFinitePoint` or
+`InvalidParameterRange`, which name the input as the problem, and returning
+`Ok` with infinite coordinates. `Vector3::length` rescales only outside the
+range where plain `sqrt(dot)` is exact, so ordinary lengths keep their bits.
+Rejected: always rescaling, which would change ordinary results by an ulp and
+cost a division.
+
+## PR #42 — 2026-12-12
+
+The usage guide lives in docs/usage.md and runs as doctests of `topology`,
+through `include_str!` on a `#[cfg(doctest)]` item. Rejected: a guide with
+untested snippets, which drifts from the API. Rejected: the same code in
+crate-level rustdoc, which the docs folder and README cannot link to as a page.
+
+## PR #43 — 2026-12-12
+
+`validate()` finds coincidence candidates on a hash grid of cells twice the
+tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
+one axis, which is quadratic when vertices share that coordinate, and a
+k-d tree, which is more code for the same result at this size. Rejected: cells
+one tolerance wide, which rounding far from the origin can split.
+
+## PR #44 — 2026-12-12
+
+Angular domains must lie within ±2^13 rad, where an angle is stored to under
+1e-12 rad, so the full-turn check and the points it places stay well inside
+tolerance for a 1 km model. Rejected: an angular tolerance on the full-turn
+check, already rejected in PR #4. An exact length check is not ruled out, but
+a bound is needed for accuracy either way.
+
+Edit (2026-12-12): Prior art, from public docs and source browsing, not code.
+OpenCascade treats a circle as periodic with period 2π, wraps trimmed ranges
+back into one period with a caller's tolerance, and bounds magnitude only at
+its 1e100 "infinite" threshold. truck and fornjot do not check angular ranges
+at all. CGAL's circular kernel avoids angles by storing exact arc endpoints. None
+checks the length exactly. An exact check would differ from ours only by under
+1e-12 rad inside the bound, and TAU is itself 2.4e-16 off 2π, so we keep the
+bound and no exact check.
+
+## PR #45 — 2026-12-12
+
+Example bodies are built by code under `examples/shared/` that the examples
+and tests both include by `#[path]`, and the golden tests compare JSON byte for
+byte. Rejected: copying the builders into the tests, which drift, and comparing
+within tolerance, which the axis-aligned fixtures do not need. Broken inputs are
+made by editing a fixture inside the test. Rejected: checked-in invalid
+fixtures, which `make_bodies` could overwrite.
+
+## PR #46 — 2026-12-12
+
+Random Euler operator sequences are tested with a seeded generator written in
+the tests, not `proptest`. Rejected: `proptest`, a dependency for one test
+pattern, in a kernel meant to stay near-dependency-free. Fixed seeds make each
+failure repeat; what is lost is shrinking a failure to its smallest case.
+docs/design.md now says this, and that a loop may be a lone vertex (PR #8).
+
+## PR #47 — 2026-12-12
+
+A shape's bounding box that overflows reports `Overflow`, as its `evaluate`
+does. `NonFiniteBoundingBox` is left for corners passed in non-finite.
+Rejected: keeping `NonFiniteBoundingBox` for shapes, which blamed the input
+for an overflow the shape caused, and was not what line and plane boxes did.

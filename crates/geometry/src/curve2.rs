@@ -1,4 +1,4 @@
-use crate::{Curve2Derivatives, GeometryError, ParameterRange, Point2};
+use crate::{Curve2Derivatives, Curve2Record, GeometryError, ParameterRange, Point2};
 
 /// A parametric curve `p(t)` in the (u, v) parameter space of a surface.
 ///
@@ -16,10 +16,18 @@ pub trait Curve2 {
     /// The position at `t`.
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] outside
-    /// [`domain`](Self::domain).
+    /// [`domain`](Self::domain), and with [`GeometryError::Overflow`] where
+    /// the position has a coordinate too large for an `f64`.
     fn evaluate(&self, t: f64) -> Result<Point2, GeometryError>;
 
     /// The position and all derivatives up to and including `order` at `t`,
     /// under the same rules as [`Curve::derivatives`](crate::Curve::derivatives).
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError>;
+
+    /// What to save to rebuild this p-curve, or `None` for a p-curve this crate
+    /// cannot rebuild. Saving geometry that has none fails rather than
+    /// guessing.
+    fn record(&self) -> Option<Curve2Record> {
+        None
+    }
 }

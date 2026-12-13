@@ -6,6 +6,7 @@ use std::ops::{Add, Mul};
 /// length. Distances and angles between these points therefore have no fixed
 /// meaning, and no tolerance applies to them.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Point2 {
     pub u: f64,
     pub v: f64,
@@ -13,6 +14,7 @@ pub struct Point2 {
 
 /// A displacement in the (u, v) parameter space of a surface.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Vector2 {
     pub u: f64,
     pub v: f64,
@@ -25,6 +27,15 @@ impl Point2 {
 
     pub(crate) fn is_finite(self) -> bool {
         self.u.is_finite() && self.v.is_finite()
+    }
+
+    /// `self`, or [`GeometryError::Overflow`] if computing it overflowed.
+    pub(crate) fn finite(self) -> Result<Self, crate::GeometryError> {
+        if self.is_finite() {
+            Ok(self)
+        } else {
+            Err(crate::GeometryError::Overflow)
+        }
     }
 }
 

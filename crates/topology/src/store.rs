@@ -80,6 +80,17 @@ impl<T> Entities<T> {
         // Checked first so that a full arena does not use up an ID.
         self.arena.next_handle()?;
         let id = self.source.next_id()?;
+        self.insert_with_id(value, id)
+    }
+
+    /// Adds an entity under an ID that was given out before, as when loading
+    /// a saved body. The caller must make sure no live entity has it, and that
+    /// the source will not give it out again.
+    pub(crate) fn insert_with_id(
+        &mut self,
+        value: T,
+        id: StableId,
+    ) -> Result<Handle<T>, TopologyError> {
         let handle = self.arena.insert(value)?;
         match self.ids.get_mut(handle.index as usize) {
             Some(slot) => *slot = id,
@@ -99,6 +110,11 @@ impl<T> Entities<T> {
         let value = self.arena.remove(handle)?;
         self.handles.remove(&id);
         Ok(value)
+    }
+
+    /// Where new IDs come from.
+    pub(crate) fn source(&self) -> &IdSource {
+        &self.source
     }
 
     /// See [`Arena::iter`].

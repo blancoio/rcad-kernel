@@ -8,3 +8,18 @@ publish.workspace = true
 [dependencies]
 geometry.workspace = true
 numeric.workspace = true
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+serde = ["dep:serde", "geometry/serde"]
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[[example]]
+name = "make_bodies"
+required-features = ["serde"]
+
+[[example]]
+name = "modify"
+required-features = ["serde"]

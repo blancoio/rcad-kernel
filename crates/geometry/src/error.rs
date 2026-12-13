@@ -25,10 +25,16 @@ pub enum GeometryError {
     ParallelAxes,
     /// A radius was negative, NaN or infinite.
     InvalidRadius { radius: f64 },
+    /// An end of an angular domain was further from zero than
+    /// [`ParameterRange::MAX_ANGLE`].
+    AngleOutOfRange { domain: ParameterRange },
     /// An angular domain was longer than one full turn.
     ExceedsFullTurn { domain: ParameterRange },
     /// A length was zero within tolerance, collapsing the geometry.
     ExtentBelowTolerance { extent: f64 },
+    /// A result had a coordinate or length too large for an `f64`, though
+    /// every input was finite.
+    Overflow,
 }
 
 impl fmt::Display for GeometryError {
@@ -58,6 +64,13 @@ impl fmt::Display for GeometryError {
             Self::InvalidRadius { radius } => {
                 write!(f, "radius {radius} must be finite and not negative")
             }
+            Self::AngleOutOfRange { domain } => write!(
+                f,
+                "angular domain [{}, {}] goes past ±{} rad",
+                domain.start(),
+                domain.end(),
+                ParameterRange::MAX_ANGLE
+            ),
             Self::ExceedsFullTurn { domain } => write!(
                 f,
                 "angular domain [{}, {}] is longer than a full turn",
@@ -67,6 +80,7 @@ impl fmt::Display for GeometryError {
             Self::ExtentBelowTolerance { extent } => {
                 write!(f, "extent {extent} mm is zero within tolerance")
             }
+            Self::Overflow => write!(f, "result is too large for an f64"),
         }
     }
 }
