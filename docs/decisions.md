@@ -1314,14 +1314,15 @@ P4-5, curves.
 ## PR #158 — 2026-12-13
 
 P4-5 part 2, finding surface creases.
-- A surface crease is the angle between one-sided unit normals, the largest over fixed samples. Rejected: the angle between one-sided `S_u`, which flags a pure shear of the parameters. Rejected: sampling only at knots or net corners, which misses a fold that dies out along the line. Rejected: adaptive refinement, whose answer depends on a stopping rule.
-- Limit: a crease between samples is not seen; `CREASE_SAMPLES_PER_SPAN` (8) is public so the limit can be stated.
+- A surface crease is the angle between one-sided unit normals, the largest over fixed samples. Rejected: the angle between one-sided `S_u`, as design.md's "one-sided tangents" reads for a surface, which flags a pure shear of the parameters; the deviation is put to the owner on the PR. Rejected: sampling only at knots or net corners, which misses a fold that dies out along the line. Rejected: adaptive refinement, whose answer depends on a stopping rule. Revisit: if the owner wants tangents; the angle is taken in one place in `find_surface_creases`, `crates/nurbs/src/crease.rs`, cheap to change.
+- Limit: a crease between samples is not seen; `CREASE_SAMPLES_PER_SPAN` (8) is public so the limit can be stated, and enhancements.md lists it. Revisit: if a real crease is missed between samples; raising the constant is cheap and keeps the API, refinement changes results.
 - An undefined normal skips its sample and is counted in `skipped`. Rejected: an error, since spline spheres and cones have poles on their break lines.
 - The undefined rule is the shared `normal_is_undefined` with a caller-supplied `NormalScale`. Rejected: a private `16 EPS` rule on unit partials, which would disagree with task 29 and P4-6 near a pole.
+- Detection is on `dyn Surface`, as for curves (PR #154). Rejected: `NurbsSurface` only, which surfaces stored as other types could not use.
 
 ## PR #159 — 2026-12-13
 
 P4-5 part 3, cutting surfaces at creases.
-- A partial crease cuts its whole line. Rejected: cutting a part of a line, which leaves pieces that are not rectangles in the parameters.
-- Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices.
-- `split_at_u` and `split_at_v` insert the knot to full multiplicity and cut the net. Rejected: restricting twice, which would not share a row bit for bit.
+- A partial crease cuts its whole line. Rejected: cutting a part of a line, which leaves pieces that are not rectangles in the parameters. Revisit: when trimmed or non-rectangular faces exist; `split_at_creases` in `crates/nurbs/src/crease.rs` would cut only the covered range, which changes its return type and its callers.
+- Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices. Revisit: cheap to reverse, a flat list is a wrapper over the grid.
+- `split_at_u` and `split_at_v` insert the knot to full multiplicity with task 28's `insert_knot_u` and `insert_knot_v` and cut the net. Rejected: restricting twice, which would not share a row bit for bit. Task 28 is not on P4-5's dependency line in plan.md; it is merged, and the PR asks the owner.

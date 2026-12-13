@@ -94,8 +94,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.
 - `nurbs`: `find_creases`, `break_angle`, `angle_between`, `Crease` and
-  `CreaseError` are new, with `NurbsCurve::split_at_creases`. Nothing else
-  changed.
+  `CreaseError` are new, with `NurbsCurve::split_at_creases`.
+  `find_surface_creases`, `SurfaceCrease`, `SurfaceCreases`,
+  `SurfaceDirection` and `CREASE_SAMPLES_PER_SPAN` are new, with
+  `NurbsSurface::split_at_creases`, `split_at_u` and `split_at_v`. Nothing
+  else changed.
 - `geometry` and `records`: `Ellipse` and `Ellipse2` are new. Breaking:
   `Curve2Record::build` takes a `Tolerance`, and a `match` that lists every
   variant of `CurveRecord` or `Curve2Record` needs an arm for `Ellipse` or

@@ -140,3 +140,55 @@ fn creases_cut_the_surface_into_smooth_pieces() {
     // None: the surface itself.
     assert_eq!(s.split_at_creases(2.0, &scale, tol).unwrap(), [[s]]);
 }
+
+// Two creases in one direction: a step, degree 1 on `0 0 1 2 3 3` with
+// segments `(1,0,0)`, `(0,0,1)`, `(1,0,0)`, swept along `y` at degree 1.
+// Folds of 90 degrees at 1 and 2. Every crease is cut, in order: in `u`, and
+// with the parameters swapped, in `v`.
+#[test]
+fn two_creases_in_one_direction_give_three_pieces() {
+    let a = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [2.0, 1.0]];
+    let (step, sweep) = (
+        knots(1, &[0.0, 0.0, 1.0, 2.0, 3.0, 3.0]),
+        knots(1, &[0.0, 0.0, 1.0, 1.0]),
+    );
+    let in_u = NurbsSurface::new(
+        step.clone(),
+        sweep.clone(),
+        a.iter()
+            .flat_map(|p| [0.0, 1.0].map(|y| Point3::new(p[0], y, p[1])))
+            .collect(),
+        vec![1.0; 8],
+    )
+    .unwrap();
+    let in_v = NurbsSurface::new(
+        sweep,
+        step,
+        [0.0, 1.0]
+            .iter()
+            .flat_map(|&y| a.map(|p| Point3::new(p[0], y, p[1])))
+            .collect(),
+        vec![1.0; 8],
+    )
+    .unwrap();
+    let (tol, scale) = (
+        Tolerance::default(),
+        NormalScale::new(1.0, 1.0, 1.0).unwrap(),
+    );
+    let pieces = in_u.split_at_creases(FRAC_PI_4, &scale, tol).unwrap();
+    assert_eq!(pieces.iter().map(Vec::len).collect::<Vec<_>>(), [1, 1, 1]);
+    for (i, strip) in pieces.iter().enumerate() {
+        let (u, v) = (strip[0].u_domain(), strip[0].v_domain());
+        assert_eq!((u.start(), u.end()), (i as f64, i as f64 + 1.0));
+        assert_eq!((v.start(), v.end()), (0.0, 1.0));
+        assert_part(&strip[0], &in_u);
+    }
+    let pieces = in_v.split_at_creases(FRAC_PI_4, &scale, tol).unwrap();
+    assert_eq!(pieces.iter().map(Vec::len).collect::<Vec<_>>(), [3]);
+    for (j, piece) in pieces[0].iter().enumerate() {
+        let (u, v) = (piece.u_domain(), piece.v_domain());
+        assert_eq!((u.start(), u.end()), (0.0, 1.0));
+        assert_eq!((v.start(), v.end()), (j as f64, j as f64 + 1.0));
+        assert_part(piece, &in_v);
+    }
+}
