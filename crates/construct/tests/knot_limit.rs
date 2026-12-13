@@ -23,8 +23,6 @@
 //! under a tenth of the default linear tolerance (1e-6 mm): that is the
 //! acceptance. The tests assert the bound, assert that the library's evaluation
 //! agrees with the oracle `g`, and print `g(p)` (run with `--nocapture`).
-//!
-//! Not compiled until the implementation exists.
 
 mod common;
 

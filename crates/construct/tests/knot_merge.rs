@@ -6,8 +6,6 @@
 //! `d - k < limit`). Boundary values come from `oracle/knot_merge.py` and
 //! `oracle/knot_merge_b.py` (Python `fractions`, each value checked to be
 //! exactly representable as an `f64`), pasted below with their derivation.
-//!
-//! Not compiled until the implementation exists.
 
 mod common;
 
@@ -556,7 +554,12 @@ fn the_end_limit_at_the_widest_domain() {
     let mid = degree_one(c, d, 1.0);
     assert!(make_compatible(&[mid.clone(), degree_one(c, d, c + l)], tolerance()).is_ok());
     assert!(make_compatible(&[mid.clone(), degree_one(c, d, d - l)], tolerance()).is_ok());
-    let low = next_down(c + l);
+    // `next_down` in `common` steps the bits, which moves a negative value
+    // toward zero, away from `c`. The step toward `c` is std's `f64::next_down`.
+    assert!(make_compatible(&[mid.clone(), degree_one(c, d, next_down(c + l))], tolerance()).is_ok());
+    let low = (c + l).next_down();
+    assert_eq!(low, -1048575.9999998809);
+    assert!(low - c < l);
     assert_eq!(
         make_compatible(&[mid.clone(), degree_one(c, d, low)], tolerance()),
         Err(ConstructError::KnotAtEnd {
