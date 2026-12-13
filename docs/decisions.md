@@ -1297,3 +1297,16 @@ G3, part 3: `Ellipse2` and its winding.
 - A circle in the profile's plane is judged by angle only. Rejected: also testing the height against the linear tolerance (open question for the owner).
 - A spline surface for a circle uses the spline's parameter in `u`, not the angle, and its map is `shear` 0, `scale` 1. Rejected: converting to the angle, which no rational surface can follow (see `nurbs::AngleMap`).
 - A spline surface is refused for a length over `MAX_KNOT` (2^20 mm) through `KnotVector::new`, and a cylinder or plane is not. Rejected: a separate length limit in `construct`.
+
+## PR #154 — 2026-12-13
+
+P4-5, curves.
+- `>=` is a crease, `<` smooth. Rejected: `Tolerance::is_parallel`, which calls a full reversal parallel.
+- The angle is `atan2(|a x b|, a . b)` on unit vectors. Rejected: `acos` of the dot product, which gives 0 for 1e-11 and pi for pi - 1e-11.
+- Only listed breaks are tested; a cusp inside one polynomial piece is not found, and a knot put at the cusp makes it a break. Rejected: sampling inside spans, which has no stopping rule.
+- The crease angle is a plain `f64` in `(0, pi]`. Rejected: reading it from `Tolerance` alone, which cannot carry "a larger angle"; accepting values above pi, which would silently find nothing.
+- Detection is on `dyn Curve`, cutting on `NurbsCurve`. Rejected: detection on `NurbsCurve` only, which edges stored as other curves could not use.
+- A new `CreaseError`. Rejected: new `NurbsError` variants, since a crease angle is not a construction error.
+- The join of a closed curve is not examined. Rejected: treating the start as a break, which it is not by the curve's `breaks()`; `with_start` decides it.
+- Cutting returns `Vec<NurbsCurve>`. Rejected: one curve with full-multiplicity knots, since edges and faces need separate curves.
+- Limit: rounding in stored control points can look like a crease at `1e-11` (a 0.1 mm circle 100 m from the origin has join angles near 1e-10). Rejected: an allowance for rounding in the rule; the caller passes a larger angle.
