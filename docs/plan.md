@@ -172,15 +172,15 @@ parallel:
 
 | Wave | Bundles | Needs |
 |---|---|---|
-| 1 | Phase 2: 15. Phase 3: 21 + 22, and 23 (owner input) | Phase 1 |
+| 1 | Phase 2: 15. Phase 3: 21 + 22, 23 (owner input), then 23a | Phase 1 |
 | 2 | Phase 2: 16, then 17 + 18. Phase 3: 24 | 15; 21 |
 | 3 | Phase 2: 19, 20. Phase 3: 25 + 26, and 30 | 16, 18; 22, 24 |
 | 4 | Phase 3: 27 + 29, and 31 | 25; 25, 30 |
-| 5 | Phase 3: 28, and 32 | 23, 26, 27; 31 |
+| 5 | Phase 3: 28, and 32 | 23a, 26, 27; 31 |
 | 6 | Phase 3: 33 | 27, 32 |
 
 Phase 3's waves can run alongside phase 2's only if the owner allows phase 3
-to start early.
+to start early. The owner allowed it, and the STEP track, on 2026-12-12.
 
 The STEP track (34–37) needs only phase 1, so it can run alongside both once
 the owner allows it: 34, then 35 and 36 in parallel, then 37. A breaker pass
@@ -293,8 +293,8 @@ Every task names an oracle that shares no code with the implementation. Papers
 and books cited by the research were recalled from memory, not opened, so check
 each against the text before it is cited in decisions.md.
 
-Neither `nurbs` nor `fit` depends on `topology` or on phase 2. Whether phase 3
-may start before phase 2 finishes is the owner's call; by default it waits.
+Neither `nurbs` nor `fit` depends on `topology` or on phase 2. The owner
+allowed phase 3 to start before phase 2 finishes (2026-12-12).
 
 ### Groundwork in `geometry`
 
@@ -324,14 +324,33 @@ may start before phase 2 finishes is the owner's call; by default it waits.
   This changes existing tests: log it in test-changes.md and flag it.
   _Depends on: 21._
 
-- [ ] **23. Where NURBS records live.** _Decision; owner input._
+- [x] **23. Where NURBS records live.** _Decision; owner input._
   Records are a closed enum per trait in `geometry` (PR #33). A downstream
   `nurbs` crate can't add a variant. The options:
   - put the NURBS types in `geometry`, as a module rather than a crate;
   - move the record enums to a crate above both;
   - reopen PR #33's rejected open registry.
   Expensive to reverse: saved data depends on it.
+  **Decided by the owner:** move the record enums to a crate above both, and
+  make `nurbs` a crate. design.md's crate layout gives the reasons and the
+  rejected options. Task 23a does the move.
   _Depends on: phase 1._
+
+- [ ] **23a. Move records to a `records` crate.** _Decision._
+  - New crate `records`, over `geometry`, holding `CurveRecord`,
+    `SurfaceRecord`, `Curve2Record`, `RangeRecord` and `FrameRecord`, their
+    `build`, and the `serde` feature.
+  - Replace each shape trait's `record()` with `as_any()`. `records` turns a
+    `&dyn Curve` and the like into a record by downcasting to the types it
+    knows. Shapes it doesn't know have no record, as now.
+  - `topology` saves and loads through `records`.
+  - **Oracle:** the JSON fixtures in `crates/topology/examples/data/` and the
+    record round-trip tests must pass with the bytes unchanged. Moved tests
+    are logged in test-changes.md.
+  - **Decision:** downcasting rather than a visitor trait. Record the
+    rejected one.
+  - Before task 28, so NURBS records are added to `records` from the start.
+  _Depends on: 23._
 
 ### `nurbs`: curves
 
@@ -400,7 +419,7 @@ may start before phase 2 finishes is the owner's call; by default it waits.
     - an isoparametric curve equals the surface along its line;
     - shape is unchanged by insertion;
     - knots, points and weights come back bit for bit.
-  _Depends on: 23, 26, 27._
+  _Depends on: 23a, 26, 27._
 
 - [ ] **29. Measuring G2 across a boundary.**
   The sampled maximum mismatch in normal curvature between two surfaces along
