@@ -27,7 +27,10 @@ pub enum Entity {
 }
 
 /// A way in which a body can be malformed.
+///
+/// Non-exhaustive so that new checks are not a breaking change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Fault {
     /// It refers to an entity that does not exist.
     DanglingHandle,
@@ -57,6 +60,8 @@ pub enum Fault {
     /// The vertex is coincident with two others that are not coincident with
     /// each other.
     CoincidenceNotTransitive,
+    /// The vertex has a NaN or infinite coordinate.
+    NonFinitePosition,
 }
 
 impl fmt::Display for ValidationError {
@@ -72,6 +77,7 @@ impl fmt::Display for ValidationError {
             Fault::EulerPoincare => "does not satisfy the Euler-Poincaré formula",
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
+            Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -98,6 +104,7 @@ impl Body {
         self.check_euler_poincare()?;
         self.check_fans()?;
         self.check_shells_connected()?;
+        self.check_finite()?;
         self.check_coincidence(tolerance)
     }
 
@@ -332,6 +339,18 @@ impl Body {
         Ok(())
     }
 
+    fn check_finite(&self) -> Result<(), ValidationError> {
+        for (handle, vertex) in self.vertices.iter() {
+            let entity = Entity::Vertex(handle);
+            require(
+                vertex.position.is_finite(),
+                Fault::NonFinitePosition,
+                entity,
+            )?;
+        }
+        Ok(())
+    }
+
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         let mut sorted: Vec<_> = self.vertices.iter().map(|(h, v)| (h, v.position)).collect();
         sorted.sort_by(|(_, a), (_, b)| a.x.total_cmp(&b.x));
@@ -471,6 +490,38 @@ mod tests {
         assert_eq!(body.validate(Tolerance::default()), Ok(()));
         damage(&mut body, &parts);
         body.validate(Tolerance::default()).err()
+    }
+
+    #[test]
+    fn a_non_finite_position_is_a_fault_at_its_vertex() {
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            for axis in 0..3 {
+                let mut vertex = None;
+                let found = fault_after(|body, p| {
+                    vertex = Some(p.a);
+                    let at = &mut body.vertices.get_mut(p.a).unwrap().position;
+                    match axis {
+                        0 => at.x = value,
+                        1 => at.y = value,
+                        _ => at.z = value,
+                    }
+                });
+                let entity = Entity::Vertex(vertex.unwrap());
+                let expected = ValidationError {
+                    fault: Fault::NonFinitePosition,
+                    entity,
+                };
+                assert_eq!(found, Some(expected), "{value} {axis}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_huge_finite_position_is_not_a_fault() {
+        let found = fault_after(|body, p| {
+            body.vertices.get_mut(p.c).unwrap().position = Point3::new(1e300, -1e300, f64::MAX);
+        });
+        assert_eq!(found, None);
     }
 
     #[test]
@@ -832,5 +883,97 @@ mod tests {
             body.shells.insert(Shell { faces: Vec::new() }).unwrap();
         });
         assert_eq!(error.unwrap().fault, disconnected);
+    }
+
+    /// The shell of the face whose outer loop is `outer`.
+    fn shell_of(body: &Body, outer: Handle<Loop>) -> Handle<Shell> {
+        let face = body.loops.get(outer).unwrap().face;
+        body.faces.get(face).unwrap().shell
+    }
+
+    // Two single-vertex faces in one shell: V = 2, E = 0, F = 2, L = 2, so
+    // X = V - E + F - (L - F) = 4 and gained exceeds lost by 4. This is the
+    // smallest body with X above 2, and it is rejected by the first conjunct.
+    #[test]
+    fn negative_genus_is_rejected() {
+        let mut body = Body::new(IdSource::new());
+        let first = body.make_vertex_face_shell(point(0.0), plane()).unwrap();
+        let second = body.make_vertex_face_shell(point(1.0), plane()).unwrap();
+        assert_eq!(body.validate(Tolerance::default()), Ok(()));
+        let (into, from) = (shell_of(&body, first), shell_of(&body, second));
+        merge_shells(&mut body, into, from);
+        let error = body.validate(Tolerance::default()).unwrap_err();
+        assert_eq!(error.fault, Fault::EulerPoincare);
+        assert_eq!(error.entity, Entity::Shell(into));
+    }
+
+    // Identifying the two vertices of the two-faces body gives V = 2, E = 2,
+    // F = 2, L = 3, so X = 1. Gained is 12 and lost 14: lost - gained = 2 is
+    // not a multiple of 4, so only the parity condition fails.
+    #[test]
+    fn odd_parity_is_rejected() {
+        let error = fault_after(|body, p| {
+            let b = body.halfedges.get(p.ba).unwrap().origin;
+            assert_ne!(b, p.a);
+            merge_vertices(body, p.a, b);
+        });
+        let error = error.unwrap();
+        assert_eq!(error.fault, Fault::EulerPoincare);
+        assert!(matches!(error.entity, Entity::Shell(_)));
+    }
+
+    /// One vertex, four closed edges and one face, whose loop runs
+    /// `a b a' b' c d c' d'`: the octagon that makes a surface of genus two.
+    /// Its counts are V = 1, E = 4, F = 1, L = 1, so X = -2.
+    fn genus_two(body: &mut Body, at: Point3) -> Handle<Shell> {
+        let outer = body.make_vertex_face_shell(at, plane()).unwrap();
+        let (mut forward, mut backward) = (Vec::new(), Vec::new());
+        let mut corner = Corner::LoneVertex(outer);
+        for _ in 0..4 {
+            let out = body
+                .make_edge_face(corner, corner, segment(), None)
+                .unwrap();
+            let back = twin(body, out);
+            corner = Corner::Before(back);
+            forward.push(out);
+            backward.push(back);
+        }
+        // Each closed edge came with a face of its own, which is not wanted.
+        for &out in &forward {
+            let bound = body.halfedges.get(out).unwrap().parent_loop;
+            let face = body.loops.remove(bound).unwrap().face;
+            let shell = body.faces.remove(face).unwrap().shell;
+            body.shells
+                .get_mut(shell)
+                .unwrap()
+                .faces
+                .retain(|&f| f != face);
+        }
+        let cycle = [
+            forward[0],
+            forward[1],
+            backward[0],
+            backward[1],
+            forward[2],
+            forward[3],
+            backward[2],
+            backward[3],
+        ];
+        for (i, &halfedge) in cycle.iter().enumerate() {
+            let halfedge = body.halfedges.get_mut(halfedge).unwrap();
+            halfedge.parent_loop = outer;
+            halfedge.next = cycle[(i + 1) % 8];
+            halfedge.prev = cycle[(i + 7) % 8];
+        }
+        shell_of(body, outer)
+    }
+
+    // The genus-two count, X = -2: gained is 6 and lost 14, so lost - gained
+    // is 8, a whole number of handles (two).
+    #[test]
+    fn shell_of_genus_two_is_valid() {
+        let mut body = Body::new(IdSource::new());
+        genus_two(&mut body, point(0.0));
+        assert_eq!(body.validate(Tolerance::default()), Ok(()));
     }
 }

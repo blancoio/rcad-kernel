@@ -1,5 +1,6 @@
 .claude/
 .mcp.json
+CLAUDE.local.md
 
 # Rust
 /target/
