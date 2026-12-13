@@ -1212,6 +1212,58 @@ instead of reversing back.
 
 **Source.** PR 161, from the pre-freeze stress run.
 
+### Reversing a curve with many knots drifts its parameters
+
+**Limit.** `reversed()` gives each interior knot `k` the value `fl(fl(a + b) - k)`,
+and each such step rounds. Measured against the exact reversed knots, the
+parameters of a curve with about 500 knots were off by up to about 1206 ulps
+(degree 1, weights 0.2 to 5; the median was about 145), and a curve with 256
+knots by about 240. With 64 knots or fewer the error stayed small. The
+curve is the same curve to rounding at every parameter; what drifts is where
+its knots sit.
+
+**When it matters.** In a long chain of reverses and joins, as a loft or a
+sweep over many sections may make, where the drift of each step can add to the
+next and knots packed closely can collide (see the entry above).
+
+**Options**
+
+1. **Compute the reversed knots relative to the domain ends, in compensated
+   arithmetic.** Recommended. `b - (k - a)` for a knot in the lower half and
+   `a + (b - k)` in the upper, with the sum of the pair kept exact by a
+   two-sum, so the error no longer grows with the number of knots. It changes
+   the formula recorded for P4-2 and can move knots by an ulp.
+2. **Accept and document it.** The error is far under the linear tolerance for
+   any length of curve in use.
+
+**Source.** This session's measurement of reversed curves of 1 to 500 knots at
+degrees 1 to 25 (task P4-2).
+
+### Removing a fully repeated knot at high degree is badly conditioned
+
+**Limit.** After `remove_knot` takes out a knot of full multiplicity (`p`
+copies) at degree 12 or more, the curve changed by up to about 3e9 ulps of its
+size. The returned bound stayed honest: it was above the true change in every
+measured run. A knot removed one copy at a time, or at a low degree, lost a
+few ulps.
+
+**When it matters.** For P4-10, compatible sections, which raises curves to a
+common degree: `elevate_degree` takes each added knot out again, so it meets
+this at high degree (see "Degree elevation loses digits at a high degree").
+The bound still tells a caller the result is poor, but a wide bound is of no
+use to a loft.
+
+**Options**
+
+1. **Cap the degree P4-10 elevates to**, and record the cap in decisions.md.
+   Recommended while no task needs a higher degree.
+2. **Use a better-conditioned removal formulation**, for example one that
+   solves for the removed control points from the nearer side of the knot, so
+   that the large cancelling terms do not appear.
+
+**Source.** This session's measurement of knot removals at degrees 1 to 25
+(tasks P4-3 and P4-4).
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
