@@ -1,12 +1,17 @@
 //! Lines and circles as splines.
 
-use crate::{AngleMap, KnotVector, NurbsCurve, NurbsError};
-use geometry::{Circle, Curve, Line, Point3};
+use crate::{AngleMap, KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
+use geometry::{Circle, Curve, Frame, Line, Point2, Point3};
+use numeric::Tolerance;
 
 impl NurbsCurve {
     /// `line` as a spline of degree 1, with the line's own domain and the same
     /// point at every parameter, up to rounding. The knots are the ends of the
-    /// domain, in millimetres, and the weights are 1. This gives no p-curve.
+    /// domain, in millimetres, and the weights are 1.
+    ///
+    /// Alone this gives no p-curve. An edge's curve and its p-curves are
+    /// converted together or not at all: use
+    /// [`from_line_on_plane`](Self::from_line_on_plane) for an edge.
     ///
     /// Fails with [`NurbsError::KnotOutOfRange`] if an end of the domain is
     /// further from zero than [`MAX_KNOT`](crate::MAX_KNOT) (`MAX_KNOT` itself
@@ -20,8 +25,7 @@ impl NurbsCurve {
     }
 
     /// `circle`, or the arc of it, as a rational spline of degree 2, with the
-    /// circle's own domain and the same set of points, up to rounding. This
-    /// gives no p-curve.
+    /// circle's own domain and the same set of points, up to rounding.
     ///
     /// The parameter is **not** the circle's angle: the point at `t` is the
     /// circle's point at [`AngleMap::angle_at(t)`](AngleMap::angle_at). The
@@ -32,6 +36,9 @@ impl NurbsCurve {
     /// [`Circle::evaluate`](geometry::Curve::evaluate) there. So the two ends
     /// of a full circle coincide up to rounding, not bit for bit, as a
     /// `Circle`'s do.
+    ///
+    /// Use [`from_circle_on_plane`](Self::from_circle_on_plane) for an edge, as
+    /// for [`from_line`](Self::from_line).
     ///
     /// Fails with [`NurbsError::Overflow`] if a control point has a coordinate
     /// too large for an `f64`. A corner lies up to `sqrt(2)` radii from the
@@ -76,6 +83,81 @@ impl NurbsCurve {
         }
         knots.push(end);
         Self::new(KnotVector::new(2, knots)?, points, weights)
+    }
+
+    /// [`from_line`](Self::from_line), with its p-curve on a plane.
+    ///
+    /// `frame` is the plane's: [`Plane::frame`](geometry::Plane::frame). The
+    /// p-curve `p` has the same knots and weights as the curve `C`, so
+    /// `S(p(t)) = C(t)` at every `t`, up to rounding and to how far `C` is out
+    /// of the plane. Its control points are the curve's, in the frame's x and
+    /// y axes. A `Plane`'s domain is not an input and is not checked: size the
+    /// plane to hold the p-curve. An edge between two planes needs two calls,
+    /// and both return the same curve.
+    ///
+    /// Fails as `from_line` does, first. Then, control point by control point:
+    /// with [`NurbsError::Overflow`] if it is too far from the frame's origin
+    /// for an `f64`, or with [`NurbsError::NotOnPlane`] if its distance from
+    /// the plane is not under `tolerance.linear()` (`<`, so a distance equal to
+    /// it is refused).
+    pub fn from_line_on_plane(
+        line: &Line,
+        frame: &Frame,
+        tolerance: Tolerance,
+    ) -> Result<(Self, NurbsCurve2), NurbsError> {
+        let curve = Self::from_line(line)?;
+        let pcurve = curve.pcurve_on_plane(frame, tolerance)?;
+        Ok((curve, pcurve))
+    }
+
+    /// [`from_circle`](Self::from_circle), with its p-curve on a plane, under
+    /// the rules of [`from_line_on_plane`](Self::from_line_on_plane).
+    ///
+    /// The plane may face against the circle's axis; the p-curve then runs
+    /// clockwise. The distance is tested at the control points, which hold the
+    /// curve between them. A tilted arc whose own points are all within
+    /// tolerance can therefore be refused, when a corner, at most `sqrt(2)`
+    /// times as far out as its arc, is not.
+    pub fn from_circle_on_plane(
+        circle: &Circle,
+        frame: &Frame,
+        tolerance: Tolerance,
+    ) -> Result<(Self, NurbsCurve2), NurbsError> {
+        let curve = Self::from_circle(circle)?;
+        let pcurve = curve.pcurve_on_plane(frame, tolerance)?;
+        Ok((curve, pcurve))
+    }
+
+    /// The curve's p-curve on the plane of `frame`: the same knots and
+    /// weights, and the control points in the frame's x and y axes.
+    ///
+    /// A plane is affine in its parameters, and a point of the curve is a
+    /// weighted mean of the control points. So at any parameter the two differ
+    /// by the same mean of the control points' distances from the plane, which
+    /// is less than the largest of them.
+    pub(crate) fn pcurve_on_plane(
+        &self,
+        frame: &Frame,
+        tolerance: Tolerance,
+    ) -> Result<NurbsCurve2, NurbsError> {
+        let mut points = Vec::with_capacity(self.control_points().len());
+        for (index, &p) in self.control_points().iter().enumerate() {
+            let arm = p - frame.origin();
+            let u = arm.dot(frame.x_axis());
+            let v = arm.dot(frame.y_axis());
+            let height = arm.dot(frame.z_axis());
+            if ![u, v, height].iter().all(|c| c.is_finite()) {
+                return Err(NurbsError::Overflow);
+            }
+            if !tolerance.is_zero(height) {
+                return Err(NurbsError::NotOnPlane {
+                    index,
+                    distance: height.abs(),
+                });
+            }
+            points.push(Point2::new(u, v));
+        }
+        NurbsCurve2::new(self.knots().clone(), points, self.weights().to_vec())
     }
 }
 
