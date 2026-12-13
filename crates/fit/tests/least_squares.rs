@@ -927,6 +927,14 @@ fn values_too_large_to_work_with_are_refused() {
     let rows = column(&[1e308, -1e308, 1e308]);
     let c = least_squares_control_points(&hat, &[0.0, 1.0, 2.0], &rows, end, end).unwrap();
     assert_eq!(c, [[-1e308]; 3]);
+    // Basis values over a span this short are not finite. 1 / 1e-307 still is.
+    let fit = |h: f64| {
+        let rows = column(&[0.0, 1.0, 2.0]);
+        let short = knots(1, &[0.0, 0.0, h, 1.0, 1.0]);
+        least_squares_control_points(&short, &[0.0, h, 1.0], &rows, FREE, FREE)
+    };
+    assert_eq!(fit(5e-309), Err(FitError::Overflow));
+    assert_eq!(fit(1e-307), Ok(column(&[0.0, 1.0, 2.0])));
     // A control point that stays just inside the range is returned.
     let c =
         least_squares_control_points::<1>(&line, &[], &[], fixed([0.0], &[[1e308]]), FREE).unwrap();
