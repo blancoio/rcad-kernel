@@ -63,7 +63,11 @@ fn q1() -> RigidTransform {
 /// is in the comment above it or in CARD.md; anything else is computed.
 fn assert_within(got: [f64; 3], want: [f64; 3], k: f64, m: f64, what: &str) {
     let d = dist(got, want);
-    assert!(d <= k * EPS * m, "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})", k * EPS * m);
+    assert!(
+        d <= k * EPS * m,
+        "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})",
+        k * EPS * m
+    );
 }
 fn assert_send_sync<T: Send + Sync + ?Sized>(_: &Arc<T>) {}
 
@@ -98,12 +102,36 @@ fn shapes() -> Vec<(&'static str, Shared, f64)> {
     let f = std_frame([1.0, 2.0, 3.0]);
     let tilted = frame([1.0, -2.0, 3.0], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
     vec![
-        ("line", Arc::new(line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0)), 20.0),
-        ("line diagonal", Arc::new(line_at([1.0, 2.0, 3.0], [1.0, 2.0, 2.0], 10.0)), 20.0),
-        ("circle", Arc::new(Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap()), 12.0),
-        ("circle arc", Arc::new(Circle::new(tilted, 6.0, range(0.5, 2.5), tol()).unwrap()), 12.0),
-        ("ellipse", Arc::new(Ellipse::new(f, 6.0, 3.0, ParameterRange::FULL_TURN, tol()).unwrap()), 12.0),
-        ("ellipse arc", Arc::new(Ellipse::new(tilted, 6.0, 3.0, range(0.25, 4.0), tol()).unwrap()), 12.0),
+        (
+            "line",
+            Arc::new(line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0)),
+            20.0,
+        ),
+        (
+            "line diagonal",
+            Arc::new(line_at([1.0, 2.0, 3.0], [1.0, 2.0, 2.0], 10.0)),
+            20.0,
+        ),
+        (
+            "circle",
+            Arc::new(Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap()),
+            12.0,
+        ),
+        (
+            "circle arc",
+            Arc::new(Circle::new(tilted, 6.0, range(0.5, 2.5), tol()).unwrap()),
+            12.0,
+        ),
+        (
+            "ellipse",
+            Arc::new(Ellipse::new(f, 6.0, 3.0, ParameterRange::FULL_TURN, tol()).unwrap()),
+            12.0,
+        ),
+        (
+            "ellipse arc",
+            Arc::new(Ellipse::new(tilted, 6.0, 3.0, range(0.25, 4.0), tol()).unwrap()),
+            12.0,
+        ),
     ]
 }
 
@@ -114,11 +142,28 @@ fn line_moved_matches_oracle() {
     // oracle/shapes.py, Line: origin (1,2,3), direction (0,0,1), moved by Q1:
     // C(0) = (31/3, 71/3, 92/3), C(3) = (34/3, 77/3, 98/3),
     // C(10) = (41/3, 91/3, 112/3); direction = Z = (1,2,2)/3.
-    let m = line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0).moved(&q1()).unwrap();
+    let m = line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0)
+        .moved(&q1())
+        .unwrap();
     assert_send_sync(&m);
-    let line = m.as_any().downcast_ref::<Line>().expect("a Line moves to a Line");
-    assert_within(arr(line.origin()), [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0], 32.0, 60.0, "origin");
-    assert_within(varr(line.direction()), [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], 8.0, 1.0, "direction");
+    let line = m
+        .as_any()
+        .downcast_ref::<Line>()
+        .expect("a Line moves to a Line");
+    assert_within(
+        arr(line.origin()),
+        [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0],
+        32.0,
+        60.0,
+        "origin",
+    );
+    assert_within(
+        varr(line.direction()),
+        [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0],
+        8.0,
+        1.0,
+        "direction",
+    );
     for (u, want) in [
         (0.0, [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0]),
         (3.0, [34.0 / 3.0, 77.0 / 3.0, 98.0 / 3.0]),
@@ -131,9 +176,15 @@ fn line_moved_matches_oracle() {
 #[test]
 fn line_direction_stays_unit_length() {
     for t in [q1(), xf([0.0; 3], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5])] {
-        let m = line_at([1.0, 2.0, 3.0], [1.0, 2.0, 2.0], 10.0).moved(&t).unwrap();
+        let m = line_at([1.0, 2.0, 3.0], [1.0, 2.0, 2.0], 10.0)
+            .moved(&t)
+            .unwrap();
         let d = varr(m.as_any().downcast_ref::<Line>().unwrap().direction());
-        assert!((mag(d) - 1.0).abs() <= 4.0 * EPS, "|direction| - 1 = {:e}", mag(d) - 1.0);
+        assert!(
+            (mag(d) - 1.0).abs() <= 4.0 * EPS,
+            "|direction| - 1 = {:e}",
+            mag(d) - 1.0
+        );
     }
 }
 
@@ -144,7 +195,9 @@ fn line_integer_translation_keeps_stored_data_exact() {
     // Turn x=(0,1,0), z=(0,0,1): X=(0,1,0), Y=(-1,0,0), Z=(0,0,1); origin
     // (1,2,3) -> (10,20,30) + 1X + 2Y + 3Z = (8,21,33); direction (1,0,0)->(0,1,0).
     let t = xf([10.0, 20.0, 30.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
-    let m = line_at([1.0, 2.0, 3.0], [1.0, 0.0, 0.0], 5.0).moved(&t).unwrap();
+    let m = line_at([1.0, 2.0, 3.0], [1.0, 0.0, 0.0], 5.0)
+        .moved(&t)
+        .unwrap();
     let l = m.as_any().downcast_ref::<Line>().unwrap();
     assert_eq!(arr(l.origin()), [8.0, 21.0, 33.0]);
     assert_eq!(varr(l.direction()), [0.0, 1.0, 0.0]);
@@ -159,13 +212,49 @@ fn circle_moved_matches_oracle() {
     // (43/3, 77/3, 80/3), C'(0) = 6 Y -> (-4, 4, -2), centre to
     // (31/3, 71/3, 92/3); the moved frame's axes are Q1's columns.
     let f = std_frame([1.0, 2.0, 3.0]);
-    let m = Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap().moved(&q1()).unwrap();
-    let c = m.as_any().downcast_ref::<Circle>().expect("a Circle moves to a Circle");
-    assert_within(arr(c.frame().origin()), [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0], 32.0, 60.0, "centre");
-    assert_within(varr(c.frame().x_axis()), [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0], 8.0, 1.0, "x");
-    assert_within(varr(c.frame().y_axis()), [-2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0], 8.0, 1.0, "y");
-    assert_within(varr(c.frame().z_axis()), [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0], 8.0, 1.0, "z");
-    assert_within(arr(m.evaluate(0.0).unwrap()), [43.0 / 3.0, 77.0 / 3.0, 80.0 / 3.0], 32.0, 60.0, "C(0)");
+    let m = Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol())
+        .unwrap()
+        .moved(&q1())
+        .unwrap();
+    let c = m
+        .as_any()
+        .downcast_ref::<Circle>()
+        .expect("a Circle moves to a Circle");
+    assert_within(
+        arr(c.frame().origin()),
+        [31.0 / 3.0, 71.0 / 3.0, 92.0 / 3.0],
+        32.0,
+        60.0,
+        "centre",
+    );
+    assert_within(
+        varr(c.frame().x_axis()),
+        [2.0 / 3.0, 1.0 / 3.0, -2.0 / 3.0],
+        8.0,
+        1.0,
+        "x",
+    );
+    assert_within(
+        varr(c.frame().y_axis()),
+        [-2.0 / 3.0, 2.0 / 3.0, -1.0 / 3.0],
+        8.0,
+        1.0,
+        "y",
+    );
+    assert_within(
+        varr(c.frame().z_axis()),
+        [1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0],
+        8.0,
+        1.0,
+        "z",
+    );
+    assert_within(
+        arr(m.evaluate(0.0).unwrap()),
+        [43.0 / 3.0, 77.0 / 3.0, 80.0 / 3.0],
+        32.0,
+        60.0,
+        "C(0)",
+    );
     let d = m.derivatives(0.0, 1).unwrap().get(1).unwrap();
     assert_within(varr(d), [-4.0, 4.0, -2.0], 32.0, 6.0, "C'(0)");
 }
@@ -194,12 +283,33 @@ fn ellipse_moved_matches_oracle() {
     let f = std_frame([1.0, 2.0, 3.0]);
     let e = Ellipse::new(f, 6.0, 3.0, ParameterRange::FULL_TURN, tol()).unwrap();
     let m = e.moved(&q1()).unwrap();
-    let g = m.as_any().downcast_ref::<Ellipse>().expect("an Ellipse moves to an Ellipse");
+    let g = m
+        .as_any()
+        .downcast_ref::<Ellipse>()
+        .expect("an Ellipse moves to an Ellipse");
     assert_eq!((g.x_radius(), g.y_radius()), (6.0, 3.0));
-    assert_within(arr(m.evaluate(0.0).unwrap()), [43.0 / 3.0, 77.0 / 3.0, 80.0 / 3.0], 32.0, 60.0, "E(0)");
+    assert_within(
+        arr(m.evaluate(0.0).unwrap()),
+        [43.0 / 3.0, 77.0 / 3.0, 80.0 / 3.0],
+        32.0,
+        60.0,
+        "E(0)",
+    );
     let d = m.derivatives(0.0, 2).unwrap();
-    assert_within(varr(d.get(1).unwrap()), [-2.0, 2.0, -1.0], 32.0, 6.0, "E'(0)");
-    assert_within(varr(d.get(2).unwrap()), [-4.0, -2.0, 4.0], 32.0, 6.0, "E''(0)");
+    assert_within(
+        varr(d.get(1).unwrap()),
+        [-2.0, 2.0, -1.0],
+        32.0,
+        6.0,
+        "E'(0)",
+    );
+    assert_within(
+        varr(d.get(2).unwrap()),
+        [-4.0, -2.0, 4.0],
+        32.0,
+        6.0,
+        "E''(0)",
+    );
 }
 
 #[test]
@@ -223,8 +333,12 @@ fn ellipse_x_radius_stays_along_the_moved_x_axis() {
 
 fn cube_frames(t: [f64; 3]) -> Vec<RigidTransform> {
     let axes: [[f64; 3]; 6] = [
-        [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
-        [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
     ];
     let mut out = Vec::new();
     for z in axes {
@@ -247,12 +361,30 @@ fn aligned_shapes() -> Vec<(&'static str, Shared)> {
     let f = std_frame([1.0, -2.0, 3.0]);
     let up = frame([1.0, -2.0, 3.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
     vec![
-        ("line z", Arc::new(line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0))),
-        ("line -y", Arc::new(line_at([1.0, 2.0, 3.0], [0.0, -1.0, 0.0], 7.5))),
-        ("circle", Arc::new(Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap())),
-        ("circle arc", Arc::new(Circle::new(up, 6.5, range(0.5, 2.5), tol()).unwrap())),
-        ("ellipse", Arc::new(Ellipse::new(f, 6.0, 3.0, ParameterRange::FULL_TURN, tol()).unwrap())),
-        ("ellipse arc", Arc::new(Ellipse::new(up, 6.0, 3.0, range(0.25, 4.0), tol()).unwrap())),
+        (
+            "line z",
+            Arc::new(line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0)),
+        ),
+        (
+            "line -y",
+            Arc::new(line_at([1.0, 2.0, 3.0], [0.0, -1.0, 0.0], 7.5)),
+        ),
+        (
+            "circle",
+            Arc::new(Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap()),
+        ),
+        (
+            "circle arc",
+            Arc::new(Circle::new(up, 6.5, range(0.5, 2.5), tol()).unwrap()),
+        ),
+        (
+            "ellipse",
+            Arc::new(Ellipse::new(f, 6.0, 3.0, ParameterRange::FULL_TURN, tol()).unwrap()),
+        ),
+        (
+            "ellipse arc",
+            Arc::new(Ellipse::new(up, 6.0, 3.0, range(0.25, 4.0), tol()).unwrap()),
+        ),
     ]
 }
 
@@ -292,11 +424,23 @@ fn tilted_shapes_under_cube_rotations_are_held_to_the_bound_not_bitwise() {
             let d = c.domain();
             for u in [d.start(), d.start() + 0.7 * d.length(), d.end()] {
                 let want = arr(t.apply_point(c.evaluate(u).unwrap()).unwrap());
-                assert_within(arr(m.evaluate(u).unwrap()), want, 32.0, size + u.abs(), name);
+                assert_within(
+                    arr(m.evaluate(u).unwrap()),
+                    want,
+                    32.0,
+                    size + u.abs(),
+                    name,
+                );
                 let (od, md) = (c.derivatives(u, 2).unwrap(), m.derivatives(u, 2).unwrap());
                 for k in 1..=2 {
                     let want = varr(t.apply_vector(od.get(k).unwrap()).unwrap());
-                    assert_within(varr(md.get(k).unwrap()), want, 32.0, derivative_terms(&c, k), name);
+                    assert_within(
+                        varr(md.get(k).unwrap()),
+                        want,
+                        32.0,
+                        derivative_terms(&c, k),
+                        name,
+                    );
                 }
             }
         }
@@ -309,14 +453,24 @@ fn identity_keeps_axis_aligned_shapes_bitwise_and_tilted_within_bound() {
         let m = c.moved(&RigidTransform::IDENTITY).unwrap();
         let d = c.domain();
         for u in [d.start(), d.start() + 0.7 * d.length(), d.end()] {
-            assert_eq!(m.evaluate(u).unwrap(), c.evaluate(u).unwrap(), "{name} at {u}");
+            assert_eq!(
+                m.evaluate(u).unwrap(),
+                c.evaluate(u).unwrap(),
+                "{name} at {u}"
+            );
         }
     }
     for (name, c, size) in shapes() {
         let m = c.moved(&RigidTransform::IDENTITY).unwrap();
         let d = c.domain();
         for u in [d.start(), d.start() + 0.7 * d.length(), d.end()] {
-            assert_within(arr(m.evaluate(u).unwrap()), arr(c.evaluate(u).unwrap()), 32.0, size + u.abs(), name);
+            assert_within(
+                arr(m.evaluate(u).unwrap()),
+                arr(c.evaluate(u).unwrap()),
+                32.0,
+                size + u.abs(),
+                name,
+            );
         }
     }
 }
@@ -334,7 +488,13 @@ fn moving_there_and_back_returns_the_shape_within_bound() {
         let d = c.domain();
         for i in 0..=4 {
             let u = d.start() + d.length() * (i as f64) / 4.0;
-            assert_within(arr(back.evaluate(u).unwrap()), arr(c.evaluate(u).unwrap()), 64.0, mo + size + u.abs(), name);
+            assert_within(
+                arr(back.evaluate(u).unwrap()),
+                arr(c.evaluate(u).unwrap()),
+                64.0,
+                mo + size + u.abs(),
+                name,
+            );
         }
     }
 }
@@ -343,7 +503,10 @@ fn moving_there_and_back_returns_the_shape_within_bound() {
 fn integer_cube_move_keeps_circle_and_ellipse_frames_exact() {
     let t = xf([10.0, 20.0, 30.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
     let f = std_frame([1.0, 2.0, 3.0]);
-    let c = Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap().moved(&t).unwrap();
+    let c = Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol())
+        .unwrap()
+        .moved(&t)
+        .unwrap();
     let c = c.as_any().downcast_ref::<Circle>().unwrap();
     assert_eq!(arr(c.frame().origin()), [8.0, 21.0, 33.0]);
     assert_eq!(varr(c.frame().x_axis()), [0.0, 1.0, 0.0]);
@@ -358,7 +521,10 @@ fn integer_cube_move_keeps_circle_and_ellipse_frames_exact() {
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64 / (1u64 << 52) as f64) - 1.0
     }
     fn triple(&mut self, s: f64) -> [f64; 3] {
@@ -387,7 +553,13 @@ fn sweep_moved_points_equal_transformed_points_within_bound() {
             for i in 0..=8 {
                 let u = d.start() + d.length() * (i as f64) / 8.0;
                 let want = arr(t.apply_point(c.evaluate(u).unwrap()).unwrap());
-                assert_within(arr(m.evaluate(u).unwrap()), want, 32.0, mt + size + u.abs(), name);
+                assert_within(
+                    arr(m.evaluate(u).unwrap()),
+                    want,
+                    32.0,
+                    mt + size + u.abs(),
+                    name,
+                );
             }
         }
     }
@@ -406,10 +578,22 @@ fn sweep_moved_derivatives_equal_rotated_derivatives_within_bound() {
             // Spec M = |t.origin| + shape size + |u|: |t.origin| reaches
             // sqrt(3) 1e3 here, so a literal 1e3 + 20 was below it.
             let m_point = mt + size + u.abs();
-            assert_within(arr(md.point()), arr(t.apply_point(od.point()).unwrap()), 32.0, m_point, name);
+            assert_within(
+                arr(md.point()),
+                arr(t.apply_point(od.point()).unwrap()),
+                32.0,
+                m_point,
+                name,
+            );
             for k in 1..=3 {
                 let want = varr(t.apply_vector(od.get(k).unwrap()).unwrap());
-                assert_within(varr(md.get(k).unwrap()), want, 32.0, derivative_terms(&c, k), name);
+                assert_within(
+                    varr(md.get(k).unwrap()),
+                    want,
+                    32.0,
+                    derivative_terms(&c, k),
+                    name,
+                );
             }
         }
     }
@@ -424,9 +608,21 @@ fn moved_shape_has_the_same_type_domain_and_breaks() {
         let m = c.moved(&t).unwrap();
         assert_eq!(m.domain(), c.domain(), "{name} domain");
         assert_eq!(m.breaks(), c.breaks(), "{name} breaks");
-        assert_eq!(m.as_any().is::<Line>(), c.as_any().is::<Line>(), "{name} is Line");
-        assert_eq!(m.as_any().is::<Circle>(), c.as_any().is::<Circle>(), "{name} is Circle");
-        assert_eq!(m.as_any().is::<Ellipse>(), c.as_any().is::<Ellipse>(), "{name} is Ellipse");
+        assert_eq!(
+            m.as_any().is::<Line>(),
+            c.as_any().is::<Line>(),
+            "{name} is Line"
+        );
+        assert_eq!(
+            m.as_any().is::<Circle>(),
+            c.as_any().is::<Circle>(),
+            "{name} is Circle"
+        );
+        assert_eq!(
+            m.as_any().is::<Ellipse>(),
+            c.as_any().is::<Ellipse>(),
+            "{name} is Ellipse"
+        );
     }
 }
 
@@ -455,10 +651,21 @@ fn out_of_domain_parameter_fails_identically() {
         let end = c.domain().end();
         let past = next_up(end);
         assert!(m.evaluate(end).is_ok(), "{name}: end is inside");
-        assert_eq!(m.evaluate(past).err(), c.evaluate(past).err(), "{name}: past the end");
-        assert!(matches!(m.evaluate(past), Err(GeometryError::ParameterOutOfDomain { .. })));
+        assert_eq!(
+            m.evaluate(past).err(),
+            c.evaluate(past).err(),
+            "{name}: past the end"
+        );
+        assert!(matches!(
+            m.evaluate(past),
+            Err(GeometryError::ParameterOutOfDomain { .. })
+        ));
         let before = next_down(c.domain().start());
-        assert_eq!(m.evaluate(before).err(), c.evaluate(before).err(), "{name}: before the start");
+        assert_eq!(
+            m.evaluate(before).err(),
+            c.evaluate(before).err(),
+            "{name}: before the start"
+        );
     }
 }
 
@@ -471,13 +678,22 @@ fn identity_move_is_bitwise_for_axis_aligned_shapes() {
         assert_eq!(m.evaluate(u).unwrap(), c.evaluate(u).unwrap());
     }
     let l = line_at([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], 10.0);
-    assert_eq!(l.moved(&RigidTransform::IDENTITY).unwrap().as_any().downcast_ref::<Line>(), Some(&l));
+    assert_eq!(
+        l.moved(&RigidTransform::IDENTITY)
+            .unwrap()
+            .as_any()
+            .downcast_ref::<Line>(),
+        Some(&l)
+    );
 }
 
 #[test]
 fn moving_twice_equals_moving_by_the_composition() {
     // moved(moved(S, b), a) ~ moved(S, a.compose(&b)), bound 64 EPS M.
-    let (a, b) = (q1(), xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]));
+    let (a, b) = (
+        q1(),
+        xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]),
+    );
     let ab = a.compose(&b).unwrap();
     // M = |a.origin| + |b.origin| + size + |u|; 64 EPS: two computed images
     // of one point, each within 32 EPS M (spec section 3).
@@ -488,7 +704,13 @@ fn moving_twice_equals_moving_by_the_composition() {
         let d = c.domain();
         for i in 0..=4 {
             let u = d.start() + d.length() * (i as f64) / 4.0;
-            assert_within(arr(twice.evaluate(u).unwrap()), arr(once.evaluate(u).unwrap()), 64.0, mo + size + u.abs(), name);
+            assert_within(
+                arr(twice.evaluate(u).unwrap()),
+                arr(once.evaluate(u).unwrap()),
+                64.0,
+                mo + size + u.abs(),
+                name,
+            );
         }
     }
 }
@@ -530,7 +752,11 @@ fn moves_keep_micron_precision_at_a_kilometre() {
     for &place in &[0.0, 1e6] {
         for &shift in &sizes {
             for sign in [1.0, -1.0] {
-                let t = xf([sign * shift, -sign * shift, sign * shift], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
+                let t = xf(
+                    [sign * shift, -sign * shift, sign * shift],
+                    [1.0, 2.0, 3.0],
+                    [-3.0, 1.0, 0.5],
+                );
                 let f = std_frame([place, -place, place / 2.0]);
                 let circle = Circle::new(f, 6.0, ParameterRange::FULL_TURN, tol()).unwrap();
                 let m = circle.moved(&t).unwrap();
@@ -538,7 +764,11 @@ fn moves_keep_micron_precision_at_a_kilometre() {
                 for u in [0.0, 1.0, 2.5, 5.0] {
                     let want = arr(t.apply_point(circle.evaluate(u).unwrap()).unwrap());
                     let got = arr(m.evaluate(u).unwrap());
-                    assert!(dist(got, want) <= 1e-7, "{:e} mm (place {place}, shift {shift})", dist(got, want));
+                    assert!(
+                        dist(got, want) <= 1e-7,
+                        "{:e} mm (place {place}, shift {shift})",
+                        dist(got, want)
+                    );
                     assert_within(got, want, 32.0, size, "dynamic range");
                 }
             }

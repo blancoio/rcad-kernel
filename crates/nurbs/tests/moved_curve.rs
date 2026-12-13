@@ -15,8 +15,8 @@ use geometry::{
     Circle, Curve, Curve2, Frame, GeometryError, MAX_DERIVATIVE_ORDER, ParameterRange, Plane,
     Point3, RigidTransform, Surface, Vector3,
 };
-use nurbs::{KnotVector, NurbsCurve};
 use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
 
 const EPS: f64 = f64::EPSILON;
 
@@ -58,13 +58,21 @@ fn q1() -> RigidTransform {
 /// is in the comment above it or in CARD.md; anything else is computed.
 fn assert_within(got: [f64; 3], want: [f64; 3], k: f64, m: f64, what: &str) {
     let d = dist(got, want);
-    assert!(d <= k * EPS * m, "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})", k * EPS * m);
+    assert!(
+        d <= k * EPS * m,
+        "{what}: error {d:e} > {:e} (got {got:?}, want {want:?})",
+        k * EPS * m
+    );
 }
 
 fn quad() -> NurbsCurve {
     NurbsCurve::new(
         KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap(),
-        vec![pt([6.0, 0.0, 0.0]), pt([6.0, 6.0, 0.0]), pt([0.0, 6.0, 0.0])],
+        vec![
+            pt([6.0, 0.0, 0.0]),
+            pt([6.0, 6.0, 0.0]),
+            pt([0.0, 6.0, 0.0]),
+        ],
         vec![1.0, 0.5, 1.0],
     )
     .unwrap()
@@ -74,7 +82,13 @@ fn quad() -> NurbsCurve {
 fn with_break() -> NurbsCurve {
     NurbsCurve::new(
         KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0]).unwrap(),
-        vec![pt([0.0, 0.0, 0.0]), pt([2.0, 3.0, 1.0]), pt([4.0, 0.0, 2.0]), pt([6.0, -3.0, 1.0]), pt([8.0, 0.0, 0.0])],
+        vec![
+            pt([0.0, 0.0, 0.0]),
+            pt([2.0, 3.0, 1.0]),
+            pt([4.0, 0.0, 2.0]),
+            pt([6.0, -3.0, 1.0]),
+            pt([8.0, 0.0, 0.0]),
+        ],
         vec![1.0, 2.0, 1.0, 0.5, 1.0],
     )
     .unwrap()
@@ -82,7 +96,10 @@ fn with_break() -> NurbsCurve {
 
 fn moved_nurbs(c: &NurbsCurve, t: &RigidTransform) -> NurbsCurve {
     let m = c.moved(t).unwrap();
-    m.as_any().downcast_ref::<NurbsCurve>().expect("a NurbsCurve moves to a NurbsCurve").clone()
+    m.as_any()
+        .downcast_ref::<NurbsCurve>()
+        .expect("a NurbsCurve moves to a NurbsCurve")
+        .clone()
 }
 
 // ------------------------------------------------------------- stored data
@@ -116,7 +133,13 @@ fn integer_cube_move_gives_exact_control_points() {
     // C(1/2) = (4,4,0) in exact arithmetic (oracle) -> (10 - 4, 20 + 4, 30) = (6, 24, 30).
     // The rational evaluation itself is not exact (weights 1, 1/2, 1 divide),
     // so this one is a bound: M = |t.origin| + the largest control point.
-    assert_within(arr(m.evaluate(0.5).unwrap()), [6.0, 24.0, 30.0], 32.0, mag([10.0, 20.0, 30.0]) + 8.5, "C(1/2)");
+    assert_within(
+        arr(m.evaluate(0.5).unwrap()),
+        [6.0, 24.0, 30.0],
+        32.0,
+        mag([10.0, 20.0, 30.0]) + 8.5,
+        "C(1/2)",
+    );
 }
 
 // ----------------------------------------------------------------- oracles
@@ -134,7 +157,13 @@ fn moved_curve_matches_the_oracle_at_dyadic_parameters() {
         (0.75, [98.0 / 13.0, 316.0 / 13.0, 350.0 / 13.0]),
         (1.0, [6.0, 24.0, 28.0]),
     ] {
-        assert_within(arr(m.evaluate(u).unwrap()), want, 32.0, 60.0, &format!("C({u})"));
+        assert_within(
+            arr(m.evaluate(u).unwrap()),
+            want,
+            32.0,
+            60.0,
+            &format!("C({u})"),
+        );
     }
 }
 
@@ -149,15 +178,25 @@ fn moved_derivatives_match_the_oracle() {
     let d0 = m.derivatives(0.0, 1).unwrap().get(1).unwrap();
     assert_within(varr(d0), [-4.0, 4.0, -2.0], 32.0, m1, "C'(0)");
     let dh = m.derivatives(0.5, 1).unwrap().get(1).unwrap();
-    assert_within(varr(dh), [-32.0 / 3.0, 8.0 / 3.0, 8.0 / 3.0], 32.0, m1, "C'(1/2)");
+    assert_within(
+        varr(dh),
+        [-32.0 / 3.0, 8.0 / 3.0, 8.0 / 3.0],
+        32.0,
+        m1,
+        "C'(1/2)",
+    );
 }
 
 // ------------------------------------------------- exactness, cube rotations
 
 fn cube(t: [f64; 3]) -> Vec<RigidTransform> {
     let axes: [[f64; 3]; 6] = [
-        [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0],
-        [0.0, -1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, -1.0],
+        [1.0, 0.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
     ];
     let mut out = Vec::new();
     for z in axes {
@@ -181,8 +220,17 @@ fn pure_cube_rotation_moves_evaluation_and_every_derivative_bitwise() {
         for c in [quad(), with_break()] {
             let m = c.moved(&t).unwrap();
             let d = c.domain();
-            for u in [d.start(), d.start() + 0.3 * d.length(), d.start() + 0.7 * d.length(), d.end()] {
-                assert_eq!(m.evaluate(u).unwrap(), t.apply_point(c.evaluate(u).unwrap()).unwrap(), "u = {u}");
+            for u in [
+                d.start(),
+                d.start() + 0.3 * d.length(),
+                d.start() + 0.7 * d.length(),
+                d.end(),
+            ] {
+                assert_eq!(
+                    m.evaluate(u).unwrap(),
+                    t.apply_point(c.evaluate(u).unwrap()).unwrap(),
+                    "u = {u}"
+                );
                 let (od, md) = (
                     c.derivatives(u, MAX_DERIVATIVE_ORDER).unwrap(),
                     m.derivatives(u, MAX_DERIVATIVE_ORDER).unwrap(),
@@ -204,7 +252,10 @@ fn pure_cube_rotation_moves_evaluation_and_every_derivative_bitwise() {
 struct Lcg(u64);
 impl Lcg {
     fn next(&mut self) -> f64 {
-        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((self.0 >> 11) as f64 / (1u64 << 52) as f64) - 1.0
     }
     fn triple(&mut self, s: f64) -> [f64; 3] {
@@ -221,12 +272,19 @@ impl Lcg {
 }
 
 fn biggest_point(c: &NurbsCurve) -> f64 {
-    c.control_points().iter().map(|p| mag(arr(*p))).fold(0.0, f64::max)
+    c.control_points()
+        .iter()
+        .map(|p| mag(arr(*p)))
+        .fold(0.0, f64::max)
 }
 
 /// The smallest non-zero span between consecutive knots.
 fn smallest_span(knots: &[f64]) -> f64 {
-    knots.windows(2).map(|w| w[1] - w[0]).filter(|d| *d > 0.0).fold(f64::INFINITY, f64::min)
+    knots
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .filter(|d| *d > 0.0)
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// `D_k`, an upper bound on `sum_i |N_i^(k)(u)|` for the degree-`p` basis
@@ -261,7 +319,9 @@ fn term_bounds(c: &NurbsCurve, mt: f64, order: usize) -> Vec<f64> {
     let knots = c.knots().as_slice();
     let p = c.degree();
     let w = c.weights();
-    let (w_min, w_max) = w.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), x| (lo.min(*x), hi.max(*x)));
+    let (w_min, w_max) = w.iter().fold((f64::INFINITY, 0.0f64), |(lo, hi), x| {
+        (lo.min(*x), hi.max(*x))
+    });
     let rational = w.iter().any(|x| *x != w[0]);
     let t0 = mt + biggest_point(c);
     let mut t = vec![t0];
@@ -277,7 +337,6 @@ fn term_bounds(c: &NurbsCurve, mt: f64, order: usize) -> Vec<f64> {
     }
     t
 }
-
 
 #[test]
 fn sweep_moved_evaluation_is_within_the_bound() {
@@ -312,7 +371,13 @@ fn sweep_moved_derivatives_follow_apply_vector() {
             let bounds = term_bounds(&c, mt, 3);
             for k in 1..=3 {
                 let want = varr(t.apply_vector(od.get(k).unwrap()).unwrap());
-                assert_within(varr(md.get(k).unwrap()), want, 32.0, bounds[k], &format!("derivative {k}"));
+                assert_within(
+                    varr(md.get(k).unwrap()),
+                    want,
+                    32.0,
+                    bounds[k],
+                    &format!("derivative {k}"),
+                );
             }
         }
     }
@@ -336,7 +401,10 @@ fn derivatives_from_each_side_of_a_break_follow_apply_vector() {
     let t = q1();
     let m = c.moved(&t).unwrap();
     for side in [Side::Before, Side::After] {
-        let want = varr(t.apply_vector(c.derivatives_from(1.0, 2, side).unwrap().get(1).unwrap()).unwrap());
+        let want = varr(
+            t.apply_vector(c.derivatives_from(1.0, 2, side).unwrap().get(1).unwrap())
+                .unwrap(),
+        );
         let got = varr(m.derivatives_from(1.0, 2, side).unwrap().get(1).unwrap());
         let m1 = term_bounds(&c, mag(arr(t.frame().origin())), 1)[1];
         assert_within(got, want, 32.0, m1, "side limit");
@@ -347,7 +415,13 @@ fn derivatives_from_each_side_of_a_break_follow_apply_vector() {
 fn rational_circle_keeps_its_weights_bitwise() {
     // from_circle's weights are cosines of half-arcs: irrational, so any
     // recomputation would show. The moved curve carries the same bits.
-    let circle = Circle::new(frame([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), 6.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    let circle = Circle::new(
+        frame([1.0, 2.0, 3.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        6.0,
+        ParameterRange::FULL_TURN,
+        tol(),
+    )
+    .unwrap();
     let c = NurbsCurve::from_circle(&circle).unwrap();
     let m = moved_nurbs(&c, &q1());
     assert_eq!(m.weights(), c.weights());
@@ -367,22 +441,37 @@ fn out_of_domain_parameter_fails_identically() {
     let past = f64::from_bits(1.0f64.to_bits() + 1);
     assert!(m.evaluate(1.0).is_ok());
     assert_eq!(m.evaluate(past).err(), c.evaluate(past).err());
-    assert!(matches!(m.evaluate(past), Err(GeometryError::ParameterOutOfDomain { .. })));
+    assert!(matches!(
+        m.evaluate(past),
+        Err(GeometryError::ParameterOutOfDomain { .. })
+    ));
     assert_eq!(m.evaluate(-1e-300).err(), c.evaluate(-1e-300).err());
 }
 
 #[test]
 fn moving_twice_equals_moving_by_the_composition() {
-    let (a, b) = (q1(), xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]));
+    let (a, b) = (
+        q1(),
+        xf([-5.0, 7.0, 1.0], [2.0, 3.0, 6.0], [3.0, -6.0, 2.0]),
+    );
     let ab = a.compose(&b).unwrap();
     for c in [quad(), with_break()] {
-        let (twice, once) = (c.moved(&b).unwrap().moved(&a).unwrap(), c.moved(&ab).unwrap());
+        let (twice, once) = (
+            c.moved(&b).unwrap().moved(&a).unwrap(),
+            c.moved(&ab).unwrap(),
+        );
         // M = |a.origin| + |b.origin| + max |P|; 64 EPS: two computed images
         // of one point, each within 32 EPS M (spec section 3).
         let size = mag(arr(a.frame().origin())) + mag(arr(b.frame().origin())) + biggest_point(&c);
         for i in 0..=8 {
             let u = c.domain().start() + c.domain().length() * (i as f64) / 8.0;
-            assert_within(arr(twice.evaluate(u).unwrap()), arr(once.evaluate(u).unwrap()), 64.0, size, "twice vs once");
+            assert_within(
+                arr(twice.evaluate(u).unwrap()),
+                arr(once.evaluate(u).unwrap()),
+                64.0,
+                size,
+                "twice vs once",
+            );
         }
     }
 }
@@ -414,11 +503,23 @@ fn moved_bounding_box_holds_every_moved_sample() {
 fn p_curve_on_a_plane_is_untouched_and_still_traces_the_moved_edge() {
     // The plane at the world frame; the circle lies in it. The p-curve
     // is not moved; moved plane at p(t) equals moved curve at t.
-    let circle = Circle::new(frame([1.0, 2.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), 3.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    let circle = Circle::new(
+        frame([1.0, 2.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        3.0,
+        ParameterRange::FULL_TURN,
+        tol(),
+    )
+    .unwrap();
     let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &f, tol()).unwrap();
     let pcurve_before = pcurve.clone();
-    let plane = Plane::new(f, ParameterRange::new(-10.0, 10.0).unwrap(), ParameterRange::new(-10.0, 10.0).unwrap(), tol()).unwrap();
+    let plane = Plane::new(
+        f,
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
     let t = q1();
     let (mc, mp) = (curve.moved(&t).unwrap(), plane.moved(&t).unwrap());
     for i in 0..=8 {
@@ -427,8 +528,15 @@ fn p_curve_on_a_plane_is_untouched_and_still_traces_the_moved_edge() {
         // 64 EPS M: the moved plane at p(s) and the moved curve at s are two
         // computed images of one point, each within 32 EPS M (spec section
         // 3); M = |t.origin| + the larger of the two shapes' own terms.
-        let m_spec = mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
-        assert_within(arr(mp.evaluate(uv.u, uv.v).unwrap()), arr(mc.evaluate(s).unwrap()), 64.0, m_spec, "S(p(s)) vs C(s)");
+        let m_spec =
+            mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
+        assert_within(
+            arr(mp.evaluate(uv.u, uv.v).unwrap()),
+            arr(mc.evaluate(s).unwrap()),
+            64.0,
+            m_spec,
+            "S(p(s)) vs C(s)",
+        );
     }
     assert_eq!(pcurve, pcurve_before);
 }
@@ -442,19 +550,31 @@ fn moves_keep_micron_precision_at_a_kilometre() {
         let far = |p: [f64; 3]| [p[0] + place, p[1] - place, p[2] + place / 2.0];
         let c = NurbsCurve::new(
             KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap(),
-            vec![pt(far([6.0, 0.0, 0.0])), pt(far([6.0, 6.0, 0.0])), pt(far([0.0, 6.0, 0.0]))],
+            vec![
+                pt(far([6.0, 0.0, 0.0])),
+                pt(far([6.0, 6.0, 0.0])),
+                pt(far([0.0, 6.0, 0.0])),
+            ],
             vec![1.0, 0.5, 1.0],
         )
         .unwrap();
         for &shift in &sizes {
             for sign in [1.0, -1.0] {
-                let t = xf([sign * shift, -sign * shift, sign * shift], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
+                let t = xf(
+                    [sign * shift, -sign * shift, sign * shift],
+                    [1.0, 2.0, 3.0],
+                    [-3.0, 1.0, 0.5],
+                );
                 let m = c.moved(&t).unwrap();
                 let size = mag(arr(t.frame().origin())) + biggest_point(&c);
                 for u in [0.0, 0.25, 0.5, 1.0] {
                     let want = arr(t.apply_point(c.evaluate(u).unwrap()).unwrap());
                     let got = arr(m.evaluate(u).unwrap());
-                    assert!(dist(got, want) <= 1e-7, "{:e} mm (place {place}, shift {shift})", dist(got, want));
+                    assert!(
+                        dist(got, want) <= 1e-7,
+                        "{:e} mm (place {place}, shift {shift})",
+                        dist(got, want)
+                    );
                     assert_within(got, want, 32.0, size, "dynamic range");
                 }
             }
@@ -470,11 +590,18 @@ fn moving_there_and_back_returns_the_curve_within_bound() {
     let inv = t.inverse().unwrap();
     for c in [quad(), with_break()] {
         let back = c.moved(&t).unwrap().moved(&inv).unwrap();
-        let size = mag(arr(t.frame().origin())) + mag(arr(inv.frame().origin())) + biggest_point(&c);
+        let size =
+            mag(arr(t.frame().origin())) + mag(arr(inv.frame().origin())) + biggest_point(&c);
         assert_eq!(back.domain(), c.domain());
         for i in 0..=8 {
             let u = c.domain().start() + c.domain().length() * (i as f64) / 8.0;
-            assert_within(arr(back.evaluate(u).unwrap()), arr(c.evaluate(u).unwrap()), 64.0, size, "there and back");
+            assert_within(
+                arr(back.evaluate(u).unwrap()),
+                arr(c.evaluate(u).unwrap()),
+                64.0,
+                size,
+                "there and back",
+            );
         }
     }
 }
@@ -483,16 +610,35 @@ fn moving_there_and_back_returns_the_curve_within_bound() {
 fn rational_circle_on_a_plane_moves_with_its_plane() {
     // from_circle_on_plane: the moved curve and the moved plane at the
     // unchanged p-curve agree, for a quarter-turn arc and a tilted move.
-    let circle = Circle::new(frame([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), 5.0, ParameterRange::new(0.0, 2.0).unwrap(), tol()).unwrap();
+    let circle = Circle::new(
+        frame([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        5.0,
+        ParameterRange::new(0.0, 2.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
     let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let (curve, pcurve) = NurbsCurve::from_circle_on_plane(&circle, &f, tol()).unwrap();
-    let plane = Plane::new(f, ParameterRange::new(-10.0, 10.0).unwrap(), ParameterRange::new(-10.0, 10.0).unwrap(), tol()).unwrap();
+    let plane = Plane::new(
+        f,
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        ParameterRange::new(-10.0, 10.0).unwrap(),
+        tol(),
+    )
+    .unwrap();
     let t = xf([300.0, -200.0, 100.0], [1.0, 2.0, 3.0], [-3.0, 1.0, 0.5]);
     let (mc, mp) = (curve.moved(&t).unwrap(), plane.moved(&t).unwrap());
     for i in 0..=8 {
         let s = curve.domain().start() + curve.domain().length() * (i as f64) / 8.0;
         let uv = pcurve.evaluate(s).unwrap();
-        let m_spec = mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
-        assert_within(arr(mp.evaluate(uv.u, uv.v).unwrap()), arr(mc.evaluate(s).unwrap()), 64.0, m_spec, "S(p(s)) vs C(s)");
+        let m_spec =
+            mag(arr(t.frame().origin())) + biggest_point(&curve).max(uv.u.abs() + uv.v.abs());
+        assert_within(
+            arr(mp.evaluate(uv.u, uv.v).unwrap()),
+            arr(mc.evaluate(s).unwrap()),
+            64.0,
+            m_spec,
+            "S(p(s)) vs C(s)",
+        );
     }
 }
