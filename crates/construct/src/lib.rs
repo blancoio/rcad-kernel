@@ -13,7 +13,9 @@
 //! outer loop, cuts splines at their creases, checks that each curve ends where
 //! the next starts, and gives every curve its p-curve on the plane. Every
 //! control point must be strictly within [`PLANARITY_FRACTION`] of the linear
-//! tolerance of the plane.
+//! tolerance of the plane. The outer loop is turned counterclockwise seen from
+//! the plane's normal and each hole clockwise, by the sign of the area it
+//! encloses; an area too small to have a sign is an error.
 //!
 //! [`revolve_line`], [`revolve_circle`] and [`revolve_spline`] turn a profile
 //! about an axis. A line parallel to the axis gives a
@@ -73,7 +75,8 @@
 //!
 //! A 4 by 3 rectangle with a square hole, in a plane 5 mm up the z axis. The
 //! plane is found, the rectangle's edges are kept as lines, and each has a
-//! p-curve on the plane.
+//! p-curve on the plane. The hole was given counterclockwise, so it is
+//! reversed.
 //!
 //! ```
 //! use construct::{Profile, ProfileCurve, ProfileEdge};
@@ -95,7 +98,7 @@
 //!         .collect()
 //! };
 //! let outer = ring([(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)])?;
-//! let hole = ring([(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0)])?;
+//! let hole = ring([(1.0, 1.0), (2.0, 1.0), (2.0, 2.0), (1.0, 2.0)])?;
 //! let profile = Profile::new(outer, vec![hole], tolerance.angular(), tolerance)?;
 //!
 //! // The normal is +z, whichever way round the loop goes.
@@ -103,6 +106,10 @@
 //! assert_eq!((z.x, z.y, z.z), (0.0, 0.0, 1.0));
 //! assert_eq!(profile.outer().edges().len(), 4);
 //! assert_eq!(profile.holes().len(), 1);
+//! assert!(profile.holes()[0].reversed() && !profile.outer().reversed());
+//! assert_eq!(profile.outer().area(), 12.0);
+//! assert_eq!(profile.holes()[0].area(), -1.0);
+//! assert_eq!(profile.area(), 11.0);
 //!
 //! // The first edge runs from (0, 0) to (4, 0): in the plane's axes, measured
 //! // from the mean of the corners, (2, 1.5), it starts at (-2, -1.5).
