@@ -1299,7 +1299,7 @@ holds.
     gives two; a full turn gives four.
   _Depends on: 23a, 25._
 
-- [ ] **P4-2. Reverse, join, and move the start.**
+- [x] **P4-2. Reverse, join, and move the start.**
   - Reverse a curve or p-curve on the same domain: `C_rev(t) = C(a + b - t)`,
     with the end knots copied, not computed.
   - Join two curves end to start, scaling the second's weights to match.

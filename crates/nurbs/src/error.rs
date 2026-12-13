@@ -79,6 +79,16 @@ pub enum NurbsError {
     /// apart, which is not under the tolerance. Between p-curves any gap
     /// counts.
     JoinGap { distance: f64 },
+    /// The curve's end is `distance` from its start, which is not under the
+    /// tolerance. Between a p-curve's ends any gap counts.
+    NotClosed { distance: f64 },
+    /// The first derivative is zero at `parameter`, an end of the domain, so
+    /// the curve has no tangent there to compare.
+    UndefinedTangent { parameter: f64 },
+    /// The tangents where the closed curve ends and starts differ by `angle`
+    /// radians, which is not under the angular tolerance. Moving the start
+    /// would put this crease inside the curve.
+    Crease { angle: f64 },
 }
 
 impl fmt::Display for NurbsError {
@@ -171,6 +181,17 @@ impl fmt::Display for NurbsError {
             Self::JoinGap { distance } => write!(
                 f,
                 "the first curve ends {distance} from where the second starts"
+            ),
+            Self::NotClosed { distance } => {
+                write!(f, "the curve is not closed: its ends are {distance} apart")
+            }
+            Self::UndefinedTangent { parameter } => write!(
+                f,
+                "the curve has no tangent at {parameter}: its first derivative there is zero"
+            ),
+            Self::Crease { angle } => write!(
+                f,
+                "the curve has a crease of {angle} radians where its end meets its start"
             ),
         }
     }

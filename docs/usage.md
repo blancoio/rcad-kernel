@@ -357,6 +357,16 @@ result keeps `first`'s parameter and moves `next`'s to follow it; the join
 point is `first`'s, and `next`'s weights are scaled to meet it. A p-curve has
 no tolerance: `NurbsCurve2::join` needs the two points to be equal.
 
+### Moving the start of a closed curve
+
+`curve.with_start(start, tolerance)` gives the same closed curve starting at
+the point now at `start`, over the same domain. It is a split at `start` and a
+join the other way round, so the old start stays as a knot of multiplicity
+`degree`. It is refused if the ends are not within `tolerance.linear()`
+(`NotClosed`), or if the curve has a corner at its old start of at least
+`tolerance.angular()` (`Crease`), since that corner would then be inside the
+curve. A `start` at either end of the domain gives an exact copy.
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,

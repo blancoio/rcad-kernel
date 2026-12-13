@@ -52,11 +52,12 @@ stands is in [usage.md](usage.md).
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
   B1 lets a halfedge have no face: the type and its callers change, but no
   operator can make one yet
-- [ ] Phase 4, construction operations: P4-1 is done: lines and circles
+- [ ] Phase 4, construction operations: 2 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
-  circle's spline parameter and its angle is public. P4-2 is under way: a
-  curve or p-curve can be reversed on its own domain, and two curves that
-  meet end to start can be joined into one. No operation on bodies is
+  circle's spline parameter and its angle is public. P4-2 is done: a
+  curve or p-curve can be reversed on its own domain, two curves that meet end
+  to start can be joined into one, and a closed curve can be made to start at
+  another point. No operation on bodies is
   written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
@@ -66,7 +67,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1409 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 1481 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
