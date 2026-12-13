@@ -1570,3 +1570,7 @@ Revisit: if `arc_bounding_box` takes a signed radius (docs/enhancements.md, "Con
 
 Freeze finding profile-rules-1: a reversed full-turn circle whose negated domain is a rounding over a turn keeps the clamp to `-e + TAU`, and `Profile::new`'s doc and usage.md now say so. Rejected: the exact negated domain `[-e, -s]`, which `Circle::new` refuses there and which would break the pinned `end <= start + TAU`; a symmetric full-turn check in geometry, which widens every angular domain (docs/enhancements.md).
 Revisit: if a caller needs `-s` in the reversed domain; make `check_at_most_full_turn` symmetric in crates/geometry/src/parameter_range.rs and drop the clamp in `reverse_curve`, changing one existing test. Cheap.
+
+## PR #191 — 2026-12-13
+
+Freeze finding RB-1: `revolve_circle` signs the crossing test to the side of the arc's own point farthest from the axis (among its ends and the two points whose radial direction is along the axis's radial), so a corner control point past the axis no longer refuses an arc that clears it. Rejected: keeping the farthest control point's side (a one-segment arc's corner always reaches further than the arc and lies past the axis when the arc bows towards it). Lines and splines are unchanged: a line's control points are its ends, and a spline is judged by its control points by design.
