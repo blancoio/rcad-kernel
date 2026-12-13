@@ -310,3 +310,18 @@ The cylinder's rims are closed edges, one vertex each, made by closed MEFs;
 the side is the first face. Rejected: splitting each rim into two arcs at a
 second vertex, which avoids closed edges but doubles the rim edges, and the
 operators already handle closed edges.
+
+## PR #37 — 2026-12-12
+
+Phase 1's `orient2d`/`orient3d` return the plain sign of the `f64`
+determinant, with the signature phase 2 keeps. Rejected: a tolerance band
+around zero, as design.md's "tolerance-based" suggests, because an exact sign
+has no tolerance, so phase 2 would change every call site, and a band on a
+determinant is in area or volume units, not mm.
+
+They take coordinate arrays, since `numeric` sits below `geometry` and has no
+point type; overflow and non-finite input give `None`. Rejected: a new error
+type, for a case with nothing to report but "no answer".
+
+Task 14 is split into 14a and 14b in plan.md, with the owner's approval,
+because phase 1 had no orientation predicate for the corpus to exercise.
