@@ -24,7 +24,7 @@ fn a_full_turn_circle_domain_reverses_whatever_its_start() {
         let Ok(range) = ParameterRange::new(s, e) else {
             continue;
         };
-        let Ok(circle) = Circle::new(f.clone(), 1.0, range, tol) else {
+        let Ok(circle) = Circle::new(f, 1.0, range, tol) else {
             continue;
         };
         accepted += 1;
