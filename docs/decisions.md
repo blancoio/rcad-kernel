@@ -391,3 +391,11 @@ tolerance wide, keyed by the bits of the floored quotient. Rejected: sorting on
 one axis, which is quadratic when vertices share that coordinate, and a
 k-d tree, which is more code for the same result at this size. Rejected: cells
 one tolerance wide, which rounding far from the origin can split.
+
+## PR #44 — 2026-12-12
+
+Angular domains must lie within ±2^13 rad, where an angle is stored to under
+1e-12 rad, so the full-turn check and the points it places stay well inside
+tolerance for a 1 km model. Rejected: an angular tolerance on the full-turn
+check, already rejected in PR #4. An exact length check is not ruled out, but
+a bound is needed for accuracy either way.
