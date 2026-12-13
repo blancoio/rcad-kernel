@@ -1,4 +1,9 @@
-use crate::{BoundingBox, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3};
+use crate::side::{check_side, default_side, tangent_vector};
+use crate::{
+    BoundingBox, CurveDerivatives, CurveRecord, GeometryError, ParameterRange, Point3, Side,
+    Vector3,
+};
+use numeric::Tolerance;
 
 /// A parametric curve `C(u)` in model space.
 ///
@@ -26,6 +31,62 @@ pub trait Curve {
     /// fewer derivatives than requested. Also fails wherever
     /// [`evaluate`](Self::evaluate) does.
     fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError>;
+
+    /// The derivatives at `u` as the limit from one `side`.
+    ///
+    /// At a [break](Self::breaks) the two sides can differ. Elsewhere they
+    /// agree, and the default simply returns [`derivatives`](Self::derivatives)
+    /// after checking the arguments. Implementors with breaks override it.
+    ///
+    /// Fails with [`GeometryError::ParameterOutOfDomain`] outside the domain,
+    /// and with [`GeometryError::SideOutOfDomain`] for `After` at the end or
+    /// `Before` at the start. Other failures are those of `derivatives`.
+    fn derivatives_from(
+        &self,
+        u: f64,
+        order: usize,
+        side: Side,
+    ) -> Result<CurveDerivatives, GeometryError> {
+        check_side(self.domain(), u, side)?;
+        self.derivatives(u, order)
+    }
+
+    /// The parameters strictly inside the domain where some derivative, of
+    /// order up to [`MAX_DERIVATIVE_ORDER`](crate::MAX_DERIVATIVE_ORDER), may
+    /// differ between the two sides. The curve itself is continuous there.
+    /// Ascending and finite. Empty for a smooth curve.
+    ///
+    /// [`derivatives`](Self::derivatives) at a break equals the `After`
+    /// limit, except at the domain end, where it is `Before`.
+    fn breaks(&self) -> Vec<f64> {
+        Vec::new()
+    }
+
+    /// The unit tangent at `u` on one `side`.
+    ///
+    /// Where `C'` vanishes, the direction is that of the first higher
+    /// derivative that does not, as a limit from `side`. Order `k` counts as
+    /// vanishing when `|C^(k)| * L^k / k! <= tol.linear()`, with `L` the
+    /// domain length: that is the size of its term over the whole domain.
+    ///
+    /// Fails with [`GeometryError::UndefinedTangent`] if every order tried
+    /// vanishes, and otherwise as [`derivatives_from`](Self::derivatives_from).
+    fn tangent_from(&self, u: f64, side: Side, tol: Tolerance) -> Result<Vector3, GeometryError> {
+        let found = tangent_vector(self.domain(), u, side, tol, |order| {
+            let d = self.derivatives_from(u, order, side)?;
+            Ok((1..=order)
+                .filter_map(|k| d.get(k))
+                .map(|v| [v.x, v.y, v.z])
+                .collect())
+        })?;
+        Vector3::new(found[0], found[1], found[2]).normalized()
+    }
+
+    /// The unit tangent at `u`: [`tangent_from`](Self::tangent_from) `After`,
+    /// except at the end of the domain, where it is `Before`.
+    fn tangent(&self, u: f64, tol: Tolerance) -> Result<Vector3, GeometryError> {
+        self.tangent_from(u, default_side(self.domain(), u), tol)
+    }
 
     /// A box enclosing the curve over its whole domain, up to
     /// floating-point rounding. It need not be the tightest such box, and is

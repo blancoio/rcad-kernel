@@ -41,9 +41,9 @@ parametric feature history, then speed.
 | ✅ | Lines, circles, planes and cylinders, with p-curves | Phase 1 |
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
-| 🔜 | Exact orientation and vertex coincidence | Phase 2 |
-| 🔜 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
-| 🔜 | STEP AP242 export and import | STEP track |
+| 🚧 | Exact orientation (done) and vertex coincidence | Phase 2 |
+| 🚧 | NURBS curves and surfaces, and fitting splines to points | Phase 3 |
+| 🚧 | STEP AP242 export and import | STEP track |
 | 💤 | Lofts and sweeps, Booleans, a feature tree, tessellation | Phases 4–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
@@ -160,9 +160,9 @@ then
 
 ```mermaid
 flowchart LR
-    p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates"]
-    p1 --> p3["Phase 3<br/>NURBS and fitting"]
-    p1 --> step["STEP track<br/>AP242 export, import"]
+    p1["Phase 1<br/>structure ✅"] --> p2["Phase 2<br/>exact predicates 🚧"]
+    p1 --> p3["Phase 3<br/>NURBS and fitting 🚧"]
+    p1 --> step["STEP track<br/>AP242 export, import 🚧"]
     p2 --> p5["Phase 5<br/>Booleans"]
     p3 --> p4["Phase 4<br/>lofts, sweeps"]
     p4 --> p5
@@ -170,7 +170,7 @@ flowchart LR
     p6 --> p7["Phase 7<br/>tessellation"]
 ```
 
-Phases 2 and 3 and the STEP track can run in parallel.
+Phases 2 and 3 and the STEP track are all in progress, in parallel (🚧).
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing

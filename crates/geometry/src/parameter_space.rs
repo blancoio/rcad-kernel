@@ -46,6 +46,28 @@ impl Vector2 {
         Self { u, v }
     }
 
+    /// The Euclidean length. Does not overflow or underflow in the middle
+    /// of the sum of squares.
+    pub fn length(self) -> f64 {
+        self.u.hypot(self.v)
+    }
+
+    /// The unit vector in this direction.
+    ///
+    /// Fails if the vector is zero or not finite. No tolerance applies, as
+    /// for [`Vector3::normalized`](crate::Vector3::normalized).
+    pub fn normalized(self) -> Result<Self, crate::GeometryError> {
+        let largest = self.u.abs().max(self.v.abs());
+        // Scaling first keeps the length computation exact at any magnitude.
+        let scaled = Self::new(self.u / largest, self.v / largest);
+        let length = scaled.length();
+        // NaN for a zero, infinite or NaN component.
+        if length.is_nan() {
+            return Err(crate::GeometryError::InvalidDirection);
+        }
+        Ok(Self::new(scaled.u / length, scaled.v / length))
+    }
+
     /// True if the vector is finite and not zero.
     pub(crate) fn has_direction(self) -> bool {
         self.u.is_finite() && self.v.is_finite() && self != Self::ZERO
