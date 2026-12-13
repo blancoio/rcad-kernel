@@ -295,3 +295,15 @@ is now `every_row_at_an_equal_parameter_counts`. The old name was wrong in
 general: three rows at one parameter weigh three times as much as one. Its case
 has one parameter for each control point, where both readings give the same
 answer. It is kept unchanged, and a second case is added where they differ.
+
+## Task 28, the surface record — 2026-12-13
+
+`SurfaceRecord` has a new variant. In `crates/step/tests/import_seam.rs`, the
+helper `frame` in `moved_cylinders_import_and_round_trip` matches every surface
+record, so it gets an arm for `NurbsSurface` that panics: the test has only
+cylinders. No assertion or expected value changed.
+
+In `crates/step/tests/nurbs.rs`, `an_unsupported_surface_is_said_to_be_of_a_face`
+(PR #126) built its error by hand, since no surface with a record was refused
+yet. A `NurbsSurface` is now, so `a_nurbs_surface_face_is_unsupported_and_named`
+replaces it and checks the same text on the error that export returns.

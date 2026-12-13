@@ -8,7 +8,7 @@ use geometry::{
     Vector3,
 };
 use numeric::Tolerance;
-use nurbs::{KnotVector, NurbsCurve, NurbsCurve2};
+use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsSurface};
 use std::sync::Arc;
 use step::{ExportError, ShapeKind, export_body};
 use topology::{Body, Corner, EdgeGeometry, IdSource, StableId};
@@ -113,19 +113,74 @@ fn spline_p_curves_are_not_written_and_change_nothing() {
     assert!(!text.contains("NurbsCurve"));
 }
 
+/// A degree (1, 1) spline surface over `[-10, 10]` squared in the plane z = 0.
+fn spline_surface() -> NurbsSurface {
+    let knots = || KnotVector::new(1, vec![-10.0, -10.0, 10.0, 10.0]).unwrap();
+    let corner = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    NurbsSurface::new(
+        knots(),
+        knots(),
+        vec![
+            corner(-10.0, -10.0),
+            corner(-10.0, 10.0),
+            corner(10.0, -10.0),
+            corner(10.0, 10.0),
+        ],
+        vec![1.0; 4],
+    )
+    .unwrap()
+}
+
+/// A lone vertex at the origin on the spline surface, and the ID of its face.
+fn sheet_on_spline() -> (Body, StableId) {
+    let mut body = Body::new(IdSource::new());
+    body.make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), Arc::new(spline_surface()))
+        .unwrap();
+    let (handle, _) = body.faces().iter().next().unwrap();
+    let id = body.faces().id(handle).unwrap();
+    (body, id)
+}
+
 #[test]
-fn an_unsupported_surface_is_said_to_be_of_a_face() {
-    // No surface that has a record is refused yet, so the error is made here.
-    let (body, _) = body(Arc::new(line()), Arc::new(line2()));
-    let (face, _) = body.faces().iter().next().unwrap();
-    let id = body.faces().id(face).unwrap();
-    let error = ExportError::Unsupported {
-        kind: ShapeKind::Surface,
-        shape: "NurbsSurface",
-        id,
-    };
+fn a_nurbs_surface_face_is_unsupported_and_named() {
+    let (body, face) = sheet_on_spline();
+    let error = export_body(&body, &corpus::options("t")).unwrap_err();
+    assert_eq!(
+        error,
+        ExportError::Unsupported {
+            kind: ShapeKind::Surface,
+            shape: "NurbsSurface",
+            id: face
+        }
+    );
     let text = error.to_string();
-    for part in ["surface of face", "NurbsSurface", &id.get().to_string()] {
+    for part in ["surface of face", "NurbsSurface", &face.get().to_string()] {
         assert!(text.contains(part), "{text:?} lacks {part:?}");
     }
+}
+
+#[test]
+fn a_body_with_a_spline_edge_and_surface_names_the_face() {
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), Arc::new(spline_surface()))
+        .unwrap();
+    let side = Arc::new(spline2());
+    let geometry = EdgeGeometry {
+        curve: Arc::new(spline()),
+        along: side.clone(),
+        against: side,
+    };
+    body.make_edge_vertex(Corner::LoneVertex(lone), end(), geometry)
+        .unwrap();
+    let (handle, _) = body.faces().iter().next().unwrap();
+    let face = body.faces().id(handle).unwrap();
+    assert_eq!(
+        export_body(&body, &corpus::options("t")).unwrap_err(),
+        ExportError::Unsupported {
+            kind: ShapeKind::Surface,
+            shape: "NurbsSurface",
+            id: face
+        }
+    );
 }

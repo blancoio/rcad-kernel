@@ -377,6 +377,7 @@ fn moved_cylinders_import_and_round_trip() {
         for (x, y) in a.faces.iter().zip(&b.faces) {
             let frame = |s: &SurfaceRecord| match *s {
                 SurfaceRecord::Plane { frame, .. } | SurfaceRecord::Cylinder { frame, .. } => frame,
+                SurfaceRecord::NurbsSurface { .. } => panic!("no spline surface on a cylinder"),
             };
             let (f, g) = (frame(&x.surface), frame(&y.surface));
             assert!((f.origin - g.origin).length() <= 1e-9, "case {case}");

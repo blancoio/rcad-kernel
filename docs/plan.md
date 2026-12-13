@@ -411,7 +411,7 @@ allowed phase 3 to start before phase 2 finishes (2026-12-12).
     - the shared checks.
   _Depends on: 25._
 
-- [ ] **28. Surface operations and records.**
+- [x] **28. Surface operations and records.**
   - Curves at constant u or v.
   - Surface knot insertion.
   - Records and JSON for curves, p-curves and surfaces, as task 23 decides.
