@@ -182,6 +182,10 @@ parallel:
 Phase 3's waves can run alongside phase 2's only if the owner allows phase 3
 to start early.
 
+The STEP track (34–37) needs only phase 1, so it can run alongside both once
+the owner allows it: 34, then 35 and 36 in parallel, then 37. A breaker pass
+follows 36 and 37, aimed at the parser with malformed files.
+
 ---
 
 ## Phase 2 — exact arithmetic
@@ -471,6 +475,59 @@ may start before phase 2 finishes is the owner's call; by default it waits.
   - how a collapsed boundary is represented (drafts/phase-3.md Q2);
   - whether faces are always split at creases (Q4).
 - **To phase 5.** Fitting a p-curve at its edge's parameter.
+
+---
+
+## STEP track — AP242 export and import of analytic bodies
+
+Runs alongside phases 2 and 3; see design.md's STEP section. Covers bodies
+made of lines, circles, planes and cylinders. Splines come after phase 3.
+
+- [ ] **34. `step` crate and Part 21 writer.** _Decisions._
+  A Part 21 writer: header, data section, instance numbers, and the encoding
+  of strings, reals, enumerations, lists and unset values. Writes the AP242
+  header and the product, unit and uncertainty context, with no body yet.
+  Tests: escaping, reals that read back bit-for-bit, the header for a known
+  input.
+  - **Decision:** the exact AP242 Edition 4 schema name, taken from the
+    standard. Record where it came from.
+  - **Decision:** which uncertainty to write when a body's entities carry
+    different tolerances. Record the rejected one.
+  _Depends on: phase 1._
+- [ ] **35. Export analytic bodies.** _Decision._
+  Write a body using design.md's mapping. Golden `.stp` files for the sheet,
+  box and cylinder in the corpus, and an `examples/to_step`. Tests: each
+  halfedge's orientation and each face's sense; an open shell; a lone-vertex
+  loop; a body with a hole.
+  - **Decision:** whether stable IDs travel in entity names. Record the
+    rejected one.
+  - Face sense follows task 20's rule. If this lands first it relies on the
+    box and cylinder builders making normals point out, and task 20 updates
+    it if it picks a flag.
+  _Depends on: 34._
+- [ ] **36. Part 21 reader.**
+  Parse a Part 21 file into untyped instances: header, instance numbers,
+  references, every value kind, comments. No AP242 meaning yet. Errors give a
+  line and column, never panic. Tests: a malformed-input corpus (truncated,
+  unbalanced, bad escapes, dangling and duplicate references, huge numbers);
+  reading 35's golden files back.
+  _Depends on: 34._
+- [ ] **37. Import analytic bodies.** _Decision._
+  Build a body from the entities 35 writes, computing p-curves in closed form
+  on planes and cylinders. Check with `validate()` at the import tolerance.
+  Unsupported entities fail by name and instance number. Tests: round-trip of
+  every golden file to an equal body; each unsupported entity; gaps exactly
+  at, under and over the import tolerance.
+  - **Decision:** the import tolerance's value and how it is stored on
+    imported entities. Record the rejected one.
+  _Depends on: 35, 36._
+
+After phase 3, not yet tasks: B-spline curves and surfaces on export and
+import, with fitted p-curves (pulled forward from phase 5); spheres, cones
+and tori once those surfaces exist; a corpus of real files from other
+systems, licence checked before any file enters the repository. Checking our
+files with an outside STEP tool in CI would change the workflows, so it needs
+the owner's approval first.
 
 ---
 
