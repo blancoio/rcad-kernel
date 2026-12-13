@@ -318,3 +318,11 @@ than 6 times the time, where quadratic growth gives 4 and cubic 8; the run gave
 where quadratic growth gives 16 and cubic 64, and it times the two sizes in turns.
 Measured in debug and release: 14 for the code, and 63 to 65 for the cubic check it
 guards against, so the test still catches that and has more room for noise.
+
+## Error order of the surface fits — 2026-12-13
+
+`errors_come_in_the_documented_order` in `crates/fit/tests/surface_approximation.rs`
+and in `crates/fit/tests/grid_surface.rs` gain cases where two faults meet: two bad
+degrees, a wrong count where a direction also has too few, a parameter that is both
+infinite and out of order, and two rows that are not finite. A deliberate fault in
+each of those orders passed before. No assertion was removed or changed.
