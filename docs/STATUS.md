@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 4 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 5 of 35 tasks done. The
   empty `kernel` crate is in place, where operations on whole bodies will go.
   The test-support crate `test-bodies` (S2) builds a block, a block with a
   blind hole, a cylinder and half a cylinder, with their counts, area and volume.
@@ -56,7 +56,8 @@ stands is in [usage.md](usage.md).
   with its record. STEP export refuses it by name (`ExportError::Unsupported`)
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
-  takes a `Tolerance`, which is breaking
+  takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
+  record, and STEP export refuses it by name until G9
 - [ ] Phase 4, construction operations: 4 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
@@ -89,6 +90,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry` and `records`: `Cone` is new. Breaking for a `match` that lists
+  every variant: `GeometryError` gains `InvalidHalfAngle`, `ConeIsCylinder`,
+  `ConeIsPlane` and `PastApex`, and `SurfaceRecord` gains `Cone`. Nothing else
+  changed.
 - New crate `construct`: `extrude_line`, `extrude_circle` and `extrude_spline`,
   with `Extrusion`, `ExtrudedSurface`, `ParameterMap` and `ConstructError`.
   Nothing else changed.
