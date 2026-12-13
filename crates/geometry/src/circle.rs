@@ -108,7 +108,10 @@ impl Curve for Circle {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         let (start, end) = (self.domain.start(), self.domain.end());
-        let mut bounds = BoundingBox::from_corners(self.point_at(start), self.point_at(end))?;
+        let mut bounds = BoundingBox::from_corners(
+            self.point_at(start).finite()?,
+            self.point_at(end).finite()?,
+        )?;
         let (x, y) = (self.frame.x_axis(), self.frame.y_axis());
         // Along a model axis the circle is x * cos(u) + y * sin(u), which
         // peaks at atan2(y, x) and bottoms out half a turn later.
@@ -119,7 +122,7 @@ impl Curve for Circle {
                 // the curve is flat and the end itself is already included.
                 let u = extreme + ((start - extreme) / TAU).ceil() * TAU;
                 if u <= end {
-                    let p = self.point_at(u);
+                    let p = self.point_at(u).finite()?;
                     bounds = bounds.union(BoundingBox::from_corners(p, p)?);
                 }
             }

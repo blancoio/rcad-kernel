@@ -144,3 +144,27 @@ fn p_curves_past_the_largest_f64_fail() {
         Some(GeometryError::Overflow)
     );
 }
+
+/// A box whose extent overflows fails as `evaluate` does, not as if a corner
+/// had been given non-finite.
+#[test]
+fn a_bounding_box_that_overflows_fails_with_overflow() {
+    let t = Tolerance::default();
+    let line = Line::new(
+        Point3::new(BIG, 0.0, 0.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        range(-BIG, BIG),
+        t,
+    )
+    .unwrap();
+    let circle = Circle::new(frame_at(BIG), BIG, range(0.0, PI), t).unwrap();
+    let plane = Plane::new(frame_at(BIG), range(-BIG, BIG), range(-1.0, 1.0), t).unwrap();
+    let cylinder = Cylinder::new(frame_at(BIG), BIG, range(0.0, PI), range(-1.0, 1.0), t).unwrap();
+    assert_eq!(line.bounding_box().err(), Some(GeometryError::Overflow));
+    assert_eq!(circle.bounding_box().err(), Some(GeometryError::Overflow));
+    assert_eq!(plane.bounding_box().err(), Some(GeometryError::Overflow));
+    assert_eq!(cylinder.bounding_box().err(), Some(GeometryError::Overflow));
+    // Just inside: a circle that reaches 1.5e308 has a finite box.
+    let inside = Circle::new(frame_at(BIG / 2.0), BIG, range(0.0, PI), t).unwrap();
+    assert!(inside.bounding_box().is_ok());
+}

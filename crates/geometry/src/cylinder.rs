@@ -99,7 +99,10 @@ impl Surface for Cylinder {
         let section = self.section.bounding_box()?;
         let rim = |v: f64| {
             let offset = self.axis() * v;
-            BoundingBox::from_corners(section.min() + offset, section.max() + offset)
+            BoundingBox::from_corners(
+                (section.min() + offset).finite()?,
+                (section.max() + offset).finite()?,
+            )
         };
         Ok(rim(self.v_domain.start())?.union(rim(self.v_domain.end())?))
     }

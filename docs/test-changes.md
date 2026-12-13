@@ -52,3 +52,18 @@ expect `None` only where a difference itself overflows, with a case on each
 side of that limit. A new test records that a sliver spanning the whole range
 can still read as flat. The answer changed from `None` to the correct sign; no
 assertion was weakened.
+
+## Stale header in body tests — 2026-12-12
+
+The module comment of `crates/topology/tests/body.rs` said the Euler
+operators did not exist yet. It now points to the files that test bodies built
+with them. Only the comment changed; no test did.
+
+## Overflowing circle box — 2026-12-12
+
+`overflowing_box_is_an_error` in `crates/geometry/tests/shapes/circle.rs` now
+expects `GeometryError::Overflow` instead of `NonFiniteBoundingBox`. A circle's
+or cylinder's box that overflowed reported a non-finite corner, while a line's
+or plane's, built through `evaluate`, reported `Overflow`. All four now report
+`Overflow`, as `evaluate` does. The test still requires the same input to
+fail; only the error named changed.
