@@ -87,8 +87,10 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1767 tests pass with `cargo test --all-features --workspace`, which CI runs
-  (counted with `--release`; the count is the same).
+- 1874 tests pass with `cargo test --all-features --workspace`, which CI runs
+  (counted with `--release`), and one fails:
+  `the_bound_is_within_ten_times_the_true_error_of_an_oblique_ellipse`, the
+  plan's oracle for S7, whose factor waits on the owner.
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
