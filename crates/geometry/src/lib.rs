@@ -7,8 +7,10 @@
 //! in a surface's parameter space. The saved form of a shape is in the
 //! `records` crate, above this one.
 //!
-//! [`NormalCurvatures`] measures how a surface bends at a point.
+//! [`NormalCurvatures`] measures how a surface bends at a point, and
+//! [`curvature_mismatch`] compares two surfaces along a shared boundary.
 
+mod boundary;
 mod bounding_box;
 mod circle;
 mod circle2;
@@ -29,6 +31,7 @@ mod side;
 mod surface;
 mod vector;
 
+pub use boundary::{BoundarySide, CurvatureMismatch, PathSide, WorstSample, curvature_mismatch};
 pub use bounding_box::BoundingBox;
 pub use circle::Circle;
 pub use circle2::{Circle2, Winding};
