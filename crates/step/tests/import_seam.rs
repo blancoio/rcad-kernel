@@ -382,3 +382,62 @@ fn moved_cylinders_import_and_round_trip() {
         }
     }
 }
+
+/// `text`, a cylinder written as the golden one is, with the side's loop
+/// started at its `start`th edge: 0 and 2 are the rims, 1 and 3 the seam.
+fn loop_started_at(text: &str, start: usize) -> String {
+    let mut edges = ["#23", "#31", "#38", "#39"];
+    edges.rotate_left(start);
+    edit(
+        text,
+        "#40=EDGE_LOOP('rcad:2',(#23,#31,#38,#39));",
+        &format!("#40=EDGE_LOOP('rcad:2',({}));", edges.join(",")),
+    )
+}
+
+// A file may start a loop at any of its edges. A loop that starts at the seam
+// starts at an angle off the grid, so its rims end a rounding past the turn.
+#[test]
+fn moved_cylinders_import_whichever_edge_the_loop_starts_at() {
+    let mut rng = Rng(0x5eed_1234_abcd_0002);
+    for case in 0..500 {
+        let rotate = rotation(&mut rng);
+        let scale = 10f64.powf(4.0 * rng.next());
+        let shift = Vector3::new(rng.signed(), rng.signed(), rng.signed()) * scale;
+        let text = moved_cylinder(rotate, shift);
+        for start in 0..4 {
+            let text = loop_started_at(&text, start);
+            let import = match import(&text) {
+                Ok(import) => import,
+                Err(e) => panic!("case {case}, loop from edge {start}: {e}"),
+            };
+            assert_eq!(import.body.validate(import.tolerance), Ok(()));
+            assert_full_turn(&import.body, ROUNDING);
+        }
+    }
+}
+
+// The span allowed is strictly under a turn plus the tolerance's angle (`<`).
+// At radius 1 that angle is the linear tolerance, so the tolerance can be set
+// to the very number by which a refused span exceeds a turn.
+#[test]
+fn a_span_of_exactly_a_turn_plus_the_tolerance_is_refused() {
+    let import_at = |linear: f64| {
+        let angular = ImportOptions::default().tolerance.angular();
+        let tolerance = numeric::Tolerance::new(linear, angular).unwrap();
+        let text = cylinder_with_seam_vertices(1.0, 5e-5, -5e-5);
+        let file = step::read(text.as_bytes()).unwrap();
+        import_body(&file, &ImportOptions { tolerance }, IdSource::new())
+    };
+    let excess = |result: Result<ImportedBody, ImportError>| match result {
+        Err(ImportError::Geometry {
+            error: GeometryError::ExceedsFullTurn { domain },
+            ..
+        }) => domain.end() - (domain.start() + TAU),
+        Err(other) => panic!("{other:?}"),
+        Ok(_) => panic!("imported"),
+    };
+    let over = excess(import_at(9e-5));
+    assert_eq!(excess(import_at(over)), over);
+    assert_full_turn(&import_at(over.next_up()).unwrap().body, 1.1e-4);
+}
