@@ -158,6 +158,80 @@ have not shown it.
 
 **Source.** Task 30.
 
+## NURBS
+
+### A tighter box for NURBS curves
+
+**Limit.** `NurbsCurve::bounding_box` is the box of the control points. It
+always holds the curve, since weights are positive, but can be much larger
+than the curve: a control point pulled far out by a small weight (an arc
+near half a turn) stretches it. `NurbsCurve2` has no box at all, as `Curve2`
+asks for none.
+
+**When it matters.** When boxes start to prune intersection or proximity
+searches, which phase 3 does not yet do.
+
+**Options**
+
+1. **Split at the knots into Bezier pieces** and take the union of their
+   control boxes. Recommended once knot insertion exists (task 26).
+2. **Subdivide** each piece until its box is within a tolerance of the curve.
+3. **Solve for the extremes** of each coordinate, the roots of a polynomial
+   per span: exact, but needs a polynomial root finder.
+
+**Cost.** Option 1 is a few lines over task 26's knot insertion.
+
+**Source.** PR #88 (task 25).
+
+### Breaks at removable knots
+
+**Limit.** Every distinct interior knot is listed as a break, even where the
+control points make the curve smooth across it (a knot that could be
+removed). The shape checks and tangents then treat it as a place where
+derivatives may jump, which is safe but splits work needlessly.
+
+**When it matters.** When a fitted or imported curve has many removable knots
+and something iterates over its breaks.
+
+**Option.** Knot removal (The NURBS Book, ch. 5) at import or after fitting,
+within a tolerance, rather than a smoothness test inside `breaks()`, which
+would make the break list depend on a tolerance.
+
+**Source.** PR #88 (task 25).
+
+### Weights that underflow in point evaluation
+
+**Limit.** `point_at` (and `evaluate`) runs de Boor on the weights as given,
+so weights so small that their blend underflows give `Overflow`, though the
+curve is well defined. Derivatives already divide the local weights by
+their largest first, which the curve does not notice.
+
+**When it matters.** Only for weights near `f64::MIN_POSITIVE`, which no
+fitting or import produces today.
+
+**Option.** Divide the local weights by their largest before de Boor too.
+It changes the bits `point_at` returns, so check the exact-end tests still
+hold.
+
+**Source.** PR #88 (task 25).
+
+### Finite-difference checks of high-order rational derivatives
+
+**Limit.** The shared shape checks confirm NURBS derivatives against finite
+differences to order 6 only. From order 8, on short pieces of a rational
+cubic, the finite difference is less accurate than the derivative it checks
+(1.8e-7 off where 1.6e-7 is allowed, while the derivative is within 1.5e-15
+of exact rational arithmetic). Orders up to 16 are checked against closed
+forms instead: the rational arc, and polynomial splines.
+
+**When it matters.** If a curve family has no closed form to test against.
+
+**Option.** A higher-order difference stencil in `shape-checks` for orders
+above some threshold, or a check against a derivative computed in
+double-double arithmetic.
+
+**Source.** PR #88 (task 25).
+
 ## STEP
 
 ### Checking against a real reader

@@ -1,5 +1,6 @@
 use crate::NurbsError;
-use geometry::ParameterRange;
+use crate::shared::EvalError;
+use geometry::{ParameterRange, Side};
 
 /// The highest degree accepted, as OpenCascade allows.
 pub const MAX_DEGREE: usize = 25;
@@ -155,9 +156,14 @@ impl KnotVector {
     ///
     /// Fails if `u` is NaN or outside the domain.
     pub fn find_span(&self, u: f64) -> Result<usize, NurbsError> {
+        Ok(self.span(u)?)
+    }
+
+    /// [`find_span`](Self::find_span), with the crate's evaluation error.
+    pub(crate) fn span(&self, u: f64) -> Result<usize, EvalError> {
         let domain = self.domain();
         if !(domain.start() <= u && u <= domain.end()) {
-            return Err(NurbsError::ParameterOutOfDomain {
+            return Err(EvalError::OutOfDomain {
                 parameter: u,
                 domain,
             });
@@ -174,6 +180,23 @@ impl KnotVector {
         Ok(above - 1)
     }
 
+    /// The span whose polynomial piece gives the limit at `u` from `side`.
+    ///
+    /// `After` is [`span`](Self::span). `Before` is the span `i` with
+    /// `knots[i] < u <= knots[i + 1]`, so that a knot belongs to the span on
+    /// its left; at the first knot, where nothing lies before, it is the
+    /// first span. Away from knots the two agree.
+    pub(crate) fn span_from(&self, u: f64, side: Side) -> Result<usize, EvalError> {
+        let span = self.span(u)?;
+        if side == Side::After || u == self.domain.start() {
+            return Ok(span);
+        }
+        // Inside the domain and above its start, so at least `degree + 1`
+        // knots, those at the start, are below `u`, and the result is in
+        // `degree..=last`.
+        Ok(self.knots.partition_point(|&k| k < u) - 1)
+    }
+
     /// The `degree + 1` basis functions that are non-zero at `u`, by the
     /// recurrence in The NURBS Book (algorithm A2.2). They sum to 1.
     ///
@@ -181,10 +204,30 @@ impl KnotVector {
     pub fn basis_functions(&self, u: f64) -> Result<BasisValues, NurbsError> {
         let span = self.find_span(u)?;
         let p = self.degree;
+        let rows = self.basis_rows(span, u);
+        Ok(BasisValues {
+            span,
+            values: rows[p][..=p].to_vec(),
+        })
+    }
+
+    /// The non-zero basis functions of every degree up to this one at `u`,
+    /// in `span`: `rows[q][j]` is `N[span - q + j, q](u)`. Built by the
+    /// recurrence in The NURBS Book (algorithm A2.2), keeping each degree.
+    ///
+    /// `span` must be a non-empty span whose closure holds `u`.
+    pub(crate) fn basis_rows(
+        &self,
+        span: usize,
+        u: f64,
+    ) -> [[f64; MAX_DEGREE + 1]; MAX_DEGREE + 1] {
+        let p = self.degree;
+        let mut rows = [[0.0; MAX_DEGREE + 1]; MAX_DEGREE + 1];
         let mut n = [0.0; MAX_DEGREE + 1];
         let mut left = [0.0; MAX_DEGREE + 1];
         let mut right = [0.0; MAX_DEGREE + 1];
         n[0] = 1.0;
+        rows[0] = n;
         for j in 1..=p {
             left[j] = u - self.knots[span + 1 - j];
             right[j] = self.knots[span + j] - u;
@@ -197,10 +240,8 @@ impl KnotVector {
                 saved = left[j - r] * temp;
             }
             n[j] = saved;
+            rows[j] = n;
         }
-        Ok(BasisValues {
-            span,
-            values: n[..=p].to_vec(),
-        })
+        rows
     }
 }

@@ -1,4 +1,5 @@
-use crate::{KnotVector, MAX_DEGREE, NurbsError};
+use crate::shared::EvalError;
+use crate::{KnotVector, MAX_DEGREE};
 
 /// De Boor's algorithm on a rational curve of any dimension `N`, in affine
 /// form: each step is a convex combination of points, so the result stays
@@ -9,23 +10,17 @@ use crate::{KnotVector, MAX_DEGREE, NurbsError};
 /// `w = (1 - alpha) w0 + alpha w1` and `beta = alpha w1 / w`, then
 /// `P = (1 - beta) P0 + beta P1`. At `alpha` 0 or 1, `beta` is exactly 0 or 1.
 ///
-/// `points` and `weights` hold one entry per control point.
+/// `d` and `w` hold the `degree + 1` control points and weights that act on
+/// `span`, which must be a non-empty span whose closure holds `u`.
 pub(crate) fn evaluate<const N: usize>(
     knots: &KnotVector,
-    points: &[[f64; N]],
-    weights: &[f64],
+    span: usize,
+    mut d: [[f64; N]; MAX_DEGREE + 1],
+    mut w: [f64; MAX_DEGREE + 1],
     u: f64,
-) -> Result<[f64; N], NurbsError> {
-    let span = knots.find_span(u)?;
+) -> Result<[f64; N], EvalError> {
     let p = knots.degree();
     let t = knots.as_slice();
-    let mut d = [[0.0; N]; MAX_DEGREE + 1];
-    let mut w = [0.0; MAX_DEGREE + 1];
-    for j in 0..=p {
-        let i = span - p + j;
-        d[j] = points[i];
-        w[j] = weights[i];
-    }
     for r in 1..=p {
         for j in (r..=p).rev() {
             let i = j + span - p;
@@ -43,6 +38,6 @@ pub(crate) fn evaluate<const N: usize>(
     if result.iter().all(|c| c.is_finite()) {
         Ok(result)
     } else {
-        Err(NurbsError::Overflow)
+        Err(EvalError::Overflow)
     }
 }
