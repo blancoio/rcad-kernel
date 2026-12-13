@@ -156,9 +156,9 @@ impl Kind for D2 {
     }
     fn build(
         r: &Curve2Record,
-        _tolerance: Tolerance,
+        tolerance: Tolerance,
     ) -> Result<Arc<dyn Curve2 + Send + Sync>, RecordError> {
-        r.build()
+        r.build(tolerance)
     }
     fn downcast(s: &(dyn Curve2 + Send + Sync)) -> Option<&NurbsCurve2> {
         s.as_any().downcast_ref()
@@ -524,7 +524,7 @@ fn an_analytic_record_error_is_still_a_geometry_error() {
         },
     };
     assert_eq!(
-        line2.build().err(),
+        line2.build(tolerance()).err(),
         Some(RecordError::Geometry(GeometryError::InvalidDirection))
     );
 }

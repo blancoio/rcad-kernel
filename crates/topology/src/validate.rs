@@ -116,15 +116,15 @@ impl Body {
     /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
     /// kinds of loop are skipped, without a fault, because there is nothing
     /// this can decide, so nothing else checks their winding:
-    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2) or a
-    ///   [`Circle2`](geometry::Circle2), including one that cannot be saved
-    ///   because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2`, such as one with
-    ///   arcs and lines together;
+    /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
+    ///   [`Circle2`](geometry::Circle2) or an [`Ellipse2`](geometry::Ellipse2),
+    ///   including one that cannot be saved because it has no record;
+    /// - a loop of several p-curves where any is a `Circle2` or an `Ellipse2`,
+    ///   such as one with arcs and lines together;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// A loop of one `Circle2` is judged by the way the circle turns. Does not
-    /// check curves, p-curves or surfaces against one another.
+    /// A loop of one `Circle2` or `Ellipse2` is judged by the way it turns.
+    /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
         self.check_winding()
@@ -512,13 +512,28 @@ impl Body {
                 Some(Curve2Record::Circle2 { winding, .. }) if cycle.len() == 1 => {
                     // A closed edge on a circle: it winds as the circle
                     // turns, which a halfedge against the edge reverses.
-                    let forward = edge.halfedge == handle;
-                    return Ok(Some(match (winding, forward) {
-                        (Winding::CounterClockwise, true) | (Winding::Clockwise, false) => {
-                            Winding::CounterClockwise
-                        }
-                        _ => Winding::Clockwise,
-                    }));
+                    return Ok(Some(along(winding, edge.halfedge == handle)));
+                }
+                Some(Curve2Record::Ellipse2 {
+                    start: first,
+                    quarter,
+                    ..
+                }) if cycle.len() == 1 => {
+                    // The same for an ellipse, which turns from `first`
+                    // towards `quarter`.
+                    let turn =
+                        match orient2d([0.0, 0.0], [first.u, first.v], [quarter.u, quarter.v]) {
+                            Some(Sign::Positive) => Winding::CounterClockwise,
+                            Some(Sign::Negative) => Winding::Clockwise,
+                            // Not from an accepted `Ellipse2`.
+                            _ => {
+                                return Err(ValidationError {
+                                    fault: Fault::DegenerateLoop,
+                                    entity: Entity::Loop(bound),
+                                });
+                            }
+                        };
+                    return Ok(Some(along(turn, edge.halfedge == handle)));
                 }
                 _ => all_lines = false,
             }
@@ -690,6 +705,17 @@ impl Grid {
                 }
             }
         }
+    }
+}
+
+/// The way a loop winds, given the way its one edge turns and whether the
+/// halfedge runs along the edge.
+fn along(turn: Winding, forward: bool) -> Winding {
+    match (turn, forward) {
+        (Winding::CounterClockwise, true) | (Winding::Clockwise, false) => {
+            Winding::CounterClockwise
+        }
+        _ => Winding::Clockwise,
     }
 }
 

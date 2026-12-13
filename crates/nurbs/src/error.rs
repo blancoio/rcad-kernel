@@ -30,8 +30,8 @@ pub enum NurbsError {
         multiplicity: usize,
         max: usize,
     },
-    /// A knot to insert, or a parameter to split at, was at an end of the
-    /// domain, outside it, or NaN. The ends of a clamped knot vector already
+    /// A knot to insert or remove, or a parameter to split at, was at an end of
+    /// the domain, outside it, or NaN. The ends of a clamped knot vector already
     /// hold all the knots they may.
     KnotNotInside { knot: f64, domain: ParameterRange },
     /// The number of control points did not match the knots.
@@ -50,8 +50,14 @@ pub enum NurbsError {
     /// A new weight would be subnormal, which has too few digits to keep the
     /// shape, and the largest weight leaves no room to scale all of them up.
     /// The new weight can be one that a split, a restriction or a curve at a
-    /// constant parameter would go on to drop. It takes a subnormal weight on
-    /// the same curve or surface as one above about `f64::MAX / 2^52`.
+    /// constant parameter would go on to drop. From knot insertion, a split or
+    /// a restriction, it takes a subnormal weight on the same curve or surface
+    /// as one above about `f64::MAX / 2^52`.
+    ///
+    /// From `join`, it means a weight of the second curve, scaled to meet the
+    /// first, is above `f64::MAX`, or still subnormal after scaling every
+    /// weight up by `2^52`. Ordinary weights far apart on the two curves are
+    /// enough.
     WeightsTooFarApart,
     /// A parameter was outside its knot vector's domain, or NaN.
     ParameterOutOfDomain {
@@ -62,6 +68,29 @@ pub enum NurbsError {
     /// or the rounding error of the terms it is summed from, is too large for
     /// an `f64`. Weights of any positive finite size work.
     Overflow,
+    /// Two neighbouring knots of an input curve, `first` below `second`, are
+    /// so close that rounding their new values loses their order. Merging
+    /// them would change a knot's multiplicity. The ends of the domain count,
+    /// and so does the start asked for when a closed curve's start moves.
+    KnotsCollide { first: f64, second: f64 },
+    /// The two curves to join have different degrees.
+    DegreeMismatch { first: usize, second: usize },
+    /// The end of the first curve and the start of the second are `distance`
+    /// apart, which is not under the tolerance. Between p-curves any gap
+    /// counts.
+    JoinGap { distance: f64 },
+    /// The curve's end is `distance` from its start, which is not under the
+    /// tolerance. Between a p-curve's ends any gap counts.
+    NotClosed { distance: f64 },
+    /// The first derivative is zero at `parameter`, an end of the domain, so
+    /// the curve has no tangent there to compare.
+    UndefinedTangent { parameter: f64 },
+    /// The tangents where the closed curve ends and starts differ by `angle`
+    /// radians, which is not under the angular tolerance. Moving the start
+    /// would put this crease inside the curve.
+    Crease { angle: f64 },
+    /// The largest change a knot removal may make was negative or NaN.
+    InvalidTolerance { distance: f64 },
 }
 
 impl fmt::Display for NurbsError {
@@ -134,7 +163,7 @@ impl fmt::Display for NurbsError {
                 domain.end()
             ),
             Self::WeightsTooFarApart => {
-                write!(f, "the weights are too far apart to store a blend of them")
+                write!(f, "the weights are too far apart to store the result")
             }
             Self::ParameterOutOfDomain { parameter, domain } => write!(
                 f,
@@ -143,6 +172,32 @@ impl fmt::Display for NurbsError {
                 domain.end()
             ),
             Self::Overflow => write!(f, "a result was not finite"),
+            Self::KnotsCollide { first, second } => write!(
+                f,
+                "knots {first} and {second} are too close: their new values are not in increasing order"
+            ),
+            Self::DegreeMismatch { first, second } => write!(
+                f,
+                "the curves have degrees {first} and {second}, and joining needs them equal"
+            ),
+            Self::JoinGap { distance } => write!(
+                f,
+                "the first curve ends {distance} from where the second starts"
+            ),
+            Self::NotClosed { distance } => {
+                write!(f, "the curve is not closed: its ends are {distance} apart")
+            }
+            Self::UndefinedTangent { parameter } => write!(
+                f,
+                "the curve has no tangent at {parameter}: its first derivative there is zero"
+            ),
+            Self::Crease { angle } => write!(
+                f,
+                "the curve has a crease of {angle} radians where its end meets its start"
+            ),
+            Self::InvalidTolerance { distance } => {
+                write!(f, "tolerance {distance} is not a distance of zero or more")
+            }
         }
     }
 }

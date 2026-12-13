@@ -33,7 +33,7 @@ impl Coords<3> for Point3 {
 /// curve because the weights are positive.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NurbsCurve {
-    core: Core<Point3, 3>,
+    pub(crate) core: Core<Point3, 3>,
 }
 
 impl NurbsCurve {

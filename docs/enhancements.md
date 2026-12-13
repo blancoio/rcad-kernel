@@ -77,7 +77,8 @@ Neither was designed for open boundaries.
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. It also skips loops with a NURBS
+and circular p-curves. A loop of one edge whose p-curve is an `Ellipse2` is
+judged; a loop with an ellipse and any other edge is skipped. It also skips loops with a NURBS
 p-curve, even a straight one, loops with a p-curve that has no record, and
 lone vertices.
 
@@ -194,6 +195,65 @@ It is about the same for a true curvature from 0 to 1e-3. It comes from rounding
 **Option.** Choose the limit with the size and position in mind, or move the body near the origin.
 
 **Source.** PR #134.
+
+### The box of an arc many turns from zero
+
+**Limit.** The box of a `Circle` arc, shared with the ellipses, places the
+extreme points of the curve by `atan2`, and rounding can misplace one that lies
+next to the start of the arc. The curve is flat there, but its other
+coordinates are not, so the box can come out too big by about `radius * ulp(start)`.
+For a radius of 1 km and a start near `MAX_ANGLE` that is about 1e-6 mm. It is
+never too small. With a start of 7 radians or less the error is within 1.6
+`f64::EPSILON` of the size.
+
+**When it matters.** For a long arc whose parameter starts many turns out.
+
+**Option.** Place the extreme at or after the start by `u.max(start)` before
+evaluating it. Not done, since no caller is hurt.
+
+**Source.** The checker's review of G3.
+
+### Derivatives of an `Ellipse2` at the edge of the range
+
+**Limit.** `Ellipse2::derivatives` checks that the point is finite, as the other
+shapes do, and not that each derivative is. With vectors near `f64::MAX` it can
+return `Ok` with an infinite component. The trait's doc promises `Overflow`
+for the position only. A fuzz of extreme bit patterns found it in 3526 of
+540845 accepted ellipses. `Circle` and `Ellipse` showed none.
+
+**When it matters.** Only for vectors of the order of 1e308, which no surface
+in parameter space has.
+
+**Options**
+
+1. **Leave it.** Recommended until a caller has such a vector.
+2. **Return `Overflow` when a derivative is not finite,** which widens the
+   trait's promise for every shape.
+
+**Source.** The checker's review of G3.
+
+### Extrusions: thin results and the plane's `v`
+
+**Limit.** `construct` refuses a spline whose control points, seen along the
+direction, lie within the linear tolerance of a line, but a profile flat to a
+width just above the tolerance is accepted and gives a thin surface. A line
+pushed obliquely gives a plane whose `v` is the perpendicular share of the
+push, not the distance, so callers use the returned `ParameterMap`. A
+cylinder with a direction within the angular tolerance of its axis is a
+cylinder, with the sideways error returned as `deviation`.
+
+**When it matters.** A thin surface reaches `validate()`, which sees it. Code
+that assumes `v` is the distance for a plane is wrong for oblique pushes.
+
+**Options**
+
+1. **Leave it.** Recommended: the map and `deviation` carry what is needed.
+2. **Refuse a thin surface at construction.** Needs the curve's own plane,
+   which P4-9 finds, with its tenth-of-tolerance limit.
+
+**Cost.** Small for option 2 once P4-9 has the plane.
+
+**Source.** P4-7 design, 2026-12-13.
 
 ## Numerics
 

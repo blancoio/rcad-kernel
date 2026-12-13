@@ -273,6 +273,8 @@ fn tangent_equals_normalised_derivative_on_smooth_shapes() {
         ),
         Box::new(geometry::Circle::new(frame, 2.0, ParameterRange::FULL_TURN, t).unwrap()),
         Box::new(geometry::Circle::new(frame, 2.0, range(-1.0, 0.5), t).unwrap()),
+        Box::new(geometry::Ellipse::new(frame, 3.0, 2.0, ParameterRange::FULL_TURN, t).unwrap()),
+        Box::new(geometry::Ellipse::new(frame, 3.0, 2.0, range(-1.0, 0.5), t).unwrap()),
     ];
     for c in curves {
         let d = c.domain();

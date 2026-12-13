@@ -13,10 +13,11 @@ here and runs as a doctest of `step` instead.
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
-| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. It is empty today. |
@@ -100,6 +101,22 @@ assert_eq!(line.evaluate(5.0)?, Point3::new(3.0, 4.0, 0.0));
 assert!(line.evaluate(6.0).is_err());
 # Ok::<(), geometry::GeometryError>(())
 ```
+
+An `Ellipse` has a frame and two radii, `x_radius` along the frame's x axis and
+`y_radius` along its y axis. Either may be the longer, and equal radii are
+still an `Ellipse`. Its parameter is the angle `u` of the circle that it
+stretches, `origin + x_radius * cos(u) * x_axis + y_radius * sin(u) * y_axis`:
+neither arc length, nor the direction of the point from the centre, except at
+each quarter turn. A domain of one turn or less is accepted, as for a `Circle`.
+Where the radii differ, an arc is refused as too short by the length of an
+inscribed polygon, which is under the true length by at most about 0.1%.
+
+An `Ellipse2` is the p-curve of an `Ellipse` on a `Plane`, or of any circle or
+ellipse seen through an affine map: `centre + cos(t) * start + sin(t) * quarter`.
+`start` and `quarter` need not be perpendicular, and the constructor refuses
+them if the angle between them is within the angular tolerance of 0 or pi.
+Saving and loading go through `Curve2Record::build(tolerance)`, which passes the
+tolerance on.
 
 ### Curvature across a boundary
 
@@ -338,6 +355,112 @@ assert!((map.parameter_at(angle)? - 0.3).abs() < 1e-14);
 // This plane is the model's xy plane, so the p-curve's (u, v) is (x, y).
 let flat = pcurve.point_at(0.3)?;
 assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Reversing a curve
+
+`reversed()` runs a curve or p-curve the other way over the same domain
+`[a, b]`: the new curve at `t` is the old one at `a + b - t`. The end knots are
+copied; every other knot `k` becomes `(a + b) - k`, rounded. Two knots so close
+that rounding would swap or merge them give `NurbsError::KnotsCollide`.
+
+### Joining two curves
+
+`first.join(&next, tolerance)` makes one curve of two of the same degree whose
+ends meet: `next`'s start must be closer than `tolerance.linear()` to
+`first`'s end, or the call gives `NurbsError::JoinGap` with the distance. The
+result keeps `first`'s parameter and moves `next`'s to follow it; the join
+point is `first`'s, and `next`'s weights are scaled to meet it. A p-curve has
+no tolerance: `NurbsCurve2::join` needs the two points to be equal.
+
+### Moving the start of a closed curve
+
+`curve.with_start(start, tolerance)` gives the same closed curve starting at
+the point now at `start`, over the same domain. It is a split at `start` and a
+join the other way round, so the old start stays as a knot of multiplicity
+`degree`. It is refused if the ends are not within `tolerance.linear()`
+(`NotClosed`), or if the curve has a corner at its old start of at least
+`tolerance.angular()` (`Crease`), since that corner would then be inside the
+curve. A `start` at either end of the domain gives an exact copy.
+
+### Removing knots
+
+`remove_knot(u, times, max_error)` takes the knot `u` out up to `times` times,
+as many as keep the curve within `max_error` of the original at every
+parameter. It returns the new curve and a `KnotRemoval`: how many copies came
+out, and a bound on the change, which is a distance for weighted curves too.
+The bound includes a small allowance for rounding, so a limit of 0 removes
+nothing. `f64::INFINITY` removes every copy that can come out. Nothing coming
+out is not an error. Only a `u` outside the domain, or a negative or NaN limit,
+is. Many copies at a high degree lose digits, and the bound says so.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?;
+let pcurve = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 2.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+// A knot that was just inserted comes out again, with a tiny bound.
+let finer = pcurve.insert_knot(0.25, 1)?;
+let (back, removal) = finer.remove_knot(0.25, 1, 1e-9)?;
+assert_eq!(removal.removed, 1);
+assert!(removal.bound < 1e-9);
+assert_eq!(back.control_points().len(), 3);
+// A knot that is a real feature stays unless the limit allows it.
+let bent = NurbsCurve2::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+assert_eq!(bent.remove_knot(1.0, 1, 0.5)?.1.removed, 0);
+assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Creases
+
+`find_creases(&curve, crease_angle, tolerance)` lists the breaks of a curve,
+ascending, where the tangents on the two sides meet at `crease_angle` or more,
+each as a `Crease { parameter, angle }`. An angle strictly under the crease
+angle is smooth; at it, or over it, is a crease; a full reversal (pi) is a
+crease at every valid angle. The crease angle is a plain `f64` in `(0, pi]`
+(`CreaseError::InvalidAngle` otherwise), usually `tolerance.angular()`.
+`curve.split_at_creases(crease_angle, tolerance)` cuts the curve there and
+returns the pieces in order, each over its own part of the original parameter.
+`angle_between(a, b)` and `break_angle(&curve, u, tolerance)` give the angle
+itself, accurate near 0 and near pi.
+
+Only the breaks a curve lists are tested, so a cusp inside one polynomial piece
+is not found; a knot at the cusp makes it a break. Rounding in stored control
+points can make a smooth join look creased at the default angle, for example a
+small circle far from the origin: such data needs a larger crease angle.
+
+```rust
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsCurve, find_creases};
+use numeric::Tolerance;
+
+// An L: two straight spans meeting at a right angle.
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let corner = NurbsCurve::new(
+    knots,
+    vec![
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+    ],
+    vec![1.0; 3],
+)?;
+let tol = Tolerance::default();
+let creases = find_creases(&corner, tol.angular(), tol)?;
+assert_eq!(creases.len(), 1);
+assert_eq!(creases[0].parameter, 1.0);
+assert_eq!(corner.split_at_creases(tol.angular(), tol)?.len(), 2);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -754,6 +877,79 @@ The residual is measured at the points only. If the tolerance cannot be met, the
 error is `FitError::SurfaceToleranceNotMet`, with the reason, the largest
 distance that was left and the knots in each direction.
 
+## Extruding a curve
+
+`extrude_line`, `extrude_circle` and `extrude_spline` take the profile, a
+`direction` (its own length is ignored), a `length` in millimetres and the
+tolerance. Each gives an `Extrusion`: the surface, the `ParameterMap`, and a
+`deviation`. The kind of surface follows the profile's type: a line gives a
+`Plane`, a circle pushed along its own axis a `Cylinder`, and anything else a
+`NurbsSurface` with `S(u, v) = C(u) + v e`, degree 1 in `v`. A spline that is
+straight or circular stays a spline.
+
+A line gives a `Plane` whose origin is the line's, whose `x` axis is the
+line's direction and whose normal is the line's direction crossed with the
+push.
+
+A push that is not perpendicular sweeps a parallelogram, which a plane's
+rectangle cannot hold, so the plane's `u` domain is widened to cover it and the
+map has a shear. A point of the profile at `t`, pushed `s` along the direction,
+is the plane's point at `map.apply(t, s)`, which is `(t + shear * s, scale * s)`.
+`scale` is the perpendicular share of the direction, so the plane's `v` is not
+the distance pushed unless the push is perpendicular.
+
+A circle whose axis is within the angular tolerance of the direction, either
+way, gives a `Cylinder` with the circle's own frame, radius and domain. Its `v`
+runs from 0 to `scale * length`, so it is below 0 when the push is against the
+axis, and `deviation` is the most a point can be sideways of the true
+extrusion because the direction was taken as the axis. Any other direction
+gives a spline surface from `NurbsCurve::from_circle`, whose `u` is the
+spline's parameter, not the angle (see `AngleMap`), and whose map is
+`shear` 0 and `scale` 1.
+
+A direction along or against a line, within the angular tolerance of a
+circle's plane, or along a spline's control points seen along the direction,
+gives `ConstructError::DirectionInProfilePlane`: the surface would have no
+area. A straight spline pushed across the direction is a strip, not an error.
+A bad direction is refused first, then a bad length, then this. A spline
+surface is refused for a length over `nurbs::MAX_KNOT`, 2^20 mm.
+
+```rust
+use construct::{ExtrudedSurface, extrude_circle, extrude_line};
+use geometry::{Circle, Frame, Line, ParameterRange, Point3, Surface, Vector3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let line = Line::between(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), tolerance)?;
+
+// Push up the y axis, 3 mm: a 4 by 3 rectangle in the xy plane.
+let up = extrude_line(&line, Vector3::new(0.0, 1.0, 0.0), 3.0, tolerance)?;
+assert_eq!(up.map.apply(4.0, 3.0), (4.0, 3.0));
+
+// Push 3 mm along (0.6, 0.8, 0): the same plane, `u` widened to [0, 5.8].
+let slanted = extrude_line(&line, Vector3::new(0.6, 0.8, 0.0), 3.0, tolerance)?;
+let (u, v) = slanted.map.apply(4.0, 3.0);
+let corner = slanted.surface.as_surface().evaluate(u, v)?;
+assert!((corner - Point3::new(5.8, 2.4, 0.0)).length() < 1e-12);
+
+// A circle pushed along its own axis is a cylinder, and `v` is the distance.
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let circle = Circle::new(frame, 2.0, ParameterRange::new(0.0, 1.5)?, tolerance)?;
+let tube = extrude_circle(&circle, Vector3::new(0.0, 0.0, 1.0), 4.0, tolerance)?;
+assert!(matches!(tube.surface, ExtrudedSurface::Cylinder(_)));
+assert_eq!(tube.map.apply(1.5, 4.0), (1.5, 4.0));
+
+// Tilted, the same circle gives a spline surface.
+let tilted = extrude_circle(&circle, Vector3::new(0.0, 0.6, 0.8), 4.0, tolerance)?;
+assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Building a body
 
 A body changes only through its Euler operators. Each one checks its input
@@ -892,8 +1088,9 @@ that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
 decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
 area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
-with any p-curve other than a `Line2` or `Circle2`, a loop that mixes arcs and
-lines, and a loop with no edges are skipped, not failed. It does not check
+with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
+several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
+skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
@@ -1025,7 +1222,7 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as a NURBS curve or surface, fails with an `ExportError`
+a shape export cannot write, such as an ellipse or a NURBS curve or surface, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
 

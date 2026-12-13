@@ -326,3 +326,31 @@ and in `crates/fit/tests/grid_surface.rs` gain cases where two faults meet: two 
 degrees, a wrong count where a direction also has too few, a parameter that is both
 infinite and out of order, and two rows that are not finite. A deliberate fault in
 each of those orders passed before. No assertion was removed or changed.
+
+## Sharing the arc box code of `Circle` — 2026-12-13
+
+No test changed. `Circle`'s box code moved to a function that the ellipses use
+too, and the `Circle` tests pass unchanged.
+
+## Ellipse in the shared tests — 2026-12-13
+
+`builds` in `crates/geometry/tests/shapes/angle_bound.rs` returns one more
+result, for `Ellipse`, so its expected arrays grow from three to four entries.
+The lists of shapes in `crates/geometry/tests/breaks.rs` and
+`crates/geometry/tests/tangent.rs`, the overflow cases in
+`crates/geometry/tests/shapes/overflow.rs` gain `Ellipse`, as do the imports of
+`crates/records/tests/records.rs` and `crates/step/tests/export.rs`. No assertion
+was removed or weakened.
+
+## Ellipse2 in the shared tests — 2026-12-13
+
+`builds` in `crates/geometry/tests/shapes/angle_bound.rs` returns one more
+result, for `Ellipse2`, so its expected arrays grow from four to five entries.
+`Flat` and `check_pcurve` in `crates/geometry/tests/shapes/curve2.rs` become
+`pub(crate)`, for the new `ellipse2.rs`. `Curve2Record::build` takes a tolerance,
+so the calls to it in `crates/records/tests/records.rs` and
+`crates/records/tests/nurbs.rs` pass one (in `nurbs.rs` its test helper's
+`_tolerance` argument is now used). Two matches on `Curve2Record` in
+`crates/step/tests/import_seam.rs` gain an `Ellipse2` arm. The lists of shapes in
+`crates/geometry/tests/breaks.rs` and the overflow cases gain `Ellipse2`.
+No assertion was removed or weakened.

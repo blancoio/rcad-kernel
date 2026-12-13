@@ -170,7 +170,7 @@ pub(crate) fn assemble(
     for (i, halfedge) in model.halfedges.iter().enumerate() {
         let pcurve = curve2(&derived.pcurves[i], derived.edge_domains[halfedge.edge]);
         pcurve
-            .build()
+            .build(tolerance)
             .map_err(|error| refused(error, halfedge.tag.keyword.clone(), halfedge.tag.instance))?;
         halfedges.push(HalfEdgeRecord {
             id: h[i],

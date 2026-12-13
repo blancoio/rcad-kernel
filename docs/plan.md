@@ -942,7 +942,7 @@ Rules for every shape in this track:
 - `GeometryError` is not non-exhaustive today, so a new variant is a breaking
   change. Flag it the first time.
 
-- [ ] **G3. `Ellipse` and `Ellipse2`.** _Decision._
+- [x] **G3. `Ellipse` and `Ellipse2`.** _Decision._
   - Centre, two perpendicular axes and two radii; parameter is the angle, not
     arc length. Equal radii are allowed and stay an ellipse. Either axis may
     be the longer.
@@ -1299,7 +1299,7 @@ holds.
     gives two; a full turn gives four.
   _Depends on: 23a, 25._
 
-- [ ] **P4-2. Reverse, join, and move the start.**
+- [x] **P4-2. Reverse, join, and move the start.**
   - Reverse a curve or p-curve on the same domain: `C_rev(t) = C(a + b - t)`,
     with the end knots copied, not computed.
   - Join two curves end to start, scaling the second's weights to match.
@@ -1314,7 +1314,7 @@ holds.
     reversal are an error, not a wrong multiplicity.
   _Depends on: 26._
 
-- [ ] **P4-3. Knot removal.** _Decision._
+- [x] **P4-3. Knot removal.** _Decision._
   - Remove a knot up to a given number of times while the change stays within a
     bound. Return how many times it came out, and the bound.
   - **Decision:** how the bound is computed, and for weighted curves, how an
@@ -1365,7 +1365,7 @@ holds.
 
 ### `construct`
 
-- [ ] **P4-7. The crate, and extruded surfaces.** _Decision._
+- [x] **P4-7. The crate, and extruded surfaces.** _Decision._
   - New crate over `numeric`, `geometry`, `nurbs` and `fit`. It never sees
     `topology`.
   - A `Line` gives a `Plane`. A `Circle` whose axis is parallel to the direction

@@ -63,6 +63,13 @@ pub(crate) fn curve_shape(curve: &dyn Curve, id: StableId) -> Result<CurveShape,
             placement: frame.into(),
             radius,
         },
+        CurveRecord::Ellipse { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Curve,
+                shape: "Ellipse",
+                id,
+            });
+        }
         CurveRecord::NurbsCurve { .. } => {
             return Err(ExportError::Unsupported {
                 kind: ShapeKind::Curve,

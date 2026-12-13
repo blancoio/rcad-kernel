@@ -11,6 +11,8 @@
 //!
 //! On either curve type, `insert_knot` adds a knot and leaves the shape alone,
 //! `split` cuts the curve in two, and `restrict` keeps the part over a range.
+//! `remove_knot` takes copies of a knot out again, as many as keep the curve
+//! within a given distance, and reports a bound on the change.
 //! A curve has no domain apart from its knots: a piece is a clamped curve over
 //! its own range, at the original's parameters. `from_unclamped` takes knots
 //! that are not clamped, such as uniform and periodic ones, and returns the
@@ -29,6 +31,13 @@
 //! but its parameter is not the angle: [`AngleMap`] gives one from the other.
 //! [`NurbsCurve::from_line_on_plane`] and [`NurbsCurve::from_circle_on_plane`]
 //! also give the p-curve on a plane, at the same parameter.
+//!
+//! `reversed` turns a curve round on its own domain, `join` makes one curve of
+//! two that meet end to start, and `with_start` moves the start of a closed
+//! curve.
+//!
+//! `find_creases` finds the breaks of a curve where the two sides meet at a
+//! sharp angle, and `split_at_creases` cuts the curve there.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -59,20 +68,27 @@
 
 mod analytic;
 mod angle_map;
+mod crease;
 mod curve;
 mod curve2;
 mod deboor;
 mod error;
 mod insert;
+mod join;
 mod knots;
+mod remove;
 mod restrict;
+mod reverse;
 mod shared;
 mod surface;
 mod wide;
+mod with_start;
 
 pub use angle_map::AngleMap;
+pub use crease::{Crease, CreaseError, angle_between, break_angle, find_creases};
 pub use curve::NurbsCurve;
 pub use curve2::NurbsCurve2;
 pub use error::NurbsError;
 pub use knots::{BasisValues, KnotVector, MAX_DEGREE, MAX_KNOT};
+pub use remove::KnotRemoval;
 pub use surface::NurbsSurface;

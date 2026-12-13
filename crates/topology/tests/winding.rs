@@ -7,13 +7,14 @@
 //! face that must have its sense set to `false`.
 
 use geometry::{
-    Circle, Circle2, Curve2, Curve2Derivatives, Frame, GeometryError, Line, Line2, ParameterRange,
-    Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Curve2, Curve2Derivatives, Ellipse, Ellipse2, Frame, GeometryError, Line,
+    Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
+use records::RecordError;
 use std::sync::Arc;
 use topology::{
-    Body, Corner, EdgeGeometry, Entity, Face, Fault, HalfEdge, Handle, IdSource, Loop,
+    Body, Corner, EdgeGeometry, Entity, Face, Fault, HalfEdge, Handle, IdSource, LoadError, Loop,
     LoopBoundary, ValidationError,
 };
 
@@ -773,4 +774,156 @@ fn a_second_hole_is_judged_like_the_first() {
     let (hole, patch) = second_hole(&mut h, shifted(false));
     h.body.set_face_sense(patch, false).unwrap();
     assert_eq!(h.body.validate(tolerance()), wrong_winding(hole));
+}
+
+/// A disk bounded by one edge whose p-curve is the full-turn ellipse
+/// `centre 0 + cos(t) * start + sin(t) * quarter`. The 3D curve is an
+/// ellipse in the plane `z = 0` for every row: `validate` compares neither
+/// curves nor vertices with p-curves. Returns the body and the two faces,
+/// the one whose loop runs along the edge first.
+fn ellipse_disk(start: Vector2, quarter: Vector2) -> (Body, Handle<Face>, Handle<Face>) {
+    let turn = ParameterRange::FULL_TURN;
+    let pcurve = Arc::new(Ellipse2::new(uv(0.0, 0.0), start, quarter, turn, tolerance()).unwrap());
+    let frame = Frame::new(
+        Point3::new(0.0, 0.0, 0.0),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance(),
+    )
+    .unwrap();
+    let geometry = EdgeGeometry {
+        curve: Arc::new(Ellipse::new(frame, 3.0, 2.0, turn, tolerance()).unwrap()),
+        along: pcurve.clone(),
+        against: pcurve,
+    };
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(Point3::new(3.0, 0.0, 0.0), plane())
+        .unwrap();
+    let lone = Corner::LoneVertex(lone);
+    let made = body.make_edge_face(lone, lone, geometry, None).unwrap();
+    let (along, against) = (face_of(&body, made), face_of(&body, twin(&body, made)));
+    (body, along, against)
+}
+
+/// The direction each row turns, by the sign of
+/// `start.u * quarter.v - start.v * quarter.u`, worked out by hand.
+fn ellipse_rows() -> Vec<(Vector2, Vector2, Winding)> {
+    let (anti, clock) = (Winding::CounterClockwise, Winding::Clockwise);
+    let v = Vector2::new;
+    vec![
+        (v(2.0, 0.0), v(0.0, 1.0), anti),
+        (v(2.0, 0.0), v(0.0, -1.0), clock),
+        // The cross product is 1e-10, which is not zero.
+        (v(1.0, 1.0), v(1.0, 1.0 + 1e-10), anti),
+        (v(1.0, 1.0 + 1e-10), v(1.0, 1.0), clock),
+        // Nearly opposite, and the cross product is -1e-10.
+        (v(1.0, 1.0), v(-1.0, -1.0 - 1e-10), clock),
+        // The product of components underflows to zero.
+        (v(1e-200, 0.0), v(0.0, 1e-200), anti),
+        (v(0.0, 1e-200), v(1e-200, 0.0), clock),
+        // Both products of components overflow, so their difference is NaN.
+        (v(1e200, 1e200), v(1e200, 2e200), anti),
+        (v(1e200, 2e200), v(1e200, 1e200), clock),
+    ]
+}
+
+/// A face's loop runs along the edge or against it, so its winding is that of
+/// the ellipse or the reverse. The one that comes out clockwise is the one
+/// that must have sense `false`.
+#[test]
+fn an_ellipse_says_which_of_its_faces_is_reversed() {
+    for (start, quarter, winding) in ellipse_rows() {
+        let (mut body, along, against) = ellipse_disk(start, quarter);
+        let clockwise = match winding {
+            Winding::CounterClockwise => against,
+            Winding::Clockwise => along,
+        };
+        assert_eq!(
+            body.validate(tolerance()),
+            wrong_winding(outer_of(&body, clockwise)),
+            "{start:?} {quarter:?}"
+        );
+        body.set_face_sense(clockwise, false).unwrap();
+        assert_eq!(body.validate(tolerance()), Ok(()), "{start:?} {quarter:?}");
+    }
+}
+
+// An arc and a line together are not judged, as for a circle.
+#[test]
+fn a_loop_of_half_an_ellipse_and_a_line_is_not_judged() {
+    for sign in [1.0, -1.0] {
+        let half = ParameterRange::new(0.0, std::f64::consts::PI).unwrap();
+        let (start, end) = (uv(2.0, 0.0), uv(-2.0, 0.0));
+        let frame = Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            Vector3::new(0.0, 0.0, sign),
+            Vector3::new(1.0, 0.0, 0.0),
+            tolerance(),
+        )
+        .unwrap();
+        let quarter = Vector2::new(0.0, 1.5 * sign);
+        let pcurve = Arc::new(
+            Ellipse2::new(
+                uv(0.0, 0.0),
+                Vector2::new(2.0, 0.0),
+                quarter,
+                half,
+                tolerance(),
+            )
+            .unwrap(),
+        );
+        let arc = EdgeGeometry {
+            curve: Arc::new(Ellipse::new(frame, 2.0, 1.5, half, tolerance()).unwrap()),
+            along: pcurve.clone(),
+            against: pcurve,
+        };
+        let mut body = Body::new(IdSource::new());
+        let lone = body.make_vertex_face_shell(point3(start), plane()).unwrap();
+        let lone = Corner::LoneVertex(lone);
+        let curved = body.make_edge_vertex(lone, point3(end), arc).unwrap();
+        let (from, to) = (Corner::Before(twin(&body, curved)), Corner::Before(curved));
+        let made = body
+            .make_edge_face(from, to, segment(end, start), None)
+            .unwrap();
+        let faces = [face_of(&body, made), face_of(&body, twin(&body, made))];
+        for senses in [[true, true], [true, false], [false, true], [false, false]] {
+            for (face, sense) in faces.into_iter().zip(senses) {
+                body.set_face_sense(face, sense).unwrap();
+            }
+            assert_eq!(body.validate(tolerance()), Ok(()), "{sign} {senses:?}");
+        }
+    }
+}
+
+// What is saved is what was validated: the first disk, with its wrong face
+// reversed, is the same body after saving and loading.
+#[test]
+fn a_disk_bounded_by_an_ellipse_survives_saving_and_loading() {
+    let (start, quarter) = (Vector2::new(2.0, 0.0), Vector2::new(0.0, 1.0));
+    let (mut body, _, against) = ellipse_disk(start, quarter);
+    body.set_face_sense(against, false).unwrap();
+    assert_eq!(body.validate(tolerance()), Ok(()));
+    let saved = body.record().unwrap();
+    let loaded = Body::from_record(&saved, IdSource::new(), tolerance()).unwrap();
+    assert_eq!(loaded.validate(tolerance()), Ok(()));
+    assert_eq!(loaded.record().unwrap(), saved);
+}
+
+// `from_record` builds the p-curves with the tolerance it is given. Vectors
+// 1e-9 rad apart pass the default angular tolerance, 1e-11, and are parallel
+// by 1e-6.
+#[test]
+fn loading_an_ellipse_disk_uses_the_callers_tolerance() {
+    let (start, quarter) = (Vector2::new(1.0, 0.0), Vector2::new(1.0, 1e-9));
+    let (body, _, _) = ellipse_disk(start, quarter);
+    let saved = body.record().unwrap();
+    assert!(Body::from_record(&saved, IdSource::new(), tolerance()).is_ok());
+    let coarse = Tolerance::new(tolerance().linear(), 1e-6).unwrap();
+    assert_eq!(
+        Body::from_record(&saved, IdSource::new(), coarse).err(),
+        Some(LoadError::Geometry(RecordError::Geometry(
+            GeometryError::ParallelAxes
+        )))
+    );
 }
