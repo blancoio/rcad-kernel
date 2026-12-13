@@ -311,6 +311,117 @@ fn an_open_section_has_no_seam_check() {
     assert!(run(&bends(2), &first_end(tangent_only(rows)), None).is_ok());
 }
 
+/// Two segments, `(1, 0, 0)` everywhere except the first vector of segment 1,
+/// which is `(1, 0, g)`: the gap at joint 0 is exactly `g`, along `z` only.
+fn z_joint_rows(g: f64) -> Vec<Vec<Vector3>> {
+    let mut rows = constant(2, 2, v(1.0, 0.0, 0.0));
+    rows[1][0] = v(1.0, 0.0, g);
+    rows
+}
+
+#[test]
+fn a_joint_gap_along_z_alone_is_measured() {
+    let lin = linear();
+    assert!(
+        run(
+            &bends(2),
+            &first_end(tangent_only(z_joint_rows(next_down(lin)))),
+            None
+        )
+        .is_ok()
+    );
+    for g in [lin, next_up(lin)] {
+        match run(&bends(2), &first_end(tangent_only(z_joint_rows(g))), None) {
+            Err(ConstructError::EndDerivativeNotJoined {
+                end: LoftEnd::First,
+                order: 1,
+                joint: 0,
+                gap,
+            }) => assert_eq!(gap.to_bits(), g.to_bits()),
+            other => panic!("z gap {g:e}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_seam_gap_along_z_alone_is_measured() {
+    let lin = linear();
+    let seam = |g: f64| {
+        let mut rows = constant(3, 2, v(1.0, 0.0, 0.0));
+        rows[2][1] = v(1.0, 0.0, g);
+        rows
+    };
+    assert!(
+        run(
+            &triangles(2),
+            &first_end(tangent_only(seam(next_down(lin)))),
+            None
+        )
+        .is_ok()
+    );
+    match run(&triangles(2), &first_end(tangent_only(seam(lin))), None) {
+        Err(ConstructError::EndDerivativeNotJoined {
+            end: LoftEnd::First,
+            order: 1,
+            joint: 2,
+            gap,
+        }) => assert_eq!(gap.to_bits(), lin.to_bits()),
+        other => panic!("z seam: {other:?}"),
+    }
+}
+
+/// Three segments at height `k` around a triangle whose last point is
+/// `(gap, 0, k)` and first `(0, 0, k)`: the section's own seam gap is
+/// exactly `gap`, so it is closed when `gap < linear` and open otherwise.
+fn nearly_closed_section(k: usize, gap: f64) -> Vec<NurbsCurve> {
+    let h = k as f64;
+    let (a, b, c) = (p(0.0, 0.0, h), p(4.0, 0.0, h), p(1.0, 3.0, h));
+    vec![
+        line_curve(a, b, 0.0, 1.0),
+        line_curve(b, c, 0.0, 2.0),
+        line_curve(c, p(gap, 0.0, h), 5.0, 6.0),
+    ]
+}
+
+#[test]
+fn the_seam_is_checked_only_when_the_sections_seam_gap_is_under_the_tolerance() {
+    let lin = linear();
+    // The vectors' own seam is 5 apart; their joints are exact.
+    let mut rows = constant(3, 2, up());
+    rows[2][1] = v(5.0, 0.0, 1.0);
+    let ends = first_end(tangent_only(rows));
+    // Exactly at the tolerance and just over: open sections, no seam check.
+    for gap in [lin, next_up(lin)] {
+        let sections: Vec<_> = (0..2).map(|k| nearly_closed_section(k, gap)).collect();
+        assert!(
+            run(&sections, &ends, None).is_ok(),
+            "section seam gap {gap:e} is open"
+        );
+    }
+    // Just under: closed, so the vectors' seam is checked and refused.
+    let sections: Vec<_> = (0..2)
+        .map(|k| nearly_closed_section(k, next_down(lin)))
+        .collect();
+    match run(&sections, &ends, None) {
+        Err(ConstructError::EndDerivativeNotJoined {
+            end: LoftEnd::First,
+            order: 1,
+            joint: 2,
+            ..
+        }) => {}
+        other => panic!("closed at next_down(linear): {other:?}"),
+    }
+    // Closed with the vectors' seam joined: accepted.
+    assert!(
+        run(
+            &sections,
+            &first_end(tangent_only(constant(3, 2, up()))),
+            None
+        )
+        .is_ok()
+    );
+}
+
 // ---- degree ----
 
 #[test]
