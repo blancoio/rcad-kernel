@@ -15,7 +15,7 @@ here and runs as a doctest of `step` instead.
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Plane` and `Cylinder` in model space, and the p-curves `Line2` and `Circle2` in a surface's `(u, v)` space. |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. Only the shapes in `geometry` have one. |
-| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, and `NurbsSurface` (a `Surface`). See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
+| `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion and splitting, and `NurbsSurface` (a `Surface`), with knot insertion and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, both also in 2D, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
@@ -328,6 +328,60 @@ assert!(cylinder.point_at(1.5, 0.0).is_err());
 
 A `NurbsSurface` can be a face's surface in a `Body`. It has no record yet, so a
 body that holds one cannot be saved, and `export_body` cannot write it.
+
+### Knots and curves of a surface
+
+`insert_knot_u(u, times)` returns the same surface with `u` added to its `u`
+knots `times` times, and as many more rows of control points. The shape,
+parameters and partials stay as they were, to within rounding. As for a curve,
+`u` must be strictly inside the domain, and a knot can be there at most as many
+times as the degree. `insert_knot_v` does the same in `v`.
+
+`curve_at_u(u)` is the curve `v -> S(u, v)`, a `NurbsCurve` with the surface's
+`v` knots, and `curve_at_v(v)` is the curve `u -> S(u, v)`. The ends of the
+domain are allowed, and give the side of the control net bit for bit. A side
+that is collapsed to a point gives a curve that stays at that point.
+
+```rust
+use geometry::Point3;
+use nurbs::{KnotVector, NurbsSurface};
+
+// The quarter cylinder again: radius 1, height 2.
+let w = std::f64::consts::FRAC_1_SQRT_2;
+let cylinder = NurbsSurface::new(
+    KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?,
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![
+        Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 2.0),
+        Point3::new(1.0, 1.0, 0.0), Point3::new(1.0, 1.0, 2.0),
+        Point3::new(0.0, 1.0, 0.0), Point3::new(0.0, 1.0, 2.0),
+    ],
+    vec![1.0, 1.0, w, w, 1.0, 1.0],
+)?;
+
+// One more row of two control points, and the same surface.
+let finer = cylinder.insert_knot_u(0.25, 1)?;
+assert_eq!(finer.control_points().len(), 8);
+assert_eq!(finer.v_knots(), cylinder.v_knots());
+let (a, b) = (cylinder.point_at(0.6, 0.5)?, finer.point_at(0.6, 0.5)?);
+assert!((a - b).length() < 1e-14);
+
+// Halfway up is a quarter circle in the plane z = 1.
+let arc = cylinder.curve_at_v(0.5)?;
+assert_eq!(arc.knots(), cylinder.u_knots());
+let p = arc.point_at(0.3)?;
+assert!((p.x.hypot(p.y) - 1.0).abs() < 1e-14);
+assert!((p.z - 1.0).abs() < 1e-14);
+
+// At an end of the domain it is the side of the net.
+let side = cylinder.curve_at_u(0.0)?;
+assert_eq!(side.control_points(), &cylinder.control_points()[..2]);
+
+// A knot cannot go in at an end, and a curve cannot be outside.
+assert!(cylinder.insert_knot_u(0.0, 1).is_err());
+assert!(cylinder.curve_at_u(1.5).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Fitting
 

@@ -46,7 +46,7 @@ parametric feature history, then speed.
 | ✅ | Halfedge B-rep, changed only through Euler operators | Phase 1 |
 | ✅ | `validate()`, saving and loading records, JSON | Phase 1 |
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
-| 🚧 | NURBS curves with knot insertion, splitting and saving, NURBS surfaces, and curves fitted through or near points. Fitting to a tolerance comes next | Phase 3 |
+| 🚧 | NURBS curves and surfaces with knot insertion, splitting and saving of curves, and curves fitted through or near points. Fitting to a tolerance comes next | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, cones, spheres and tori, splines in STEP (started) | Shared tracks |
 | 🚧 | Extruded, revolved, lofted and swept bodies. Groundwork only; no operation is written | Phase 4 |
@@ -177,7 +177,7 @@ flowchart LR
 | [`numeric`](crates/numeric) | Tolerances and orientation predicates |
 | [`geometry`](crates/geometry) | Points, vectors, curves, surfaces and p-curves |
 | [`records`](crates/records) | The saved form of each curve, surface and p-curve, spline curves included |
-| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation and derivatives, and knot insertion and splitting of curves. Lines and circles as splines, with the map to the circle's angle |
+| [`nurbs`](crates/nurbs) 🚧 | Knot vectors, and NURBS curves, surfaces and p-curves with de Boor evaluation, derivatives and knot insertion. Splitting of curves, and the curves of a surface at constant `u` or `v`. Lines and circles as splines, with the map to the circle's angle |
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Fitting to a tolerance comes later |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
 | [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |

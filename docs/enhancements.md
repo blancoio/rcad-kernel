@@ -292,7 +292,8 @@ searches, which phase 3 does not yet do.
 **Options**
 
 1. **Split at the knots into Bezier pieces** and take the union of their
-   control boxes. Recommended. Task 26 has what it needs.
+   control boxes. Recommended. Task 26 has what it needs for
+   curves, and PR #PRNUM for surfaces.
 2. **Subdivide** each piece until its box is within a tolerance of the curve.
 3. **Solve for the extremes** of each coordinate, the roots of a polynomial
    per span: exact, but needs a polynomial root finder.
@@ -474,6 +475,16 @@ the exact partials are parallel and the rounded ones are not quite.
 2. **Measure the curve itself,** a closed form per shape, to accept the exact band.
 
 **Source.** PR #124.
+
+### Surfaces cannot be split or restricted
+
+**Limit.** A surface takes knots and gives its curves at a constant parameter, but cannot be split, restricted to a range, or made from unclamped knots. A curve can do all three.
+
+**When it matters.** When an operation wants a smaller surface for a trimmed face, or a file has a surface with unclamped knots.
+
+**Option.** The curve operations of task 26, in each direction. The weights must be scaled over the whole net, as for insertion.
+
+**Source.** PR #PRNUM.
 
 ## STEP
 
