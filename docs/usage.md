@@ -128,6 +128,43 @@ is the right shape for it. The radius may be 0, so a cone can start at its apex.
 The normal at the apex, or within the linear tolerance of it, is
 `GeometryError::UndefinedNormal`, not a guess.
 
+```rust
+use geometry::{Cone, Frame, GeometryError, ParameterRange, Point3, Surface, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+// Radius 2 at v = 0, widening at 45 degrees, from v = 0 to v = 3.
+let cone = Cone::new(
+    frame,
+    2.0,
+    std::f64::consts::FRAC_PI_4,
+    ParameterRange::new(0.0, std::f64::consts::TAU)?,
+    ParameterRange::new(0.0, 3.0)?,
+    t,
+)?;
+assert!((cone.radius_at(3.0)? - 5.0).abs() < 1e-12);
+let p = cone.evaluate(0.0, 3.0)?;
+assert!((p.x - 5.0).abs() < 1e-12 && p.z == 3.0);
+
+// A cone that starts at its apex has no normal there.
+let apex = Cone::new(
+    frame,
+    0.0,
+    std::f64::consts::FRAC_PI_4,
+    ParameterRange::new(0.0, std::f64::consts::TAU)?,
+    ParameterRange::new(0.0, 3.0)?,
+    t,
+)?;
+assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. })));
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Curvature across a boundary
 
 `curvature_mismatch` takes two surfaces that meet along a boundary, and gives
