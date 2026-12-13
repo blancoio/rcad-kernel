@@ -5,8 +5,9 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API. The STEP example is marked `text`
-here and runs as a doctest of `step` instead.
+fails if this guide stops matching the API. The examples for reading STEP and
+for change reports are marked `text` here, and run as doctests of `step` and
+`kernel` instead.
 
 ## The crates
 
@@ -20,7 +21,7 @@ here and runs as a doctest of `step` instead.
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
-| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker. |
+| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
 | `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
@@ -1384,6 +1385,58 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+## Change reports
+
+An operation returns its body with a `Report<R>`, where `R` is the operation's
+own enum of roles. The report has one entry for each face, edge and vertex of
+the result (`Kept`, `Moved`, `Piece`, `Merged` or `Made`), and lists the operand
+entities that are gone. `Report::check` proves it complete against `Inventory`
+lists of the operands and the result, and `Report::join` makes one report of
+two steps.
+
+The `topology` crate this guide is tested from does not depend on `kernel`, so
+this example is marked as text here and runs as a doctest of the `kernel`
+crate, in its `//!` docs. `crates/kernel/tests/usage.rs` checks that the two
+copies match.
+
+```text
+use kernel::{EntityRef, Entry, Fate, Inventory, Report};
+use topology::StableId;
+
+let face = |n| EntityRef::face(StableId::new(n).unwrap());
+let inventory = |ids: &[u64]| {
+    let mut inventory = Inventory::new();
+    for &n in ids {
+        inventory.insert(face(n));
+    }
+    inventory
+};
+
+// Step 1 cuts face 1 in two, and keeps face 2.
+let mut first: Report<&str> = Report::new();
+first.set(face(2), Entry::Kept);
+first.set(face(3), Entry::Piece(face(1)));
+first.set(face(4), Entry::Piece(face(1)));
+first.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 4]), 0)?;
+
+// Step 2 drops face 4 and adds a cap.
+let mut second: Report<&str> = Report::new();
+second.set(face(2), Entry::Kept);
+second.set(face(3), Entry::Kept);
+second.set(
+    face(5),
+    Entry::Made { role: "cap", from: Default::default(), request: Default::default() },
+);
+second.mark_removed(face(4));
+second.check(&[inventory(&[2, 3, 4])], &inventory(&[2, 3, 5]), 0)?;
+
+// One report from the original operand to the last result.
+let both = Report::join(&first, &second)?;
+both.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 5]), 0)?;
+assert_eq!(both.entry(face(3)), Some(&Entry::Piece(face(1))));
+assert_eq!(both.fates()[&face(1)], [Fate::InPieces].into());
 ```
 
 ## Examples
