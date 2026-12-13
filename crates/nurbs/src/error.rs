@@ -37,8 +37,10 @@ pub enum NurbsError {
         parameter: f64,
         domain: ParameterRange,
     },
-    /// A result was not finite although every input was. Weights of any
-    /// positive finite size are handled, so this is a safeguard.
+    /// A result was not finite although every input was, or a derivative was
+    /// asked for where the weights that count are under 2^-969 of the largest
+    /// one acting on the span, too small beside it to give a sure answer.
+    /// Points have no such limit: weights of any positive finite size work.
     Overflow,
 }
 

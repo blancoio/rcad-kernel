@@ -267,6 +267,24 @@ double-double arithmetic.
 
 **Source.** PR #88 (task 25).
 
+### Derivatives where the weights that count are negligible
+
+**Limit.** `NurbsCurve` and `NurbsCurve2` return `Overflow` for derivatives at a
+parameter where the weighted sum of basis functions is under 2^-969 (about
+2e-292) of the largest weight acting on the span, though the exact derivative
+may be an ordinary number. Points have no such limit.
+
+**When it matters.** Only for weights more than about 290 decades apart in one
+span, which no modelling operation makes. A hostile or broken file could.
+
+**Options**
+
+1. **Leave it as an error.** Recommended: it is never a wrong number.
+2. **Carry the sums with a wide exponent,** as de Boor's step now does. The
+   recurrence subtracts, so it also needs care with cancellation.
+
+**Source.** Stress test of c8c4d0b.
+
 ## STEP
 
 ### Checking against a real reader

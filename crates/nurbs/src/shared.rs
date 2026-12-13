@@ -48,6 +48,12 @@ pub(crate) trait Coords<const N: usize>: Copy {
 /// unused.
 pub(crate) type Derivatives<const N: usize> = [[f64; N]; MAX_DERIVATIVE_ORDER + 1];
 
+/// The smallest weight sum, beside the largest local weight, that derivatives
+/// are computed from: 2^-969. A scaled weight, or a product with one, that
+/// falls into the subnormal range is off by up to 2^-1075, which is below one
+/// ulp of a sum this large but can be most of a smaller one.
+const WEIGHT_SUM_MIN: f64 = f64::from_bits((1023 - 969) << 52);
+
 /// A rational B-spline with control points of type `P`, which has `N`
 /// coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -201,6 +207,10 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
     /// none of the sums can overflow or underflow from the weights' scale,
     /// and the local points are taken relative to the first, which only
     /// moves `C`.
+    ///
+    /// Fails if the weights that count at `u` are so small beside the largest
+    /// local one that the scaled sum `W` is under [`WEIGHT_SUM_MIN`], since the
+    /// answer could then be wrong without showing it.
     fn derivatives(&self, u: f64, order: usize, side: Side) -> Result<Derivatives<N>, EvalError> {
         let mut out = [[0.0; N]; MAX_DERIVATIVE_ORDER + 1];
         if order == 0 {
@@ -258,6 +268,9 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
         }
 
         let w0 = wk[0];
+        if w0 < WEIGHT_SUM_MIN {
+            return Err(EvalError::Overflow);
+        }
         let mut c0 = [0.0; N];
         for c in 0..N {
             c0[c] = ak[0][c] / w0;
