@@ -5,6 +5,7 @@
 
 mod angle_bound;
 mod circle;
+mod coincidence;
 mod contract;
 mod curve2;
 mod cylinder;

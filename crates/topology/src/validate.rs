@@ -354,7 +354,7 @@ impl Body {
     fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         let (handles, points): (Vec<_>, Vec<_>) =
             self.vertices.iter().map(|(h, v)| (h, v.position)).unzip();
-        let coincident = |a: usize, b: usize| tolerance.is_zero((points[a] - points[b]).length());
+        let coincident = |a: usize, b: usize| points[a].coincides_with(points[b], tolerance);
         let mut neighbours = vec![Vec::new(); points.len()];
         for (a, b) in candidate_pairs(&points, tolerance.linear()) {
             if coincident(a, b) {
