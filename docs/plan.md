@@ -564,7 +564,7 @@ task that names it, not before phase 4 as a whole.
   is in this file. Where a draft and this file differ, this file holds.
 - **Order.** 23a is done, so B1 is next in `topology`: B1 to B4, then T1, T2 and S3
   run one after the other, because they change the same files. S0, S2, G3, G5 and
-  X2 can start at any time. S7 follows task 32.
+  X2 can start at any time, and P6-1 follows S0. S7 follows task 32.
 - **Left in the drafts for now:** rigid moves (G1, G2), tolerance in STEP files
   (T3), the winding of mixed loops and which side is out (S8, S9), several shells,
   more STEP formats, import repair, mass properties and queries. Phase 4 doesn't
@@ -775,6 +775,26 @@ The code has one `Tolerance` passed in by the caller, and
     might.
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
+
+- [ ] **P6-1. One change report for every operation.** _Decision._
+  - The type design.md describes ("One change report"), in `kernel`. The drafts call
+    it the account. Each entry for the result is one of:
+    - **kept:** the operand's entity, with the same ID;
+    - **moved:** the same, with new geometry;
+    - **piece:** the entity it is part of. The only piece left is still a piece;
+    - **merged:** every entity that went into it;
+    - **made:** a role, and what it was made from: entities, and entries of the
+      request by index.
+  - A checker that takes the operands, the result and a report: every entity has
+    one entry, every ID exists, and every operand entity has one fate.
+  - Joining the reports of two steps into one.
+  - **Decision:** one type, with the roles as each operation's own enum. Rejected:
+    a type for each operation, which the feature tree would have to know one by one.
+  - **Oracle:** reports written by hand for a box cut in two, and each broken in one
+    way.
+  - It keeps its phase 6 label, but comes before P4-21, the first operation to
+    return one. Adding it later would reopen every operation.
+  _Depends on: S0._
 
 - [ ] **S1. Invert a body.** _Decision._
   - Turn a solid inside out in one step: flip every face's sense and reverse
