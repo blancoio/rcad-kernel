@@ -55,7 +55,8 @@ stands is in [usage.md](usage.md).
 - [ ] Phase 4, construction operations: P4-1 is done: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is under way: a
-  curve or p-curve can be reversed on its own domain. No operation on bodies is
+  curve or p-curve can be reversed on its own domain, and two curves that
+  meet end to start can be joined into one. No operation on bodies is
   written yet
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started

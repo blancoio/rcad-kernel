@@ -30,7 +30,8 @@
 //! [`NurbsCurve::from_line_on_plane`] and [`NurbsCurve::from_circle_on_plane`]
 //! also give the p-curve on a plane, at the same parameter.
 //!
-//! `reversed` turns a curve round on its own domain.
+//! `reversed` turns a curve round on its own domain, and `join` makes one
+//! curve of two that meet end to start.
 //!
 //! Through the traits, every distinct interior knot is a break, with
 //! one-sided derivatives on either side of it, and derivatives are given to
@@ -66,6 +67,7 @@ mod curve2;
 mod deboor;
 mod error;
 mod insert;
+mod join;
 mod knots;
 mod restrict;
 mod reverse;

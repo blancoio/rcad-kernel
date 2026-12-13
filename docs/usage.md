@@ -348,6 +348,15 @@ assert!((flat.u - point.x).abs() < 1e-12 && (flat.v - point.y).abs() < 1e-12);
 copied; every other knot `k` becomes `(a + b) - k`, rounded. Two knots so close
 that rounding would swap or merge them give `NurbsError::KnotsCollide`.
 
+### Joining two curves
+
+`first.join(&next, tolerance)` makes one curve of two of the same degree whose
+ends meet: `next`'s start must be closer than `tolerance.linear()` to
+`first`'s end, or the call gives `NurbsError::JoinGap` with the distance. The
+result keeps `first`'s parameter and moves `next`'s to follow it; the join
+point is `first`'s, and `next`'s weights are scaled to meet it. A p-curve has
+no tolerance: `NurbsCurve2::join` needs the two points to be equal.
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,
