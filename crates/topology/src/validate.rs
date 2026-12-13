@@ -27,7 +27,10 @@ pub enum Entity {
 }
 
 /// A way in which a body can be malformed.
+///
+/// Non-exhaustive so that new checks are not a breaking change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Fault {
     /// It refers to an entity that does not exist.
     DanglingHandle,
