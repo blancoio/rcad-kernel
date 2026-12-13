@@ -31,6 +31,53 @@ jobs:
       - name: Test
         run: cargo test --all-features --workspace
 
+  # The `check` job above runs the full suite on Linux x86_64. These run it
+  # on the other platforms the kernel is meant for.
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --all-features --workspace
+
+  # 32-bit: catches code that assumes a 64-bit usize.
+  test-i686:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install 32-bit C toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo test --all-features --workspace --target i686-unknown-linux-gnu
+
+  # Targets that build but whose tests cannot run on a hosted runner.
+  build:
+    name: build (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm32-unknown-unknown, aarch64-unknown-linux-gnu, aarch64-apple-ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --workspace --lib --all-features --target ${{ matrix.target }}
+
   deny:
     runs-on: ubuntu-latest
     steps:
