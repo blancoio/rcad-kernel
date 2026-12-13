@@ -91,6 +91,56 @@ fn coincidence_is_checked_across_the_model_size_range() {
     }
 }
 
+// Coincidence is strict, so a gap of exactly the tolerance is not coincident,
+// and the adjacent floats either side of it are. At large offsets the
+// coordinates are rounded, so `offset + tolerance` does not give the gap
+// intended. Instead the boundary is found on the stored gap: the largest
+// coordinate whose gap (computed as the library computes it) is under the
+// tolerance, and the next one up, which is not. Both gaps of the chain are
+// searched this way, and every combination is checked against the stored gaps.
+#[test]
+fn coincidence_boundary_is_the_tolerance_itself() {
+    let t = Tolerance::default();
+    let linear = t.linear();
+    let near = |gap: f64| gap.abs() < linear;
+    // The coincident and the not coincident coordinate next to `base`.
+    let straddle = |base: f64| {
+        let mut below = base + linear;
+        while below - base >= linear {
+            below = below.next_down();
+        }
+        while below.next_up() - base < linear {
+            below = below.next_up();
+        }
+        (below, below.next_up())
+    };
+    for offset in [0.0, 1.0, 1e6] {
+        let (near_1, far_1) = straddle(offset);
+        assert!(near(near_1 - offset) && !near(far_1 - offset), "{offset}");
+        if offset == 0.0 {
+            assert_eq!((near_1, far_1), (linear.next_down(), linear));
+        }
+        for x1 in [near_1, far_1] {
+            let (near_2, far_2) = straddle(x1);
+            assert!(near(near_2 - x1) && !near(far_2 - x1), "{offset} {x1:e}");
+            for x2 in [near_2, far_2] {
+                let (x0, at) = (offset, |x: f64| Point3::new(x, offset, -offset));
+                let (gap_ab, gap_bc, gap_ac) = (x1 - x0, x2 - x1, x2 - x0);
+                // A and B are coincident, and B and C, but A and C are not: the
+                // fault is at B. Otherwise nothing is coincident with two others.
+                let chained = near(gap_ab) && near(gap_bc) && !near(gap_ac);
+                let (body, vertices) = scatter(&[at(x0), at(x1), at(x2)]);
+                let expected = if chained {
+                    not_transitive(vertices[1])
+                } else {
+                    Ok(())
+                };
+                assert_eq!(body.validate(t), expected, "{offset} {x1:e} {x2:e}");
+            }
+        }
+    }
+}
+
 // Against the definition, tried on every three vertices.
 #[test]
 fn random_points_agree_with_checking_every_triple() {
