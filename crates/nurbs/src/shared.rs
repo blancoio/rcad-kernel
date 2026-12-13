@@ -53,7 +53,7 @@ pub(crate) type Derivatives<const N: usize> = [[f64; N]; MAX_DERIVATIVE_ORDER + 
 /// worked out in `f64`: 2^-100. Knots reach 2^20, so a product of a scaled
 /// weight this small with 16 quotients by a span's length, and one of two
 /// such, stays far inside the range of an `f64`.
-const FAST_RATIO_MIN: f64 = f64::from_bits((1023 - 100) << 52);
+pub(crate) const FAST_RATIO_MIN: f64 = f64::from_bits((1023 - 100) << 52);
 
 /// Fails if there is not one finite point and one weight for each of the
 /// `expected` control points, or a weight is not a positive finite number.
