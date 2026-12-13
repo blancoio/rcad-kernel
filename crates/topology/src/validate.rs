@@ -57,6 +57,8 @@ pub enum Fault {
     /// The vertex is coincident with two others that are not coincident with
     /// each other.
     CoincidenceNotTransitive,
+    /// The vertex has a NaN or infinite coordinate.
+    NonFinitePosition,
 }
 
 impl fmt::Display for ValidationError {
@@ -72,6 +74,7 @@ impl fmt::Display for ValidationError {
             Fault::EulerPoincare => "does not satisfy the Euler-Poincaré formula",
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
+            Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -98,6 +101,7 @@ impl Body {
         self.check_euler_poincare()?;
         self.check_fans()?;
         self.check_shells_connected()?;
+        self.check_finite()?;
         self.check_coincidence(tolerance)
     }
 
@@ -328,6 +332,18 @@ impl Body {
             }
             let connected = !reached.is_empty() && reached.len() == shell.faces.len();
             require(connected, Fault::ShellNotConnected, entity)?;
+        }
+        Ok(())
+    }
+
+    fn check_finite(&self) -> Result<(), ValidationError> {
+        for (handle, vertex) in self.vertices.iter() {
+            let entity = Entity::Vertex(handle);
+            require(
+                vertex.position.is_finite(),
+                Fault::NonFinitePosition,
+                entity,
+            )?;
         }
         Ok(())
     }

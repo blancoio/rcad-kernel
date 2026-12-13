@@ -25,7 +25,8 @@ impl Point3 {
         Self { x, y, z }
     }
 
-    pub(crate) fn is_finite(self) -> bool {
+    /// Whether every coordinate is finite: neither NaN nor infinite.
+    pub fn is_finite(self) -> bool {
         self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
     }
 }

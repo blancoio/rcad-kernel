@@ -55,12 +55,16 @@ impl Body {
     /// MVFS: makes a shell of one face on `surface`, bounded by a single
     /// vertex at `position`. Returns the face's loop.
     ///
-    /// Fails if the body has no room for more entities.
+    /// Fails with [`TopologyError::NonFinitePosition`] if `position` is not
+    /// finite, or if the body has no room for more entities.
     pub fn make_vertex_face_shell(
         &mut self,
         position: Point3,
         surface: Arc<dyn Surface + Send + Sync>,
     ) -> Result<Handle<Loop>, TopologyError> {
+        if !position.is_finite() {
+            return Err(TopologyError::NonFinitePosition);
+        }
         let face = self.faces.next_handle()?;
         let vertex = self.vertices.insert(Vertex {
             position,
@@ -130,13 +134,17 @@ impl Body {
     ///
     /// Fails with [`TopologyError::LoopHasEdges`] if `corner` is the lone
     /// vertex of a loop that has edges, or if the body has no room for more
-    /// entities.
+    /// entities, or with [`TopologyError::NonFinitePosition`] if `position`
+    /// is not finite.
     pub fn make_edge_vertex(
         &mut self,
         corner: Corner,
         position: Point3,
         geometry: EdgeGeometry,
     ) -> Result<Handle<HalfEdge>, TopologyError> {
+        if !position.is_finite() {
+            return Err(TopologyError::NonFinitePosition);
+        }
         let start = self.place(corner)?;
         let end = self.vertices.insert(Vertex {
             position,

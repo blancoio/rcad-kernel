@@ -34,6 +34,8 @@ pub enum TopologyError {
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
+    /// A position has a NaN or infinite coordinate.
+    NonFinitePosition,
 }
 
 impl fmt::Display for TopologyError {
@@ -52,6 +54,7 @@ impl fmt::Display for TopologyError {
             Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
             Self::EdgeBetweenLoops => write!(f, "sides of the edge are in different loops"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
+            Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
         }
     }
 }
