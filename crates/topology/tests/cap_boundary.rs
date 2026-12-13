@@ -2,7 +2,7 @@
 //! Written before the code. It uses `remove_face` (part 1) to make boundaries.
 //!
 //! Counts are (V, E, F, L, S, B, Hl, Hf) as in `remove_face.rs`; every number
-//! is from spec section 4 (`counts.py`), not from the body. The properties:
+//! is worked out by hand, not read from the body. The properties:
 //! cap after remove gives back the original record up to the new face and loop
 //! IDs (face lists compared as sets), and remove after cap gives back the open
 //! body, identical but for `last_id`, which is two further on.
@@ -301,7 +301,7 @@ fn cylinder_faces(body: &Body) -> (Handle<Face>, Handle<Face>, Handle<Face>) {
 }
 
 /// The body of a test body, after checking that its starting counts are the
-/// facts the test body states (spec section 4: before removing anything).
+/// facts the test body states (before removing anything).
 /// `Facts` has no shells, free cycles or halfedge split; those are the hand
 /// numbers each test asserts next.
 fn checked(made: TestBody) -> Body {
@@ -339,7 +339,7 @@ struct Pillow {
     old: Handle<Face>,
 }
 
-/// Two square faces sharing four edges: 4 4 2 2 1 (oracle/counts.py pillow).
+/// Two square faces sharing four edges: 4 4 2 2 1.
 fn pillow() -> Pillow {
     let (mut body, outer) = seed();
     let ab = mev(&mut body, Corner::LoneVertex(outer), A, B);
@@ -467,10 +467,6 @@ fn ids_of(body: &Body, face: Handle<Face>) -> (StableId, StableId) {
         body.loops().id(outer).unwrap(),
     )
 }
-
-// ================================================================ part 1: remove_face
-
-// ================================================================ part 2: cap_boundary
 
 /// Removes `face`, caps its boundary with the geometry it had, sets the sense
 /// it had, and checks the record is the one it started with, once the new
@@ -647,9 +643,14 @@ fn removing_and_capping_is_exact_at_every_size_and_placement() {
         tol(),
     )
     .unwrap();
+    // test_bodies refuses an edge that rounding puts under the tolerance (its
+    // crate docs). At world() the tolerance itself is the smallest size. Far
+    // away a corner is rounded to a step of one ulp of MAX_MM, so the smallest
+    // size kept at or above the tolerance there is one step more.
+    let step = MAX_MM.next_up() - MAX_MM;
     let cases = [
         (t, world()),
-        (t, far),
+        (t + step, far),
         (1.0, world()),
         (1.0, far),
         (MAX_MM, world()),
@@ -748,7 +749,7 @@ fn either_end_of_a_tube_can_be_capped_first() {
 }
 
 // Dynamic range at world(): the boundary corners' z is the size exactly (the
-// block runs from 0 to size, oracle/dynamic.py), before and after the cap, and
+// block runs from 0 to size), before and after the cap, and
 // the cap round trip leaves validate() Ok at every size and placement.
 #[test]
 fn the_corners_of_the_boundary_are_at_the_size_exactly() {

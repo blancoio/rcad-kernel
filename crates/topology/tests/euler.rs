@@ -1,12 +1,8 @@
 //! Behavioural tests for the Euler operators. Every operation is followed by
 //! `check`, which counts the Euler-Poincaré formula and walks every link.
 //!
-//! B3 part 2 changes this file (not compiled; flag it in the PR and log it in
-//! docs/test-changes.md): `check` counts free cycles, found by walking, and
-//! accepts free halfedges; the random chains gain `remove_face` (operator 6) and
-//! `cap_boundary` (operator 7) and expect `FreeHalfEdge` where a corner or
-//! halfedge is free; the teardown caps every free cycle first. Every other test
-//! is as on `gpullela/dev`.
+//! `check` also counts the cycles of free halfedges, found by walking them,
+//! and the random chains include `remove_face` and `cap_boundary`.
 
 use geometry::{
     Circle, Circle2, Curve, Curve2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2,
