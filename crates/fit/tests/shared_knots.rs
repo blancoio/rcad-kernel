@@ -622,3 +622,79 @@ fn the_ends_of_one_curve_can_call_for_knots_in_all() {
         FitError::TooManyEndConditions { count: 6, max: 5 }
     );
 }
+
+#[test]
+fn the_ends_of_several_curves_do_not_add_up() {
+    // Two identical curves, each with two derivatives at both ends: six end
+    // conditions apiece, so two interior knots. The need of one curve is the
+    // need of both, not the sum of them.
+    let t: Vec<f64> = (0..30).map(f64::from).collect();
+    let rows: Vec<[f64; 1]> = t.iter().map(|&x| [x]).collect();
+    let derivatives = [[1.0], [0.0]];
+    let set = RowSet {
+        parameters: &t,
+        rows: &rows,
+        start: EndCondition::Fixed {
+            position: [0.0],
+            derivatives: &derivatives,
+        },
+        end: EndCondition::Fixed {
+            position: [29.0],
+            derivatives: &derivatives,
+        },
+    };
+    let one = approximate_shared_control_points::<1>(3, &[set], limits(1.0, 20)).unwrap();
+    let two = approximate_shared_control_points::<1>(3, &[set, set], limits(1.0, 20)).unwrap();
+    assert_eq!(one.knots.as_slice().len(), 10);
+    assert_eq!(two.knots.as_slice(), one.knots.as_slice());
+}
+
+#[test]
+fn a_knot_may_be_halfway_at_a_parameter_of_a_later_curve() {
+    // The worst row is the second curve's first, which has an end for its
+    // parameter, so the knot goes to the data parameter nearest the middle of
+    // the domain. That is 0.5, a parameter of the second curve only; the
+    // first curve's are 0.3 and 0.7, further from it. The second curve is a
+    // V with its corner at 0.5, so with that knot it is met exactly.
+    let ta = [0.0, 0.05, 0.3, 0.7, 1.0];
+    let ra = [[0.0]; 5];
+    let tb = [0.0, 0.4, 0.45, 0.5, 0.55, 0.6, 1.0];
+    let rb = [[0.5], [0.1], [0.05], [0.0], [0.05], [0.1], [0.5]];
+    let free = EndCondition::Free;
+    let a = RowSet {
+        parameters: &ta,
+        rows: &ra,
+        start: free,
+        end: free,
+    };
+    let b = RowSet {
+        parameters: &tb,
+        rows: &rb,
+        start: free,
+        end: free,
+    };
+    let r = approximate_shared_control_points::<1>(1, &[a, b], limits(1e-9, 1)).unwrap();
+    assert_eq!(r.knots.as_slice(), &[0.0, 0.0, 0.5, 1.0, 1.0]);
+}
+
+#[test]
+fn an_overflow_after_a_knot_is_added_is_not_a_stop() {
+    // Without a knot the second curve is fitted, and misses by far more than
+    // the tolerance. The knot at 0.5 makes the four functions meet the four
+    // rows, two of them 1e-6 apart and 2e308 apart in value: the control
+    // points do not fit an f64. That is an error, not a stop short of the
+    // tolerance.
+    let t = [0.0, 0.5, 0.5 + 1e-6, 1.0];
+    let flat = [[0.0]; 4];
+    let big = [[0.0], [1e308], [-1e308], [0.0]];
+    let free = EndCondition::Free;
+    let set = |rows| RowSet {
+        parameters: &t,
+        rows,
+        start: free,
+        end: free,
+    };
+    let e = approximate_shared_control_points::<1>(2, &[set(&flat), set(&big)], limits(1.0, 10))
+        .unwrap_err();
+    assert_eq!(e, FitError::Overflow);
+}
