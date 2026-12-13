@@ -189,6 +189,37 @@ With the `serde` feature, records serialize with serde. JSON is meant for
 debugging and tests. Enable `serde_json`'s `float_roundtrip` feature, or
 coordinates can come back one bit off.
 
+A record keeps what each shape's constructor takes, and loading goes back
+through the constructor. Lines and frames normalize their directions there,
+so one that is not along an axis can come back with its last bit changed,
+and again on each reload. Compare such geometry within tolerance.
+
 Only the shapes listed above have records. A body that uses another `Curve`
 or `Surface` cannot be saved, and `record()` fails with
 `TopologyError::NoGeometryRecord`.
+
+## Examples
+
+Two runnable examples in
+[`crates/topology/examples/`](../crates/topology/examples) save and load
+bodies as JSON. Both need the `serde` feature.
+
+`make_bodies` builds a square sheet, a unit box and a cylinder with the Euler
+operators, and writes each as pretty JSON into a directory:
+
+```bash
+cargo run -p topology --features serde --example make_bodies -- out
+```
+
+`modify` loads a body, splits its first four-sided planar face along a
+diagonal with one MEF, validates, prints the counts before and after, and
+writes the result:
+
+```bash
+cargo run -p topology --features serde --example modify -- crates/topology/examples/data/square_sheet.json out/split.json
+```
+
+Their output is checked in under
+[`crates/topology/examples/data/`](../crates/topology/examples/data), and
+`crates/topology/tests/examples.rs` checks that the examples still write it
+byte for byte.
