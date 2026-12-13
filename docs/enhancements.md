@@ -1102,7 +1102,7 @@ inner profile of a sketch through an edit.
 **Cost.** Option 1 is a function beside the report. Option 2 changes
 design.md and every operation.
 
-**Source.** PR PRNUM.
+**Source.** PR 164.
 
 ### A change report is checked by IDs, not by geometry
 
@@ -1123,4 +1123,4 @@ complete report.
 **Cost.** Option 1 is part of testing each operation. Option 2 is a task of
 its own.
 
-**Source.** PR PRNUM.
+**Source.** PR 164.
