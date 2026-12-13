@@ -507,6 +507,37 @@ removal; nothing calls it after import or fitting yet.
 
 **Source.** PR #88 (task 25).
 
+### Degree elevation loses digits at a high degree
+
+**Limit.** `elevate_degree` splits into Bezier pieces, raises each and takes the
+added knots out again with `remove_knot`, so it inherits the removals' rounding.
+The change grows with the degree and the number of interior knots, not only
+with the degree. Measured in Rust with simple interior knots at random
+spacing, size 1: about 1.3e-4 at degree 8 with 10 knots, 1.1e9 at degree 12 with
+10 knots; with weights 0.2 to 5, 39 of 40 such curves at degree 12 and every
+one at degree 16 to 24 are refused with `ElevationFailed`. Two simple knots at
+degree 24 with weights 0.2 to 5 lost about 2% of the size in a float
+prototype. The returned `DegreeElevation::bound` covered the change in every
+measured run, so nothing is silently wrong. Up to degree 5 the change is a few
+ulps.
+
+**When it matters.** When P4-10 (compatible sections) raises curves to a common
+degree above about 8, or with many interior knots.
+
+**Options**
+
+1. **Do nothing; the caller reads the bound.** Today's behaviour.
+2. **Elevate as a mean of polar forms by knot insertion** (Prautzsch 1984,
+   Ramshaw 1989). Recommended if P4-10 needs higher degrees. Every step is a
+   convex blend. On the same curves it changed the shape by at most 2.4e-15 (11
+   ulps) at every degree to 24 and refused none. It needs a shared blend helper
+   in `insert.rs` and a new module (about 130 lines). The scaffold, with 31
+   tests and the measurements, is `spec.md` under `.claude/handoff/ahead/P4-4/`
+   (untracked). It changes the plan's route, so the plan's P4-4 entry needs the
+   owner's edit.
+
+**Source.** P4-4.
+
 ### Shape-check false positives near piece ends of rational splines
 
 **Limit.** The shared shape checks report a fault on about 10% of random

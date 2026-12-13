@@ -405,6 +405,33 @@ assert_eq!(bent.remove_knot(1.0, 1, 1.5)?.1.removed, 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Raising the degree
+
+`elevate_degree()` gives the same curve with the degree one higher, and a
+`DegreeElevation` with a bound on the change. Each distinct interior knot is
+there once more, so the continuity is kept, and the domain, the end points and
+the end weights are kept exactly. It fails with `InvalidDegree` if the new
+degree would be above `MAX_DEGREE`. The route splits the curve into Bezier
+pieces, raises each and takes the added knots out again, so at degree 12 and
+above with several knots the bound can be large: read it, and raise by one
+degree at a time, adding the bounds.
+
+```rust
+use geometry::{Curve2, Point2};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 2.0, 2.0])?;
+let polyline = NurbsCurve2::new(
+    knots,
+    vec![Point2::new(0.0, 0.0), Point2::new(1.0, 1.0), Point2::new(2.0, 0.0)],
+    vec![1.0; 3],
+)?;
+let (quadratic, elevation) = polyline.elevate_degree()?;
+assert_eq!(quadratic.knots().degree(), 2);
+assert!(elevation.bound < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## NURBS surfaces
 
 `NurbsSurface` is a rational tensor-product B-spline surface in model space,
