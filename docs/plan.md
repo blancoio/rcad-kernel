@@ -774,7 +774,7 @@ The code has one `Tolerance` passed in by the caller, and
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
 
-- [ ] **P6-1. One change report for every operation.** _Decision._
+- [x] **P6-1. One change report for every operation.** _Decision._
   - The type design.md describes ("One change report"), in `kernel`. The drafts call
     it the account. Each entry for the result is one of:
     - **kept:** the operand's entity, with the same ID;
