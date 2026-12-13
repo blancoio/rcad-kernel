@@ -968,3 +968,13 @@ Task S2, with PR #114.
 - The hole is blind. Rejected: loading a body of genus 1 from a record, since these bodies are built with Euler operators only.
   Revisit: when P4-20 adds the genus operator.
 - `topology` uses the crate in its tests, and the crate depends on `topology`. Cargo allows this cycle, as it does for `shape-checks`.
+
+## PR #117 — 2026-12-13
+
+Task 31, first half.
+- The core fits rows of `K` numbers, and the 2D and 3D functions wrap it. Rejected: a 4D point type or weights in `fit`, which would put rational meaning into a linear problem; and one solve with any number of right-hand sides, which needs a second solver interface.
+  Revisit: if a loft's profile shows the repeated work.
+- End conditions are met by elimination: they give the control points beside the ends, and only the others are solved for. Rejected: extra equations, which meet them only approximately; and multipliers, which lose the band.
+- A derivative is a vector with respect to the parameter. Rejected: a tangent direction and a curvature, which leave the speed to a guess.
+- A fixed end carries its own position. Rejected: taking the first data point, since an edge ends at its vertex and not at a noisy sample.
+- Data is taken relative to the fixed start, or to the first row if the start is free, so constant columns stay exact. Rejected: the data as given, which keeps them only to rounding; and always the first row, which can touch only fixed control points and then spoils the fit if it is very large.
