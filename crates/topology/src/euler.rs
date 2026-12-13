@@ -230,10 +230,10 @@ impl Body {
     ///
     /// Fails with [`TopologyError::CornersInDifferentLoops`],
     /// [`TopologyError::LoopHasEdges`] or [`TopologyError::FreeHalfEdge`] as
-    /// for [`make_edge_vertex`](Self::make_edge_vertex),
-    /// [`TopologyError::WrongPcurveCount`] if `face` does not have one p-curve
-    /// for each halfedge that moves, or if the body has no room for more
-    /// entities.
+    /// for [`make_edge_vertex`](Self::make_edge_vertex), the latter also if a
+    /// halfedge that would move is free, [`TopologyError::WrongPcurveCount`]
+    /// if `face` does not have one p-curve for each halfedge that moves, or if
+    /// the body has no room for more entities.
     pub fn make_edge_face(
         &mut self,
         from: Corner,
@@ -307,10 +307,10 @@ impl Body {
     /// With `None` they keep the ones they have, which is right only if both
     /// faces are on one surface.
     ///
-    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge
-    /// is free, [`TopologyError::EdgeInsideLoop`] if both are in one loop,
-    /// [`TopologyError::FaceHasOtherLoops`] if the face to be removed has
-    /// holes, or [`TopologyError::WrongPcurveCount`].
+    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge or
+    /// a halfedge that would move is free, [`TopologyError::EdgeInsideLoop`] if
+    /// both sides are in one loop, [`TopologyError::FaceHasOtherLoops`] if the
+    /// face to be removed has holes, or [`TopologyError::WrongPcurveCount`].
     pub fn kill_edge_face(
         &mut self,
         halfedge: Handle<HalfEdge>,
@@ -364,9 +364,10 @@ impl Body {
     /// Which part is really the hole depends on the geometry, so it is for
     /// the caller to choose `halfedge` or its twin.
     ///
-    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge
-    /// is free, [`TopologyError::EdgeBetweenLoops`] if they are in different
-    /// loops, or if the body has no room for another loop.
+    /// Fails with [`TopologyError::FreeHalfEdge`] if either side of the edge or
+    /// a halfedge that would move is free, [`TopologyError::EdgeBetweenLoops`]
+    /// if the sides are in different loops, or if the body has no room for
+    /// another loop.
     pub fn kill_edge_make_hole(
         &mut self,
         halfedge: Handle<HalfEdge>,
@@ -406,8 +407,9 @@ impl Body {
     /// Fails with [`TopologyError::NotAnotherHole`] if `hole` is not in an
     /// inner loop of the face, or is in the loop of `from`,
     /// [`TopologyError::LoopHasEdges`] or [`TopologyError::FreeHalfEdge`] as
-    /// for [`make_edge_vertex`](Self::make_edge_vertex), or if the body has no
-    /// room for more entities.
+    /// for [`make_edge_vertex`](Self::make_edge_vertex), the latter also if a
+    /// halfedge that would move is free, or if the body has no room for more
+    /// entities.
     pub fn make_edge_kill_hole(
         &mut self,
         from: Corner,
@@ -423,6 +425,7 @@ impl Body {
         let moved = match to.neighbours {
             Some((last, first)) => {
                 let mut moved = self.run(first, last)?;
+                self.halfedges.get(last)?.require_loop()?;
                 moved.push(last);
                 moved
             }
@@ -469,7 +472,8 @@ impl Body {
     }
 
     /// The halfedges from `first` up to but not including `end`, which must be
-    /// in the same loop.
+    /// in the same loop. Fails with [`TopologyError::FreeHalfEdge`] if one of
+    /// them is free, so that a caller can move them all once it has started.
     fn run(
         &self,
         first: Handle<HalfEdge>,
@@ -478,8 +482,10 @@ impl Body {
         let mut run = Vec::new();
         let mut at = first;
         while at != end {
+            let halfedge = self.halfedges.get(at)?;
+            halfedge.require_loop()?;
             run.push(at);
-            at = self.halfedges.get(at)?.next;
+            at = halfedge.next;
         }
         Ok(run)
     }
@@ -893,6 +899,96 @@ pub(crate) mod tests {
             let before = state(&fixture.body);
             assert_eq!(call(&mut fixture), Err(expected), "{name}");
             assert_eq!(state(&fixture.body), before, "{name}");
+        }
+    }
+
+    // The free halfedge is none of those the call names, only one that would
+    // move to another loop.
+    #[test]
+    fn operators_refuse_to_move_a_free_halfedge_and_change_nothing() {
+        /// Three edges in a row. Their loop is `ab bc cd dc cb ba`.
+        struct Chain {
+            body: Body,
+            outer: Handle<Loop>,
+            ab: Handle<HalfEdge>,
+            ba: Handle<HalfEdge>,
+            bc: Handle<HalfEdge>,
+            cb: Handle<HalfEdge>,
+            cd: Handle<HalfEdge>,
+            dc: Handle<HalfEdge>,
+        }
+        fn chain() -> Chain {
+            let mut body = Body::new(IdSource::new());
+            let outer = body.make_vertex_face_shell(START, plane()).unwrap();
+            let mut add = |corner| {
+                let out = body.make_edge_vertex(corner, END, segment()).unwrap();
+                (out, body.halfedges.get(out).unwrap().twin)
+            };
+            let (ab, ba) = add(Corner::LoneVertex(outer));
+            let (bc, cb) = add(Corner::Before(ba));
+            let (cd, dc) = add(Corner::Before(cb));
+            Chain {
+                body,
+                outer,
+                ab,
+                ba,
+                bc,
+                cb,
+                cd,
+                dc,
+            }
+        }
+        fn check(
+            name: &str,
+            mut body: Body,
+            free: Handle<HalfEdge>,
+            call: impl Fn(&mut Body) -> Result<(), TopologyError>,
+        ) {
+            body.halfedges.get_mut(free).unwrap().side = HalfEdgeSide::Free;
+            let before = state(&body);
+            assert_eq!(call(&mut body), Err(TopologyError::FreeHalfEdge), "{name}");
+            assert_eq!(state(&body), before, "{name}");
+        }
+        use Corner::{Before, LoneVertex};
+        // Which of the moved halfedges is free: the first, two inside, the last.
+        type Pick = fn(&Chain) -> Handle<HalfEdge>;
+        let picks: [(&str, Pick); 4] = [
+            ("bc", |c| c.bc),
+            ("cd", |c| c.cd),
+            ("dc", |c| c.dc),
+            ("cb", |c| c.cb),
+        ];
+        for (name, pick) in picks {
+            let c = chain();
+            let (free, ab) = (pick(&c), c.ab);
+            check(&format!("KEMH {name}"), c.body, free, |body| {
+                body.kill_edge_make_hole(ab).map(|_| ())
+            });
+
+            let c = chain();
+            let (free, ab, ba) = (pick(&c), c.ab, c.ba);
+            check(&format!("MEF {name}"), c.body, free, |body| {
+                let made = body.make_edge_face(Before(ba), Before(ab), segment(), None);
+                made.map(|_| ())
+            });
+
+            let mut c = chain();
+            let made = c
+                .body
+                .make_edge_face(Before(c.ba), Before(c.ab), segment(), None);
+            let (free, out) = (pick(&c), made.unwrap());
+            check(&format!("KEF {name}"), c.body, free, |body| {
+                body.kill_edge_face(out, None)
+            });
+
+            // The hole's loop is `bc cd dc cb`, so `cb` is before the corner.
+            let mut c = chain();
+            c.body.kill_edge_make_hole(c.ab).unwrap();
+            let (free, outer, bc) = (pick(&c), c.outer, c.bc);
+            check(&format!("MEKH {name}"), c.body, free, |body| {
+                let made = body.make_edge_kill_hole(LoneVertex(outer), Before(bc), segment());
+                made.map(|_| ())
+            });
         }
     }
 
