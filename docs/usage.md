@@ -1107,6 +1107,13 @@ without the winding check. `Body::from_record` uses it too, so that a record
 saved before faces had a sense still loads. Call `validate` on a loaded body
 that should be finished.
 
+Both accept free halfedges that keep these rules: a free halfedge is in a
+closed cycle of free halfedges (`Fault::BoundaryNotClosed`), its twin is on a
+face (`Fault::WireEdge`), and at most one free halfedge starts at a vertex
+(`Fault::PinchedBoundary`). Each cycle counts as one more face in the
+Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G) = 0`, in the shell
+of the face beside it. Nothing checks where a free halfedge lies.
+
 ## Saving and loading
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each

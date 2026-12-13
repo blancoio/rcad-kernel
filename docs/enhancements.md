@@ -51,12 +51,40 @@ format.
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
-B1 is done: a halfedge's type can hold no face, but nothing can make one yet.
-The rest is not done.
+B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
+a free halfedge, and `validate_structure()` checks the rules for one. No
+operator makes one yet (B3), and "a solid with a free edge is a fault" waits
+for B4. The rest is not done.
+
+**Status of STEP export (B2).** Until B6, `export_body` writes an open body
+loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
+unless all its faces lie on one plane or cylinder. Options: 1. leave it,
+documented on `export_body`, until B6 goes by free edges (recommended; no
+breaking change); 2. refuse an open body now with a new `ExportError` variant,
+which is breaking, since the enum is exhaustive. Source: B2.
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
 can build today. It would write an open mesh as a closed solid.
+
+### Which shell a boundary cycle is counted in
+
+**Limit.** The Euler-Poincaré check counts each free halfedge in the shell of
+its twin's face, and each cycle of free halfedges in the shell of its first
+halfedge in storage order. A cycle whose halfedges lie beside faces of two
+shells is refused as `Fault::EulerPoincare` on a shell, not with a fault that
+names the cycle. The body is invalid either way, so only the message is vague.
+
+**When it matters.** When reading why a hand-built or imported open body was
+refused.
+
+**Options**
+
+1. **Leave it.** Recommended while no operator makes free halfedges.
+2. **A fault for a cycle that crosses shells**, checked before the count. It
+   costs one more pass over the free halfedges.
+
+**Source.** B2 review.
 
 ### `kill_edge_vertex` on the face side of an open edge has no name of its own
 
