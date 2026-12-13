@@ -592,8 +592,8 @@ fn a_line_near_max_moves_when_only_a_partial_sum_passes_max() {
     let moved_line = moved(&original, &t);
     let got = coords(as_line(&moved_line).origin());
     let bound = (32.0 * EPS * 3.0) * m;
-    for k in 0..3 {
-        assert!((got[k] - m).abs() <= bound, "origin[{k}] = {:e}", got[k]);
+    for (k, g) in got.iter().enumerate() {
+        assert!((g - m).abs() <= bound, "origin[{k}] = {g:e}");
     }
     // A translation of `m` on top cannot fit.
     let far = RigidTransform::new(frame([m; 3], [2.0, 2.0, -1.0], [-1.0, 2.0, 2.0]));
