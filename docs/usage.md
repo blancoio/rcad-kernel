@@ -1108,7 +1108,7 @@ usual case. The result is a `Loft`:
   neighbouring surfaces share their boundary bit for bit and have the same
   `v` knots. The first is exactly 0.0, the last exactly 1.0;
 - `sections`: `[section][segment]`, the curves the loft passes through, as
-  `make_compatible` returned them.
+  `make_compatible` returned them, with joints and seams made exact (below).
 
 Each segment's curves are made compatible with `make_compatible` (once per
 segment), so the caller gives raw curves. The surface meets every section
@@ -1129,8 +1129,14 @@ check below, is the largest distance between corresponding control points of
 their compatible curves, over every segment. So the sections' `v` depend on how
 far they move, not on the weights.
 
-The segments of a section are used as given: the loft does not check that
-each one starts where the one before it ends.
+A section of several segments must be joined: segment `s + 1` must start less
+than the linear tolerance from where segment `s` ends (`gap >= linear` is
+`SectionNotJoined`), and its first control point is then set to segment `s`'s
+last, bit for bit. With two or more segments a section is closed if its last
+segment ends less than the linear tolerance from where the first starts (the
+last point is then set to the first one's start), and open otherwise; open and
+closed sections together are `MixedClosure`, naming the lowest of each. A
+single-segment section is open or closed as `make_compatible` judges.
 
 `loft` fails with, in this order:
 
@@ -1140,14 +1146,16 @@ each one starts where the one before it ends.
 4. `InvalidDegree`;
 5. the errors of `make_compatible`, segment by segment (they name the section,
    not the segment);
-6. `SectionsTooClose`, for the first pair of neighbouring sections whose
+6. `SectionNotJoined`, section by section and joint by joint;
+7. `MixedClosure`, from the seams;
+8. `SectionsTooClose`, for the first pair of neighbouring sections whose
    distance is below the linear tolerance (a distance equal to it is accepted);
-7. `Fit`, from the parameters and the knots, then segment by segment from the
+9. `Fit`, from the parameters and the knots, then segment by segment from the
    interpolation (the error does not name the segment or column);
-8. `NonPositiveWeight`, naming the segment and the control point `i * n_v + j`
-   of the first weight that is not above zero (or not finite), found before any
-   coordinate is divided by it;
-9. `Nurbs`, if the surface is refused.
+10. `NonPositiveWeight`, naming the segment and the control point `i * n_v + j`
+    of the first weight that is not above zero (or not finite), found before any
+    coordinate is divided by it;
+11. `Nurbs`, if the surface is refused.
 
 ```rust
 use construct::{LoftOptions, loft};

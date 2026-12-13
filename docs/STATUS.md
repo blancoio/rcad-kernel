@@ -58,7 +58,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 8 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -79,7 +79,15 @@ stands is in [usage.md](usage.md).
   with first and last weights of exactly 1, and a ruled surface built between
   two of them. Knots closer than 2^-44 of the domain count as one. Curves whose
   end weights differ, an open curve with a closed one, and an interior knot
-  that close to an end are refused. A ruled surface is always a spline
+  that close to an end are refused. A ruled surface is always a spline.
+  P4-13 is done: `loft` fits a surface through a row of sections, one
+  spline surface per segment, meeting every section within rounding and
+  copying the first and last as the end rows. The sections are made compatible
+  first, and each column is interpolated in weighted coordinates, so circles of
+  different weights are met as circles. Parameters and knots across the
+  sections are the same for every segment, so neighbouring surfaces share their
+  boundary bit for bit. The joints between a section's segments are checked and
+  made exact. `fit` gains `Parameterization::parameters_from_distances`.
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -88,7 +96,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1873 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2058 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -100,6 +108,14 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `loft`, `Loft` and `LoftOptions` are new, and `construct` now
+  depends on `fit`. Breaking for a `match` that lists every variant:
+  `ConstructError` gains `TooFewSections`, `NoSegments`,
+  `SegmentCountMismatch`, `InvalidDegree`, `SectionsTooClose`,
+  `NonPositiveWeight`, `SectionNotJoined` and `Fit`.
+- `fit`: `Parameterization::parameters_from_distances` is new. Breaking for a
+  `match` that lists every variant: `FitError` gains `InvalidDistance`.
+  `parameters` and `parameters_2d` give the same results as before.
 - `construct`: `make_compatible`, `CompatibleCurve`, `DomainMap`, `KNOT_MERGE`,
   `ruled` and `RuledSurface` are new. Breaking for a `match` that lists every
   variant: `ConstructError` gains `NoCurves`, `UnequalEndWeights`,
