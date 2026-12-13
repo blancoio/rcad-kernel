@@ -121,7 +121,9 @@ a crate for anything small.
 - Every crate keeps `publish.workspace = true`, and the root Cargo.toml keeps
   `publish = false`. A new crate gets the same line.
 - When to publish, and what the published crates are called, are mine to
-  decide. Don't propose names or prepare a release unless I ask.
+  decide. Don't propose published names or prepare a release unless I ask.
+- Names inside the repo are separate. Use the name the docs give. If they give
+  none for something like a new crate, suggest one and ask me first.
 
 ## Prior art
 
