@@ -1366,7 +1366,6 @@ Task P6-1, first half.
 - `Inventory::of` skips an entity whose ID lookup fails. That cannot happen for a live entity of a body, and a test with removed entities and reused slots shows the inventory follows the live ones. Rejected: returning a `Result`, for a fault the public API cannot produce.
   Revisit: if `Entities` can ever hold a live entity without an ID; `Inventory::of` in `crates/kernel/src/check.rs` would return a `Result` (cheap now, a breaking change once callers exist).
 
-
 ## PR #166 — 2026-12-13
 
 Task G5, part 1, `Cone::new`. The cone records constructor inputs, so a record rebuilds it with the same checks.
