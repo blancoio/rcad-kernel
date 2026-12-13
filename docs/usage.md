@@ -410,12 +410,19 @@ refused with a `NurbsError`.
 straight line from its end back to its start, as a `geometry::SignedArea`:
 positive if the curve runs anticlockwise about its chord. It cuts the curve
 into Bézier pieces and adds the polygon through their joints to each piece's
-area, which for a polynomial piece (all weights equal) it works out in closed
-form in double-double arithmetic, so the bound on rounding is a few ulps of
-the area for a single piece. The bound covers the arithmetic on the stored
-points and knots, and the rounding of the cuts, not `evaluate`. It fails with
-`NurbsError::Overflow` if the area is too large for an `f64`. For now a curve
-whose weights are not all equal fails with `NurbsError::WeightsTooFarApart`.
+area. A polynomial piece (all weights equal) is worked out in closed form in
+double-double arithmetic, so the bound on rounding is a few ulps of the area
+for a single piece. A rational piece is integrated by Gauss-Legendre rules on
+intervals that are halved until the remainder, bounded from the derivatives of
+the integrand, is small. Where the weights are far apart the integrand has a
+narrow spike, the halving is cut short, and the bound stays large: such a
+curve is not decided, though its value and bound are still right. Weights
+`1` and `2^8` apart are decided; weights `2^30` apart are not. The bound
+covers the arithmetic on the stored points, knots and weights, and the
+rounding of the cuts, not `evaluate`. It fails with `NurbsError::Overflow` if
+the area or its bound is too large for an `f64`, and with
+`NurbsError::WeightsTooFarApart` if the smallest weight is below `2^-500` of
+the largest.
 
 ```rust
 use geometry::{Point2, Winding};

@@ -693,6 +693,36 @@ first. It stays banded.
 
 ## NURBS
 
+### A rational spline with weights far apart is not decided
+
+**Limit.** `NurbsCurve2::chord_area` integrates a rational piece, and its
+bound has a part from rounding that grows with the square of the ratio of the
+weights, `w_max / w_min`, since the integrand's size and the number of cuts it
+needs grow with it. A piece whose weights differ by more than about `2^20` is
+returned with a bound too large to decide it, and one whose weights differ by
+more than `2^500` fails with `WeightsTooFarApart`. A spline fitted to a nearly
+straight arc, or a conic of a large weight, is such a piece.
+
+**When it matters.** A loop with a rational p-curve of such weights gets
+`LoopTooThin` though its area is not small. Weights up to `2^8` apart are
+decided, and an arc of 3.1 radians, whose weights are 50 to 1 apart, is.
+
+**Options**
+
+1. **Integrate in the variable that spreads the spike**, a reparametrisation
+   by the weight, such as `t = s / (s + (1 - s) w)` for a conic. Recommended
+   if such pieces appear: the integrand becomes smooth. A piece-by-piece
+   change in `crates/nurbs/src/rational_area.rs`.
+2. **Split the piece** where the weight changes fastest before the rule, which
+   the halving already does, with a deeper cap. Cheap, but the cap is `2^-50`
+   because the ends of an interval must stay exact in an `f64`.
+3. **Leave it.** The refusal is safe.
+
+**Cost.** Option 1 is a substitution inside `Integrand::sample` and a change of
+the Cauchy discs, which are then in `s`.
+
+**Source.** PR #N (S8, part 4).
+
 ### The bound of a spline's chord area grows with its cuts
 
 **Limit.** `NurbsCurve2::chord_area` of a curve with several spans cuts it into
