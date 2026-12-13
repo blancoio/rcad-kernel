@@ -251,3 +251,55 @@ fn the_limit_is_inclusive() {
         );
     }
 }
+
+// The second copy cannot be made: it needs a negative weight. The first came
+// out, and is kept.
+#[test]
+fn copies_that_came_out_are_kept_when_a_later_one_cannot() {
+    let points: Vec<_> = (0..5).map(|i| [f64::from(i), 0.0, 0.0]).collect();
+    let original = curve(
+        2,
+        &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+        &points,
+        &[1.0, 0.1, 1.0, 0.1, 1.0],
+    );
+    let (new, r) = original.remove_knot(1.0, 2, INF).unwrap();
+    assert_eq!(r.removed, 1);
+    assert_bound(r.bound, 1.8);
+    assert_eq!((new, r), original.remove_knot(1.0, 1, INF).unwrap());
+}
+
+// Only points and weights within the degree of each other act together. Here
+// the last point is 100 away, five places from the second.
+#[test]
+fn points_further_apart_than_the_degree_do_not_count() {
+    let go = |reverse: bool| {
+        let mut points: Vec<_> = [0.0, 1.0, 2.0, 3.0, 4.0, 100.0]
+            .map(|x| [x, 0.0, 0.0])
+            .into();
+        let mut weights = [1.0, 1.0, 3.0, 1.0, 1.0, 1.0];
+        if reverse {
+            points.reverse();
+            weights.reverse();
+        }
+        let knots = [0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 3.0, 3.0, 3.0];
+        let knots: Vec<_> = if reverse {
+            knots.iter().rev().map(|k| 3.0 - k).collect()
+        } else {
+            knots.into()
+        };
+        let u = if reverse { 2.0 } else { 1.0 };
+        curve(2, &knots, &points, &weights)
+            .remove_knot(u, 1, INF)
+            .unwrap()
+            .1
+    };
+    for reverse in [false, true] {
+        let r = go(reverse);
+        assert_eq!(r.removed, 1);
+        assert!(
+            (4.0 / 3.0 - 1e-12..4.0 / 3.0 + 1e-10).contains(&r.bound),
+            "{r:?}"
+        );
+    }
+}

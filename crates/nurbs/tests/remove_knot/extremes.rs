@@ -146,3 +146,104 @@ fn a_limit_of_zero_removes_nothing_however_small_the_curve() {
         assert!(r.bound > 0.0);
     }
 }
+
+// The new control point is finite, but it is more than `f64::MAX` from the
+// point the removal takes as its origin. The shift must be added to the
+// origin before it is made an `f64`, and the mirror image must give the same.
+#[test]
+fn a_new_point_that_is_far_from_the_local_origin_is_still_made() {
+    let knots = [0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0];
+    let points = [[1.7e308, 0.0, 0.0], [0.35e308, 0.0, 0.0]]
+        .into_iter()
+        .chain([[-1e308, 0.0, 0.0]; 2])
+        .collect::<Vec<_>>();
+    let mut mirror = points.clone();
+    mirror.reverse();
+    for points in [points, mirror] {
+        let (new, r) = curve(2, &knots, &points, &[1.0; 4])
+            .remove_knot(1.0, 1, INF)
+            .unwrap();
+        assert_eq!(r.removed, 1, "{points:?}");
+        assert!(coords(&new).iter().flatten().all(|x| x.is_finite()));
+    }
+}
+
+#[test]
+fn an_inserted_knot_comes_out_again_near_the_top_of_the_range() {
+    let original = curve(
+        2,
+        &[0.0, 0.0, 0.0, 2.0, 2.0, 2.0],
+        &[[1.7e308, 0.0, 0.0], [-1e308, 0.0, 0.0], [-1e308, 0.0, 0.0]],
+        &[1.0; 3],
+    );
+    let (back, r) = original
+        .insert_knot(1.0, 1)
+        .unwrap()
+        .remove_knot(1.0, 1, INF)
+        .unwrap();
+    assert_eq!(r.removed, 1);
+    assert_eq!(back.knots(), original.knots());
+}
+
+// The first copy's bound is too large for an f64, so it is passed over. The
+// bound of both copies is not.
+#[test]
+fn a_copy_without_a_bound_does_not_stop_the_next() {
+    let points = [
+        [1.7e308, 0.0, 0.0],
+        [-1e308, 0.0, 0.0],
+        [1.2e308, 0.0, 0.0],
+        [-1e308, 0.0, 0.0],
+        [-1e308, 0.0, 0.0],
+    ];
+    let original = curve(
+        2,
+        &[0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 2.0],
+        &points,
+        &[1.0; 5],
+    );
+    let (_, r) = original.remove_knot(1.0, 2, INF).unwrap();
+    assert_eq!(r.removed, 2);
+    assert!((1.5e308..1.6e308).contains(&r.bound), "{}", r.bound);
+}
+
+// A weight too large for an f64 makes a new weight overflow: nothing comes
+// out, and there is no error.
+#[test]
+fn a_new_weight_that_overflows_is_not_made() {
+    let original = curve(
+        2,
+        &[0.0, 0.0, 0.0, 1.0, 2.0, 2.0, 2.0],
+        &[[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [3.0, 0.0, 0.0]],
+        &[1.0, 1.7e308, 1.7e308, 1.0],
+    );
+    let (same, r) = original.remove_knot(1.0, 1, INF).unwrap();
+    assert_eq!((same, r), (original, NONE));
+}
+
+#[test]
+fn a_bound_that_overflows_is_not_returned() {
+    let original = curve(
+        1,
+        &[0.0, 0.0, 1.0, 2.0, 2.0],
+        &[[0.0; 3], [f64::MAX, 0.0, 0.0], [0.0; 3]],
+        &[1.0; 3],
+    );
+    let (same, r) = original.remove_knot(1.0, 1, INF).unwrap();
+    assert_eq!((same, r), (original, NONE));
+}
+
+// The allowance for rounding grows with the size of the curve, however its
+// coordinates are signed.
+#[test]
+fn the_allowance_is_the_same_for_a_curve_and_its_mirror_image() {
+    let go = |sign: f64| {
+        let points = [-3000.0, -2000.0, -1000.0].map(|x| [sign * x, 0.0, 0.0]);
+        let original = curve(1, &[0.0, 0.0, 1.0, 2.0, 2.0], &points, &[1.0; 3]);
+        original.remove_knot(1.0, 1, INF).unwrap().1
+    };
+    let (below, above) = (go(1.0), go(-1.0));
+    assert_eq!(below, above);
+    assert_eq!(below.removed, 1);
+    assert!(below.bound >= f64::EPSILON * 3000.0, "{}", below.bound);
+}

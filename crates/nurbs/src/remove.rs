@@ -1,8 +1,8 @@
 //! Knot removal: the inverse of knot insertion, with a bound on the change.
 use crate::insert::Parts;
-use crate::shared::Coords;
+use crate::shared::{Coords, Core};
 use crate::wide::{Real, Wide};
-use crate::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
+use crate::{NurbsCurve, NurbsCurve2, NurbsError};
 use geometry::ParameterRange;
 
 /// What a knot removal did.
@@ -56,19 +56,8 @@ impl NurbsCurve {
         times: usize,
         max_error: f64,
     ) -> Result<(Self, KnotRemoval), NurbsError> {
-        let parts = Parts {
-            degree: self.degree(),
-            knots: self.knots().as_slice().to_vec(),
-            points: self.control_points().to_vec(),
-            weights: self.weights().to_vec(),
-        };
-        match remove(&parts, self.knots().domain(), u, times, max_error)? {
-            None => Ok((self.clone(), NONE)),
-            Some((p, info)) => {
-                let knots = KnotVector::new(p.degree, p.knots)?;
-                Ok((Self::new(knots, p.points, p.weights)?, info))
-            }
-        }
+        let (core, info) = self.core.remove_knot(u, times, max_error)?;
+        Ok((Self { core }, info))
     }
 }
 
@@ -81,19 +70,8 @@ impl NurbsCurve2 {
         times: usize,
         max_error: f64,
     ) -> Result<(Self, KnotRemoval), NurbsError> {
-        let parts = Parts {
-            degree: self.degree(),
-            knots: self.knots().as_slice().to_vec(),
-            points: self.control_points().to_vec(),
-            weights: self.weights().to_vec(),
-        };
-        match remove(&parts, self.knots().domain(), u, times, max_error)? {
-            None => Ok((self.clone(), NONE)),
-            Some((p, info)) => {
-                let knots = KnotVector::new(p.degree, p.knots)?;
-                Ok((Self::new(knots, p.points, p.weights)?, info))
-            }
-        }
+        let (core, info) = self.core.remove_knot(u, times, max_error)?;
+        Ok((Self { core }, info))
     }
 }
 
@@ -103,11 +81,28 @@ const NONE: KnotRemoval = KnotRemoval {
     bound: 0.0,
 };
 
-/// A copy is only taken for a better one if its `l` is this much larger.
+/// The equation left out is moved from the middle one only for an `l` this
+/// much larger, so that rounding does not decide a tie.
 const TIE_MARGIN: f64 = 1.0 + 1e-9;
 
 /// A point in homogeneous form: weighted coordinates and weight.
 type Homogeneous<const N: usize> = ([Wide; N], Wide);
+
+impl<P: Coords<N>, const N: usize> Core<P, N> {
+    /// [`NurbsCurve::remove_knot`] on the shared core.
+    pub(crate) fn remove_knot(
+        &self,
+        u: f64,
+        times: usize,
+        max_error: f64,
+    ) -> Result<(Self, KnotRemoval), NurbsError> {
+        let parts = Parts::of(self);
+        match remove(&parts, self.knots().domain(), u, times, max_error)? {
+            None => Ok((self.clone(), NONE)),
+            Some((parts, info)) => Ok((parts.build()?, info)),
+        }
+    }
+}
 
 /// The core of [`NurbsCurve::remove_knot`]. `None` if nothing comes out.
 pub(crate) fn remove<P: Coords<N>, const N: usize>(
@@ -187,7 +182,12 @@ fn remove_once<P: Coords<N>, const N: usize>(cur: &Parts<P>, u: f64) -> Option<P
         )
     };
 
-    // The equation to leave out is the one whose `l` is largest.
+    // The `i` equations are dependent: with `l[i + 1] = l[i] a[i] / b[i + 1]`
+    // (and alternating signs) the unknown points cancel from the sum of
+    // `l[i]` times equation `i`. So leaving out equation `m` misses by a
+    // constant over `l[m]`, and an error in equation `i` reaches the miss
+    // times `l[i] / l[m]`. The largest `l` misses least and grows no error.
+    // This is derived from Boehm's rule, not taken from a text.
     let mut l = vec![Wide::of(1.0); last - first + 1];
     for i in first..last {
         l[i + 1 - first] = l[i - first].mul(shares(i).0).div(shares(i + 1).1);
@@ -221,7 +221,8 @@ fn remove_once<P: Coords<N>, const N: usize>(cur: &Parts<P>, u: f64) -> Option<P
         let w = if equal { Wide::of(1.0) } else { *v };
         let mut a = [0.0; N];
         for c in 0..N {
-            a[c] = origin[c] + x[c].div(w).to_f64();
+            // Added before the conversion: the shift alone can exceed an f64.
+            a[c] = Wide::of(origin[c]).add(x[c].div(w)).to_f64();
             if !a[c].is_finite() {
                 return None;
             }
@@ -251,6 +252,16 @@ fn solve<const N: usize>(
 
 /// A bound on the change from `input` to `cur`, which has `copies` fewer
 /// copies of `u`, or `None` if there is none.
+///
+/// The removed copies are put back into `cur`, giving points `Q` and weights
+/// `v` on the knots of `input`, whose are `P` and `w`. At a parameter, with
+/// `C` the old point, `D` the new one and `N[j]` the basis functions, the sum
+/// of `N[j] v[j] (Q[j] - D)` is 0, so `C - D` is the average, with positive
+/// weights `N[j] w[j]`, of `(P[j] - Q[j]) + (1 - v[j] / w[j]) (Q[j] - D)`.
+/// An average is at most the longest term. `D` lies in the hull of the `Q[k]`
+/// that act there, all within the degree of `j`, and a length is convex in
+/// `D`, so the longest term has `D = Q[k]` for one of them. The derivation is
+/// ours, from the rule of The NURBS Book, ch. 5.
 fn change_bound<P: Coords<N>, const N: usize>(
     input: &Parts<P>,
     cur: &Parts<P>,

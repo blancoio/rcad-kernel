@@ -42,7 +42,7 @@ impl Coords<2> for Point2 {
 /// `NurbsCurve` does.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NurbsCurve2 {
-    core: Core<Point2, 2>,
+    pub(crate) core: Core<Point2, 2>,
 }
 
 impl NurbsCurve2 {
