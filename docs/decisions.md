@@ -1438,3 +1438,7 @@ B2, records. Decision named by the plan: how the record holds a halfedge's side.
 - `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
 - `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
   Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
+
+## PR #175 — 2026-12-13
+
+P4-6, spline tests for `tangent_mismatch`. The spline sphere halves are exact rational quadratic patches, so the oracle is the closed-form sphere, not a fit; rejected fitted patches, whose own error would set the bound. Agreement with `find_surface_creases` uses a surface against itself across its creased knot line, so both measures see the same two one-sided normals.
