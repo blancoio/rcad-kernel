@@ -1325,3 +1325,8 @@ P4-5 part 3, cutting surfaces at creases.
 - A partial crease cuts its whole line. Rejected: cutting a part of a line, which leaves pieces that are not rectangles in the parameters.
 - Surface cuts return `out[i][j]`, strips in `u` each cut in `v`. Rejected: a flat list, which loses the neighbours' indices.
 - `split_at_u` and `split_at_v` insert the knot to full multiplicity and cut the net. Rejected: restricting twice, which would not share a row bit for bit.
+
+## PR #161 — 2026-12-13
+
+A reversed curve that refuses to reverse again (stress, ~3 in 10,000) is documented and pinned by a test, not fixed. Rejected for now: mirroring from the nearer end, which changes the formula recorded for P4-2 and can move other knots by an ulp, too late before a freeze.
+Revisit: when a loft or sweep needs to reverse a section back; change `image` in crates/nurbs/src/reverse.rs and the test that pins the refusal. Cheap to reverse: one function and one test.
