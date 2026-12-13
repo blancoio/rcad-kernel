@@ -1015,3 +1015,45 @@ exports, since p-curves are not written.
 **Plan.** Tasks S4 to S6 in plan.md, not done yet.
 
 **Source.** PR #126 and PR #129.
+
+## Operations
+
+### The change report names faces, edges and vertices only
+
+**Limit.** A report has no entries for loops, halfedges and shells, so a
+caller cannot ask what became of a loop.
+
+**When it matters.** When a feature needs to follow a loop, for example the
+inner profile of a sketch through an edit.
+
+**Options**
+
+1. **Work it out from the faces and edges** when asked. Recommended, since a
+   loop is a face and its edges in order.
+2. **Entries for loops**, which every operation would then have to write.
+
+**Cost.** Option 1 is a function beside the report. Option 2 changes
+design.md and every operation.
+
+**Source.** PR #NA.
+
+### A change report is checked by IDs, not by geometry
+
+**Limit.** `Report::check` proves that every entity is accounted for. It does
+not check that a piece lies on the entity it names, or that a kept entity is
+unchanged.
+
+**When it matters.** When an operation has a bug that writes a wrong but
+complete report.
+
+**Options**
+
+1. **A geometric check in each operation's own tests.** Recommended.
+2. **A checker that takes the bodies** and compares shapes. It needs a
+   tolerance, where the check is now exact, and the operands, which the
+   operation has consumed.
+
+**Cost.** Option 1 is part of testing each operation. Option 2 is a task of
+its own.
+
+**Source.** PR #NA.
