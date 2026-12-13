@@ -29,7 +29,10 @@ use construct::{
     loft_with_ends,
 };
 use ends_common::*;
-use geometry::{Curve2, GeometryError, Line2, Plane, Point2, Side, Vector2};
+use geometry::{
+    BoundingBox, Curve2, GeometryError, Line2, ParameterRange, Plane, Point2, Point3, Side, Surface,
+    SurfaceDerivatives, Vector2, Vector3,
+};
 use nurbs::NurbsCurve;
 use std::f64::consts::TAU;
 
@@ -514,4 +517,159 @@ fn one_section_is_too_few_sections_even_with_the_helpers_vectors() {
         Err(ConstructError::TooFewSections { count: 1 }) => {}
         other => panic!("{:?}", other.err()),
     }
+}
+
+// ---- a partial that is not finite ----
+
+/// The plane `z = 0`, except that one partial, `S_v` or `S_vv`, has a `z`
+/// component that is not finite while its `x` and `y` are.
+struct BadZ {
+    plane: Plane,
+    /// The partial `(0, j)` with the bad `z`.
+    j: usize,
+    z: f64,
+}
+
+impl BadZ {
+    fn spoil(&self, d: SurfaceDerivatives) -> Result<SurfaceDerivatives, GeometryError> {
+        let order = if d.get(2, 0).is_some() { 2 } else { 1 };
+        SurfaceDerivatives::from_fn(d.point(), order, |i, j| {
+            let v = d.get(i, j).unwrap_or(Vector3::new(0.0, 0.0, 0.0));
+            if (i, j) == (0, self.j) {
+                Vector3::new(v.x, v.y, self.z)
+            } else {
+                v
+            }
+        })
+    }
+}
+
+impl Surface for BadZ {
+    fn u_domain(&self) -> ParameterRange {
+        self.plane.u_domain()
+    }
+    fn v_domain(&self) -> ParameterRange {
+        self.plane.v_domain()
+    }
+    fn evaluate(&self, u: f64, v: f64) -> Result<Point3, GeometryError> {
+        self.plane.evaluate(u, v)
+    }
+    fn derivatives(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.spoil(self.plane.derivatives(u, v, order)?)
+    }
+    fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError> {
+        self.plane.normal(u, v)
+    }
+    fn derivatives_from(
+        &self,
+        u: f64,
+        v: f64,
+        order: usize,
+        u_side: Side,
+        v_side: Side,
+    ) -> Result<SurfaceDerivatives, GeometryError> {
+        self.spoil(self.plane.derivatives_from(u, v, order, u_side, v_side)?)
+    }
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.plane.bounding_box()
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+#[test]
+fn a_first_derivative_with_only_its_z_not_finite_is_overflow() {
+    let path = path();
+    for end in ENDS {
+        for z in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            for curvature in [false, true] {
+                let neighbour = BadZ {
+                    plane: plane(),
+                    j: 1,
+                    z,
+                };
+                let got = end_derivatives_from_surface(
+                    end,
+                    &[raised_line(0.0, 0.0)],
+                    &neighbour,
+                    &[&path],
+                    up(),
+                    curvature,
+                    tolerance(),
+                );
+                assert!(
+                    matches!(got, Err(ConstructError::Geometry(GeometryError::Overflow))),
+                    "{end:?} z = {z} curvature {curvature}: {got:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_second_derivative_with_only_its_z_not_finite_is_overflow() {
+    let path = path();
+    for end in ENDS {
+        for z in [f64::INFINITY, f64::NAN] {
+            let neighbour = BadZ {
+                plane: plane(),
+                j: 2,
+                z,
+            };
+            let section = [raised_line(0.0, 0.0)];
+            let got = end_derivatives_from_surface(
+                end,
+                &section,
+                &neighbour,
+                &[&path],
+                up(),
+                true,
+                tolerance(),
+            );
+            assert!(
+                matches!(got, Err(ConstructError::Geometry(GeometryError::Overflow))),
+                "{end:?} z = {z}: {got:?}"
+            );
+            // Without curvature the second partial is not asked for.
+            let got = end_derivatives_from_surface(
+                end,
+                &section,
+                &neighbour,
+                &[&path],
+                up(),
+                false,
+                tolerance(),
+            );
+            assert!(got.is_ok(), "{end:?} z = {z}: {got:?}");
+        }
+    }
+}
+
+// ---- Display ----
+
+#[test]
+fn the_new_errors_read_as_one_sentence() {
+    assert_eq!(
+        ConstructError::PathCountMismatch {
+            expected: 2,
+            found: 3
+        }
+        .to_string(),
+        "3 paths were given for a section of 2 segments"
+    );
+    assert_eq!(
+        ConstructError::SectionOffSurface {
+            segment: 1,
+            parameter: 0.5,
+            gap: 0.25
+        }
+        .to_string(),
+        "segment 1 of the section is 0.25 from the neighbouring surface at parameter 0.5"
+    );
 }
