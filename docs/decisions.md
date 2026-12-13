@@ -1244,3 +1244,12 @@ P4-2, moving the start.
 - A start at an end of the domain returns a copy. Rejected: an error, which would fail a loop over a ring's vertices at the one that is already the start.
 - The old start stays a knot of multiplicity `degree`. Rejected: removing it where the curve is smooth, which needs P4-3 and its own tolerance.
 - End tangents are differences of control points. Rejected: derivatives, which can overflow or round where the direction is fine.
+
+## PR #148 — 2026-12-13
+
+How the bound of a knot removal is computed, and how weighted error becomes a distance (P4-3).
+- Chosen: put the removed copies back into the new curve with `insert` and compare control points and weights with the input's, taking the longest of `(P_j - Q_j) + (1 - v_j / w_j)(Q_j - Q_k)` for `j`, `k` within the degree, plus an allowance for rounding. It bounds the whole change, and for weights each point's error is taken relative to its own weight, so it is a distance and does not depend on where the curve is. Rejected: the book's test at the middle of the two sweeps, summed over the copies (4 where the change is bounded by 2.5 in the by-hand case); the largest error of weighted points over the smallest weight, `(dA + R dw) / w_min` (grows with the distance from the origin: 6 where this gives 2/3 and the curve moves 0.27); the book's tolerance on 4D points scaled by the smallest weight and the largest point (recalled, not opened; gives no distance back).
+- Chosen: the most copies that stay within the limit, and a copy that cannot be made, or has no finite bound, is a count, not an error. Rejected: stopping at the first copy over the limit (two copies can be nearer than one); an error, which would lose the copies already out.
+- Chosen: leave out the equation with the largest `l`, so the miss is smallest and no error grows. Rejected: always the middle one, four times worse in the by-hand case and loses digits on uneven knots.
+- Chosen: the bound always includes a rounding allowance, so a limit of 0 removes nothing; a negative or NaN limit is `InvalidTolerance`, as in `fit`. Rejected: the bare formula, which the true change exceeds by an ulp; silently removing nothing.
+- The derivation of the bound is ours, from Boehm's insertion rule (The NURBS Book, ch. 5; Tiller 1992, neither opened). The new point is added to the local origin in wide arithmetic before it becomes an `f64`; converting the shift first refused finite points more than `f64::MAX` from the origin.
