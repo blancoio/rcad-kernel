@@ -17,6 +17,7 @@ mod line;
 mod overflow;
 mod plane;
 mod sphere;
+mod sphere_box;
 mod sphere_new;
 mod sphere_normal;
 
