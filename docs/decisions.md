@@ -1147,3 +1147,12 @@ Task 32, last part: shared knots.
 - The starting knots are enough for the set whose end conditions need the most. Rejected: the first set's need, which fails for a later set.
 - Faults inside one set carry no set index, except `DomainMismatch`. Rejected: a wrapper error with the index, which makes `FitError` larger and no longer `Copy`.
   Revisit: if loft callers cannot find the faulty set; fitting each set alone finds it.
+
+## PR #133 — 2026-12-13
+
+Task 29, first PR: normal curvatures at a point.
+- The result is three numbers about a direction: along, twist and across. Rejected: mean and Gaussian curvature, which can agree when two surfaces do not; and principal curvatures, whose directions are undefined on a sphere.
+- The formulas use unit partials. Rejected: the textbook `E, F, G` and `L, M, N`, which square lengths and overflow or underflow for partials an `f64` holds.
+- `new` refuses only what it cannot compute. The caller applies the undefined-normal rule first. Rejected: a tolerance argument, which would be a second place for that rule.
+- A second partial is dotted with the normal before it is divided by the lengths, so one near the smallest `f64` loses digits (partials of about 1e-140). Rejected: dividing first, which can overflow in the part that the dot product removes.
+  Revisit: not expected at model sizes.
