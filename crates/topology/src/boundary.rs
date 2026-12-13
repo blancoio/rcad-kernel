@@ -133,8 +133,9 @@ impl Body {
         Ok(face)
     }
 
-    /// Removes a set of faces, with the edges and vertices that nothing left
-    /// uses, and frees the halfedges that now have a face on one side only.
+    /// Removes a set of faces, with those of their edges and vertices that
+    /// nothing left uses, and frees the halfedges that now have a face on one
+    /// side only.
     /// Repeats and order do not matter, and an empty slice does nothing. A
     /// shell that falls apart becomes one shell for each part: the part with
     /// the shell's first remaining face keeps its handle and ID, the others
@@ -230,18 +231,23 @@ impl Body {
             relinks.push((handle, *next));
         }
 
-        let kept_alone: HashSet<_> = self
-            .loops
-            .iter()
-            .filter(|(_, bound)| !gone.contains(&bound.face))
-            .filter_map(|(_, bound)| match bound.boundary {
-                LoopBoundary::Vertex(vertex) => Some(vertex),
-                LoopBoundary::HalfEdges(_) => None,
-            })
-            .collect();
+        // A vertex goes if what is removed used it and nothing left starts
+        // there: the origin of a halfedge that goes, or the lone vertex of a
+        // loop that goes.
+        let mut touched = HashSet::new();
+        for &handle in &dying {
+            touched.insert(self.halfedges.get(handle)?.origin);
+        }
+        for (_, bound) in self.loops.iter() {
+            if let LoopBoundary::Vertex(vertex) = bound.boundary
+                && gone.contains(&bound.face)
+            {
+                touched.insert(vertex);
+            }
+        }
         let dead_vertices = (self.vertices.iter())
             .map(|(handle, _)| handle)
-            .filter(|v| !first_at.contains_key(v) && !kept_alone.contains(v))
+            .filter(|v| touched.contains(v) && !first_at.contains_key(v))
             .collect();
 
         // Faces that share a surviving edge are in one part.
