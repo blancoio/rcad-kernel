@@ -2698,3 +2698,18 @@ one `ConstructError` variant.
 
 **Source.** G6 part 1 (PR #246).
 
+
+## Area error is an estimate, and surface breaks inside a p-curve can be missed
+
+**What.** The error of `face_area` is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
+
+**When it matters.** A NURBS face whose p-curve crosses a knot line twice within one sixteenth of a piece, or an integrand with a sharp feature that two successive counts of points agree on by chance.
+
+**Options**
+1. **Keep the estimate and document it.** Recommended until a case shows it too low.
+2. **Add a derivative-based bound per piece,** as S8b does for rational pieces. Rigorous, but needs bounds on the derivatives of every surface.
+3. **Split p-curves at the knots the surface's own curves give,** in the surface's `v_breaks`, with exact crossings from the intersection phase.
+
+**Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
+
+**Source.** M1 part 1 (area), PR #249.
