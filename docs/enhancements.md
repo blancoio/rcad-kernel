@@ -2612,4 +2612,4 @@ above its section count minus one.
 
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
-**Source.** M1 part 1 (area), PR #N.
+**Source.** M1 part 1 (area), PR #249.
