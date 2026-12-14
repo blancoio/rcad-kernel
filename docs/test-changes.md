@@ -518,7 +518,7 @@ No assertion was removed or weakened.
 ## Tolerance on vertices and edges (T1) — 2026-12-13
 
 - **`crates/topology/tests/free_halfedges.rs`, `body_kind.rs` and
-  `body_kind_boundaries.rs`**: each `VertexRecord` and `EdgeRecord` literal
+  `body_kind_boundaries.rs`, `invert_free.rs`**: each `VertexRecord` and `EdgeRecord` literal
   gains `tolerance: None`, because the records have a new field. No assertion
   changed.
 
