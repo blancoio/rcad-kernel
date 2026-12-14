@@ -160,7 +160,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2347 tests pass with `cargo test --all-features --workspace` (counted with
+- 2415 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
   (2228 tests) plus the doctests (48).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
