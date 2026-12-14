@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue on gpullela/dev tests each queued PR (or batch) merged
+  # with the branch, once, as it will land. The changes job runs everything
+  # for it (its event is not pull_request).
+  merge_group:
 
 # A new push to a PR cancels that PR's run still in progress.
 concurrency:
