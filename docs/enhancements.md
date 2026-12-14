@@ -294,6 +294,29 @@ cap the vertices per grid cell in `from_record` and refuse the record.
 
 **Source.** Stress test of the topology freeze (coincidence speed fix).
 
+### The coincidence grid is as wide as the loosest vertex
+
+**Limit.** `check_coincidence` finds the neighbours of a vertex in a grid of
+cells twice as wide as the largest tolerance of any vertex in the body. One
+vertex stored at the growth limit, 10 times the session's, makes the cells 10
+times as wide on each axis, so a query near a tight vertex visits up to about
+1000 times as many candidates as with one tolerance. Each candidate costs one
+exact comparison. The answers do not change; only the time.
+
+**When it matters.** A body with one loose vertex among very many tight ones
+packed within a few tolerances of each other. Imported bodies, with the import
+tolerance on every vertex, have equal values and do not pay for it. A test
+with one loose vertex among 2000 tight ones runs in well under a second.
+
+**Options**
+
+1. **One grid for each distinct tolerance value**, queried for each. Recommended
+   when it is needed: each grid is as wide as its own tolerance, and the
+   queries from a vertex are as wide as the larger of the two.
+2. **Leave it.** The growth limit bounds the factor, and a loose vertex is rare.
+
+**Source.** T2 (part 2).
+
 ### No test body has a hole right through it
 
 **Limit.** `test-bodies` builds a block with a blind hole, not a through hole.

@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 9 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -67,11 +67,15 @@ stands is in [usage.md](usage.md).
   `validate_structure()` does not read the kind. Until B6, an open body is
   exported to STEP as a closed solid. T1 lets a vertex or an edge store a
   linear tolerance of its own, saved in the record;
-  `Tolerance::with_linear_at_least` combines it with the session's. T2 part 1
-  limits it to `Tolerance::GROWTH_LIMIT` (10) times the session's linear
-  tolerance, `max_entity_linear()`: `validate()`, `validate_structure()` and
-  `from_record` refuse a larger value with `Fault::ToleranceTooLoose`, naming the
-  vertex or edge. Comparing at the stored values is part 2. The arc box code of
+  `Tolerance::with_linear_at_least` combines it with the session's. T2 limits
+  it to `Tolerance::GROWTH_LIMIT` (10) times the session's linear tolerance,
+  `max_entity_linear()`: `validate()`, `validate_structure()` and `from_record`
+  refuse a larger value with `Fault::ToleranceTooLoose`, naming the vertex or
+  edge. T2 also compares two vertices at the larger of their effective
+  tolerances, the session's widened to the stored value, so the transitivity
+  check names the loosest bad vertex first; an edge's value does not change
+  vertex coincidence, and nothing compares a vertex with an edge's curve yet
+  (S3a). The arc box code of
   `Circle` is now shared with `Ellipse`, a curve with a frame, two radii and the
   ellipse's own angle as its parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
@@ -104,11 +108,13 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2177 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2207 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
   hours; a cluster of distinct ones is quadratic. Same answers, same vertex.
+  With mixed tolerances, 4000 vertices at one point with two tolerances take
+  under a second too (see `crates/topology/tests/mixed_coincidence.rs`).
 
 ## In progress
 
@@ -134,7 +140,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   variant of the non-exhaustive `Fault`, reported for vertices in storage order,
   then edges. Breaking in effect: `validate_structure` (so `validate` and
   `from_record`) now refuses a stored tolerance above the limit, which the
-  setters still accept. Nothing else changed.
+  setters still accept. Two vertices now coincide at the larger of their two
+  effective tolerances, where it was the session's for both: with no stored
+  value, or one at or below the session's, nothing changes.
+  `Fault::CoincidenceNotTransitive` names the loosest bad vertex first, then
+  storage order. Nothing else changed.
 - `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear
   value to a given one if that is larger, keeps the angular value, and refuses
   a value that is not positive and finite with

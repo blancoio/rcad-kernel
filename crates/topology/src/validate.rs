@@ -70,7 +70,8 @@ pub enum Fault {
     /// A shell is empty, is in several parts, or shares an edge with another.
     ShellNotConnected,
     /// The vertex is coincident with two others that are not coincident with
-    /// each other.
+    /// each other, each pair compared at the larger of its two tolerances (a
+    /// vertex's own is the session's, or its stored value if that is larger).
     CoincidenceNotTransitive,
     /// The vertex has a NaN or infinite coordinate.
     NonFinitePosition,
@@ -159,8 +160,8 @@ impl Body {
 
     /// Checks every link between entities, the Euler-Poincaré formula for each
     /// shell, that the tolerance stored on each vertex and edge is within the
-    /// growth limit, and that coincidence of vertices within `tolerance` is
-    /// transitive. Reports the first fault found.
+    /// growth limit, and that coincidence of vertices is transitive. Reports
+    /// the first fault found.
     ///
     /// A stored tolerance above [`Tolerance::max_entity_linear`] of `tolerance`
     /// fails with [`Fault::ToleranceTooLoose`], at that vertex or edge. Every
@@ -170,6 +171,14 @@ impl Body {
     /// the stored values. A value at the limit passes. The setters keep no
     /// upper limit, because a body does not know the session's tolerance, so
     /// loosening an entity can make a valid body invalid: validate again.
+    ///
+    /// Two vertices coincide when they are strictly closer than the larger of
+    /// their effective tolerances: the session's `tolerance`, widened to the
+    /// stored value of the vertex if that is larger. An edge's stored value
+    /// does not change this. If a vertex coincides with two others that do not
+    /// coincide with each other, the fault is [`Fault::CoincidenceNotTransitive`]
+    /// at the first such vertex, loosest first and, among equal tolerances, in
+    /// storage order. With one tolerance throughout, that is storage order.
     ///
     /// A free halfedge (see [`HalfEdge`]) must be in a closed cycle of free
     /// halfedges, its twin must be on a face, and at most one free halfedge
@@ -195,8 +204,8 @@ impl Body {
         self.check_fans()?;
         self.check_shells_connected()?;
         self.check_finite()?;
-        self.check_tolerances(tolerance)?;
-        self.check_coincidence(tolerance)
+        let effective = self.check_tolerances(tolerance)?;
+        self.check_coincidence(&effective)
     }
 
     fn check_handles(&self) -> Result<(), ValidationError> {
@@ -507,52 +516,105 @@ impl Body {
     /// `tolerance`: every vertex in storage order, then every edge. A value
     /// that is not positive and finite is refused too, though neither the
     /// setters nor a record can make one.
-    fn check_tolerances(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+    ///
+    /// Gives each vertex's effective tolerance, in storage order: the session's
+    /// widened to the vertex's stored value by
+    /// [`Tolerance::with_linear_at_least`], which is the session's itself, bit
+    /// for bit, when there is none or it is not larger.
+    fn check_tolerances(&self, tolerance: Tolerance) -> Result<Vec<Tolerance>, ValidationError> {
         let limit = tolerance.max_entity_linear();
         let within = |stored: Option<f64>| match stored {
             None => true,
             Some(x) => x > 0.0 && x.is_finite() && x <= limit,
         };
+        let mut effective = Vec::new();
         for (handle, vertex) in self.vertices.iter() {
             let entity = Entity::Vertex(handle);
             require(within(vertex.tolerance), Fault::ToleranceTooLoose, entity)?;
+            effective.push(match vertex.tolerance {
+                None => tolerance,
+                Some(x) => tolerance
+                    .with_linear_at_least(x)
+                    .map_err(|_| ValidationError {
+                        fault: Fault::ToleranceTooLoose,
+                        entity,
+                    })?,
+            });
         }
         for (handle, edge) in self.edges.iter() {
             let entity = Entity::Edge(handle);
             require(within(edge.tolerance), Fault::ToleranceTooLoose, entity)?;
         }
-        Ok(())
+        Ok(effective)
     }
 
     /// That every vertex's coincident neighbours are coincident with each
-    /// other; the first vertex in storage order where they are not is the
-    /// fault.
+    /// other. `effective` is each vertex's tolerance, in storage order (see
+    /// `check_tolerances`). A pair is coincident at the larger of its two (see
+    /// [`at_larger`]), strictly. The fault is at the first vertex where they
+    /// are not, taking vertices loosest first, ties in storage order; with one
+    /// tolerance that is storage order.
     ///
-    /// Vertices at the same position have the same neighbours, so only the
-    /// first at each position is checked. Call a position *simplicial* when its
-    /// coincident neighbours are all coincident with each other. Once `s` is
-    /// found simplicial, a neighbour `c` of `s` is simplicial exactly when it
-    /// has as many neighbours as `s`: `c` is coincident with all of `s`'s
+    /// Vertices at the same position with the same tolerance have the same
+    /// neighbours, so only the first of each is checked. Vertices at one
+    /// position with different tolerances are coincident with each other, and
+    /// are kept apart. Call an entry *simplicial* when its coincident
+    /// neighbours are all coincident with each other. Once `s` is found
+    /// simplicial, a neighbour `c` of `s` is simplicial exactly when it has as
+    /// many neighbours as `s`: `c` is coincident with all of `s`'s
     /// neighbourhood, so its own includes it, and if `c` is simplicial its
-    /// neighbourhood, which includes `s`, is inside `s`'s. So only positions no
-    /// simplicial position has covered are checked pair by pair. Those are
-    /// pairwise at least the tolerance apart, so no point is within the
-    /// tolerance of more than 27 of them (disjoint balls of half the tolerance
-    /// inside one of one and a half), and the pairwise checks cost at most 27
-    /// times the coincident pairs, plus one for the position at fault. Every
-    /// decision is still `coincides_with`.
-    fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
-        let mut positions = HashSet::new();
-        let (handles, points): (Vec<_>, Vec<_>) = self
+    /// neighbourhood, which includes `s`, is inside `s`'s. This is a fact about
+    /// any symmetric relation, so it does not need the radii to be equal. So
+    /// only entries no simplicial entry has covered are checked pair by pair.
+    ///
+    /// The cost of those checks stays a constant times the coincident pairs
+    /// because of the order. An entry `m` is checked pair by pair only if no
+    /// entry before it was simplicial with `m` as a neighbour, so none of its
+    /// neighbours was handled before it; with the loosest first, each
+    /// neighbour `a` of `m` then has a tolerance `r_a <= r_m` and lies within
+    /// `r_m` of it. Two such entries `m` and `m'` that share the neighbour `a`
+    /// are not coincident with each other, or the earlier of them, found
+    /// simplicial, would have covered the later. So they are at least
+    /// `max(r_m, r_m')` apart, which is more than either distance to `a`. Then `m m'` is the longest side of
+    /// the triangle `a m m'`, and the angle at `a` is over 60 degrees. Seen
+    /// from `a`, at most 12 such entries fit (and one only, if one is at `a`),
+    /// so each pairwise check is paid for by a bounded number of coincident
+    /// pairs. Taken in storage order instead, one loose vertex could be next
+    /// to as many as `(r_a / r_m)^3` tight entries that are all apart from one
+    /// another. The grid below is as wide as the loosest vertex needs, which
+    /// the growth limit bounds, so a query near a loose vertex can visit up to
+    /// 1000 times the candidates it would with one tolerance. Every decision is
+    /// still `coincides_with`.
+    fn check_coincidence(&self, effective: &[Tolerance]) -> Result<(), ValidationError> {
+        struct Entry {
+            handle: Handle<Vertex>,
+            point: geometry::Point3,
+            tolerance: Tolerance,
+        }
+        let mut seen = HashSet::new();
+        let mut entries: Vec<Entry> = self
             .vertices
             .iter()
-            .filter(|(_, v)| positions.insert(position_key(v.position)))
-            .map(|(h, v)| (h, v.position))
-            .unzip();
-        let grid = Grid::new(&points, tolerance.linear());
-        let coincident = |a: usize, b: usize| points[a].coincides_with(points[b], tolerance);
-        // For a position next to a simplicial one, how many neighbours that
-        // one has.
+            .zip(effective)
+            .filter(|((_, v), t)| seen.insert((position_key(v.position), t.linear().to_bits())))
+            .map(|((handle, v), &tolerance)| Entry {
+                handle,
+                point: v.position,
+                tolerance,
+            })
+            .collect();
+        // Loosest first; the sort is stable, so ties keep storage order.
+        entries.sort_by(|a, b| b.tolerance.linear().total_cmp(&a.tolerance.linear()));
+        let points: Vec<_> = entries.iter().map(|e| e.point).collect();
+        // The loosest comes first. With no vertex there is nothing to find.
+        let widest = entries.first().map_or(0.0, |e| e.tolerance.linear());
+        let grid = Grid::new(&points, widest);
+        let coincident = |a: usize, b: usize| {
+            let at = at_larger(entries[a].tolerance, entries[b].tolerance);
+            points[a].coincides_with(points[b], at)
+        };
+        // For an entry next to a simplicial one, how many neighbours that one
+        // has.
         let mut covered: Vec<Option<usize>> = vec![None; points.len()];
         let mut near = Vec::new();
         for (middle, &point) in points.iter().enumerate() {
@@ -569,7 +631,7 @@ impl Body {
                     .enumerate()
                     .all(|(i, &a)| near[i + 1..].iter().all(|&b| coincident(a, b))),
             };
-            let entity = Entity::Vertex(handles[middle]);
+            let entity = Entity::Vertex(entries[middle].handle);
             require(simplicial, Fault::CoincidenceNotTransitive, entity)?;
             if covered[middle].is_none() {
                 for &b in &near {
@@ -786,8 +848,18 @@ fn position_key(p: geometry::Point3) -> [u64; 3] {
     [bits(p.x), bits(p.y), bits(p.z)]
 }
 
+/// The tolerance a pair is compared at: the larger of the two linear values,
+/// which is one of them, not a sum and not rounded. Symmetric. The angular
+/// value is not used. A vertex and the end of an edge's curve are compared the
+/// same way, at the larger of the vertex's and the edge's.
+fn at_larger(a: Tolerance, b: Tolerance) -> Tolerance {
+    if b.linear() > a.linear() { b } else { a }
+}
+
 /// Points in cells of a grid `2 * linear` wide, to find those that could be
 /// closer than `linear` to a point: those in the same or neighbouring cells.
+/// `linear` is the largest tolerance of any vertex, so that two points closer
+/// than the larger of their two are at most a cell apart.
 ///
 /// Two points closer than `linear` are at most one cell apart on each axis.
 /// Where a coordinate is under `2^52 * linear`, dividing it by the cell width
