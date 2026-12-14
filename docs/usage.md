@@ -1565,6 +1565,7 @@ and either succeeds or leaves the body as it was. The operators are:
 | MEV / KEV | `make_edge_vertex` / `kill_edge_vertex` | Adds or removes an edge to a new vertex. |
 | MEF / KEF | `make_edge_face` / `kill_edge_face` | Splits a face in two with a new edge, or joins two. |
 | KEMH / MEKH | `kill_edge_make_hole` / `make_edge_kill_hole` | Turns a bridge edge into a hole in a face, or joins a hole to the face's outer loop. |
+| — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
 
 A `Corner` says where in a loop a new edge goes: `Corner::LoneVertex(loop)`
 for a loop with no edges yet, or `Corner::Before(halfedge)` for the start of
@@ -1666,6 +1667,120 @@ box this way, and
 [`crates/topology/tests/cylinder.rs`](../crates/topology/tests/cylinder.rs) a
 cylinder with a seam.
 
+### Opening and closing a boundary
+
+`remove_face` takes a face away and leaves its outer loop as a cycle of free
+halfedges, in the same order: a boundary. It returns the halfedge that the loop
+named, and needs no IDs. `cap_boundary` is its inverse: it puts a new face on
+the cycle that a free halfedge is in, taking the face's surface and one p-curve
+for each halfedge of the cycle, in order from that halfedge along `next`.
+
+The open body passes `validate_structure()` and, if its geometry is right,
+`validate()`. Nothing checks geometry in the operators: the new face's surface
+and p-curves are the caller's. The new face's sense is `true`, as MVFS gives;
+`set_face_sense` changes it.
+
+A face is refused, with the body as it was, if it has a hole
+(`FaceHasOtherLoops`), is a lone vertex (`LoopHasNoEdges`), is the only face of
+its shell (`OnlyFaceOfShell`), has an edge whose other side is free or on the
+same face, which would be left as a wire (`EdgeWouldBeWire`), or would leave two
+free halfedges at one vertex (`PinchedBoundary`).
+
+```rust
+use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use std::sync::Arc;
+use topology::{Body, Corner, EdgeGeometry, FaceGeometry, IdSource};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+
+// The line from `a` to `b` in the plane, as a p-curve.
+let line2 = |a: Point3, b: Point3| -> Result<Line2, geometry::GeometryError> {
+    let length = (b - a).length();
+    Line2::new(
+        Point2::new(a.x, a.y),
+        Vector2::new((b.x - a.x) / length, (b.y - a.y) / length),
+        geometry::ParameterRange::new(0.0, length)?,
+    )
+};
+let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+    let pcurve = Arc::new(line2(a, b)?);
+    Ok(EdgeGeometry {
+        curve: Arc::new(Line::between(a, b, t)?),
+        along: pcurve.clone(),
+        against: pcurve,
+    })
+};
+
+// The square sheet of "Building a body": two faces, four edges.
+let corners = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(0.0, 1.0, 0.0),
+];
+let mut body = Body::new(IdSource::new());
+let outer = body.make_vertex_face_shell(corners[0], plane.clone())?;
+let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+let mut last = first;
+for i in 1..3 {
+    let twin = body.halfedges().get(last)?.twin();
+    last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+}
+let twin = body.halfedges().get(last)?.twin();
+let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
+
+// Take the back away: one face, one boundary of four free halfedges.
+let boundary = body.remove_face(back)?;
+assert_eq!(body.faces().len(), 1);
+assert!(body.halfedges().get(boundary)?.parent_loop().is_none());
+assert!(body.validate_structure(t).is_ok());
+
+// Put a face back. One p-curve for each free halfedge, from `boundary` on.
+let mut pcurves: Vec<Arc<dyn geometry::Curve2 + Send + Sync>> = Vec::new();
+let mut at = boundary;
+loop {
+    let h = body.halfedges().get(at)?;
+    let from = body.vertices().get(h.origin())?.position();
+    let to = body.vertices().get(body.halfedges().get(h.next())?.origin())?.position();
+    pcurves.push(Arc::new(line2(from, to)?));
+    at = h.next();
+    if at == boundary {
+        break;
+    }
+}
+let cap = body.cap_boundary(boundary, FaceGeometry { surface: plane, pcurves })?;
+body.set_face_sense(cap, false)?;
+assert_eq!(body.faces().len(), 2);
+assert!(body.validate(t).is_ok());
+
+// A shell with one face left cannot lose it: the front is refused, and the
+// body stays as it was.
+let _ = body.remove_face(cap)?;
+let front_loop = body.halfedges().get(front)?.parent_loop().ok_or("free")?;
+let front_face = body.loops().get(front_loop)?.face();
+assert_eq!(
+    body.remove_face(front_face),
+    Err(topology::TopologyError::OnlyFaceOfShell)
+);
+assert_eq!(body.faces().len(), 1);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/remove_face.rs`](../crates/topology/tests/remove_face.rs)
+and [`cap_boundary.rs`](../crates/topology/tests/cap_boundary.rs) show each
+refusal, and the round trip on a box, a cylinder and a long loop.
+
 ## Reading a body
 
 Entities refer to each other by `Handle`, which is valid only within the body
@@ -1675,9 +1790,8 @@ links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
 `inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
 `None` if there is no face on its side of the edge: a free halfedge, on an
-open boundary. `remove_face` makes them: it takes a face away and leaves its
-outer loop as a cycle of free halfedges, in the same order, and returns the
-halfedge the loop named. The Euler operators refuse one with
+open boundary. `remove_face` makes them (see "Opening and closing a
+boundary"). The Euler operators refuse one with
 `TopologyError::FreeHalfEdge`, and `Body::record` saves it with no loop and no
 p-curve.
 

@@ -7,6 +7,8 @@
 mod arena;
 mod body;
 mod r#box;
+mod cap_boundary;
+mod cap_boundary_boundaries;
 mod coincidence;
 mod cylinder;
 mod degenerate;
