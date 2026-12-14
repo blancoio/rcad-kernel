@@ -12,7 +12,7 @@ use crate::corpus;
 use step::{ImportOptions, export_body, import_body};
 use topology::{Body, BodyKind, IdSource};
 
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
 
@@ -164,7 +164,7 @@ fn a_sheet_with_free_edges_is_a_surface_model_on_an_open_shell() {
 
 #[test]
 fn the_open_box_is_not_written_as_a_solid() {
-    // Its faces lie on six planes, which is what `is_sheet` cannot see past.
+    // Its faces lie on six planes, which no test of one surface can see past.
     let text = export(&open_box(), "b");
     assert_eq!(count(&text, "ADVANCED_FACE"), 5);
     assert_eq!(count(&text, "ADVANCED_BREP_SHAPE_REPRESENTATION"), 0);
@@ -215,14 +215,24 @@ fn a_solid_with_free_edges_is_still_a_closed_solid() {
     assert_eq!(count(&text, "OPEN_SHELL"), 0);
 }
 
-// Until B7, a two-sided sheet keeps today's answer, whatever its kind.
+// The shell follows the free halfedges, not the number of faces: a two-sided
+// sheet has none, so it is a closed shell under a surface model.
 
 #[test]
-fn a_two_sided_sheet_stays_a_surface_model_on_an_open_shell() {
-    let mut body = bodies::square_sheet().unwrap();
-    for kind in [BodyKind::Solid, BodyKind::Sheet] {
-        body.set_kind(kind);
-        let text = export(&body, "square_sheet");
-        assert_eq!(text, include_str!("golden/square_sheet.stp"), "{kind:?}");
-    }
+fn a_two_sided_sheet_is_a_surface_model_on_a_closed_shell() {
+    let mut body = bodies::two_sided_square().unwrap();
+    body.set_kind(BodyKind::Sheet);
+    let text = export(&body, "two_sided_square");
+    assert_eq!(count(&text, "SHELL_BASED_SURFACE_MODEL"), 1);
+    assert_eq!(count(&text, "CLOSED_SHELL"), 1);
+    assert_eq!(count(&text, "OPEN_SHELL"), 0);
+    assert_eq!(count(&text, "MANIFOLD_SOLID_BREP"), 0);
+}
+
+#[test]
+fn the_square_sheet_is_the_one_sided_square() {
+    let sheet = bodies::square_sheet().unwrap();
+    assert_eq!(sheet.kind(), BodyKind::Sheet);
+    assert_eq!(sheet.faces().len(), 1);
+    assert_eq!(free_halfedges(&sheet), 4);
 }

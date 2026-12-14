@@ -72,6 +72,7 @@ pub enum ShapeKind {
 
 /// Error returned by [`export_body`](crate::export_body).
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ExportError {
     /// The file could not be written: a bad option, or a value Part 21
     /// cannot hold.
@@ -94,6 +95,9 @@ pub enum ExportError {
         shape: &'static str,
         id: StableId,
     },
+    /// The body is a solid whose faces all lie on one plane, so it has no
+    /// volume. Setting its kind to `Sheet` exports it.
+    SolidWithoutVolume,
     /// A loop's halfedges do not make a cycle, so the body is malformed.
     /// `id` is the loop's. [`Body::validate`](topology::Body::validate) says
     /// more.
@@ -134,6 +138,11 @@ impl fmt::Display for ExportError {
                     "the body has {count} shells, and only one can be written"
                 )
             }
+            Self::SolidWithoutVolume => write!(
+                f,
+                "the body is a solid with no volume, since all its faces lie on one plane; \
+                 set the body's kind to Sheet to export it"
+            ),
             Self::EmptyShell => write!(f, "the body's shell has no faces"),
             Self::NoRecord { kind, id } => {
                 let (what, holder) = names(*kind);

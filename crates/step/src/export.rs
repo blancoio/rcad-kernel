@@ -1,4 +1,6 @@
-use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, is_sheet, surface_shape};
+use crate::shapes::{
+    CurveShape, Placement, SurfaceShape, curve_shape, on_one_plane, surface_shape,
+};
 use crate::{
     ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
     write_ap242_header_and_context,
@@ -31,9 +33,10 @@ pub struct ExportOptions {
 /// The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`. The shell of a sheet
 /// is an `OPEN_SHELL` if the body has a free halfedge and a `CLOSED_SHELL` if
-/// it has none. A solid whose faces all lie on a single plane or cylinder, and
-/// so enclose nothing, is still written as a sheet on an `OPEN_SHELL`, until
-/// two-sided sheets go. See docs/design.md for the rest of the mapping.
+/// it has none. The faces do not choose which model, but a solid whose faces
+/// all lie on one plane has no volume and is refused: see
+/// [`ExportError::SolidWithoutVolume`]. See docs/design.md for the rest of the
+/// mapping.
 ///
 /// Every entity that comes from a kernel entity is named `rcad:` and the
 /// entity's stable ID, so that a file can be matched back to the body.
@@ -46,7 +49,8 @@ pub struct ExportOptions {
 /// first uses them. The result depends on the body's IDs and links, and not
 /// on where its entities sit in memory.
 ///
-/// Fails, before returning any text, if the body has no shell or several, or
+/// Fails, before returning any text, if the body has no shell or several, if it
+/// is a solid with no volume, or
 /// if a curve or surface is not a line, circle, plane or cylinder. P-curves
 /// are not written, so they can be of any type. It does not validate the body:
 /// check [`Body::validate`] first.
@@ -72,21 +76,19 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         return Err(ExportError::EmptyShell);
     }
 
-    // Every surface is checked before anything is written, and the whole set
-    // decides whether the shell is closed.
+    // Every surface is checked before anything is written.
     let mut surfaces = Vec::new();
     for &(id, face) in &faces {
         let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
         surfaces.push(shape);
     }
-    let two_sided = is_sheet(&surfaces);
-    let model = if body.kind() == BodyKind::Sheet || two_sided {
+    let model = if body.kind() == BodyKind::Sheet {
         Model::Surface
     } else {
         Model::Solid
     };
     let open = match model {
-        Model::Surface => two_sided || has_free_halfedge(body),
+        Model::Surface => has_free_halfedge(body),
         Model::Solid => false,
     };
 
@@ -107,6 +109,9 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
     let mut face_ids = Vec::new();
     for (&(id, face), shape) in faces.iter().zip(&surfaces) {
         face_ids.push(out.face(id, face, shape)?);
+    }
+    if body.kind() != BodyKind::Sheet && on_one_plane(&surfaces, options.length_uncertainty_mm) {
+        return Err(ExportError::SolidWithoutVolume);
     }
     out.finish(
         shell_id,

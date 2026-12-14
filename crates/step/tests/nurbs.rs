@@ -10,7 +10,7 @@ use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsSurface};
 use std::sync::Arc;
 use step::{ExportError, ShapeKind, export_body};
-use topology::{Body, Corner, EdgeGeometry, IdSource, StableId};
+use topology::{Body, BodyKind, Corner, EdgeGeometry, IdSource, StableId};
 
 fn plane() -> Arc<dyn Surface + Send + Sync> {
     let t = Tolerance::default();
@@ -105,8 +105,10 @@ fn a_nurbs_curve_edge_is_unsupported_and_named() {
 #[test]
 fn spline_p_curves_are_not_written_and_change_nothing() {
     let options = corpus::options("t");
-    let (splines, _) = body(Arc::new(line()), Arc::new(spline2()));
-    let (lines, _) = body(Arc::new(line()), Arc::new(line2()));
+    let (mut splines, _) = body(Arc::new(line()), Arc::new(spline2()));
+    let (mut lines, _) = body(Arc::new(line()), Arc::new(line2()));
+    splines.set_kind(BodyKind::Sheet);
+    lines.set_kind(BodyKind::Sheet);
     let text = export_body(&splines, &options).unwrap();
     assert_eq!(text, export_body(&lines, &options).unwrap());
     assert!(!text.contains("NurbsCurve"));

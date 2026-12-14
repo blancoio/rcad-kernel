@@ -5,7 +5,8 @@
 //! cargo run -p topology --features serde --example make_bodies -- <directory>
 //! ```
 //!
-//! It writes `square_sheet.json`, `box.json` and `cylinder.json`. The bodies
+//! It writes `square_sheet.json`, `box.json`, `cylinder.json` and
+//! `two_sided_square.json`. The bodies
 //! are built in `shared/bodies.rs`; `tests/examples.rs` builds them with the
 //! same code and checks they match the copies in `examples/data/`.
 
@@ -24,7 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     std::fs::create_dir_all(&directory)?;
 
-    for (name, build) in bodies::ALL {
+    for (name, build) in bodies::ALL.into_iter().chain(bodies::TWO_SIDED) {
         let body = build()?;
         // The operators keep the structure sound, but checking costs little.
         body.validate(Tolerance::default())?;

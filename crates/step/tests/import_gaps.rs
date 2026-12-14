@@ -14,7 +14,7 @@ use topology::IdSource;
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 const T: f64 = IMPORT_LINEAR_TOLERANCE_MM;
 

@@ -674,6 +674,75 @@ changed, from `SI_UNIT($,.METRE.)` to `SI_UNIT(.FOO.,.METRE.)`, a unit that is
 still not known. The metre file is now covered by `a_metre_is_a_thousand_millimetres_exactly`
 in `crates/step/tests/import_units.rs`. No other test changed.
 
+## B7: the sheet has one side
+
+`square_sheet` is now a one-sided sheet (one face, four free halfedges, kind
+`Sheet`). The two-sided body keeps its builder as `two_sided_square`, and its
+JSON fixtures and STEP file are kept under that name, unchanged byte for byte
+(`two_sided_square.json`, `two_sided_square_split.json`,
+`golden/two_sided_square.stp`), so that earlier files are still tested as
+loading. `is_sheet` and `can_enclose_alone` are gone: the model follows the
+body's kind, and the shell follows the free halfedges. No assertion was
+weakened; each change is a body repointed, or an expected value that the
+design changes.
+
+- `crates/topology/tests/examples.rs`: `COUNTS` gains the two kept fixtures and
+  the sheet's counts become (4, 4, 1) and (4, 5, 2) (the new fixtures). The
+  tests that edit or split the old fixture now read `two_sided_square`
+  (`sheet_value`); splitting the old fixture is kept as its own test. New:
+  `the_sheet_has_one_face_and_four_free_halfedges` and others.
+- `crates/topology/tests/body_kind.rs`
+  (`every_fixture_loads_with_its_kind_and_is_written_back_byte_for_byte`):
+  was "every fixture loads as a solid". The two sheet fixtures now load as
+  sheets with a kind key; every other fixture is checked as before. The
+  fixture count is 6.
+- `crates/topology/tests/entity_tolerance.rs`: the fixture count is 6, and
+  `a_fixture_with_values_added_writes_them_last_in_each_object` reads
+  `two_sided_square`, whose ids it names.
+- `crates/step/tests/import*.rs`: `SHEET` and `corpus("square_sheet")` are the
+  two-sided file and `corpus("two_sided_square")`. The assertions are the same.
+- `crates/step/tests/export.rs`: `the_sheet_has_four_corners_four_edges_and_two_faces`
+  and `the_sheet_has_one_face_each_way` now export the two-sided square with
+  its kind set to `Sheet` (the two-sided square is a closed shell now, so the
+  shell counts are `CLOSED_SHELL` 1 and `OPEN_SHELL` 0; every other count and
+  assertion is the same). New:
+  `the_one_sided_sheet_has_four_corners_four_edges_and_one_face` and
+  `the_sheet_has_one_face_and_it_faces_up`. In
+  `an_open_shell_is_a_shell_based_surface_model_...` the shell holds one face
+  and not two. `corpus_bodies()` leaves out the one-sided sheet (its free
+  halfedges are not written, so the "each edge used twice" tests do not apply)
+  and adds the two-sided square as a sheet, so what those tests covered before
+  is still covered. `the_sheet_matches_its_golden_file` reads the regenerated
+  one-sided `golden/square_sheet.stp`.
+- `crates/step/tests/export.rs`, `a_loop_of_one_vertex_is_a_vertex_loop` and
+  `a_hole_is_a_face_bound_after_the_outer_bound`: their bodies are flat solids
+  with no free halfedge, which `is_sheet` wrote as an `OPEN_SHELL`. They are set
+  to kind `Sheet`, and expect `CLOSED_SHELL` 1 and `OPEN_SHELL` 0, which is what
+  no free halfedge gives.
+- `crates/step/tests/export_by_kind.rs`:
+  `a_two_sided_sheet_stays_a_surface_model_on_an_open_shell` (it held "until
+  B7", and compared with the old golden for kinds Solid and Sheet) becomes
+  `a_two_sided_sheet_is_a_surface_model_on_a_closed_shell`, for kind `Sheet`
+  only. The same two-sided body as a `Solid` is a solid brep, and is refused
+  by the next step.
+- `docs/usage.md` and the `step` crate doc point at `two_sided_square.stp`.
+
+New golden: `crates/step/tests/golden/square_sheet.stp` is the one-sided
+square.
+
+## B7: a solid with no volume is refused
+
+`ExportError::SolidWithoutVolume` is returned for a solid whose faces all lie
+on one plane. The check runs after the faces are written, so a body with a
+curve export cannot write still gets that error first. These tests built flat
+solids and now set the kind to `Sheet`; no assertion changed:
+
+- `crates/step/tests/export.rs`, `slot_reuse_does_not_change_the_output_order`.
+- `crates/step/tests/nurbs.rs`,
+  `spline_p_curves_are_not_written_and_change_nothing`.
+
+New tests: `crates/step/tests/export_flat_solid.rs`.
+
 ## Loops of arcs and lines are judged (S8a)
 
 In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`

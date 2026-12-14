@@ -1,5 +1,6 @@
 {
   "last_id": 26,
+  "kind": "Sheet",
   "vertices": [
     {
       "id": 1,
@@ -43,7 +44,7 @@
       "id": 6,
       "origin": 1,
       "twin": 7,
-      "next": 10,
+      "next": 25,
       "prev": 19,
       "edge": 8,
       "parent_loop": 17,
@@ -67,34 +68,18 @@
       "id": 7,
       "origin": 5,
       "twin": 6,
-      "next": 24,
+      "next": 20,
       "prev": 11,
-      "edge": 8,
-      "parent_loop": 22,
-      "pcurve": {
-        "kind": "Line2",
-        "origin": {
-          "u": 0.0,
-          "v": 0.0
-        },
-        "velocity": {
-          "u": 1.0,
-          "v": 0.0
-        },
-        "domain": {
-          "start": 0.0,
-          "end": 1.0
-        }
-      }
+      "edge": 8
     },
     {
       "id": 10,
       "origin": 5,
       "twin": 11,
       "next": 14,
-      "prev": 6,
+      "prev": 24,
       "edge": 12,
-      "parent_loop": 17,
+      "parent_loop": 22,
       "pcurve": {
         "kind": "Line2",
         "origin": {
@@ -116,33 +101,17 @@
       "origin": 9,
       "twin": 10,
       "next": 7,
-      "prev": 24,
-      "edge": 12,
-      "parent_loop": 22,
-      "pcurve": {
-        "kind": "Line2",
-        "origin": {
-          "u": 1.0,
-          "v": 0.0
-        },
-        "velocity": {
-          "u": 0.0,
-          "v": 1.0
-        },
-        "domain": {
-          "start": 0.0,
-          "end": 1.0
-        }
-      }
+      "prev": 15,
+      "edge": 12
     },
     {
       "id": 14,
       "origin": 9,
       "twin": 15,
-      "next": 19,
+      "next": 24,
       "prev": 10,
       "edge": 16,
-      "parent_loop": 17,
+      "parent_loop": 22,
       "pcurve": {
         "kind": "Line2",
         "origin": {
@@ -163,32 +132,16 @@
       "id": 15,
       "origin": 13,
       "twin": 14,
-      "next": 25,
+      "next": 11,
       "prev": 20,
-      "edge": 16,
-      "parent_loop": 2,
-      "pcurve": {
-        "kind": "Line2",
-        "origin": {
-          "u": 1.0,
-          "v": 1.0
-        },
-        "velocity": {
-          "u": -1.0,
-          "v": 0.0
-        },
-        "domain": {
-          "start": 0.0,
-          "end": 1.0
-        }
-      }
+      "edge": 16
     },
     {
       "id": 19,
       "origin": 13,
       "twin": 20,
       "next": 6,
-      "prev": 14,
+      "prev": 25,
       "edge": 21,
       "parent_loop": 17,
       "pcurve": {
@@ -212,9 +165,17 @@
       "origin": 1,
       "twin": 19,
       "next": 15,
-      "prev": 25,
-      "edge": 21,
-      "parent_loop": 2,
+      "prev": 7,
+      "edge": 21
+    },
+    {
+      "id": 24,
+      "origin": 13,
+      "twin": 25,
+      "next": 10,
+      "prev": 14,
+      "edge": 26,
+      "parent_loop": 22,
       "pcurve": {
         "kind": "Line2",
         "origin": {
@@ -222,32 +183,8 @@
           "v": 1.0
         },
         "velocity": {
-          "u": 0.0,
-          "v": -1.0
-        },
-        "domain": {
-          "start": 0.0,
-          "end": 1.0
-        }
-      }
-    },
-    {
-      "id": 24,
-      "origin": 1,
-      "twin": 25,
-      "next": 11,
-      "prev": 7,
-      "edge": 26,
-      "parent_loop": 22,
-      "pcurve": {
-        "kind": "Line2",
-        "origin": {
-          "u": 0.0,
-          "v": 0.0
-        },
-        "velocity": {
           "u": 0.7071067811865475,
-          "v": 0.7071067811865475
+          "v": -0.7071067811865475
         },
         "domain": {
           "start": 0.0,
@@ -257,21 +194,21 @@
     },
     {
       "id": 25,
-      "origin": 9,
+      "origin": 5,
       "twin": 24,
-      "next": 20,
-      "prev": 15,
+      "next": 19,
+      "prev": 6,
       "edge": 26,
-      "parent_loop": 2,
+      "parent_loop": 17,
       "pcurve": {
         "kind": "Line2",
         "origin": {
           "u": 0.0,
-          "v": 0.0
+          "v": 1.0
         },
         "velocity": {
           "u": 0.7071067811865475,
-          "v": 0.7071067811865475
+          "v": -0.7071067811865475
         },
         "domain": {
           "start": 0.0,
@@ -372,12 +309,12 @@
         "kind": "Line",
         "origin": {
           "x": 0.0,
-          "y": 0.0,
+          "y": 1.0,
           "z": 0.0
         },
         "direction": {
           "x": 0.7071067811865475,
-          "y": 0.7071067811865475,
+          "y": -0.7071067811865475,
           "z": 0.0
         },
         "domain": {
@@ -389,17 +326,10 @@
   ],
   "loops": [
     {
-      "id": 2,
-      "face": 4,
-      "boundary": {
-        "HalfEdges": 25
-      }
-    },
-    {
       "id": 17,
       "face": 18,
       "boundary": {
-        "HalfEdges": 19
+        "HalfEdges": 25
       }
     },
     {
@@ -411,41 +341,6 @@
     }
   ],
   "faces": [
-    {
-      "id": 4,
-      "shell": 3,
-      "outer": 2,
-      "inner": [],
-      "surface": {
-        "kind": "Plane",
-        "frame": {
-          "origin": {
-            "x": 0.0,
-            "y": 0.0,
-            "z": 0.0
-          },
-          "z_axis": {
-            "x": 0.0,
-            "y": 0.0,
-            "z": 1.0
-          },
-          "x_axis": {
-            "x": 1.0,
-            "y": 0.0,
-            "z": 0.0
-          }
-        },
-        "u_domain": {
-          "start": -10.0,
-          "end": 10.0
-        },
-        "v_domain": {
-          "start": -10.0,
-          "end": 10.0
-        }
-      },
-      "same_sense": false
-    },
     {
       "id": 18,
       "shell": 3,
@@ -512,15 +407,13 @@
           "start": -10.0,
           "end": 10.0
         }
-      },
-      "same_sense": false
+      }
     }
   ],
   "shells": [
     {
       "id": 3,
       "faces": [
-        4,
         18,
         23
       ]

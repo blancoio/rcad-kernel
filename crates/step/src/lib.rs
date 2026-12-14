@@ -26,7 +26,7 @@
 //! use step::{ImportOptions, import_body, read};
 //! use topology::{BodyKind, IdSource};
 //!
-//! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/square_sheet.stp");
+//! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/two_sided_square.stp");
 //! // Keep one of the two faces: its four edges are now used once.
 //! let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
 //! let file = read(text.as_bytes())?;
