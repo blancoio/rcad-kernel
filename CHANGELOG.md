@@ -9,6 +9,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 
 ## Unreleased
 
+- #243 — P4-12: splitting sections at matching points: `split_sections_at`, `MatchPoint`, `MatchPoints` (`#[non_exhaustive]`) and new `ConstructError` variants.
 - #241 — P4-20: the genus operator: `kill_face_make_handle`, `make_face_kill_handle` and four new `TopologyError` variants.
 - #242 — `CHANGELOG.md` added, linking `docs/decisions.md` for the reasons.
 - #240 — P4-14: the sharp-section smoothness check uses `tangent_mismatch`; task ticked (tests only).
