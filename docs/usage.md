@@ -1565,6 +1565,7 @@ and either succeeds or leaves the body as it was. The operators are:
 | MEF / KEF | `make_edge_face` / `kill_edge_face` | Splits a face in two with a new edge, or joins two. |
 | KEMH / MEKH | `kill_edge_make_hole` / `make_edge_kill_hole` | Turns a bridge edge into a hole in a face, or joins a hole to the face's outer loop. |
 | — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
+| — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. No operator joins them again. |
 
 A `Corner` says where in a loop a new edge goes: `Corner::LoneVertex(loop)`
 for a loop with no edges yet, or `Corner::Before(halfedge)` for the start of
@@ -1673,6 +1674,11 @@ halfedges, in the same order: a boundary. It returns the halfedge that the loop
 named, and needs no IDs. `cap_boundary` is its inverse: it puts a new face on
 the cycle that a free halfedge is in, taking the face's surface and one p-curve
 for each halfedge of the cycle, in order from that halfedge along `next`.
+`remove_faces` takes a set of faces, with those of their edges and vertices
+that nothing left uses. It can remove a face with holes, a face with a seam,
+or every face of a shell. A shell that falls apart becomes one shell for each
+part: the part with the shell's first remaining face keeps the shell, and the
+others get new shells, one ID each.
 
 The open body passes `validate_structure()` and, if its geometry is right,
 `validate()`. Nothing checks geometry in the operators: the new face's surface
@@ -1683,7 +1689,8 @@ A face is refused, with the body as it was, if it has a hole
 (`FaceHasOtherLoops`), is a lone vertex (`LoopHasNoEdges`), is the only face of
 its shell (`OnlyFaceOfShell`), has an edge whose other side is free or on the
 same face, which would be left as a wire (`EdgeWouldBeWire`), or would leave two
-free halfedges at one vertex (`PinchedBoundary`).
+free halfedges at one vertex (`PinchedBoundary`). `remove_faces` is the way
+round the first four; of these five, it refuses only the last.
 
 ```rust
 use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
@@ -1776,9 +1783,11 @@ assert_eq!(body.faces().len(), 1);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-[`crates/topology/tests/remove_face.rs`](../crates/topology/tests/remove_face.rs)
-and [`cap_boundary.rs`](../crates/topology/tests/cap_boundary.rs) show each
-refusal, and the round trip on a box, a cylinder and a long loop.
+[`crates/topology/tests/remove_face.rs`](../crates/topology/tests/remove_face.rs),
+[`cap_boundary.rs`](../crates/topology/tests/cap_boundary.rs) and
+[`remove_faces.rs`](../crates/topology/tests/remove_faces.rs) show each
+refusal, the round trip on a box, a cylinder and a long loop, and the shells
+that fall apart.
 
 ## Reading a body
 
@@ -1789,8 +1798,8 @@ links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
 `inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
 `None` if there is no face on its side of the edge: a free halfedge, on an
-open boundary. `remove_face` makes them (see "Opening and closing a
-boundary"). The Euler operators refuse one with
+open boundary. `remove_face` and `remove_faces` make them (see "Opening and
+closing a boundary"). The Euler operators refuse one with
 `TopologyError::FreeHalfEdge`, and `Body::record` saves it with no loop and no
 p-curve.
 

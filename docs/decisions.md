@@ -1682,3 +1682,15 @@ Task B3, part 2, `Body::cap_boundary`, and both new operators in the random chai
 - The cap joins the shell of the face beside the halfedge given, at the end of its face list. Rejected: a shell argument, which could disagree with the body.
 - The loop is inserted before the face, and if the face cannot be made the loop is removed again; one path for any error, so the `IdsExhausted` tests also cover `ArenaFull`, which the public API cannot reach. An ID used by a refused cap is not given back, as for the other operators. Rejected: reserving both IDs first, which `IdSource` has no call for.
 - The chains in `tests/euler.rs` predict `remove_face` from the rules in the test, scanning all halfedges for a free start rather than walking the fan as the code does, so that the prediction does not share the code under test. Seeds go from 40 to 60 so that each new operator succeeds more than 50 times.
+
+
+## PR #219 — 2026-12-13
+
+Task B3, part 3, `Body::remove_faces`.
+- `remove_faces` returns `()`. Rejected: returning the new shells or cycles, which no task needs yet.
+  Revisit: when phase 5 needs the new cycles; a return value is a breaking signature change to `remove_faces` and every caller.
+- A shell that falls apart keeps its handle and ID for the part with its first remaining face; each other part gets a new shell, in the order of its first face. Rejected: making every part new, which renames a shell that kept faces; refusing, which the plan rules out.
+- Every surviving free halfedge is relinked to the free halfedge that starts where it ends: B2's rule of one free halfedge per vertex taken as the definition, after a `PinchedBoundary` check that makes it well defined. Rejected: splicing cycles edge by edge, which needs a case for each way two boundaries meet.
+- The whole result is planned first, the new shells (the only step that can fail) are made next, and only then is anything removed, in storage order. Rejected: removing as it goes and undoing a half-done removal on failure.
+- A vertex goes only if a removed halfedge started at it or a removed face's lone-vertex loop named it, and nothing left starts there. Rejected: removing every vertex that nothing left uses, which would also remove a vertex the call never touched.
+- `remove_faces(&[f])` and `remove_face(f)` agree wherever the latter succeeds (same handles, same record); a test checks every accepted face of six bodies. They stay separate code (decided in part 1).
