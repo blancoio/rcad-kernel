@@ -3,7 +3,7 @@
 //! curves on its surfaces. [`Body::validate`] decides none of this.
 
 use crate::validate::{at_larger, follow};
-use crate::{Body, Edge, Entity, Fault, HalfEdge, Handle, ValidationError};
+use crate::{Body, Edge, Entity, Fault, HalfEdge, Handle, LoopBoundary, ValidationError};
 use geometry::{Curve, Curve2, ParameterRange, Point2, Surface};
 use numeric::{Tolerance, coincident};
 use std::fmt;
@@ -62,6 +62,14 @@ pub enum MisfitKind {
     /// A curve, p-curve or surface could not be evaluated where the check
     /// needed it. At the halfedge, or at the edge for a vertex check.
     NotEvaluable,
+    /// Two consecutive p-curves of a loop do not meet in (u, v): the end of
+    /// one is not the start of the next, once the gap is scaled by the
+    /// surface's speed there. At the halfedge that ends at the corner;
+    /// `parameter` is that halfedge's edge parameter at its end, and
+    /// `distance` is the scaled gap in millimetres. On a surface that comes
+    /// back on itself, such as a cylinder, the gap in space can be zero while
+    /// the loop is a full turn out in (u, v).
+    PcurvesApart,
 }
 
 impl From<ValidationError> for GeometricError {
@@ -81,6 +89,7 @@ impl fmt::Display for GeometricError {
                     MisfitKind::VertexOffCurve => "vertex is off the end of the curve",
                     MisfitKind::PcurveOffCurve => "surface at the p-curve is off the curve",
                     MisfitKind::NotEvaluable => "a shape cannot be evaluated",
+                    MisfitKind::PcurvesApart => "consecutive p-curves do not meet",
                 };
                 write!(
                     f,
@@ -145,7 +154,9 @@ impl Body {
     /// 3. every edge's vertices are at the ends of its curve
     ///    ([`MisfitKind::VertexOffCurve`]);
     /// 4. the surface at each p-curve is at the curve
-    ///    ([`MisfitKind::PcurveOffCurve`]).
+    ///    ([`MisfitKind::PcurveOffCurve`]);
+    /// 5. the p-curves of each loop meet, each ending where the next begins
+    ///    ([`MisfitKind::PcurvesApart`]).
     ///
     /// Every comparison of positions is [`numeric::coincident`], so strictly
     /// closer than the tolerance, decided exactly; a distance exactly at the
@@ -157,6 +168,16 @@ impl Body {
     /// the stored value if that is larger. The range and the domain have no
     /// tolerance: one ulp is a fault. A halfedge that is free has no p-curve
     /// and is not checked.
+    ///
+    /// Check 5 measures the gap in (u, v) between the end of a p-curve and the
+    /// start of the next, scaled to millimetres by the surface's first
+    /// derivatives at the end: `|S_u du + S_v dv|`, in `f64`. This is tolerant
+    /// modelling, not an exact comparison. It must be under the largest of the
+    /// effective tolerances of the vertex at the corner and of the two edges,
+    /// strictly. Every loop with edges is walked, from the halfedge its
+    /// boundary names, each corner in turn, the last back to the first; a loop
+    /// of one halfedge has one corner. The distance in space is not used: on a
+    /// seam the two points agree while the loop is a full turn out.
     ///
     /// Checks 2 and 4 sample. The edge is cut into smooth pieces at the breaks
     /// of its curve and of the p-curve, and each piece into
@@ -182,7 +203,7 @@ impl Body {
         for (side, points) in sides.iter().zip(&sampled) {
             self.check_surface_at_pcurve(side, points, tolerance)?;
         }
-        Ok(())
+        self.check_corners(tolerance)
     }
 
     /// Every halfedge on a face, in storage order.
@@ -237,6 +258,92 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// That in every loop each p-curve ends where the next begins.
+    fn check_corners(&self, tolerance: Tolerance) -> Result<(), GeometricError> {
+        for (handle, bound) in self.loops.iter() {
+            let LoopBoundary::HalfEdges(first) = bound.boundary else {
+                continue;
+            };
+            let entity = Entity::Loop(handle);
+            let surface = follow(&self.faces, bound.face, entity)?.surface();
+            let mut at = first;
+            loop {
+                let next = follow(&self.halfedges, at, entity)?.next;
+                if !self.corner_gap_allowed(at, next) {
+                    self.check_corner(at, next, surface, tolerance)?;
+                }
+                at = next;
+                if at == first {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether the gap at the corner between `halfedge` and `next` is
+    /// expected, so that it is not checked. For the marker of a collapsed
+    /// side (P4-19) to decide; no corner is allowed to have a gap yet.
+    fn corner_gap_allowed(&self, _halfedge: Handle<HalfEdge>, _next: Handle<HalfEdge>) -> bool {
+        false
+    }
+
+    /// That `halfedge`'s p-curve ends within the tolerance of where `next`'s
+    /// begins, scaled by the surface's speed at the end.
+    fn check_corner(
+        &self,
+        halfedge: Handle<HalfEdge>,
+        next: Handle<HalfEdge>,
+        surface: &(dyn Surface + Send + Sync),
+        tolerance: Tolerance,
+    ) -> Result<(), GeometricError> {
+        let entity = Entity::HalfEdge(halfedge);
+        let (h, n) = (
+            follow(&self.halfedges, halfedge, entity)?,
+            follow(&self.halfedges, next, entity)?,
+        );
+        let (edge, next_edge) = (
+            follow(&self.edges, h.edge, entity)?,
+            follow(&self.edges, n.edge, entity)?,
+        );
+        // The p-curve shares the curve's parameter, so a halfedge that runs
+        // against the curve ends at the curve's start.
+        let end_of = |with: bool, domain: ParameterRange| {
+            if with { domain.end() } else { domain.start() }
+        };
+        let domain = edge.curve().domain();
+        let end = end_of(edge.halfedge == halfedge, domain);
+        let begin = end_of(next_edge.halfedge != next, next_edge.curve().domain());
+        let (Some(pcurve), Some(next_pcurve)) = (h.pcurve(), n.pcurve()) else {
+            return Ok(());
+        };
+        let not_evaluable = misfit(MisfitKind::NotEvaluable, entity, f64::INFINITY, end);
+        let (Ok(from), Ok(to)) = (pcurve.evaluate(end), next_pcurve.evaluate(begin)) else {
+            return Err(not_evaluable);
+        };
+        let Ok(slopes) = surface.derivatives(from.u, from.v, 1) else {
+            return Err(not_evaluable);
+        };
+        let (Some(s_u), Some(s_v)) = (slopes.get(1, 0), slopes.get(0, 1)) else {
+            return Err(not_evaluable);
+        };
+        let gap = (s_u * (to.u - from.u) + s_v * (to.v - from.v)).length();
+        let at_corner = follow(&self.vertices, n.origin, entity)?;
+        let allowed = at_larger(
+            at_larger(
+                effective(tolerance, at_corner.tolerance, entity)?,
+                effective(tolerance, edge.tolerance, entity)?,
+            ),
+            effective(tolerance, next_edge.tolerance, entity)?,
+        );
+        // Written so that a NaN gap is a fault.
+        if gap < allowed.linear() {
+            Ok(())
+        } else {
+            Err(misfit(MisfitKind::PcurvesApart, entity, gap, end))
+        }
     }
 
     /// That the surface at each sample of the p-curve is at the curve, at the
