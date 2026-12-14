@@ -1710,3 +1710,14 @@ Task B3, part 3, `Body::remove_faces`.
 
 `tests/invert_free.rs` keeps its own copy of B2's `Table` helper. Rejected: moving it into `tests/support/mod.rs` now, which would edit B2's test file while B3 plans that module.
 Revisit: when B3's `tests/support` lands, switch to it; test-only and cheap.
+
+## PR #224 — 2026-12-13
+
+B4 part 1, body kind in bodies and records. The kind is stated on the body and never inferred, and whether the body has free halfedges is computed. Rejected: inferring the kind from free edges, because a solid with a gap would quietly become a sheet; deriving free edges from the kind.
+`Body::set_kind` cannot fail and checks nothing. Rejected: refusing `Solid` while free halfedges exist, because that forbids building a solid face by face with its kind set first. The check belongs to `validate()` (part 2).
+Revisit: if callers keep forgetting to set a sheet after opening a body; a checked setter beside `set_kind` in crates/topology/src/body.rs. Cheap, additive.
+`from_record` loads the kind and does not check it, so an open solid loads. Rejected: refusing an open solid on load, because B2 loads open records, B5 will read open shells and repair needs broken solids to load.
+Revisit: when import repair lands; a check in `from_record` in crates/topology/src/record.rs. Cheap to add.
+`BodyRecord::kind` is a plain `BodyKind` field with `serde(default, skip_serializing_if)`, placed right after `last_id`, so a solid's JSON is unchanged byte for byte. Rejected: `Option<BodyKind>`, which gives a solid two spellings; a format version, which is not needed because the JSON makes no format promise. The cost is that `BodyRecord` struct literals break once (two in the repo).
+`BodyKind` has two variants and is non-exhaustive. Rejected: `Wire` and `Compound` now, because design.md has neither. Adding one later is not breaking.
+B4 is split into two PRs, kind and record first and the `validate()` check second, because its tests came to about 1900 lines, too many for one review. Prior art: none consulted.
