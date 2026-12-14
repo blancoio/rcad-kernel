@@ -1,7 +1,7 @@
 //! Curves with different weights, where a removal changes weights as well as
 //! points, and the bound is still a distance.
 
-use crate::fixtures::{
+use super::fixtures::{
     NONE, Random, assert_bound, assert_near, change, coords, curve, interior, random_curve,
 };
 use nurbs::NurbsCurve;
