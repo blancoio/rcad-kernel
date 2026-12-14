@@ -15,6 +15,7 @@ mod degenerate;
 mod euler;
 mod examples;
 mod free_halfedges;
+mod invert;
 mod nurbs_records;
 mod nurbs_surface_records;
 mod records;
