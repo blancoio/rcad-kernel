@@ -76,17 +76,13 @@ fn unit_stack(n: usize) -> Vec<Vec<NurbsCurve>> {
 }
 
 fn with_degree(degree: usize) -> LoftOptions {
-    LoftOptions {
-        degree: Some(degree),
-        ..LoftOptions::default()
-    }
+    LoftOptions::default().with_degree(degree)
 }
 
 fn uniform(degree: usize) -> LoftOptions {
-    LoftOptions {
-        degree: Some(degree),
-        parameterization: Parameterization::UNIFORM,
-    }
+    LoftOptions::default()
+        .with_degree(degree)
+        .with_parameterization(Parameterization::UNIFORM)
 }
 
 // ---- number of sections: fewer than 2 are refused ----------------------------

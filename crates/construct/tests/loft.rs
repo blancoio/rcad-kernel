@@ -21,9 +21,10 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 // ---- helpers ----
 
 fn options(degree: Option<usize>, parameterization: Parameterization) -> LoftOptions {
-    LoftOptions {
-        degree,
-        parameterization,
+    let options = LoftOptions::default().with_parameterization(parameterization);
+    match degree {
+        Some(degree) => options.with_degree(degree),
+        None => options,
     }
 }
 

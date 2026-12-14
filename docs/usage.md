@@ -1589,6 +1589,11 @@ more give 3; a degree you give must satisfy `1 <= degree <= sections - 1`
 (equal is accepted) and be at most `nurbs::MAX_DEGREE`.
 `parameterization` is `fit::Parameterization`, centripetal by default.
 
+Both `LoftOptions` and `Loft` are `#[non_exhaustive]`: build options from
+`LoftOptions::default()` with `with_degree(degree)` and
+`with_parameterization(parameterization)` (no struct literal), and read a `Loft`
+through its fields.
+
 The distance between two neighbouring sections, for the parameters and for the
 check below, is the largest distance between corresponding control points of
 their compatible curves, over every segment. So the sections' `v` depend on how

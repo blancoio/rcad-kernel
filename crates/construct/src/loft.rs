@@ -12,6 +12,7 @@ use nurbs::{MAX_DEGREE, NurbsCurve, NurbsSurface};
 
 /// How a loft is fitted across its sections.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub struct LoftOptions {
     /// The degree across the sections. `None`: `min(3, sections - 1)`. A
     /// degree given must satisfy `1 <= degree <= sections - 1` and be at most
@@ -21,8 +22,25 @@ pub struct LoftOptions {
     pub parameterization: Parameterization,
 }
 
+impl LoftOptions {
+    /// Sets the degree across the sections.
+    #[must_use]
+    pub fn with_degree(mut self, degree: usize) -> Self {
+        self.degree = Some(degree);
+        self
+    }
+
+    /// Sets how the sections are given their `v`.
+    #[must_use]
+    pub fn with_parameterization(mut self, parameterization: Parameterization) -> Self {
+        self.parameterization = parameterization;
+        self
+    }
+}
+
 /// A surface through sections, one spline surface per segment.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Loft {
     /// One surface per segment, in segment order. `u` is the compatible
     /// curves' parameter (section 0's domain for that segment); `v` runs over
