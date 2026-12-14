@@ -1,4 +1,4 @@
-use crate::{non_finite_points, tilted_frame};
+use super::{non_finite_points, tilted_frame};
 use geometry::{Frame, GeometryError, Point3, Vector3};
 use numeric::Tolerance;
 use shape_checks::ROUNDING;

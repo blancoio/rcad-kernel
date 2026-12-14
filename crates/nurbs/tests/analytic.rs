@@ -4,7 +4,7 @@
 //! centre and the plane, and the analytic point at the mapped angle. A p-curve
 //! is compared with its curve through the plane, at equal parameters.
 
-mod arcs;
+use crate::arcs;
 
 use arcs::{EPS, angle_size, arc, samples, standard_arcs, tilted};
 use geometry::{
