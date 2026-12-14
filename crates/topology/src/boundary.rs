@@ -461,6 +461,7 @@ mod tests {
             .insert(Vertex {
                 position: Point3::new(2.0, 0.0, 0.0),
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let LoopBoundary::Vertex(gone_vertex) = body.loops.get(gone).unwrap().boundary else {

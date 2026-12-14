@@ -122,6 +122,7 @@ impl Table {
                     id: v(i),
                     position: Point3::new(i as f64, 0.0, 0.0),
                     outgoing: self.origins.iter().position(|&o| o == i).map(h),
+                    tolerance: None,
                 })
                 .collect(),
             halfedges: (0..count)
@@ -149,6 +150,7 @@ impl Table {
                             end: 1.0,
                         },
                     },
+                    tolerance: None,
                 })
                 .collect(),
             loops: self

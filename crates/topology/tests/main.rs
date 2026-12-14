@@ -14,6 +14,8 @@ mod cap_boundary_boundaries;
 mod coincidence;
 mod cylinder;
 mod degenerate;
+mod entity_tolerance;
+mod entity_tolerance_boundaries;
 mod euler;
 mod examples;
 mod free_halfedges;

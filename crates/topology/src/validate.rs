@@ -1173,7 +1173,13 @@ mod tests {
             // An edge that no halfedge refers to.
             (Fault::EdgeMismatch, |body, p| {
                 let (halfedge, curve) = (p.ab, segment().curve);
-                body.edges.insert(Edge { halfedge, curve }).unwrap();
+                body.edges
+                    .insert(Edge {
+                        halfedge,
+                        curve,
+                        tolerance: None,
+                    })
+                    .unwrap();
             }),
             (Fault::VertexMismatch, |body, p| {
                 body.vertices.get_mut(p.a).unwrap().outgoing = Some(p.ba);
@@ -1187,7 +1193,11 @@ mod tests {
             // A vertex that nothing refers to.
             (Fault::VertexMismatch, |body, _| {
                 let (position, outgoing) = (point(9.0), None);
-                let vertex = Vertex { position, outgoing };
+                let vertex = Vertex {
+                    position,
+                    outgoing,
+                    tolerance: None,
+                };
                 body.vertices.insert(vertex).unwrap();
             }),
         ];
