@@ -44,7 +44,11 @@ fn guide_examples() -> Vec<Vec<&'static str>> {
     section
         .split("```text\n")
         .skip(1)
-        .map(|block| block[..block.find("```").expect("the end of the example")].lines().collect())
+        .map(|block| {
+            block[..block.find("```").expect("the end of the example")]
+                .lines()
+                .collect()
+        })
         .collect()
 }
 
