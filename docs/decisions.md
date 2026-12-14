@@ -1778,6 +1778,24 @@ Revisit: if a per-entity angular value is needed; change the field to `Option<To
   Revisit: if records keep gaining fields; mark them non-exhaustive and add constructors, which breaks every literal.
 - The plan's split and merge rule is documented, not implemented: no operator splits an edge or merges entities yet (enhancements.md).
 
+## PR #236 — 2026-12-14
+
+P4-11, lining up sections.
+- Twist = sum of squared distances between corresponding joints (first control points; an open section also its last), compared exactly as the greatest `sum a_j . b_j` with `numeric::compare_dot_sums`. Rejected: a sampled measure along whole curves, which depends on speed and sample positions and cannot be compared exactly.
+- Ties are exact: the smallest forward shift wins, so the given start is kept on a tie, and an open section keeps its order. Rejected: any tie-break that depends on rounding, that is an `f64` comparison or a tolerance band with an index rule; and the lexicographically least start, which is arbitrary and overrides the caller's start. Along one smooth segment an exact tie cannot be computed, so near-ties are refused as `AmbiguousStart`, not broken.
+  Revisit: if callers want near-ties broken; prefer the point nearer to the given start, in `crates/construct/src/sections/smooth.rs` only (enhancements.md).
+- Each section is lined up with its already-lined-up predecessor. Rejected: all against section 0, which turns wrongly once a loft bends past a right angle.
+  Revisit: cheap to reverse; pass 2 of `line_up_sections` only.
+- Closed sections are oriented by vector area, by the Gauss-Legendre rule of `profile.rs` (made `pub(crate)`, no second quadrature); within the angular tolerance of a right angle is refused, equal accepted. Rejected: P4-9's per-profile sign, which is fixed per profile and so not comparable across sections, and sections need not be planar.
+- Open sections choose between given and turned by the joint measure. Rejected: chord direction, which adds a right-angle band where the joints pair clearly.
+- The exact sums live in `numeric` on its `exact::Int`. Rejected: a second exact arithmetic in `construct`.
+  Revisit: a float filter before the exact sum if profiling asks; `crates/numeric/src/dot_sums.rs` only, callers unchanged (enhancements.md).
+- One smooth closed segment starts at the nearest point to the previous start after moving both arc-length centres together. Rejected: the raw nearest point, which turns an oblique cylinder half a turn, and the control-point mean as centre, which depends on parameterisation and knot layout.
+  Revisit: if a case needs the raw point; one line in `smooth.rs`.
+- Smoothness of a one-segment closing joint is whatever `with_start` accepts (`Crease` leaves the start). Rejected: a separate angle test in `construct`, which can differ from `with_start` in the last bit.
+- Lining up comes before `make_compatible`, since moving a start moves knots; P4-13 calls it first.
+- `LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are `#[non_exhaustive]`, with `Default` and `with_as_given` for the options and `SectionChange::new`, so they can grow without breaking callers. Rejected: leaving them open, because public types that may grow should be non-exhaustive; it cost the tests' struct literals, which moved to the constructors (test-changes.md).
+
 ## PR #238 — 2026-12-14
 
 P4-13, lofted surfaces. Each column of control points is interpolated in

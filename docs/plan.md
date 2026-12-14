@@ -1438,7 +1438,7 @@ holds.
     knots stay within `MAX_KNOT`; an open section with a closed one is an error.
   _Depends on: 27, P4-4, P4-7._
 
-- [ ] **P4-11. Lining up sections.** _Decision._
+- [x] **P4-11. Lining up sections.** _Decision._
   - Check that all sections have the same number of segments. Turn them the same
     way round. For closed sections, choose the start that gives the least twist:
     among the segment starts, or along the curve when the section is one smooth

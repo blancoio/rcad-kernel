@@ -300,3 +300,6 @@ pub fn assert_same_net(a: &nurbs::NurbsCurve, b: &nurbs::NurbsCurve, what: &str)
     };
     assert_bits_eq(&coords(a), &coords(b), what);
 }
+
+pub mod section_limits;
+pub mod sections;

@@ -30,6 +30,10 @@
 //! vector, and [`ruled_surface`] joins two of them with straight lines: the result is
 //! always a [`NurbsSurface`](nurbs::NurbsSurface), whatever the curves are.
 //!
+//! [`line_up_sections`] comes before them: it checks that sections pair up, turns each to
+//! the way of the one before it, and for closed sections moves the start to where the twist
+//! is least. It says what it did, and can be told to leave the sections as given.
+//!
 //! # Frames along a path
 //!
 //! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
@@ -166,6 +170,7 @@ mod profile;
 mod revolution;
 mod revolve;
 mod ruled;
+mod sections;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE_FRACTION, make_compatible};
 pub use error::ConstructError;
@@ -178,3 +183,4 @@ pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileE
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
 pub use ruled::{RuledSurface, ruled_surface};
+pub use sections::{LineUpOptions, LinedUp, SectionChange, StartMove, line_up_sections};

@@ -13,7 +13,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 
 | Crate | What it holds |
 |---|---|
-| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
+| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`, and `compare_dot_sums`, which orders two sums of dot products exactly. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
@@ -82,6 +82,30 @@ The decision is exact for the coordinates given, but those coordinates are
 already rounded. Far from the origin, where neighbouring `f64` values are
 farther apart than the tolerance, a gap of one tolerance cannot be stored at
 all; see the dynamic range in the docs of `Tolerance`.
+
+### Comparing sums of dot products
+
+`compare_dot_sums(a, b, c)` gives the order of `sum a[j] . b[j]` against
+`sum a[j] . c[j]` for lists of 3D vectors, exactly: nothing rounds, overflows
+or underflows, so two sums that are equal as real numbers compare `Equal`.
+It returns `None` if a value is NaN or infinite, or if the lists differ in
+length. `line_up_sections` uses it to compare how far apart two sections
+would be, where the sums are the same up to a term that does not depend on
+the choice.
+
+```rust
+use numeric::compare_dot_sums;
+use std::cmp::Ordering;
+
+let a = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+let b = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]]; // sum 3
+let c = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]; // sum 0
+assert_eq!(compare_dot_sums(&a, &b, &c), Some(Ordering::Greater));
+// 1e300 * 1e300 overflows `f64`; the comparison does not.
+let big = [[1e300, 0.0, 0.0]];
+assert_eq!(compare_dot_sums(&big, &big, &big), Some(Ordering::Equal));
+assert_eq!(compare_dot_sums(&a, &b, &[]), None);
+```
 
 ## Geometry
 
@@ -1553,6 +1577,105 @@ assert_eq!(pair[1].map.apply(14.0), 2.0);
 let surface = ruled_surface(&a, &b, tolerance)?;
 let point = surface.surface.point_at(2.0, 0.5)?;
 assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Lining up sections
+
+Before a surface is built through several sections, they must pair up: the same
+number of segments, the same way round, and, for closed ones, starting at
+matching places. `line_up_sections(&sections, options, tolerance)` takes the
+sections, each a `Vec<NurbsCurve>` of segments one after the next, and returns
+`LinedUp` (fields `sections`, `changes`; marked `#[non_exhaustive]`, so read only). Section 0 is the reference and is never changed.
+Each later section is lined up with the one before it *as already lined up*, so
+a loft can bend by more than a right angle in all. The input is not changed;
+`changes[i]` is a `SectionChange` (fields `turned`, `start`) that says what was done to
+section `i`.
+
+Words used here. A section's *joint* `j` is the first control point of segment
+`j`, as stored. An open section of `n` segments has `n + 1` joints (the last is
+the last control point of the last segment), a closed one has `n`. A section is
+closed when the end of its last segment is strictly closer than the linear
+tolerance to the start of its first. *Turned* means the segments in the other
+order, each reversed with `reversed()`, once per call.
+
+- **Open sections** are turned if that brings their joints nearer to the
+  previous section's. The *twist* is the sum of the squared distances between
+  corresponding joints, and it is compared exactly, as the greatest
+  `sum a_j . b_j`, with `numeric::compare_dot_sums`. A tie keeps the section as
+  given. The start of an open section is never moved.
+- **Closed sections of two or more segments** are turned if their vector area
+  (half the integral of `p x dp`, by Gauss-Legendre) points away from the
+  previous section's: an angle of more than a right angle. Then the list of
+  segments is rotated to the shift with the least twist. `StartMove::Segment(k)`
+  says that new segment `j` is segment `(j + k) % n` of the section as turned;
+  the segments themselves are not touched. A tie takes the smallest shift, so a
+  section that already starts at one of two equally good places is kept, and the
+  answer is the same every time.
+- **A closed section of one segment** has no joint to choose, so it starts at
+  the point of the curve nearest to the previous section's start after the two
+  sections' arc-length centres are moved together (so that a circle moved
+  sideways is not started half a turn away). `StartMove::Parameter(t)` says it
+  was moved with `with_start` to parameter `t` of the section as turned. A start
+  within the linear tolerance of that point is kept, and so is a start where the
+  closing joint is a crease (`with_start`'s `Crease`): the section stays as it is.
+  Two different points that are equally near, to within the linear tolerance, are
+  refused as `AmbiguousStart`, not broken by rounding.
+- `LineUpOptions::default().with_as_given(true)` skips all of that: the checks below still
+  run, and the sections come back as they are.
+
+Checked, in this order: for each section in index order, `EmptySection`,
+`SectionGap` (the end of a segment is not strictly closer than the linear
+tolerance to the start of the next; a section may be open, so the last segment
+is not compared with the first) and `SegmentCount` (against section 0's);
+then `MixedSectionClosure`, which names the lowest open and the lowest closed
+section. Then, for closed sections, in index order: `NoOrientation` (the length
+of the vector area is under the perimeter times the linear tolerance, equal is
+accepted), `OrientationsAtRightAngles` (the angle between two vector areas is
+less than the angular tolerance from a right angle, equal is accepted; give
+`as_given` to go on) and `AmbiguousStart`. The first error wins, and an error of
+the first group in any section comes before all of the second. Errors of
+`reversed` and `with_start` come back as `Nurbs(_)`, and of evaluation as
+`Geometry(_)`.
+
+Line sections up before `make_compatible`: moving a start moves the knots.
+
+```rust
+use construct::{LineUpOptions, StartMove, line_up_sections};
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve, NurbsError};
+
+fn line(p: [f64; 3], q: [f64; 3]) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+        vec![Point3::new(p[0], p[1], p[2]), Point3::new(q[0], q[1], q[2])],
+        vec![1.0, 1.0],
+    )
+}
+
+let tolerance = Tolerance::default();
+let corners = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+// A square at height `z` whose first segment starts at corner `first`.
+let square = |z: f64, first: usize| -> Result<Vec<NurbsCurve>, NurbsError> {
+    (0..4)
+        .map(|i| {
+            let (p, q) = (corners[(first + i) % 4], corners[(first + i + 1) % 4]);
+            line([p[0], p[1], z], [q[0], q[1], z])
+        })
+        .collect()
+};
+
+// The second square starts at the opposite corner.
+let sections = [square(0.0, 0)?, square(1.0, 2)?];
+let lined = line_up_sections(&sections, LineUpOptions::default(), tolerance)?;
+assert!(!lined.changes[1].turned);
+assert_eq!(lined.changes[1].start, StartMove::Segment(2));
+assert_eq!(lined.sections[1][0].control_points()[0], Point3::new(1.0, 1.0, 1.0));
+
+// Used as given, nothing moves.
+let same = line_up_sections(&sections, LineUpOptions::default().with_as_given(true), tolerance)?;
+assert_eq!(same.sections, sections);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
