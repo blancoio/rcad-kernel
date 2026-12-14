@@ -80,7 +80,7 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
-    /// A loop with an arc has a signed area no larger than the bound on its
+    /// A loop with an arc or ellipse arc has a signed area no larger than the bound on its
     /// rounding, so it is too thin to judge which way it winds.
     LoopTooThin,
     /// The body is a [`BodyKind::Solid`] and this edge has a free side.
