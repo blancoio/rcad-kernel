@@ -1577,8 +1577,8 @@ Freeze finding RB-1: `revolve_circle` signs the crossing test to the side of the
 
 ## PR #195 — 2026-12-13
 
-CI runs the tests with cargo-nextest at opt-level 1 with line tables only (debug assertions and overflow checks stay on), one job each for Linux, macOS and i686, and Windows split by crate group into 4 jobs linked with rust-lld and with the build kept out of Defender's scans; doctests run on every platform. Measured on this PR: 2:19 end to end against 3:23 before. Rejected: hash partitions of the test list (every shard rebuilt all ~130 test binaries, and building is the cost at opt-level 1: 3:41 to 3:43); release builds (drop the checks); dropping i686 (the only 32-bit check); larger paid runners.
-Revisit: when a crate is added, put it in a Windows group (the check job fails until then); if macOS or one Windows group becomes the slowest job by much, split it the same way; in .github/workflows/ci.yml. Cheap to reverse.
+CI runs the tests with cargo-nextest at opt-level 1 with line tables only (debug assertions and overflow checks stay on), split by crate group: Linux one job, macOS and i686 two each, Windows five, linked with rust-lld and with the build kept out of Defender's scans; doctests run on every platform. A PR that changes only prose docs skips the test and build jobs (check and deny, the required checks, always run), and a new push cancels the PR's run in progress. Measured on this PR: 1:48 end to end (two runs) against 3:33 before. Rejected: hash partitions of the test list (every shard rebuilt all ~130 test binaries, and building is the cost at opt-level 1: 3:41 to 3:43); release builds (drop the checks); dropping i686 (the only 32-bit check); Windows tests only on PRs into main (Windows bugs would surface only at release); larger paid runners.
+Revisit: when a crate is added, put it in a group for each OS (the check job fails until then); if one group becomes the slowest job by much, split it the same way; if a file under docs/ other than usage.md starts feeding the build, take it out of the docs-only pattern; in .github/workflows/ci.yml. Cheap to reverse.
 
 ## PR #196 — 2026-12-13
 
