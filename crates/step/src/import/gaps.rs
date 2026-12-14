@@ -14,6 +14,48 @@ use crate::ImportError;
 use geometry::{Point3, Vector3};
 use numeric::Tolerance;
 
+/// What the gaps of an accepted body come to: the tolerance each vertex and
+/// each edge needs, when it is over the kernel's own, and `None` when the
+/// entity is as tight as the kernel is.
+pub(crate) struct Measured {
+    /// For each vertex of the model.
+    pub vertices: Vec<Option<f64>>,
+    /// For each edge of the model.
+    pub edges: Vec<Option<f64>>,
+}
+
+/// The smallest `f64` `s` at which `a` coincides with `b`, as `validate()`
+/// decides it, given that they coincide at `limit`, or `None` if that is at
+/// most the kernel's linear tolerance. Coincidence only gains with `s`, so
+/// the bits between the kernel's value and `limit` are bisected.
+fn needed(a: Point3, b: Point3, limit: Tolerance) -> Option<f64> {
+    let kernel = Tolerance::default();
+    if a.coincides_with(b, kernel) {
+        return None;
+    }
+    let at = |s: f64| {
+        Tolerance::new(s, limit.angular()).is_ok_and(|tolerance| a.coincides_with(b, tolerance))
+    };
+    let (mut apart, mut together) = (kernel.linear().to_bits(), limit.linear().to_bits());
+    while together.saturating_sub(apart) > 1 {
+        let mid = apart + (together - apart) / 2;
+        if at(f64::from_bits(mid)) {
+            together = mid;
+        } else {
+            apart = mid;
+        }
+    }
+    Some(f64::from_bits(together))
+}
+
+/// The larger of two optional values, `None` being the smallest.
+fn larger(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
+}
+
 /// The point of `curve` at parameter `t`, computed as `Line` and `Circle`
 /// compute it.
 fn point_at(curve: &Curve, t: f64) -> Point3 {
@@ -78,7 +120,8 @@ pub(crate) fn check(
     model: &Model,
     derived: &Derived,
     tolerance: Tolerance,
-) -> Result<(), ImportError> {
+) -> Result<Measured, ImportError> {
+    let mut vertices = vec![None; model.vertices.len()];
     for (i, edge) in model.edges.iter().enumerate() {
         let curve = &derived.curves[i];
         let (t0, t1) = derived.edge_domains[i];
@@ -90,9 +133,15 @@ pub(crate) fn check(
                     edge: edge.tag.instance,
                 });
             }
+            vertices[vertex] = larger(
+                vertices[vertex],
+                needed(position, point_at(curve, t), tolerance),
+            );
         }
     }
-    for h in &model.halfedges {
+    let kernel = Tolerance::default();
+    let mut edges = vec![0.0_f64; model.edges.len()];
+    for (i, h) in model.halfedges.iter().enumerate() {
         let face = model.loops[h.parent_loop].face;
         let gap = distance(
             &derived.curves[h.edge],
@@ -106,6 +155,15 @@ pub(crate) fn check(
                 face: model.faces[face].tag.instance,
             });
         }
+        // The p-curve's move round a cylinder counts too: the surface at the
+        // p-curve is that far from where the closed form put it.
+        edges[h.edge] = edges[h.edge].max(gap + derived.slides[i]);
     }
-    Ok(())
+    Ok(Measured {
+        vertices,
+        edges: edges
+            .into_iter()
+            .map(|m| (!kernel.is_zero(m)).then(|| m.next_up()))
+            .collect(),
+    })
 }
