@@ -547,7 +547,7 @@ impl World {
         let eh = edge_hole(&mut body, eh_ring.out);
 
         let disc = disc_in_hole(&mut body, at(4));
-        let disc_face = face_of(&mut body, disc);
+        let disc_face = face_of(&body, disc);
 
         let sheet = ring(&mut body, at(5), 2);
         let free = body.remove_face(sheet.old).unwrap();
@@ -1089,7 +1089,8 @@ fn a_hole_with_edges_already_on_into_stays_in_front() {
     let made = ring(&mut body, A, 2);
     let back = twin(&body, made.out);
     let lone = lone_hole(&mut body, back, 0);
-    let long = loop_of(&body, edge_hole(&mut body, back));
+    let long_hole = edge_hole(&mut body, back);
+    let long = loop_of(&body, long_hole);
     let hole = body
         .kill_face_make_handle(made.out, made.old, None)
         .unwrap();
@@ -1173,7 +1174,8 @@ fn a_spur_hole_on_a_shell_of_genus_one_is_refused_though_the_genus_allows_it() {
     let spur = edge_hole(&mut body, t.back);
     let c = counts(&body);
     assert_eq!(genus(c), 1, "the genus would allow one face more");
-    assert_eq!(c[..5], [3, 3, 1, 3, 1]);
+    // Torus V1 E1 F1 L2; two MEVs add V2 E2; KEMH takes E1 and adds L1.
+    assert_eq!(c[..5], [3, 2, 1, 3, 1]);
     let before = state(&body);
     let result = body.make_face_kill_handle(spur, None);
     assert_refused(&body, &before, result, TopologyError::ShellWouldSplit);
@@ -1274,7 +1276,8 @@ fn the_top_of_a_block_goes_back_to_a_face_from_a_hole_of_its_bottom() {
 #[test]
 fn the_genus_goes_up_to_two_and_back_to_zero_without_going_below() {
     let (mut body, first) = seed(A);
-    let second = closed(&mut body, Corner::Before(twin(&body, first.out)), A);
+    let before = twin(&body, first.out);
+    let second = closed(&mut body, Corner::Before(before), A);
     let (rim1, rim2, old) = (first.out, second, first.old);
     let step = |body: &Body, faces: usize, g: i64| {
         let c = counts(body);
