@@ -2586,3 +2586,19 @@ above its section count minus one.
 **Cost.** Option 1 is nothing. Option 2 is a change to the fit of each piece.
 
 **Source.** Task P4-15, part a.
+
+## A sphere of large radius fails `check_surface` at its pole
+
+**What.** `shape_checks::check_surface` demands a normal wherever `|S_u x S_v| > 1e-12`. On a sphere that is `R^2 cos(v)`, which at a pole is `R^2 * 6.1e-17` because `cos(pi/2)` is not 0 in `f64`: above `1e-12` once `R` is above about 128. A sphere of that size that follows its own rule (no normal where `R cos(v)` is at most the tolerance) is reported as a failure.
+
+**When it matters.** Running `check_surface` on a sphere with a pole in its domain and a radius over about 128 mm. The tests of `Sphere` use sizes that avoid it.
+
+**Options**
+1. **Add `check_surface_with_band`,** which takes the tolerance and accepts `UndefinedNormal` within it, leaving `check_surface` as it is. Recommended; no existing assertion is weakened.
+2. **Raise the `1e-12` threshold for every surface.** Weakens the check for all shapes.
+3. **Leave it** and keep poles out of large test spheres.
+
+**Cost.** Small for option 1, in crates/shape-checks.
+
+**Source.** G6 part 1 (PR #246).
+
