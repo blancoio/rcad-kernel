@@ -63,3 +63,6 @@ mod spline;
 mod split_sections;
 mod split_sections_boundaries;
 mod split_sections_errors;
+mod sweep;
+mod sweep_boundaries;
+mod sweep_errors;
