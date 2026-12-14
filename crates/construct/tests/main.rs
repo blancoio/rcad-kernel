@@ -44,6 +44,7 @@ mod loft_properties;
 mod loft_segments;
 mod loft_sharp;
 mod loft_sharp_boundaries;
+mod loft_sharp_mismatch;
 mod path_frames;
 mod path_frames_boundaries;
 mod profile;
