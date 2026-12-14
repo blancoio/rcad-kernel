@@ -12,10 +12,12 @@
 //! Where a test asserts bit-for-bit equality it says why: one side is a copy
 //! of the other, or both run the same operations on the same values.
 
-mod common;
+use crate::common;
 
 use common::*;
-use construct::{CompatibleCurve, Loft, LoftOptions, LoftSection, loft, loft_sections, ruled};
+use construct::{
+    CompatibleCurve, Loft, LoftOptions, LoftSection, loft, loft_sections, ruled_surface,
+};
 use fit::Parameterization;
 use geometry::{NormalScale, Point3, Side, Surface, Vector3};
 use nurbs::{NurbsCurve, NurbsSurface, SurfaceDirection, find_surface_creases};
@@ -308,7 +310,7 @@ fn assert_every_piece_is_ruled(curves: &[NurbsCurve], size: f64, what: &str) {
     let pieces = loft_sections(&flagged(curves, &flags), opts(), tolerance()).unwrap();
     assert_eq!(pieces.len(), n - 1, "{what}: one piece per pair");
     for (k, piece) in pieces.iter().enumerate() {
-        let want = ruled(&curves[k], &curves[k + 1], tolerance()).unwrap();
+        let want = ruled_surface(&curves[k], &curves[k + 1], tolerance()).unwrap();
         assert_eq!(piece.surfaces.len(), 1);
         let s = &piece.surfaces[0];
         assert_eq!(s.v_degree(), 1, "{what}: piece {k} is degree 1 in v");

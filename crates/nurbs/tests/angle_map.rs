@@ -3,7 +3,7 @@
 //! The reference values are from 60-digit decimal arithmetic: the angle of the
 //! rational curve's own point, and the inverse of that by bisection.
 
-mod arcs;
+use crate::arcs;
 
 use arcs::{EPS, angle_size, arc, samples, standard_arcs, tilted};
 use geometry::{Circle, Curve, GeometryError, ParameterRange, Point3};

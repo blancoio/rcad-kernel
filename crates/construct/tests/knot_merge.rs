@@ -1,16 +1,16 @@
-//! Part b of P4-10: the knot merge limit, `KNOT_MERGE = 2^-44`.
+//! Part b of P4-10: the knot merge limit, `KNOT_MERGE_FRACTION = 2^-44`.
 //!
-//! Knots of the compatible curves closer than `KNOT_MERGE * (d - c)` count as
+//! Knots of the compatible curves closer than `KNOT_MERGE_FRACTION * (d - c)` count as
 //! one (`<`: at the limit they stay two). An interior knot closer than the
 //! limit to an end of the common domain `[c, d]` is refused (`k - c < limit` or
 //! `d - k < limit`). Boundary values come from `oracle/knot_merge.py` and
 //! `oracle/knot_merge_b.py` (Python `fractions`, each value checked to be
 //! exactly representable as an `f64`), pasted below with their derivation.
 
-mod common;
+use crate::common;
 
 use common::*;
-use construct::{CompatibleCurve, ConstructError, KNOT_MERGE, make_compatible};
+use construct::{CompatibleCurve, ConstructError, KNOT_MERGE_FRACTION, make_compatible};
 use nurbs::{MAX_KNOT, NurbsCurve, NurbsError};
 
 // ---- helpers local to this file ------------------------------------------
@@ -116,14 +116,14 @@ fn degree_one(c: f64, d: f64, knot: f64) -> NurbsCurve {
 }
 
 fn limit(c: f64, d: f64) -> f64 {
-    (d - c) * KNOT_MERGE
+    (d - c) * KNOT_MERGE_FRACTION
 }
 
 #[test]
 fn the_limit_is_two_to_the_minus_forty_four() {
     // oracle/knot_merge.py: float(2^-44) = 5.684341886080802e-14, hex 0x1.0p-44.
-    assert_eq!(KNOT_MERGE, 5.684341886080802e-14);
-    assert_eq!(KNOT_MERGE, 2f64.powi(-44));
+    assert_eq!(KNOT_MERGE_FRACTION, 5.684341886080802e-14);
+    assert_eq!(KNOT_MERGE_FRACTION, 2f64.powi(-44));
 }
 
 // ---- the limit: merge if k - s < limit ---------------------------------
@@ -248,7 +248,11 @@ fn the_limit_is_measured_in_the_common_parameter() {
     assert_eq!(at, 1.0000000000001137);
     let b = curve_with_knots(1, 0.0, 2.0, &[at], 1.0);
     let out = make_compatible(&[a.clone(), b], tolerance()).unwrap();
-    assert_bits_eq(&merged(&out), &[0.5, 0.5 + KNOT_MERGE], "at the limit");
+    assert_bits_eq(
+        &merged(&out),
+        &[0.5, 0.5 + KNOT_MERGE_FRACTION],
+        "at the limit",
+    );
     assert_eq!(out[1].knot_shift, 0.0);
 
     let under = curve_with_knots(1, 0.0, 2.0, &[next_down(at)], 1.0);
@@ -256,7 +260,7 @@ fn the_limit_is_measured_in_the_common_parameter() {
     let out = make_compatible(&[a.clone(), under], tolerance()).unwrap();
     assert_bits_eq(&merged(&out), &[0.5], "under the limit");
     assert_eq!(out[1].knot_shift, 5.67323965583455e-14);
-    assert_eq!(out[1].knot_shift, KNOT_MERGE - 2f64.powi(-53));
+    assert_eq!(out[1].knot_shift, KNOT_MERGE_FRACTION - 2f64.powi(-53));
 
     let over = curve_with_knots(1, 0.0, 2.0, &[next_up(at)], 1.0);
     let out = make_compatible(&[a, over], tolerance()).unwrap();
@@ -269,7 +273,7 @@ fn the_limit_is_measured_in_the_common_parameter() {
 /// `s + m * L` with `s = 0.5` on `[0, 1]`. Oracle values: m = 0: 0.5,
 /// 0.75: 0.5000000000000426, 1.5: 0.5000000000000853, 2.25: 0.5000000000001279.
 fn knot_at(multiple_of_limit: f64) -> f64 {
-    0.5 + multiple_of_limit * KNOT_MERGE
+    0.5 + multiple_of_limit * KNOT_MERGE_FRACTION
 }
 
 #[test]

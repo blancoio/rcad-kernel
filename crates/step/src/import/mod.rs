@@ -38,11 +38,14 @@ impl Default for ImportOptions {
 /// Where an imported body's stable IDs came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdOrigin {
-    /// Read from the `rcad:<n>` names the exporter writes.
+    /// Read from the `rcad:<n>` names the exporter writes. A free halfedge
+    /// has no entity in the file, so no name: it gets the numbers just above
+    /// the highest restored one.
     Restored,
     /// Given out by the [`IdSource`] passed to [`import_body`], because an
-    /// entity had no such name, two had the same one, or the source may
-    /// already have given one of them out.
+    /// entity had no such name, two had the same one, the source may
+    /// already have given one of them out, or no number is left above the
+    /// highest name for the free halfedges.
     Fresh,
 }
 
@@ -74,9 +77,21 @@ pub struct ImportedBody {
 /// square to the axis, which does not change the shape of these surfaces and
 /// curves.
 ///
+/// An `EDGE_CURVE` used once in an `OPEN_SHELL` is a boundary edge: its
+/// other side is a free halfedge, with no loop and no p-curve, and the free
+/// halfedges are linked into the boundary cycles. Used once in a
+/// `CLOSED_SHELL`, or other than once each way elsewhere, it is refused. A
+/// vertex where two boundary cycles touch is refused as a pinched boundary.
+/// The model gives the body's kind: a `MANIFOLD_SOLID_BREP` is a solid, and
+/// a `SHELL_BASED_SURFACE_MODEL` a sheet, with or without free halfedges.
+///
 /// Stable IDs are restored from the entities' `rcad:<n>` names when every
-/// entity of the body has one, no two are the same, and `ids` has given out
-/// none of them; otherwise every entity gets a fresh ID from `ids`.
+/// entity in the file has one, no two are the same, and `ids` has given out
+/// none of them; the free halfedges, which have no entity, then get the
+/// numbers just above the highest name, in the order their edges are met in
+/// the file. Otherwise every entity gets a fresh ID from `ids`, the free
+/// halfedges after all the others, and so also above them (this includes a
+/// highest name too near `u64::MAX` for the free halfedges to follow it).
 /// [`ImportedBody::ids`] says which. Either way `ids` never gives out an ID
 /// of the body again.
 ///

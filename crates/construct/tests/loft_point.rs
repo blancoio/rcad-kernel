@@ -11,7 +11,7 @@
 //! (owner question). Bit-for-bit assertions say why: one side is a copy of the
 //! other.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{CollapsedSides, Loft, LoftOptions, LoftSection, loft, loft_sections};

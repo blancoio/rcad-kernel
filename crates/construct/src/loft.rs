@@ -4,7 +4,7 @@
 //! weighted coordinates `(w x, w y, w z, w)`, with one set of parameters and
 //! one knot vector across `v` for the whole loft (*The NURBS Book*, section
 //! 9.2). The sections are made compatible first, once per segment.
-use crate::{CompatibleCurve, ConstructError, DomainMap, make_compatible};
+use crate::{CollapsedSides, CompatibleCurve, ConstructError, DomainMap, make_compatible};
 use fit::{Parameterization, interpolate_control_points, interpolation_knots};
 use geometry::Point3;
 use numeric::Tolerance;
@@ -41,15 +41,6 @@ pub struct Loft {
     /// 0`) when it was given as a point, the last (`v = 1`) likewise. Every row
     /// of control points of such a side is that one point.
     pub collapsed: CollapsedSides,
-}
-
-/// The sides of a loft that collapse to a point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct CollapsedSides {
-    /// The first section, at `v = 0`, is a point.
-    pub v_start: bool,
-    /// The last section, at `v = 1`, is a point.
-    pub v_end: bool,
 }
 
 /// One section of a loft: the curves of its segments, or a point, and whether

@@ -5,6 +5,6 @@
 
 mod equal_weights;
 mod extremes;
-mod fixtures;
+pub mod fixtures;
 mod rational;
 mod rules;

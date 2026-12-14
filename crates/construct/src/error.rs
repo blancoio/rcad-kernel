@@ -1,21 +1,73 @@
+use crate::LoopIndex;
 use fit::FitError;
 use geometry::GeometryError;
-use nurbs::NurbsError;
+use nurbs::{CreaseError, NurbsError};
 use std::fmt;
 
 /// Error returned by the operations in the `construct` crate.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ConstructError {
     /// The length was NaN, infinite, zero or negative.
     InvalidLength { length: f64 },
     /// The direction lies along the profile, or in its plane: the surface
     /// would have no area, or fold flat onto the profile's plane.
     DirectionInProfilePlane,
+    /// The angle of a revolution was NaN, infinite, zero or negative. A turn
+    /// the other way is a turn about the reversed axis.
+    InvalidAngle { angle: f64 },
+    /// Every control point of the profile is within the linear tolerance of
+    /// the axis: revolving it sweeps no surface.
+    ProfileOnAxis,
+    /// The profile is not in a plane that holds the axis: some control point is
+    /// at least the linear tolerance out of the plane through the axis and the
+    /// point farthest from it.
+    ProfileNotInAxisPlane,
+    /// Part of the profile is on the far side of the axis: its signed distance
+    /// from the axis, in the profile's plane, reaches minus the linear
+    /// tolerance. The surface would cross itself.
+    ProfileCrossesAxis,
     /// A shape refused its data: the direction has no direction, or the
     /// length, or a side of the plane, is zero within the linear tolerance.
     Geometry(GeometryError),
     /// A spline could not be made.
     Nurbs(NurbsError),
+    /// The crease angle of a profile is not above 0 and at most pi.
+    InvalidCreaseAngle { angle: f64 },
+    /// A loop of a profile has no curves.
+    EmptyLoop { which: LoopIndex },
+    /// The end of the caller's curve `index` is `distance` from the start of
+    /// the next curve of its loop (the last curve's next is curve 0), which is
+    /// not strictly under the linear tolerance.
+    Gap {
+        which: LoopIndex,
+        index: usize,
+        distance: f64,
+    },
+    /// The caller's spline `index` could not be cut at its creases.
+    Crease {
+        which: LoopIndex,
+        index: usize,
+        error: CreaseError,
+    },
+    /// The outer loop's control polygon has no normal: it is collinear, or
+    /// out and back, or its normal is not finite.
+    NoPlane,
+    /// A control point of the caller's curve `index` is `distance` from the
+    /// profile's plane, which is not strictly under the planarity limit.
+    NotPlanar {
+        which: LoopIndex,
+        index: usize,
+        distance: f64,
+    },
+    /// The area a loop encloses, `area` (signed, seen from the profile's
+    /// normal), is smaller in size than its `perimeter` times the linear
+    /// tolerance, so it has no reliable sign. Equal is accepted.
+    AreaTooSmall {
+        which: LoopIndex,
+        area: f64,
+        perimeter: f64,
+    },
     /// No curves were given.
     NoCurves,
     /// Curve `index` has first weight `first` and last weight `last`, and they
@@ -97,8 +149,53 @@ impl fmt::Display for ConstructError {
             Self::DirectionInProfilePlane => {
                 write!(f, "the direction lies in the profile's plane")
             }
+            Self::InvalidAngle { angle } => {
+                write!(
+                    f,
+                    "angle {angle} is not a positive finite number of radians"
+                )
+            }
+            Self::ProfileOnAxis => write!(f, "the profile lies on the axis"),
+            Self::ProfileNotInAxisPlane => {
+                write!(f, "the profile is not in a plane that holds the axis")
+            }
+            Self::ProfileCrossesAxis => write!(f, "the profile crosses the axis"),
             Self::Geometry(error) => error.fmt(f),
             Self::Nurbs(error) => error.fmt(f),
+            Self::InvalidCreaseAngle { angle } => {
+                write!(f, "the crease angle {angle} is not above 0 and at most pi")
+            }
+            Self::EmptyLoop { which } => write!(f, "the {which} has no curves"),
+            Self::Gap {
+                which,
+                index,
+                distance,
+            } => write!(
+                f,
+                "in the {which}, curve {index} ends {distance} mm from where the next one starts"
+            ),
+            Self::Crease {
+                which,
+                index,
+                error,
+            } => write!(f, "in the {which}, curve {index} cannot be cut: {error}"),
+            Self::NoPlane => write!(f, "the outer loop does not span a plane"),
+            Self::NotPlanar {
+                which,
+                index,
+                distance,
+            } => write!(
+                f,
+                "in the {which}, curve {index} is {distance} mm out of the profile's plane"
+            ),
+            Self::AreaTooSmall {
+                which,
+                area,
+                perimeter,
+            } => write!(
+                f,
+                "the {which} encloses {area} mm^2 within a perimeter of {perimeter} mm, too little to have a sign"
+            ),
             Self::NoCurves => write!(f, "no curves were given"),
             Self::UnequalEndWeights { index, first, last } => write!(
                 f,
