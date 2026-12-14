@@ -18,7 +18,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, and `ruled_surface` joins two of them with straight lines. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles) and [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, `ruled_surface` joins two of them with straight lines, `loft` fits a surface through a row of sections, and `loft_sections` splits one at its sharp sections. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles), [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces), [Lofts](#lofts) and [Sharp sections](#sharp-sections). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
@@ -1553,6 +1553,248 @@ assert_eq!(pair[1].map.apply(14.0), 2.0);
 let surface = ruled_surface(&a, &b, tolerance)?;
 let point = surface.surface.point_at(2.0, 0.5)?;
 assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Lofts
+
+`loft(&sections, options, tolerance)` gives a surface through a row of
+sections. `sections` is `[section][segment]`: each section is a list of curves
+that run end to start, every section has the same number of them, and segment
+`s` of every section is one column of the loft. A section of one curve is the
+usual case. The result is a `Loft`, which is a list of pieces:
+`loft.pieces()` is a slice of `LoftPiece`, and a loft with no sharp section (see
+[Sharp sections](#sharp-sections)) is exactly one piece, `loft.pieces()[0]`. A
+`LoftPiece` has the fields:
+
+- `surfaces`: one `NurbsSurface` per segment. `u` is the compatible curves'
+  parameter (the first section's domain for that segment) and `v` runs over
+  `[0, 1]` across the sections. The net index is `i * n_v + j`, and the first
+  and last `j` are the first and last sections' control points and weights,
+  copied bit for bit;
+- `parameters`: the `v` of each section, the same for every surface, so
+  neighbouring surfaces share their boundary bit for bit and have the same
+  `v` knots. The first is exactly 0.0, the last exactly 1.0;
+- `sections`: `[section][segment]`, the curves the loft passes through, as
+  `make_compatible` returned them, with joints and seams made exact (below);
+- `collapsed`: `CollapsedSides { v_start, v_end }`, which ends are a single point
+  (always `false` for `loft`; see [Ends at a point](#ends-at-a-point)).
+
+Each segment's curves are made compatible with `make_compatible` (once per
+segment), so the caller gives raw curves. The surface meets every section
+within rounding. Every column of control points is interpolated through the
+sections in weighted coordinates `(w x, w y, w z, w)` with one set of
+parameters and one `v` knot vector (*The NURBS Book*, section 9.2), so a
+circle is met as a circle even when the sections' weights differ, which
+interpolating positions and weights one at a time would not do.
+
+`LoftOptions` has two fields. `degree` across the sections is `None` for
+`min(3, sections - 1)`, so 2, 3 and 4 sections give degrees 1, 2 and 3 and 5 or
+more give 3; a degree you give must satisfy `1 <= degree <= sections - 1`
+(equal is accepted) and be at most `nurbs::MAX_DEGREE`.
+`parameterization` is `fit::Parameterization`, centripetal by default.
+
+`LoftOptions`, `Loft` and `LoftPiece` are `#[non_exhaustive]`: build options from
+`LoftOptions::default()` with `with_degree(degree)` and
+`with_parameterization(parameterization)` (no struct literal), read a `Loft`
+through `pieces()` and a `LoftPiece` through its fields.
+
+The distance between two neighbouring sections, for the parameters and for the
+check below, is the largest distance between corresponding control points of
+their compatible curves, over every segment. So the sections' `v` depend on how
+far they move, not on the weights.
+
+A section of several segments must be joined: segment `s + 1` must start less
+than the linear tolerance from where segment `s` ends (`gap >= linear` is
+`SectionNotJoined`), and its first control point is then set to segment `s`'s
+last, bit for bit. With two or more segments a section is closed if its last
+segment ends less than the linear tolerance from where the first starts (the
+last point is then set to the first one's start), and open otherwise; open and
+closed sections together are `MixedClosure`, naming the lowest of each. A
+single-segment section is open or closed as `make_compatible` judges.
+
+`loft` fails with, in this order:
+
+1. `TooFewSections`, for fewer than two sections;
+2. `NoSegments`, if the first section has none;
+3. `SegmentCountMismatch`, naming the first section with another count;
+4. `InvalidDegree`;
+5. the errors of `make_compatible`, segment by segment (they name the section,
+   not the segment);
+6. `SectionNotJoined`, section by section and joint by joint;
+7. `MixedClosure`, from the seams;
+8. `SectionsTooClose`, for the first pair of neighbouring sections whose
+   distance is below the linear tolerance (a distance equal to it is accepted);
+9. `Fit`, from the parameters and the knots, then segment by segment from the
+   interpolation (the error does not name the segment or column);
+10. `NonPositiveWeight`, naming the segment and the control point `i * n_v + j`
+    of the first weight that is not above zero (or not finite), found before any
+    coordinate is divided by it;
+11. `Nurbs`, if the surface is refused.
+
+```rust
+use construct::{LoftOptions, loft};
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::NurbsCurve;
+
+let tolerance = Tolerance::default();
+// A quarter turn of radius `r` at height `h`, as a spline.
+let arc = |r: f64, h: f64| -> Result<NurbsCurve, Box<dyn std::error::Error>> {
+    let frame = Frame::new(
+        Point3::new(0.0, 0.0, h),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance,
+    )?;
+    let range = ParameterRange::new(0.0, std::f64::consts::FRAC_PI_2)?;
+    Ok(NurbsCurve::from_circle(&Circle::new(frame, r, range, tolerance)?)?)
+};
+
+// Three sections of one segment each: a flared bowl.
+let sections = vec![vec![arc(1.0, 0.0)?], vec![arc(2.0, 1.0)?], vec![arc(3.0, 2.0)?]];
+let bowl = loft(&sections, LoftOptions::default(), tolerance)?;
+
+// No sharp section: one piece. One surface, degree 2 across three sections,
+// `v` from 0 to 1.
+assert_eq!(bowl.pieces().len(), 1);
+let bowl = &bowl.pieces()[0];
+assert_eq!(bowl.surfaces.len(), 1);
+assert_eq!(bowl.surfaces[0].v_degree(), 2);
+assert_eq!(bowl.parameters.len(), 3);
+
+// The middle section is met: its start is at radius 2, height 1.
+let u = bowl.surfaces[0].u_domain().start();
+let point = bowl.surfaces[0].point_at(u, bowl.parameters[1])?;
+assert!((point - Point3::new(2.0, 0.0, 1.0)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Sharp sections
+
+A loft is smooth across its inner sections. To make a crease at one, give the
+sections as `LoftSection`s and mark that one `sharp()`:
+`loft_sections(&sections, options, tolerance)` then returns one `Loft` whose
+`pieces()` are the parts between sharp sections, in order, with a crease between
+neighbours. Sharp sections at inner indices `k1 < k2 < ...` of `n` sections give
+the pieces `[0, k1]`, `[k1, k2]`, ..., `[km, n - 1]`; with none the `Loft` is one
+piece, equal bit for bit to what `loft` returns.
+`LoftSection::curves(segments)` is a section of curves, as `loft` takes them.
+
+A sharp section is the last section of one piece and the first of the next, and
+there the two surfaces share their boundary: the last row of control points of
+one is the first row of the other, bit for bit, with the same `u` knots, so it
+can be one edge. For that, the curves of each segment are made compatible once
+across every piece, so each piece carries knots from sections it does not pass
+through. Each piece is then fitted alone: a piece of `m` sections has default
+degree `min(3, m - 1)`, and its `parameters` come from its own distances and run
+from exactly 0.0 to exactly 1.0. A degree you give must suit every piece
+(`1 <= degree <= m - 1` for each), and `InvalidDegree` names the first piece
+that fails by its section count.
+
+A sharp section at either end is `SharpEndSection`: it is checked right after
+`TooFewSections`, the first section before the last. `SectionNotJoined`,
+`MixedClosure` and `SectionsTooClose` name sections by their index in the whole
+row. `NonPositiveWeight` names the segment and not the piece.
+
+```rust
+use construct::{LoftOptions, LoftSection, loft_sections};
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::NurbsCurve;
+
+let tolerance = Tolerance::default();
+let arc = |r: f64, h: f64| -> Result<NurbsCurve, Box<dyn std::error::Error>> {
+    let frame = Frame::new(
+        Point3::new(0.0, 0.0, h),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance,
+    )?;
+    let range = ParameterRange::new(0.0, std::f64::consts::FRAC_PI_2)?;
+    Ok(NurbsCurve::from_circle(&Circle::new(frame, r, range, tolerance)?)?)
+};
+
+// Three sections, the middle one sharp: a flare and a taper, with a crease
+// where they meet.
+let sections = vec![
+    LoftSection::curves(vec![arc(1.0, 0.0)?]),
+    LoftSection::curves(vec![arc(2.0, 1.0)?]).sharp(),
+    LoftSection::curves(vec![arc(1.0, 2.0)?]),
+];
+let sharp = loft_sections(&sections, LoftOptions::default(), tolerance)?;
+let pieces = sharp.pieces();
+
+// Two pieces of two sections: each is a ruled surface, degree 1 across `v`.
+assert_eq!(pieces.len(), 2);
+assert_eq!(pieces[0].surfaces[0].v_degree(), 1);
+
+// The sharp section is the end of the first piece and the start of the second.
+let u = pieces[0].surfaces[0].u_domain().start();
+let below = pieces[0].surfaces[0].point_at(u, 1.0)?;
+let above = pieces[1].surfaces[0].point_at(u, 0.0)?;
+assert!((below - Point3::new(2.0, 0.0, 1.0)).length() < 1e-12);
+assert!((above - below).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+### Ends at a point
+
+The first or the last section of `loft_sections` may be `LoftSection::point(p)`
+with a `Point3`: the surface closes to `p` the way a cone closes to its apex.
+`LoftPiece::collapsed` says which ends are points, and the net row at such an end is
+that point in every control point, bit for bit.
+
+A point is left out of making the curves compatible and out of the joint and
+closure checks (`MixedClosure` looks only at curve sections). After those, its row of
+each segment is built from the curve section next to it: the same knots, the same
+weights bit for bit (also the interior weights that are not 1, which a circle has),
+and every control point at `p`. Its `CompatibleCurve` has `map.from == map.to`,
+the segment's common domain, and `bound` and `knot_shift` of 0.0. The row takes
+part in the distances like any other: the distance from a point to its neighbour
+is the largest distance from `p` to a control point of the neighbour, and
+`SectionsTooClose` refuses it under the linear tolerance (equal is accepted). So
+a circle and a point make two sections, degree 1 across `v`, and the surface
+`(1 - v) C(u) + v p`: the cone through the circle with apex `p`.
+
+Only an end may be a point. A point anywhere else, sharp or not, is
+`InnerPointSection` naming the lowest such index, checked right after
+`SharpEndSection` (a point at an end marked sharp is `SharpEndSection`). A row of
+two points has no curves to build from: `NoSegments`, as does a first curve
+section with no segments. Errors that name sections by index use the index in the
+whole row, except those of `make_compatible`, whose `index` counts the curve
+sections only (one less after a first point).
+
+```rust
+use construct::{LoftOptions, LoftSection, loft_sections};
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::NurbsCurve;
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let range = ParameterRange::new(0.0, std::f64::consts::FRAC_PI_2)?;
+let base = NurbsCurve::from_circle(&Circle::new(frame, 2.0, range, tolerance)?)?;
+
+// A circle of radius 2 and a point 3 above its centre: a cone.
+let sections = vec![
+    LoftSection::curves(vec![base]),
+    LoftSection::point(Point3::new(0.0, 0.0, 3.0)),
+];
+let cones = loft_sections(&sections, LoftOptions::default(), tolerance)?;
+let cone = &cones.pieces()[0];
+assert!(cone.collapsed.v_end && !cone.collapsed.v_start);
+
+// A point of the surface at height `3 v` is at radius `2 (1 - v)`.
+let u = cone.surfaces[0].u_domain().start() + 0.3;
+let point = cone.surfaces[0].point_at(u, 0.25)?;
+assert!((point.z - 0.75).abs() < 1e-12);
+assert!((point.x.hypot(point.y) - 1.5).abs() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

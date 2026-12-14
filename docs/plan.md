@@ -1472,7 +1472,7 @@ holds.
     order are an error.
   _Depends on: P4-2, P4-5, P4-11._
 
-- [ ] **P4-13. Lofted surfaces.** _Decision._
+- [x] **P4-13. Lofted surfaces.** _Decision._
   - Interpolate compatible sections across `v`, in weighted coordinates, with
     the degree `min(3, sections - 1)` unless the caller chooses. Every section
     is a curve of the result, to rounding. The first and last rows of control
