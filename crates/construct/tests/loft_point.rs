@@ -27,7 +27,7 @@ fn opts() -> LoftOptions {
 }
 
 fn collapsed(v_start: bool, v_end: bool) -> CollapsedSides {
-    CollapsedSides { v_start, v_end }
+    CollapsedSides::new(v_start, v_end)
 }
 
 fn circle_at(c: [f64; 3], r: f64) -> NurbsCurve {

@@ -12,6 +12,7 @@ pub mod ends_common;
 pub mod profile_support;
 
 mod circle;
+mod collapsed_sides;
 mod compatible;
 mod compatible_errors;
 mod errors;
