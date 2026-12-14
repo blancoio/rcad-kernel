@@ -81,6 +81,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      - name: Rustdoc
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --workspace --all-features --no-deps
+
       # Every split platform's groups must cover every workspace crate.
       - name: Test groups cover every crate
         shell: bash
@@ -228,6 +233,26 @@ jobs:
         run: cargo nextest run --all-features --profile ci --target i686-unknown-linux-gnu ${{ matrix.crates }}
       - name: Doctests
         run: cargo test --doc --all-features --target i686-unknown-linux-gnu ${{ matrix.crates }}
+
+  # The other test jobs build unoptimized, with debug assertions and overflow
+  # checks on. This one runs the suite as a caller builds the kernel, and some
+  # tests run more cases here. One platform is enough for that.
+  test-release:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: test (release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+      - name: Test
+        run: cargo nextest run --workspace --all-features --release --profile ci
+      - name: Doctests
+        run: cargo test --doc --workspace --all-features --release
 
   # Targets that build but whose tests cannot run on a hosted runner.
   build:
