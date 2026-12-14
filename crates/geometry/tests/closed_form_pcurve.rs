@@ -44,17 +44,17 @@ fn turned(f: &Frame, angle: f64, origin: [f64; 3]) -> Frame {
 
 /// `f` with its z axis reversed, keeping its x axis.
 fn flipped(f: &Frame) -> Frame {
-    Frame::new(f.origin(), -f.z_axis(), f.x_axis(), Tolerance::default()).unwrap()
-}
-
-fn plane(f: Frame) -> Plane {
-    Plane::new(
-        f,
-        range(-1e3, 1e3),
-        range(-1e3, 1e3),
+    Frame::new(
+        f.origin(),
+        f.z_axis() * -1.0,
+        f.x_axis(),
         Tolerance::default(),
     )
     .unwrap()
+}
+
+fn plane(f: Frame) -> Plane {
+    Plane::new(f, range(-1e3, 1e3), range(-1e3, 1e3), Tolerance::default()).unwrap()
 }
 
 fn pcurve(curve: &dyn Curve, surface: &dyn Surface) -> Pcurve {
@@ -140,18 +140,10 @@ fn an_ellipse_on_a_plane_is_an_ellipse2_even_with_equal_radii() {
     for (angle, radii) in [(0.0, (3.0, 1.0)), (1.2, (1.0, 4.0)), (-0.4, (2.0, 2.0))] {
         let on = turned(surface.frame(), angle, [-5.0, 1.0, 0.0]);
         for f in [on, flipped(&on)] {
-            let ellipse = Ellipse::new(
-                f,
-                radii.0,
-                radii.1,
-                range(-2.0, 3.5),
-                Tolerance::default(),
-            )
-            .unwrap();
+            let ellipse =
+                Ellipse::new(f, radii.0, radii.1, range(-2.0, 3.5), Tolerance::default()).unwrap();
             let p = pcurve(&ellipse, &surface);
-            p.as_any()
-                .downcast_ref::<Ellipse2>()
-                .expect("an Ellipse2");
+            p.as_any().downcast_ref::<Ellipse2>().expect("an Ellipse2");
             assert_on_surface(&ellipse, &surface, p.as_ref(), 1e-12 * 50.0);
         }
     }
@@ -251,10 +243,13 @@ fn a_closed_circle_on_a_cylinder_spans_exactly_one_turn() {
                     l.evaluate(domain.end()).unwrap().u,
                 );
                 assert_eq!(b - a, turn * TAU, "{angle} {start}");
-                let u = if turn > 0.0 { range(a, a + TAU) } else { range(b, b + TAU) };
+                let u = if turn > 0.0 {
+                    range(a, a + TAU)
+                } else {
+                    range(b, b + TAU)
+                };
                 let surface =
-                    Cylinder::new(axis, 3.0, u, range(-10.0, 10.0), Tolerance::default())
-                        .unwrap();
+                    Cylinder::new(axis, 3.0, u, range(-10.0, 10.0), Tolerance::default()).unwrap();
                 assert_on_surface(&circle, &surface, p.as_ref(), 1e-12 * 20.0);
             }
         }

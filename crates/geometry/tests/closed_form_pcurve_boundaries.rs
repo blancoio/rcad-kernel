@@ -46,7 +46,10 @@ fn cylinder() -> Cylinder {
     .unwrap()
 }
 
-fn find(curve: &dyn Curve, surface: &dyn Surface) -> Option<std::sync::Arc<dyn Curve2 + Send + Sync>> {
+fn find(
+    curve: &dyn Curve,
+    surface: &dyn Surface,
+) -> Option<std::sync::Arc<dyn Curve2 + Send + Sync>> {
     closed_form_pcurve(curve, surface, Tolerance::default())
 }
 
@@ -94,9 +97,8 @@ fn a_circle_square_to_a_plane_has_none_and_the_next_float_either_side_has_one() 
 
 #[test]
 fn an_ellipse_square_to_a_plane_has_none_and_the_next_float_either_side_has_one() {
-    let ellipse = |z| {
-        Ellipse::new(facing(z), 2.0, 1.0, range(0.0, 1.0), Tolerance::default()).unwrap()
-    };
+    let ellipse =
+        |z| Ellipse::new(facing(z), 2.0, 1.0, range(0.0, 1.0), Tolerance::default()).unwrap();
     assert!(find(&ellipse(0.0), &plane()).is_none());
     assert!(find(&ellipse(TINY), &plane()).is_some());
     assert!(find(&ellipse(-TINY), &plane()).is_some());
