@@ -39,6 +39,15 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
+      # Every workspace crate must be in one of test-windows's groups.
+      - name: Windows groups cover every crate
+        shell: bash
+        run: |
+          groups="nurbs shape-checks test-bodies construct geometry kernel topology fit step records numeric"
+          for c in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
+            case " $groups " in *" $c "*) ;; *) echo "::error::crate $c is in no Windows test group"; exit 1;; esac
+          done
+
   # The full suite on Linux x86_64 and the other platforms the kernel is meant
   # for, split into 3 shards per platform with nextest. Each test lands in
   # exactly one shard, so every platform still runs every test once.
@@ -47,15 +56,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      # The runner is thrown away after the job, so stopping Defender from
-      # scanning every file the build writes costs nothing and saves time.
-      - name: Exclude the workspace from Defender
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:USERPROFILE\.cargo, $env:USERPROFILE\.rustup
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
@@ -67,6 +70,40 @@ jobs:
       # nextest does not run doctests.
       - name: Doctests
         run: cargo test --doc --workspace --all-features
+
+  # Windows builds test binaries much more slowly than the other runners, and
+  # building, not running, is its cost. So it is split by crate: each job
+  # builds only its own crates' test binaries. The check job below fails if a
+  # workspace crate is in no group.
+  test-windows:
+    name: test (windows-latest, ${{ matrix.group.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group:
+          - { name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
+          - { name: construct, crates: "-p construct -p geometry -p kernel" }
+          - { name: topology, crates: "-p topology -p fit" }
+          - { name: step, crates: "-p step -p records -p numeric" }
+    runs-on: windows-latest
+    steps:
+      # The runner is thrown away after the job, so stopping Defender from
+      # scanning every file the build writes costs nothing and saves time.
+      - name: Exclude the workspace from Defender
+        shell: pwsh
+        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:USERPROFILE\.cargo, $env:USERPROFILE\.rustup
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.group.name }}
+      - name: Test
+        run: cargo nextest run --all-features --profile ci ${{ matrix.group.crates }}
+      - name: Doctests
+        run: cargo test --doc --all-features ${{ matrix.group.crates }}
 
   # 32-bit: catches code that assumes a 64-bit usize.
   test-i686:
