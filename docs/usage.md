@@ -1750,8 +1750,17 @@ the time stamp and the uncertainty, so the same body always gives the same
 file. It is built with `ExportOptions::new(product, time_stamp)`, which leaves
 the description and file name empty and takes the kernel's 1e-5 mm as the
 uncertainty, and changed with `with_description`, `with_file_name` and
-`with_length_uncertainty_mm`. The options and results of the `step` crate
-(`ImportOptions`, `ExportOptions`, `ImportedBody`, `IdOrigin`, `ExportError`)
+`with_length_uncertainty_mm`. The uncertainty is written as given, and must
+be at least the largest tolerance stored on any vertex or edge of the body: a
+smaller one is refused with `ExportError::UncertaintyBelowTolerance`, which
+names both, after a value that is not positive and finite
+(`InvalidUncertainty`). A body with nothing stored is written as it always
+was. The file has one uncertainty, not one per entity, so the detail is lost:
+a file read back is as loose as the import measures each entity, and a stored
+value that was only a claim, with no gap behind it, does not come back. The
+options and results of the `step` crate
+(`ImportOptions`, `ExportOptions`, `ImportedBody`, `IdOrigin`,
+`ToleranceOrigin`, `ExportError`)
 are non-exhaustive, so a later field or variant does not break a caller: they
 cannot be written as struct literals, and a `match` needs a `_` arm. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
@@ -1820,13 +1829,24 @@ not stored: the vertex or edge has `None`, so a body we wrote comes back as
 tight as it left. A vertex's gaps are on the vertex alone, not on its edges.
 Read them with `Vertex::tolerance` and `Edge::tolerance`.
 
+A file states one length uncertainty, and the import does not read it unless
+asked: with `ImportOptions::default().with_use_file_uncertainty(true)`, the
+largest length uncertainty the file gives is read after its units and before
+any gap. If it is at least `options.tolerance` (`u >= option`), the body is
+imported at the next `f64` above it, so that an entity exactly that far off is
+accepted, and `ImportedBody::tolerance_origin` is `ToleranceOrigin::File`;
+otherwise the option is used and the origin is `ToleranceOrigin::Options`. A
+value that is not a positive, finite length is `ImportError::Malformed`,
+naming the instance. The flag is off by default, since a file can state any
+number.
+
 The `topology` crate this guide is tested from does not depend on `step`, so
 this example is marked as text here and runs as a doctest of the `step`
 crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that the two
 copies match.
 
 ```text
-use step::{IdOrigin, ImportOptions, import_body, read};
+use step::{IdOrigin, ImportOptions, ToleranceOrigin, import_body, read};
 use topology::IdSource;
 
 let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/box.stp");
@@ -1838,6 +1858,12 @@ assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
 // A file we wrote comes back with nothing stored on its vertices.
 assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
+// The file's own uncertainty is read only when asked. The box states 1e-5,
+// under the option's 1e-4, so the option's tolerance is kept.
+let options = ImportOptions::default().with_use_file_uncertainty(true);
+let again = import_body(&file, &options, IdSource::new())?;
+assert_eq!(again.tolerance_origin, ToleranceOrigin::Options);
+assert_eq!(again.tolerance, imported.tolerance);
 ```
 
 ## Examples

@@ -1138,9 +1138,9 @@ allowed licence can run there.
   become `BREP_WITH_VOIDS`.
 - **Shared surfaces.** One surface entity is written per face. Sharing them
   would make files with many faces on one surface smaller.
-- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
-  Once entities carry tolerances, it would be the largest of them, using
-  `context_uncertainty`.
+- **Per-entity tolerance.** Done by T3: export refuses a caller's
+  uncertainty under the largest tolerance stored on the body. The file still
+  has one uncertainty; see "The file's uncertainty is one number".
 
 **Source.** PR #81.
 
@@ -1200,6 +1200,45 @@ tolerance it was imported at, as the docs ask.
 **Source.** T3, part 1 (plan.md), found with S3's `validate_geometry` from its
 branch.
 
+### The file's uncertainty is one number
+
+**Limit.** A STEP file states one length uncertainty, and a body may store a
+tolerance on each vertex and edge. Export must state at least the largest, so
+one loose edge sets the looseness of the whole file for a reader, and import
+with `use_file_uncertainty` applies the file's value to the whole body (it
+still stores what it measures on each entity).
+
+**When it matters.** A body with one edge at `1e-4` mm and the rest at the
+kernel's tolerance, read by a system that takes the file's uncertainty as the
+tolerance of every entity.
+
+**Options**
+
+1. **Keep one number**, which is all the context entity holds. Recommended.
+2. **Write a tolerance per entity** as well, if readers in the corpus are
+   found to use one.
+
+**Source.** T3, part 3 (plan.md).
+
+### The import tolerance rises one step a round trip at the file's value
+
+**Limit.** A file whose uncertainty is `u` and that has a gap of exactly `u`
+imports, with `use_file_uncertainty`, at `next_up(u)`, and the entity stores
+`next_up(u)`. Exported, the file must state `next_up(u)`, and read back it
+imports at `next_up(next_up(u))`. The stored value does not move; the
+tolerance does, by one `f64` step, once.
+
+**When it matters.** Hardly: one step of `f64` is far below any real
+tolerance. A file passed back and forth keeps the same stored values.
+
+**Options**
+
+1. **Leave it.** Recommended.
+2. **Use `u` itself when no entity is at `u`**, which needs the gaps measured
+   before the tolerance is chosen.
+
+**Source.** T3, part 3 (plan.md).
+
 ### What import accepts beyond the exporter's output
 
 **Limit.** Import reads what `export_body` writes, and a few equivalent
@@ -1211,7 +1250,9 @@ may also have:
 - p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
 - shared `ORIENTED_EDGE` instances, or two bodies in one file.
 
-The file's own uncertainty is not read; the caller's tolerance is used.
+The file's own uncertainty is read only when the caller asks
+(`ImportOptions::use_file_uncertainty`, T3); by default the caller's tolerance
+is used.
 
 **When it matters.** When the corpus of real files the plan mentions is
 built.
@@ -1320,8 +1361,10 @@ slivers left by an operation.
 1. **Document it** on `export_body` and `ImportOptions`: read a file this
    kernel wrote at the kernel's tolerance. Recommended, since it works today.
 2. **Let the caller ask import to use the file's own uncertainty** when it is
-   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
-   this only for a larger one.
+   smaller than the import tolerance. T3 does this only for one at or above it,
+   so a smaller one is ignored; using it would be a change to the comparison
+   in `import_body` (`crates/step/src/import/mod.rs`), and a smaller tolerance
+   would refuse files that import today.
 3. **Refuse such a body at export.** This would stop files that other systems
    may read.
 

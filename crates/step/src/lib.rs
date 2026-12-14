@@ -6,7 +6,7 @@
 //! reads from a file:
 //!
 //! ```
-//! use step::{IdOrigin, ImportOptions, import_body, read};
+//! use step::{IdOrigin, ImportOptions, ToleranceOrigin, import_body, read};
 //! use topology::IdSource;
 //!
 //! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/box.stp");
@@ -18,6 +18,12 @@
 //! assert!(imported.body.validate(imported.tolerance).is_ok());
 //! // A file we wrote comes back with nothing stored on its vertices.
 //! assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
+//! // The file's own uncertainty is read only when asked. The box states 1e-5,
+//! // under the option's 1e-4, so the option's tolerance is kept.
+//! let options = ImportOptions::default().with_use_file_uncertainty(true);
+//! let again = import_body(&file, &options, IdSource::new())?;
+//! assert_eq!(again.tolerance_origin, ToleranceOrigin::Options);
+//! assert_eq!(again.tolerance, imported.tolerance);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!

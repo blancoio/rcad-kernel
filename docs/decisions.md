@@ -642,6 +642,8 @@ Task 35.
   Revisit: if files with many faces on one surface grow large.
 - Negative zero is written as `0.0` in points and directions. It is a rounding artefact of frames, and made golden files differ for no reason.
 
+Edit (2026-12-13): the uncertainty Revisit is met by T3, part 3, but not through `context_uncertainty`: export writes the caller's value as given, and refuses one under the largest tolerance stored on the body (the owner's decision), so the caller states the file's looseness and is told when it is too small.
+
 ## PR #82 — 2026-12-12
 
 Task 36, the Part 21 reader. Written from the Part 21 grammar and this crate's writer; no other parser was read.
@@ -767,6 +769,8 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
 
 Edit (2026-12-13): "once for the whole body" is superseded by T3, part 1. `ImportedBody::tolerance` is still the tolerance the body was imported at and must be worked on at, but each vertex and edge now stores what the import measured on it.
+
+Edit (2026-12-13): the file's uncertainty is now read, as this entry's Revisit allowed, but only on request (`use_file_uncertainty`) and only when it is at least the option's value (T3, part 3). Rejected there: the larger of the option and the file's value always, which this entry rejected for making the boundary depend on each file.
 
 ## PR #90 — 2026-12-12
 

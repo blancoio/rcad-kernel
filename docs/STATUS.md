@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 11 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -79,7 +79,9 @@ stands is in [usage.md](usage.md).
   what it measured there, and `None` when that is within the kernel's
   tolerance, so a file we wrote comes back as tight as it left. Its second
   part makes the `step` options and results non-exhaustive, built with
-  setters.
+  setters. With T3 done, import can also take the file's own length
+  uncertainty when asked and it is at least the option's, and export refuses
+  a caller's uncertainty under the largest stored tolerance.
   The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its
   parameter, with its record. STEP export refuses it by name
@@ -147,7 +149,13 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   struct literal or an exhaustive `match` outside the crate no longer
   compiles. New: `ImportOptions::with_tolerance`, and
   `ExportOptions::new(product, time_stamp)` with `with_description`,
-  `with_file_name` and `with_length_uncertainty_mm`.
+  `with_file_name` and `with_length_uncertainty_mm`. Also new:
+  `ImportOptions::use_file_uncertainty` (off by default) with
+  `with_use_file_uncertainty`, `ImportedBody::tolerance_origin` and
+  `ToleranceOrigin { Options, File }` (non-exhaustive), and
+  `ExportError::UncertaintyBelowTolerance { requested, largest }`: export
+  refuses a `length_uncertainty_mm` under the body's largest stored tolerance,
+  which it used to write as given.
 - `numeric`: `Tolerance::GROWTH_LIMIT` (10.0) and
   `Tolerance::max_entity_linear()` are new: the largest linear tolerance a
   vertex or an edge may store, `GROWTH_LIMIT * linear` rounded to nearest in
