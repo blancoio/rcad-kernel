@@ -1440,6 +1440,7 @@ B2, records. Decision named by the plan: how the record holds a halfedge's side.
 - `HalfEdgeSide::Free` loses its `expect(dead_code)`, because `from_record` makes one. Rejected: keeping it, which fails clippy as an unfulfilled expectation.
 - `export_body` is not changed to refuse an open body; its doc says so. Rejected: a new `ExportError` variant now, which is breaking (the enum is exhaustive) while B6 replaces the rule.
   Revisit: if B6 slips; add the variant in `step/src/error.rs` and the check in `step/src/export.rs`.
+Edit (2026-12-14): `ExportError` is now `#[non_exhaustive]` and has the variant `SolidWithoutVolume` (B7), added on GP's go-ahead as one breaking step; a later variant, such as one for a solid with free edges, breaks nobody.
 
 ## PR #175 — 2026-12-13
 
@@ -1896,6 +1897,8 @@ Revisit: the piece length is a chord sum, so a whole closed segment cut at one p
 B6: STEP export chooses the shape by body kind and boundary. A sheet is a `SHELL_BASED_SURFACE_MODEL` on `MANIFOLD_SURFACE_SHAPE_REPRESENTATION`, its shell an `OPEN_SHELL` if the body has a free halfedge and a `CLOSED_SHELL` otherwise; a solid is a `MANIFOLD_SOLID_BREP` on a `CLOSED_SHELL`. A two-sided sheet that `is_sheet` recognises keeps today's output, so the existing goldens do not change. A solid with a free halfedge is written as a closed solid, as before; it is invalid and `validate` reports it (docs/enhancements.md).
 Rejected, the author's own (no source gives them): a new `ExportError` variant for a solid with free edges (the enum is exhaustive, so a new variant breaks callers); a `MANIFOLD_SOLID_BREP` on an `OPEN_SHELL` (invalid in the schema); making `is_sheet` irrelevant here (that is B7, and it would change the sheet golden); removing the two-sided special case.
 Revisit: refuse a solid with free edges once `ExportError` can grow; one check in `crates/step/src/export.rs` plus the new variant (docs/enhancements.md, option 2).
+
+Edit (2026-12-14): the enum is now `#[non_exhaustive]` (B7), so the variant for a solid with free edges, if wanted, is not breaking. B7 added one variant, `SolidWithoutVolume`, for a solid whose faces all lie on one plane, and did not take up the free-edge case.
 
 ## PR #246 — 2026-12-14
 G6 part 1: `Sphere::new(frame, radius, u_domain, v_domain, tolerance)` and `impl Surface`, with the exact bounding box. G5's decision applied: the sphere stores the linear tolerance, and `normal` is undefined where `radius * cos(v) <= linear`. Rejected: comparing `v` with the exact pole, since `cos(pi/2)` is not 0 in `f64`.

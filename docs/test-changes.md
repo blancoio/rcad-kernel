@@ -717,3 +717,16 @@ design changes.
 
 New golden: `crates/step/tests/golden/square_sheet.stp` is the one-sided
 square.
+
+## B7: a solid with no volume is refused
+
+`ExportError::SolidWithoutVolume` is returned for a solid whose faces all lie
+on one plane. The check runs after the faces are written, so a body with a
+curve export cannot write still gets that error first. These tests built flat
+solids and now set the kind to `Sheet`; no assertion changed:
+
+- `crates/step/tests/export.rs`, `slot_reuse_does_not_change_the_output_order`.
+- `crates/step/tests/nurbs.rs`,
+  `spline_p_curves_are_not_written_and_change_nothing`.
+
+New tests: `crates/step/tests/export_flat_solid.rs`.

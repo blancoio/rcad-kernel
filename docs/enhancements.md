@@ -50,7 +50,7 @@ format.
 
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
-open shells with boundary edges, and B7 replaces the STEP export rule below.
+open shells with boundary edges, and B7 replaced the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
 `remove_face` makes one. B4 is done: a body has a kind, and `validate()`
@@ -64,12 +64,14 @@ a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
 halfedge. What remains is a solid with a free halfedge, which is not valid and
 is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
 1. leave it, documented on `export_body` (recommended; no breaking change);
-2. refuse it with a new `ExportError` variant, which is breaking, since the
-enum is exhaustive. Source: PR #176 (B2), PR #245 (B6).
+2. refuse it with a new `ExportError` variant, which no longer breaks callers
+since B7 marked the enum `#[non_exhaustive]`; the check is one line in
+`crates/step/src/export.rs`. Source: PR #176 (B2), PR #245 (B6).
 
-**Source.** PR #81: the STEP export rule calls a shell open when all its faces
-lie on one plane or one cylinder. That is correct for every body the kernel
-can build today. It would write an open mesh as a closed solid.
+**Source.** PR #81: the STEP export rule called a shell open when all its faces
+lay on one plane or one cylinder. B7 removed the rule: the kind picks the
+model, the free halfedges pick the shell, and a solid whose faces all lie on
+one plane is refused. A solid whose faces all lie on one cylinder is not.
 
 ### Which shell a boundary cycle is counted in
 

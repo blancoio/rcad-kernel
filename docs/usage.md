@@ -2870,8 +2870,11 @@ the time stamp and the uncertainty, so the same body always gives the same
 file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
 body has a free halfedge and on a `CLOSED_SHELL` if it has none. The faces do
-not choose: a two-sided square of kind `Solid` is written as a solid, and of
-kind `Sheet` as a surface model on a closed shell. A solid with a free
+not choose the model. A solid whose faces all lie on one plane, within the
+file's length uncertainty, has no volume: `export_body` returns
+`ExportError::SolidWithoutVolume`, whose message says to set the body's kind to
+`Sheet`. The same two-sided square of kind `Sheet` is written as a surface
+model on a closed shell. `ExportError` is `#[non_exhaustive]`. A solid with a free
 halfedge is not valid (`validate` says so) and has no mapping onto an open
 shell, so it is written as a closed solid, which `import_body` refuses. Each
 entity made from a kernel entity is named `rcad:<n>` after its stable ID.

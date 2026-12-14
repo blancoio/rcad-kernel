@@ -830,6 +830,7 @@ fn slot_reuse_does_not_change_the_output_order() {
     let closing = segment(square[3], square[0]);
     body.make_edge_face(last, Corner::Before(first.unwrap()), closing, None)
         .unwrap();
+    body.set_kind(BodyKind::Sheet);
 
     let ids: Vec<u64> = body
         .faces()

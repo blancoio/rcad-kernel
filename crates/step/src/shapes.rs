@@ -6,6 +6,7 @@
 
 use crate::{ExportError, ShapeKind};
 use geometry::{Curve, Point3, Surface, Vector3};
+use numeric::Tolerance;
 use records::{CurveRecord, FrameRecord, SurfaceRecord};
 use topology::StableId;
 
@@ -117,5 +118,33 @@ pub(crate) fn surface_shape(
                 id,
             });
         }
+    })
+}
+
+/// Whether every surface is a plane, and all are the same plane: each one's
+/// origin is less than `length_mm` from the first plane, and its normal is
+/// parallel or antiparallel to the first's, within the default angular
+/// tolerance.
+pub(crate) fn on_one_plane(surfaces: &[SurfaceShape], length_mm: f64) -> bool {
+    let Ok(tolerance) = Tolerance::new(length_mm, Tolerance::default().angular()) else {
+        return false;
+    };
+    let mut planes = surfaces.iter().map(|s| match s {
+        SurfaceShape::Plane(placement) => Some(placement),
+        SurfaceShape::Cylinder { .. } => None,
+    });
+    let Some(Some(first)) = planes.next() else {
+        return false;
+    };
+    planes.all(|plane| {
+        plane.is_some_and(|p| {
+            let angle = first
+                .axis
+                .cross(p.axis)
+                .length()
+                .atan2(first.axis.dot(p.axis));
+            tolerance.is_parallel(angle)
+                && tolerance.is_zero((p.origin - first.origin).dot(first.axis))
+        })
     })
 }
