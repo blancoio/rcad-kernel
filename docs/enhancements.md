@@ -2459,3 +2459,73 @@ the loft tests, because P4-6 is not in the branch the loft work is built on.
 **Cost.** One test file; no code change expected.
 
 **Source.** Task P4-14, part 2. Remove when that test lands.
+
+### A short tangent is checked at the given vectors, not along the field
+
+**Limit.** `loft_with_ends` refuses a first-derivative vector shorter than the
+linear tolerance, but the field `D(t)` between the vectors is a blend of them
+and can pass through zero between two opposite ones. There the surface has no
+normal, and no error is given.
+
+**When it matters.** Tangent vectors that change direction along a section,
+which a neighbouring surface does not give but hand-made vectors might.
+
+**Options**
+
+1. **Leave it.** Recommended: the vectors a neighbouring surface gives do not
+   flip, and a sampled check needs a sampling rule chosen for it.
+2. **Check the field** at the Greville sites of the compatible curve, or find
+   the minimum of its length by root finding, and refuse a length under the
+   tolerance.
+
+**Cost.** Option 1 is nothing. Option 2 is one function in
+`crates/construct/src/loft_ends.rs` and either a new error or wider use of
+`ZeroTangent`.
+
+**Source.** Task P4-15, part a.
+
+### End derivatives at a point end and at sharp sections
+
+**Limit.** `loft_with_ends` prescribes derivatives at the outer ends of a loft
+only. A point end (P4-14) refuses them (`EndOnPoint`), and the sharp sections
+between pieces are plain creases: the derivatives cannot be set on either side
+of one, for example to make two pieces meet a neighbour smoothly there.
+
+**When it matters.** A cap that closes to a point with a tangent condition, or
+a crease that must still follow a neighbouring surface at its own section.
+
+**Options**
+
+1. **Leave it.** Recommended until a caller needs it: the outer ends are the
+   ones a loft meets a neighbour at, and a piece can be lofted on its own.
+2. **A point end takes the tangent of the neighbouring row**, so a cone's apex
+   gets a direction; this needs a rule for the collapsed row's vectors.
+3. **Per-section conditions** on `LoftSection`, with each piece taking those at
+   its two sections: a larger change to `LoftSection` and to the degree rule.
+
+**Cost.** Option 1 is nothing. Option 2 is a rule and a changed error in
+`crates/construct/src/loft_ends.rs`; option 3 touches `loft.rs` and `LoftEnds`.
+
+**Source.** Task P4-15, part a.
+
+### The degree of a piece counts only its own end derivatives
+
+**Limit.** In a split loft each piece has its own degree, and the derivatives
+at an outer end raise only the piece they touch (a two-section first piece with
+a tangent has degree 2 while the rest keep theirs). A caller who wants one
+degree throughout must give it, and each piece must then have enough sections
+and derivatives (`InvalidDegree` names the piece's section count).
+
+**When it matters.** A loft whose first piece is short, with a degree given
+above its section count minus one.
+
+**Options**
+
+1. **Leave it.** Recommended: it follows from the per-piece fit of
+   `loft_sections`.
+2. **Raise every piece to one degree** by adding conditions to the short ones;
+   there is no condition to add without changing the surface.
+
+**Cost.** Option 1 is nothing. Option 2 is a change to the fit of each piece.
+
+**Source.** Task P4-15, part a.
