@@ -5,8 +5,7 @@
 //! spline made by scaling the control points of a spline circle along one
 //! axis), plates minus their holes. Only the public API is used.
 
-#[path = "profile_support/mod.rs"]
-mod support;
+use crate::profile_support as support;
 
 use construct::{Profile, ProfileCurve, ProfileEdge};
 use geometry::{Circle, Curve, Winding};

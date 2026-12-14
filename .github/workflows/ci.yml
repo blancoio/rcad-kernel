@@ -17,10 +17,10 @@ env:
   CARGO_PROFILE_DEV_OPT_LEVEL: 1
   CARGO_PROFILE_TEST_OPT_LEVEL: 1
   # Line tables only: a panic still names its file and line, but building
-  # and linking ~130 test binaries without full debug info is much faster.
+  # and linking the test binaries without full debug info is much faster.
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
-  # Windows: Rust's bundled lld links the ~130 test binaries much faster
+  # Windows: Rust's bundled lld links the test binaries much faster
   # than MSVC's link.exe.
   CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
 
@@ -97,6 +97,39 @@ jobs:
           sys.exit(bad)
           '
 
+      # Each crate's integration tests build as one binary from tests/main.rs
+      # (autotests = false), so a test file it does not declare never runs.
+      - name: Every test file is in its crate's test binary
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bad = 0
+          for tests in sorted(pathlib.Path("crates").glob("*/tests")):
+              crate = tests.parent
+              main = tests / "main.rs"
+              if not re.search(r"(?m)^autotests\s*=\s*false", (crate / "Cargo.toml").read_text()):
+                  print(f"::error file={crate}/Cargo.toml::{crate} has tests/ but not autotests = false and tests/main.rs"); bad = 1
+                  continue
+              text = main.read_text() if main.exists() else ""
+              def declared(name, path=None):
+                  if path and f'#[path = "{path}"]' in text:
+                      return True
+                  return re.search(rf"(?m)^\s*(pub(\(crate\))? )?mod (r#)?{name};", text) is not None
+              for f in sorted(tests.iterdir()):
+                  if f.suffix == ".rs" and f.name != "main.rs":
+                      ok = declared(f.stem)
+                  elif f.is_dir() and (f / "main.rs").exists():
+                      ok = declared(f.name, f"{f.name}/main.rs")
+                  elif f.is_dir() and (f / "mod.rs").exists():
+                      ok = declared(f.name, f"{f.name}/mod.rs")
+                  else:
+                      continue
+                  if not ok:
+                      print(f"::error file={f}::{f} is not declared in {main}, so it does not run"); bad = 1
+          sys.exit(bad)
+          PY
+
   # The full suite on Linux x86_64 and the other platforms the kernel is meant
   # for, split into 3 shards per platform with nextest. Each test lands in
   # exactly one shard, so every platform still runs every test once.
@@ -122,7 +155,7 @@ jobs:
       - name: Doctests
         run: cargo test --doc --workspace --all-features
 
-  # Building the ~130 test binaries, not running them, is what makes the
+  # Building the test binaries, not running them, is what makes the
   # macOS and Windows jobs slow, so these are split by crate group: each job
   # builds only its own crates' test binaries. The check job fails if a
   # workspace crate is in no group of some platform.

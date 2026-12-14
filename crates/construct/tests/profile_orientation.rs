@@ -18,7 +18,7 @@
 //! `1e-16`) and far below any other scale, and the case exactly at the
 //! threshold has a power-of-two side.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, LoopIndex, Profile, ProfileCurve, ProfileLoop};
