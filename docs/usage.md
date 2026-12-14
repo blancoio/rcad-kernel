@@ -1792,7 +1792,8 @@ usual case. The result is a `Loft`, which is a list of pieces:
   `v` knots. The first is exactly 0.0, the last exactly 1.0;
 - `sections`: `[section][segment]`, the curves the loft passes through, as
   `make_compatible` returned them, with joints and seams made exact (below);
-- `collapsed`: `CollapsedSides { v_start, v_end }`, which ends are a single point
+- `collapsed`: `CollapsedSides` (`new(v_start, v_end)`; the two fields are read
+  directly), which ends are a single point
   (always `false` for `loft`; see [Ends at a point](#ends-at-a-point)).
 
 Each segment's curves are made compatible with `make_compatible` (once per

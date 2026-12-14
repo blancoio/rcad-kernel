@@ -10,6 +10,7 @@ pub mod common;
 pub mod profile_support;
 
 mod circle;
+mod collapsed_sides;
 mod compatible;
 mod compatible_errors;
 mod errors;
@@ -38,6 +39,7 @@ mod loft_properties;
 mod loft_segments;
 mod loft_sharp;
 mod loft_sharp_boundaries;
+mod loft_sharp_mismatch;
 mod path_frames;
 mod path_frames_boundaries;
 mod profile;

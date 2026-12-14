@@ -31,12 +31,21 @@ impl RevolvedSurface {
 /// A side is collapsed when its end of the profile is less than the linear
 /// tolerance from the axis. The surface is not moved onto the axis: the row at
 /// `u = 0` is still the profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CollapsedSides {
     /// The side at `v = 0` is a point.
     pub v_start: bool,
     /// The side at `v = 1` is a point.
     pub v_end: bool,
+}
+
+impl CollapsedSides {
+    /// The sides at `v = 0` and `v = 1`, each collapsed or not.
+    #[must_use]
+    pub const fn new(v_start: bool, v_end: bool) -> Self {
+        Self { v_start, v_end }
+    }
 }
 
 /// How each surface kind follows the profile's parameter and the angle.

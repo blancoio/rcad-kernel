@@ -2142,6 +2142,28 @@ of a section of one segment depend on rounding, and on the quadrature.
 
 **Source.** Task P4-11, part 3.
 
+### `ConstructError` has two variants for a segment count that differs from section 0
+
+**Limit.** `SegmentCount` (from `line_up_sections`) and `SegmentCountMismatch`
+(from `loft_sections`) both say that section `section` has `found` segments
+where section 0 has `expected`. They were added by separate PRs and kept apart
+so that neither side's tests changed.
+
+**When it matters.** A caller that handles a count mismatch has to match both
+variants, and nothing tells it that they mean the same.
+
+**Options**
+
+1. **Merge them into one variant.** Recommended: one meaning, one name. Removing a
+   variant is a breaking change to code that names it.
+2. **Keep both**, and say in their docs that they are the same case.
+
+**Cost.** Option 1 changes the two producers in crates/construct/src/sections.rs
+and loft.rs, the error's `Display` and the tests that name either variant.
+Option 2 is two doc lines.
+
+**Source.** PRs #236 (`SegmentCount`) and #238 (`SegmentCountMismatch`).
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
@@ -2441,24 +2463,6 @@ error: the index names the section before the one at fault.
 changes the number a caller sees after a first point. Option 2 is nothing.
 
 **Source.** Task P4-14, part 2.
-
-### The loft smoothness check against `tangent_mismatch` waits for P4-6
-
-**Limit.** The tests of an unsharp section check that the loft is smooth there
-with `nurbs::find_surface_creases` and the one-sided `S_v`. The check the plan
-names, `geometry::tangent_mismatch` (P4-6) along the shared section, is not in
-the loft tests, because P4-6 is not in the branch the loft work is built on.
-
-**When it matters.** Until it lands, the P4-14 box in plan.md stays unticked.
-
-**Options**
-
-1. **Add crates/construct/tests/loft_sharp_mismatch.rs** once the loft branches
-   contain P4-6 (written, held back). Recommended.
-
-**Cost.** One test file; no code change expected.
-
-**Source.** Task P4-14, part 2. Remove when that test lands.
 
 ### Splitting sections: the length of a piece is a chord sum, and the points are not proposed
 
