@@ -77,9 +77,10 @@ stands is in [usage.md](usage.md).
   not change vertex coincidence, and nothing compares a vertex with an edge's
   curve yet (S3a). T3, first part: STEP import stores on each vertex and edge
   what it measured there, and `None` when that is within the kernel's
-  tolerance, so a file we wrote comes back as tight as it left. The arc box
-  code of `Circle` is now shared with `Ellipse`, a curve with a frame, two
-  radii and the ellipse's own angle as its parameter, with its record. STEP export refuses it by name
+  tolerance, so a file we wrote comes back as tight as it left.
+  The arc box code of `Circle` is now shared with `Ellipse`,
+  a curve with a frame, two radii and the ellipse's own angle as its
+  parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve, and
   `validate()` now judges the winding of a loop of one `Ellipse2` edge,
   exactly. `Curve2Record::build` now takes a `Tolerance`, which is breaking.
