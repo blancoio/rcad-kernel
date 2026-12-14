@@ -1,4 +1,4 @@
-use crate::{custom_tolerance_cases, range, tilted_frame, world_frame};
+use super::{custom_tolerance_cases, range, tilted_frame, world_frame};
 use geometry::{BoundingBox, Frame, GeometryError, Plane, Point3, Surface, Vector3};
 use numeric::Tolerance;
 use shape_checks::check_surface;

@@ -18,8 +18,14 @@ Before you open a pull request, run the checks CI runs:
 ```bash
 cargo fmt --all --check
 cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-features --workspace
+cargo nextest run --workspace --all-features --profile ci
+cargo test --doc --workspace --all-features
 ```
+
+Without [cargo-nextest](https://nexte.st), `cargo test --all-features
+--workspace` runs the same tests. Each crate's integration tests are one test
+binary built from `tests/main.rs`: declare a new test file there with `mod`,
+or it does not run, and CI fails.
 
 Work is picked from [docs/plan.md](docs/plan.md), and design choices are
 recorded in [docs/decisions.md](docs/decisions.md). Dependencies must be under

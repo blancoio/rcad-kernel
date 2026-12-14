@@ -15,7 +15,7 @@
 //! - `R = 6, r = 2, v` whole: `max rho = 6 + 2 = 8`; `8 * 0.125 = 1` exactly.
 //! - `R = 6, r = 2, v in [0, 0.5]`: the `v` arc is `2 * 0.5 = 1` exactly.
 
-use crate::{assert_turn_limit, custom_tolerance_cases, invalid_radii, range, world_frame};
+use super::{assert_turn_limit, custom_tolerance_cases, invalid_radii, range, world_frame};
 use geometry::{GeometryError, ParameterRange, Torus};
 use numeric::Tolerance;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};

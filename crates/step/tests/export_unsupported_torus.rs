@@ -7,8 +7,7 @@
 //! hand from `ExportError`'s `Display` (`the {what} of {holder} {id} is of
 //! type {shape}, which export cannot write yet`), not taken from the code.
 
-#[path = "../examples/shared/corpus.rs"]
-mod corpus;
+use crate::corpus;
 
 use geometry::{Frame, ParameterRange, Point3, Surface, Torus, Vector3};
 use numeric::Tolerance;

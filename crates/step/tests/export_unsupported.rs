@@ -1,8 +1,7 @@
 //! A shape that has a record but no STEP entity yet is refused by name, and
 //! the error says which shape and which face or edge holds it.
 
-#[path = "../examples/shared/corpus.rs"]
-mod corpus;
+use crate::corpus;
 
 use geometry::{Cone, Frame, ParameterRange, Point3, Surface, Vector3};
 use numeric::Tolerance;

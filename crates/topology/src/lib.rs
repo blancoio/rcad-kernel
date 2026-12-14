@@ -7,6 +7,7 @@
 
 mod arena;
 mod body;
+mod boundary;
 mod entities;
 mod error;
 mod euler;
