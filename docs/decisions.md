@@ -1705,3 +1705,8 @@ Task B3, part 3, `Body::remove_faces`.
 - The whole result is planned first, the new shells (the only step that can fail) are made next, and only then is anything removed, in storage order. Rejected: removing as it goes and undoing a half-done removal on failure.
 - A vertex goes only if a removed halfedge started at it or a removed face's lone-vertex loop named it, and nothing left starts there. Rejected: removing every vertex that nothing left uses, which would also remove a vertex the call never touched.
 - `remove_faces(&[f])` and `remove_face(f)` agree wherever the latter succeeds (same handles, same record); a test checks every accepted face of six bodies. They stay separate code (decided in part 1).
+
+## PR #220 — 2026-12-13
+
+`tests/invert_free.rs` keeps its own copy of B2's `Table` helper. Rejected: moving it into `tests/support/mod.rs` now, which would edit B2's test file while B3 plans that module.
+Revisit: when B3's `tests/support` lands, switch to it; test-only and cheap.
