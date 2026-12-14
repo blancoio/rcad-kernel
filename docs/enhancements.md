@@ -200,7 +200,7 @@ boundary touches itself.
 **Limit.** `validate()` has no check of its own that the faces of a sheet
 agree on which side is the front. It follows from twins running opposite ways
 and from each loop winding about the side its face's sense gives, so a loop
-whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
+whose winding is skipped (a NURBS p-curve) leaves
 its face unjudged, as it does for a solid.
 
 **When it matters.** Now: B5 reads open shells from STEP, whose faces may
@@ -208,7 +208,7 @@ have mixed senses, and the import does not compare them across an edge.
 
 **Options**
 
-1. Keep it so, and close the gap where the winding check grows (S8)
+1. Keep it so, and close the gap where the winding check grows (S8b)
    (recommended).
 2. Compare normals across each edge. That is geometry, needs a tolerance, and
    fails at a crease.
@@ -291,22 +291,26 @@ breaking.
 
 **Source.** B4.
 
-### Winding of mixed line and arc loops
+### A signed area refuses some real thin loops
 
-**Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. A loop of one edge whose p-curve is an `Ellipse2` is
-judged; a loop with an ellipse and any other edge is skipped. It also skips loops with a NURBS
-p-curve, even a straight one, loops with a p-curve that has no record, and
-lone vertices.
+**Limit.** `validate()` judges a loop of lines, arcs and ellipse arcs by its
+signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
+than its bound on rounding. A real loop thinner than that bound is refused,
+though its direction is not in doubt. The bound is conservative: it counts the
+rounding of every step, and for an arc it carries the error of `sin`, taken as
+one ulp. A loop of splines is still skipped (S8b), and a collapsed side is not
+followed along its marker (P4-19).
 
-**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+**When it matters.** A mixed loop whose area is within about 1e-15 of the sum of
+its pieces' absolute areas, such as a lens of two very large arcs.
 
-**Option.** Signed area by Green's theorem: exact for line segments, closed
-form for arcs. The sign needs care where arcs nearly cancel.
+**Options**
 
-**Source.** PRs #72 and #73.
+1. Compute the polygon part exactly, with expansion arithmetic, and keep the
+   bound for the arcs only (recommended).
+2. Interval arithmetic for the arcs, as the bound there is the loose part.
 
-**Plan.** Task S8 in plan.md, not done yet.
+**Source.** PR #247 (S8a).
 
 ### Self-intersecting loops
 
@@ -2609,6 +2613,71 @@ above its section count minus one.
 **Cost.** Option 1 is nothing. Option 2 is a change to the fit of each piece.
 
 **Source.** Task P4-15, part a.
+
+### End derivatives from a neighbour are exact only in the section's space
+
+**Limit.** `end_derivatives_from_surface` takes the neighbour's `D1` and `D2` at
+the Greville sites of each segment and solves one square system, so the field
+the loft is given equals `D` at the sites. Where `W D` lies in the section's
+space (a sphere through a circle, a cylinder, a plane, or a neighbour whose
+`v` partial is in the same spline space) it equals `D` everywhere. Elsewhere
+the loft meets the neighbour in position at the sites and is close in normal
+and curvature between them. Measured (task 29 and P4-6, 192 samples, a
+bicubic neighbour whose `v` partial has two more knot rounds than the
+section, the loft going 1.5 away across `v`, `across = (0, 0.5)`):
+
+| end | section | angle (rad) | curvature mismatch (1/mm) |
+|---|---|---|---|
+| `First` | coarse, 6 control points | 5.9e-2 | 4.2 |
+| `First` | refined once, 9 | 2.1e-2 | 2.2 |
+| `First` | refined twice, 15 (the neighbour's space) | 3.2e-16 | 3.3e-14 |
+| `Last` | coarse, 6 | 2.1e-1 | 25.6 |
+| `Last` | refined once, 9 | 3.2e-2 | 4.0 |
+| `Last` | refined twice, 15 (the neighbour's space) | 6.3e-16 | 1.0e-13 |
+
+The gap stays under 1e-15 in all rows. The sphere and cylinder cases are
+under the bounds of part a's `angle_bound` and `curvature_bound`. These are
+measurements of one neighbour; they are not a bound, and none is stated in
+design.md until the owner chooses one.
+
+**When it matters.** A section coarser than the neighbour's own parameter
+lines, with a curvature condition.
+
+**Options**
+
+1. **Leave it, and refine the section** to the neighbour's knots first (the
+   rows above show the mismatch falls to rounding). Recommended: nothing to
+   decide until a bound is wanted.
+2. **Fit more samples by least squares** in the helper: also exact in the
+   section's space and smaller between sites, but it needs a rule for the
+   sample count.
+3. **Check the mismatch** after the loft and refuse a loft over a given bound.
+
+**Cost.** Option 1 is nothing. Option 2 is a second solve in
+`crates/construct/src/loft_neighbour.rs`, same signature.
+
+**Source.** Task P4-15, part b.
+
+### The end-derivative helper does not refuse an `across` along the section
+
+**Limit.** `end_derivatives_from_surface` takes `across` as a fixed `(du, dv)`
+and does not check that it crosses the section. An `across` along the section
+gives vectors tangent to it, and the loft has no surface there.
+
+**When it matters.** A caller who gets the direction wrong; `loft_with_ends`
+will then fail at a section's tangent only if the vector is short.
+
+**Options**
+
+1. **Leave it.** Recommended: the section's path is a `Curve2` and the check
+   needs its direction at every site against `across`, a rule to choose.
+2. **Refuse an `across` whose cross product with the path's tangent is under
+   a tolerance** at any site: a new error name.
+
+**Cost.** Option 2 is one check in `crates/construct/src/loft_neighbour.rs` and
+one `ConstructError` variant.
+
+**Source.** Task P4-15, part b.
 
 ## A sphere of large radius fails `check_surface` at its pole
 

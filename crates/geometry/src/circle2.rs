@@ -1,5 +1,7 @@
 use crate::circle::unit_circle_derivative;
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::{
+    Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, SignedArea, Vector2,
+};
 use std::any::Any;
 
 /// Which way a curve turns in parameter space, seen with `u` to the right and
@@ -44,6 +46,18 @@ impl Circle2 {
         } else {
             Winding::Clockwise
         }
+    }
+
+    /// The signed area between the arc and its chord, from the start of the
+    /// domain to its end, with a bound on rounding. Positive where the arc
+    /// bulges to the right of the direction of travel, which is the way a
+    /// piece of an anticlockwise loop adds area to the polygon of its corners.
+    ///
+    /// For an anticlockwise circle of radius `r` over `sweep` radians this is
+    /// `r^2 (sweep - sin(sweep)) / 2`, negated for a clockwise one. See
+    /// [`SignedArea::winding`] for how the bound is used.
+    pub fn chord_area(&self) -> SignedArea {
+        SignedArea::segment(self.start, self.quarter, self.domain.length())
     }
 
     /// `start` is the vector from `centre` to the point at `t = 0`, so its

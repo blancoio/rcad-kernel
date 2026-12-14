@@ -5,6 +5,7 @@
 //! does not run: CI checks that every file is.
 
 mod breaks;
+mod chord_area;
 mod closed_form_pcurve;
 mod closed_form_pcurve_boundaries;
 mod curvature_boundary;
