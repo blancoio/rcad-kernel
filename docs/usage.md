@@ -14,7 +14,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`, and `compare_dot_sums`, which orders two sums of dot products exactly. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -187,6 +187,59 @@ let apex = Cone::new(
     t,
 )?;
 assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. })));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+`Sphere::new(frame, radius, u_domain, v_domain, tolerance)` is a sphere about the
+frame's origin. `u` is the longitude, from the x axis towards the y axis, and `v`
+the latitude from the equator towards `+z`, in `[-pi/2, pi/2]`. A `v` domain may end
+at a pole and not one float past it: `GeometryError::LatitudeOutOfRange`. The
+normal, `(P - centre) / radius`, is `GeometryError::UndefinedNormal` where
+`radius * cos(v)` is at most the linear tolerance, which is the poles and a little
+way round them. A face whose widest circle of latitude is at most the tolerance is
+refused as `ExtentBelowTolerance`, since it has no normal anywhere.
+
+```rust
+use geometry::{Frame, GeometryError, ParameterRange, Point3, Sphere, Surface, Vector3};
+use numeric::Tolerance;
+use std::f64::consts::{FRAC_PI_2, TAU};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+// A whole sphere of radius 2: pole to pole, and a full turn.
+let sphere = Sphere::new(
+    frame,
+    2.0,
+    ParameterRange::new(0.0, TAU)?,
+    ParameterRange::new(-FRAC_PI_2, FRAC_PI_2)?,
+    t,
+)?;
+let p = sphere.evaluate(0.0, 0.0)?;
+assert!((p.x - 2.0).abs() < 1e-12);
+let n = sphere.normal(0.0, 0.0)?;
+assert!((n.x - 1.0).abs() < 1e-12);
+
+// There is no normal at the north pole.
+assert!(matches!(
+    sphere.normal(0.0, FRAC_PI_2),
+    Err(GeometryError::UndefinedNormal { .. })
+));
+// A latitude past it is refused.
+assert!(matches!(
+    Sphere::new(
+        frame,
+        2.0,
+        ParameterRange::new(0.0, TAU)?,
+        ParameterRange::new(0.0, FRAC_PI_2.next_up())?,
+        t,
+    ),
+    Err(GeometryError::LatitudeOutOfRange { .. })
+));
 # Ok::<(), geometry::GeometryError>(())
 ```
 
