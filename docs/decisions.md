@@ -1796,6 +1796,13 @@ P4-11, lining up sections.
 - Lining up comes before `make_compatible`, since moving a start moves knots; P4-13 calls it first.
 - `LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are `#[non_exhaustive]`, with `Default` and `with_as_given` for the options and `SectionChange::new`, so they can grow without breaking callers. Rejected: leaving them open, because public types that may grow should be non-exhaustive; it cost the tests' struct literals, which moved to the constructors (test-changes.md).
 
+## PR #237 — 2026-12-14
+
+P4-13 part 1: `Parameterization::parameters_from_distances` in `fit`. No alternative was recorded at the time.
+- P4-13 computes the parameters across sections once for all segments, from distances it measures itself between sections (rows of weighted points), so `fit` takes the distances. `Parameterization::parameters` (points) now measures the steps and calls it, so there is one weighing, summing and normalising routine, and the two cannot differ in the last bit.
+- A distance that is NaN or negative is the new `FitError::InvalidDistance { index }`; zero or `-0.0` is `RepeatedPoint` at the point after it; infinite is `Overflow`; no distances is `TooFewPoints { count: 1 }`. Existing variants are reused where the point-based call gave them.
+Revisit (names): `parameters_from_distances` and `InvalidDistance` are provisional until the owner confirms them; renaming touches crates/fit/src/parameters.rs and error.rs, the tests, usage.md and construct's loft.rs. Cheap before a release, breaking after.
+
 ## PR #238 — 2026-12-14
 
 P4-13, lofted surfaces. Each column of control points is interpolated in
