@@ -11,6 +11,10 @@ env:
   # assertions and overflow checks stay on (release would drop them).
   CARGO_PROFILE_DEV_OPT_LEVEL: 1
   CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  # Line tables only: a panic still names its file and line, but building
+  # and linking ~130 test binaries without full debug info is much faster.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
   check:
@@ -36,12 +40,11 @@ jobs:
   # for, split into 3 shards per platform with nextest. Each test lands in
   # exactly one shard, so every platform still runs every test once.
   test:
-    name: test (${{ matrix.os }}, ${{ matrix.shard }}/3)
+    name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        shard: [1, 2, 3]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -49,26 +52,15 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
-      # One cache per platform, shared by its shards; shard 1 saves it.
       - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test-${{ matrix.os }}
-          cache-workspace-crates: true
-          save-if: ${{ matrix.shard == 1 }}
       - name: Test
-        run: cargo nextest run --workspace --all-features --profile ci --partition hash:${{ matrix.shard }}/3
-      # nextest does not run doctests; shard 1 runs them on each platform.
+        run: cargo nextest run --workspace --all-features --profile ci
+      # nextest does not run doctests.
       - name: Doctests
-        if: matrix.shard == 1
         run: cargo test --doc --workspace --all-features
 
-  # 32-bit: catches code that assumes a 64-bit usize. Sharded as above.
+  # 32-bit: catches code that assumes a 64-bit usize.
   test-i686:
-    name: test-i686 (${{ matrix.shard }}/3)
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -81,14 +73,9 @@ jobs:
         with:
           tool: cargo-nextest
       - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: test-i686
-          cache-workspace-crates: true
-          save-if: ${{ matrix.shard == 1 }}
       - name: Test
-        run: cargo nextest run --workspace --all-features --profile ci --target i686-unknown-linux-gnu --partition hash:${{ matrix.shard }}/3
+        run: cargo nextest run --workspace --all-features --profile ci --target i686-unknown-linux-gnu
       - name: Doctests
-        if: matrix.shard == 1
         run: cargo test --doc --workspace --all-features --target i686-unknown-linux-gnu
 
   # Targets that build but whose tests cannot run on a hosted runner.
