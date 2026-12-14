@@ -1,4 +1,4 @@
-use crate::{Point2, Winding};
+use crate::{Point2, Vector2, Winding};
 
 /// Half the unit roundoff of `f64`, `2^-53`: the largest relative error of one
 /// correctly rounded operation.
@@ -159,5 +159,36 @@ impl SignedArea {
             value: 0.5 * sum,
             bound,
         }
+    }
+
+    /// The area between the arc `centre + cos(t) * start + sin(t) * quarter`,
+    /// `t` over a range of length `sweep`, and its chord. Positive where the
+    /// arc bulges to the right of the chord's direction of travel.
+    ///
+    /// The arc is the image of an arc of the unit circle under the map taking
+    /// `(1, 0)` to `start` and `(0, 1)` to `quarter`, which scales areas by
+    /// `d = start x quarter`; the unit segment of sweep `s` has area
+    /// `(s - sin s) / 2`. So the value is `d * f / 2` with `f = s - sin s`.
+    ///
+    /// Bound, for `|s| <= 2 pi`. `f` carries the rounding of `sin` (taken as at
+    /// most one ulp, `2u |sin s|`), of the subtraction (`u |f|`), and the error
+    /// of `s` as given, which `f' = 1 - cos s <= 2` carries over: at most
+    /// `8 u |s| + 2 u |f|` in all. `d` is the difference of two products, off
+    /// by at most `gamma(3)` times their absolute sum, and by `4 eta` for
+    /// underflow. The product `d f / 2` adds `2 u |d f|`. The bound is
+    /// `(|d| e_f + |f| e_d + e_d e_f) / 2` plus that, widened by `1 + 8u` for
+    /// its own rounding. An arc whose `d` overflows has a NaN or infinite value
+    /// or bound, which [`winding`](Self::winding) refuses.
+    pub(crate) fn segment(start: Vector2, quarter: Vector2, sweep: f64) -> Self {
+        let (p, q) = (start.u * quarter.v, start.v * quarter.u);
+        let d = p - q;
+        let ed = gamma(3.0) * (p.abs() + q.abs()) + 4.0 * ETA;
+        let f = sweep - sweep.sin();
+        let ef = 8.0 * U * sweep.abs() + 2.0 * U * f.abs();
+        let value = 0.5 * d * f;
+        let bound = (0.5 * (d.abs() * ef + f.abs() * ed + ed * ef) + 2.0 * U * (d * f).abs())
+            * (1.0 + 8.0 * U)
+            + ETA;
+        Self { value, bound }
     }
 }
