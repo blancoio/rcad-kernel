@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 geometry.workspace = true
@@ -11,3 +12,8 @@ numeric.workspace = true
 
 [dev-dependencies]
 shape-checks.workspace = true
+
+[[test]]
+name = "nurbs_tests"
+path = "tests/main.rs"
+harness = true

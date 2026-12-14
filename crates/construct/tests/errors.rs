@@ -1,7 +1,7 @@
 //! The order of the checks, and that the three functions agree on the ones they
 //! share: direction first, then length, then what is particular to the profile.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, Extrusion, extrude_circle, extrude_line, extrude_spline};

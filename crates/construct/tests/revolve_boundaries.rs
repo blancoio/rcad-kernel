@@ -14,7 +14,7 @@
 //! `next_up`/`next_down` for the neighbours. A value just above `-linear` is
 //! `-next_down(linear)`: `next_up` of a negative number goes away from zero.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, Revolution, RevolvedSurface, revolve_spline};

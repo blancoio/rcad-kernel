@@ -4,7 +4,7 @@
 //! `-e + TAU`, a rounding short of `-s`, and the point there is the original's
 //! at `s` within the linear tolerance.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{Profile, ProfileCurve};

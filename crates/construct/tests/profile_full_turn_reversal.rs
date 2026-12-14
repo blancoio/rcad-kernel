@@ -2,7 +2,7 @@
 //! was accepted as `end <= start + TAU` can, once negated, come out a rounding
 //! longer than a turn, which `Circle::new` refuses; the reversal cuts it off.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{Profile, ProfileCurve};

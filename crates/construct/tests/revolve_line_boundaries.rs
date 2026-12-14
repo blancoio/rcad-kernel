@@ -19,7 +19,7 @@
 //! closed forms; their transcendental values come from libm
 //! (`5 cos 2 = -2.080734182735712`, `5 / sqrt 2 = 3.5355339059327378`).
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{

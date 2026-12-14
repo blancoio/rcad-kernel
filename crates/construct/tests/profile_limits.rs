@@ -9,7 +9,7 @@
 //! rule sees, bit for bit. The limit itself, `0.1 * 2^-10`, is not dyadic, but
 //! it is one `f64` and `next_down`/`next_up` of it are its neighbours.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve};
