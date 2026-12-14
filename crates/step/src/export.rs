@@ -5,7 +5,9 @@ use crate::{
 };
 use geometry::Point3;
 use std::collections::HashMap;
-use topology::{Body, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, StableId, Vertex};
+use topology::{
+    Body, BodyKind, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, StableId, Vertex,
+};
 
 /// What an exported file says about itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,17 +28,18 @@ pub struct ExportOptions {
 
 /// Writes `body` as an AP242 Part 21 file.
 ///
-/// One shell is one `MANIFOLD_SOLID_BREP` on a `CLOSED_SHELL`, or, if all its
-/// faces lie on a single plane or cylinder and so enclose nothing, a
-/// `SHELL_BASED_SURFACE_MODEL` on an `OPEN_SHELL`. See docs/design.md for the
-/// rest of the mapping.
+/// The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
+/// `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`. The shell of a sheet
+/// is an `OPEN_SHELL` if the body has a free halfedge and a `CLOSED_SHELL` if
+/// it has none. A solid whose faces all lie on a single plane or cylinder, and
+/// so enclose nothing, is still written as a sheet on an `OPEN_SHELL`, until
+/// two-sided sheets go. See docs/design.md for the rest of the mapping.
 ///
 /// Every entity that comes from a kernel entity is named `rcad:` and the
 /// entity's stable ID, so that a file can be matched back to the body.
 ///
-/// A body with a free halfedge is written correctly only if all its faces lie
-/// on one surface; any other is written as a closed solid, which it is not,
-/// until export goes by free edges.
+/// A solid with a free halfedge is not a valid body, and has no mapping onto
+/// an open shell: it is written as a closed solid, which it is not.
 ///
 /// Faces are written in the order of their stable IDs, and each loop from its
 /// halfedge with the lowest one. Vertices and edges are written where a face
@@ -76,7 +79,16 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
         surfaces.push(shape);
     }
-    let closed = !is_sheet(&surfaces);
+    let two_sided = is_sheet(&surfaces);
+    let model = if body.kind() == BodyKind::Sheet || two_sided {
+        Model::Surface
+    } else {
+        Model::Solid
+    };
+    let open = match model {
+        Model::Surface => two_sided || has_free_halfedge(body),
+        Model::Solid => false,
+    };
 
     let header = Header::ap242(
         &options.description,
@@ -99,10 +111,26 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
     out.finish(
         shell_id,
         face_ids,
-        closed,
+        model,
+        open,
         options.product.name.as_str(),
         context,
     )
+}
+
+/// What the shell is written under.
+#[derive(Clone, Copy)]
+enum Model {
+    Solid,
+    Surface,
+}
+
+/// Whether any halfedge of the body has no loop, so the faces leave an edge
+/// with nothing on its other side.
+fn has_free_halfedge(body: &Body) -> bool {
+    body.halfedges()
+        .iter()
+        .any(|(_, h)| h.parent_loop().is_none())
 }
 
 fn r(id: InstanceId) -> Value {
@@ -327,25 +355,29 @@ impl Exporter<'_> {
         mut self,
         shell_id: StableId,
         faces: Vec<InstanceId>,
-        closed: bool,
+        model: Model,
+        open: bool,
         product_name: &str,
         context: ContextIds,
     ) -> Result<String, ExportError> {
         let faces = Value::List(faces.into_iter().map(r).collect());
-        let (item, representation) = if closed {
-            let shell = self.w.add("CLOSED_SHELL", &[name(shell_id), faces])?;
-            let solid = self.w.add(
-                "MANIFOLD_SOLID_BREP",
-                &[Value::string(product_name), r(shell)],
-            )?;
-            (solid, "ADVANCED_BREP_SHAPE_REPRESENTATION")
-        } else {
-            let shell = self.w.add("OPEN_SHELL", &[name(shell_id), faces])?;
-            let model = self.w.add(
-                "SHELL_BASED_SURFACE_MODEL",
-                &[Value::string(product_name), Value::List(vec![r(shell)])],
-            )?;
-            (model, "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+        let shell_keyword = if open { "OPEN_SHELL" } else { "CLOSED_SHELL" };
+        let shell = self.w.add(shell_keyword, &[name(shell_id), faces])?;
+        let (item, representation) = match model {
+            Model::Solid => {
+                let solid = self.w.add(
+                    "MANIFOLD_SOLID_BREP",
+                    &[Value::string(product_name), r(shell)],
+                )?;
+                (solid, "ADVANCED_BREP_SHAPE_REPRESENTATION")
+            }
+            Model::Surface => {
+                let model = self.w.add(
+                    "SHELL_BASED_SURFACE_MODEL",
+                    &[Value::string(product_name), Value::List(vec![r(shell)])],
+                )?;
+                (model, "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+            }
         };
         let origin = Placement {
             origin: Point3::new(0.0, 0.0, 0.0),
