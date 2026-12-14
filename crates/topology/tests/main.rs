@@ -16,6 +16,8 @@ mod euler;
 mod examples;
 mod free_halfedges;
 mod invert;
+mod invert_free;
+mod invert_operators;
 mod nurbs_records;
 mod nurbs_surface_records;
 mod records;
