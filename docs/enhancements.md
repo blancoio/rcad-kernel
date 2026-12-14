@@ -1742,7 +1742,7 @@ refuses the loop with `ConstructError::Gap`, though the circle is closed.
 
 ### Knots far from zero are not merged
 
-**Limit.** `make_compatible` merges knots closer than `KNOT_MERGE` (2^-44)
+**Limit.** `make_compatible` merges knots closer than `KNOT_MERGE_FRACTION` (2^-44)
 times the common domain's length. When the domain starts far from zero, with
 `|c|` above about `2^8 (d - c)`, one ulp of a knot is already at least that
 limit, so near knots stay apart, as they would with exact comparison.
@@ -1754,7 +1754,7 @@ only past the ratio above.
 
 **Options**
 
-1. **A limit of `max(KNOT_MERGE * (d - c), 4 ulp(max(|c|, |d|)))`.**
+1. **A limit of `max(KNOT_MERGE_FRACTION * (d - c), 4 ulp(max(|c|, |d|)))`.**
    Recommended. At worst it moves a knot by a few ulps of its own size.
 2. **Map the common domain toward zero.** The P4-10 decision on the common
    domain rejected this, since it changes the first curve's parameter.
