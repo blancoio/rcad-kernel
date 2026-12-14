@@ -1747,7 +1747,13 @@ crate's `//!` docs shows a complete call.
 must have exactly one shell, and every edge and face must be a line, circle,
 plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
-file. A shell whose faces all lie on one plane or one cylinder, such as the
+file. It is built with `ExportOptions::new(product, time_stamp)`, which leaves
+the description and file name empty and takes the kernel's 1e-5 mm as the
+uncertainty, and changed with `with_description`, `with_file_name` and
+`with_length_uncertainty_mm`. The options and results of the `step` crate
+(`ImportOptions`, `ExportOptions`, `ImportedBody`, `IdOrigin`, `ExportError`)
+are non-exhaustive, so a later field or variant does not break a caller: they
+cannot be written as struct literals, and a `match` needs a `_` arm. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
 kernel entity is named `rcad:<n>` after its stable ID.
@@ -1792,7 +1798,8 @@ either loop, and a round trip through `export_body`; see
 [`crates/step/tests/import_holes.rs`](../crates/step/tests/import_holes.rs).
 
 The body is built and checked at `options.tolerance`, by default
-`IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
+`IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's;
+`ImportOptions::default().with_tolerance(t)` sets another.
 A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
 tolerance, to pass to `validate()` later: the tolerance the body was imported

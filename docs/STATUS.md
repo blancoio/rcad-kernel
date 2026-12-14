@@ -77,7 +77,9 @@ stands is in [usage.md](usage.md).
   not change vertex coincidence, and nothing compares a vertex with an edge's
   curve yet (S3a). T3, first part: STEP import stores on each vertex and edge
   what it measured there, and `None` when that is within the kernel's
-  tolerance, so a file we wrote comes back as tight as it left.
+  tolerance, so a file we wrote comes back as tight as it left. Its second
+  part makes the `step` options and results non-exhaustive, built with
+  setters.
   The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its
   parameter, with its record. STEP export refuses it by name
@@ -140,7 +142,12 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `f64` above its curve's gap to its faces' surfaces plus the arc its p-curve
   was moved round a cylinder, each only when over 1e-5 mm, and `None`
   otherwise. `ImportedBody::tolerance` is the tolerance to work on the body
-  at; its type is unchanged.
+  at; its type is unchanged. Breaking: `ImportOptions`, `ExportOptions`,
+  `ImportedBody`, `IdOrigin` and `ExportError` are `#[non_exhaustive]`, so a
+  struct literal or an exhaustive `match` outside the crate no longer
+  compiles. New: `ImportOptions::with_tolerance`, and
+  `ExportOptions::new(product, time_stamp)` with `with_description`,
+  `with_file_name` and `with_length_uncertainty_mm`.
 - `numeric`: `Tolerance::GROWTH_LIMIT` (10.0) and
   `Tolerance::max_entity_linear()` are new: the largest linear tolerance a
   vertex or an edge may store, `GROWTH_LIMIT * linear` rounded to nearest in

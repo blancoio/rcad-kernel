@@ -502,3 +502,25 @@ setter and JSON-only assertion is as it was.
 
 No assertion was removed. Those that expected a load of a value above 1e-4 to
 succeed are the ones now expecting `ToleranceTooLoose`.
+
+## STEP options built with setters (T3) — 2026-12-13
+
+`ImportOptions` and `ExportOptions` are now `#[non_exhaustive]`, so the tests,
+which are crates of their own, can no longer write them as struct literals.
+Each literal became the same options built with the new setters. No value and
+no expectation changed.
+
+- **`crates/step/tests/import.rs`**: the options of
+  `the_import_uses_the_tolerance_it_is_given`:
+  `ImportOptions::default().with_tolerance(tolerance)`.
+- **`crates/step/tests/import_gaps.rs`**: `loose`, the options at 1e-3.
+- **`crates/step/tests/import_seam.rs`**: the options in the closure of
+  `a_span_of_exactly_a_turn_plus_the_tolerance_is_refused`, and the
+  `ExportOptions` of `moved_cylinders_import_and_round_trip`.
+- **`crates/step/tests/import_holes.rs`**: the `ExportOptions` of
+  `a_windowed_cylinder_round_trips`.
+- **`crates/step/examples/shared/corpus.rs`**, which `tests/export.rs` and the
+  other round-trip tests use: `options(name)`. Every golden file is still
+  written byte for byte, which `tests/export.rs` checks.
+- **`crates/step/tests/import_tolerance.rs`** (new in T3, part 1): `loose` in
+  `the_stored_values_do_not_depend_on_how_loose_the_import_is`.
