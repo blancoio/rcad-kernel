@@ -61,19 +61,13 @@ enum Kind {
     Edge,
 }
 
+/// One entry point's answer.
+type Answer = Result<(), ValidationError>;
+
 /// What the three entry points say about `value` stored on the first vertex
 /// or edge, checked under `t`: the answer of `validate`, of
 /// `validate_structure`, and of `from_record` (as a validation result).
-fn answers(
-    kind: Kind,
-    value: f64,
-    t: Tolerance,
-) -> (
-    Entity,
-    Result<(), ValidationError>,
-    Result<(), ValidationError>,
-    Result<(), ValidationError>,
-) {
+fn answers(kind: Kind, value: f64, t: Tolerance) -> (Entity, Answer, Answer, Answer) {
     let mut body = base();
     let entity = match kind {
         Kind::Vertex => {
@@ -136,7 +130,11 @@ fn at_the_default_limit_passes_and_one_float_over_fails() {
 #[test]
 fn the_comparison_is_not_strict_at_the_limit() {
     // `<=`: exactly at the limit is allowed. A `<` would refuse it.
-    allowed(Tolerance::default().max_entity_linear(), Tolerance::default(), "at");
+    allowed(
+        Tolerance::default().max_entity_linear(),
+        Tolerance::default(),
+        "at",
+    );
 }
 
 #[test]
@@ -173,7 +171,10 @@ fn one_ulp_above_1e_5_the_limit_is_next_1e_4() {
 #[test]
 fn a_session_of_1e_6_refuses_the_literal_1e_5() {
     let t = session(1e-6);
-    assert_eq!(t.max_entity_linear().to_bits(), 1e-5f64.next_down().to_bits());
+    assert_eq!(
+        t.max_entity_linear().to_bits(),
+        1e-5f64.next_down().to_bits()
+    );
     allowed(1e-5f64.next_down(), t, "1e-6");
     refused(1e-5, t, "1e-6");
 }
@@ -248,13 +249,15 @@ fn the_limit_applies_to_each_entity_alone() {
     let mut body = base();
     let v = vertices(&body)[0];
     let e = edges(&body)[0];
-    body.set_vertex_tolerance(v, Some(t.max_entity_linear())).unwrap();
+    body.set_vertex_tolerance(v, Some(t.max_entity_linear()))
+        .unwrap();
     body.set_edge_tolerance(e, Some(t.max_entity_linear().next_up()))
         .unwrap();
     assert_eq!(body.validate(t), loose(Entity::Edge(e)));
     // And the other way round.
     body.set_vertex_tolerance(v, Some(t.max_entity_linear().next_up()))
         .unwrap();
-    body.set_edge_tolerance(e, Some(t.max_entity_linear())).unwrap();
+    body.set_edge_tolerance(e, Some(t.max_entity_linear()))
+        .unwrap();
     assert_eq!(body.validate(t), loose(Entity::Vertex(v)));
 }

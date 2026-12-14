@@ -133,7 +133,10 @@ fn the_decimal_ten_times_is_the_limit_for_1e_5_and_one_ulp_off_for_1e_6() {
     assert_eq!(limit.to_bits(), prev(1e-5).to_bits());
     assert!(1e-5 > limit);
     // 0.1: exactly 1.0.
-    assert_eq!(session(0.1).max_entity_linear().to_bits(), 1.0_f64.to_bits());
+    assert_eq!(
+        session(0.1).max_entity_linear().to_bits(),
+        1.0_f64.to_bits()
+    );
 }
 
 #[test]
@@ -213,6 +216,10 @@ fn powers_of_two_scale_exactly() {
         let s = 2.0_f64.powi(e);
         let limit = session(s).max_entity_linear();
         // 10 = 5 * 2^1: the mantissa of the limit is that of 1.25, shifted.
-        assert_eq!(limit.to_bits(), (1.25 * 2.0_f64.powi(e + 3)).to_bits(), "e = {e}");
+        assert_eq!(
+            limit.to_bits(),
+            (1.25 * 2.0_f64.powi(e + 3)).to_bits(),
+            "e = {e}"
+        );
     }
 }

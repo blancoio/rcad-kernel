@@ -130,7 +130,11 @@ fn scaling_the_session_by_a_power_of_two_scales_the_limit_exactly() {
         let by = i32::try_from(random.next() % 41).unwrap() - 20;
         let scaled = session(s * pow2(by)).max_entity_linear();
         let base = session(s).max_entity_linear();
-        assert_eq!(scaled.to_bits(), (base * pow2(by)).to_bits(), "{s:e} * 2^{by}");
+        assert_eq!(
+            scaled.to_bits(),
+            (base * pow2(by)).to_bits(),
+            "{s:e} * 2^{by}"
+        );
     }
 }
 

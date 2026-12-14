@@ -329,7 +329,10 @@ fn a_too_loose_value_is_reported_before_a_coincidence_fault() {
         })
     );
     body.set_vertex_tolerance(vs[3], Some(1.0)).unwrap();
-    assert_eq!(body.validate_structure(tol()), too_loose(Entity::Vertex(vs[3])));
+    assert_eq!(
+        body.validate_structure(tol()),
+        too_loose(Entity::Vertex(vs[3]))
+    );
     assert_eq!(body.validate(tol()), too_loose(Entity::Vertex(vs[3])));
 }
 
@@ -380,7 +383,9 @@ fn handles_of_load(record: &BodyRecord) -> (Vec<Handle<Vertex>>, Vec<Handle<Edge
 
 fn load_error(record: &BodyRecord) -> LoadError {
     let ids = IdSource::new();
-    let error = Body::from_record(record, ids.clone(), tol()).err().expect("expected a refusal");
+    let error = Body::from_record(record, ids.clone(), tol())
+        .err()
+        .expect("expected a refusal");
     assert_eq!(ids.last(), None, "a refused load advanced the IDs");
     error
 }
