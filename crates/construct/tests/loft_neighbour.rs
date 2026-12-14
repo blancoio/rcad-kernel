@@ -27,7 +27,8 @@ use crate::ends_common;
 
 use common::*;
 use construct::{
-    EndDerivatives, LoftEnd, LoftOptions, end_derivatives_from_surface, loft_with_ends,
+    EndDerivatives, EndSurfaceOptions, LoftEnd, LoftOptions, end_derivatives_from_surface,
+    loft_with_ends,
 };
 use ends_common::*;
 use geometry::{
@@ -87,7 +88,7 @@ fn sphere_helper(end: LoftEnd, phi0: f64, across_v: f64, curvature: bool) -> End
         &sphere,
         &[&path as &dyn Curve2],
         Vector2::new(0.0, across_v),
-        curvature,
+        with_curvature(curvature),
         tolerance(),
     )
     .unwrap()
@@ -181,7 +182,7 @@ fn the_vectors_scale_with_the_radius_over_six_orders_of_magnitude() {
                 &sphere,
                 &[&path as &dyn Curve2],
                 Vector2::new(0.0, LAMBDA),
-                true,
+                with_curvature(true),
                 tolerance(),
             )
             .unwrap();
@@ -214,7 +215,7 @@ fn the_negated_across_with_the_neighbour_on_the_other_side_negates_t1_and_keeps_
             &sphere,
             &[&path as &dyn Curve2],
             Vector2::new(0.0, -LAMBDA),
-            true,
+            with_curvature(true),
             tolerance(),
         )
         .unwrap();
@@ -260,7 +261,7 @@ fn cylinder_helper(end: LoftEnd, length: f64) -> (EndDerivatives, NurbsCurve) {
         &cylinder,
         &[&path as &dyn Curve2],
         Vector2::new(0.0, length),
-        true,
+        with_curvature(true),
         tolerance(),
     )
     .unwrap();
@@ -329,7 +330,7 @@ fn a_slanted_across_on_a_plane_gives_constant_vectors_and_a_loft_accepts_them() 
             &plane,
             &paths,
             Vector2::new(0.3, 1.0),
-            true,
+            with_curvature(true),
             tolerance(),
         )
         .unwrap();
@@ -591,7 +592,7 @@ fn on_a_general_nurbs_neighbour_the_mismatch_is_measured_and_printed() {
                 &neighbour,
                 &[&path as &dyn Curve2],
                 Vector2::new(0.0, 0.5),
-                true,
+                with_curvature(true),
                 tolerance(),
             )
             .unwrap();
@@ -648,4 +649,8 @@ fn the_helper_output_is_the_shape_loft_with_ends_checks() {
     )
     .unwrap();
     assert_eq!(l.pieces()[0].surfaces.len(), 1);
+}
+
+fn with_curvature(curvature: bool) -> EndSurfaceOptions {
+    EndSurfaceOptions::default().with_curvature(curvature)
 }

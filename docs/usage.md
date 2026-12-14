@@ -2172,13 +2172,13 @@ assert!(s_vv.length() < 1e-9);
 
 #### Taking the derivatives from a neighbouring surface
 
-`end_derivatives_from_surface(end, section, neighbour, paths, across, curvature,
+`end_derivatives_from_surface(end, section, neighbour, paths, across, options,
 tolerance)` gives the `EndDerivatives` that make a loft leave a surface with the
-same tangent plane and, with `curvature`, the same normal curvature. `section`
+same tangent plane and, with `options.curvature`, the same normal curvature. `section`
 is the end section's segments and `end` says which end of the loft it is
 (`LoftEnd::First` or `Last`). `neighbour` is any `Surface` and `paths[k]` is
 segment `k` on it, a `Curve2` in the neighbour's `(u, v)` with the segment's own
-parameter. `across` is the neighbour's `(du, dv)` per unit of the loft's `v`,
+parameter. `options` is an `EndSurfaceOptions` (`#[non_exhaustive]`, `Default`, `with_curvature(bool)`; the tangent only by default). `across` is the neighbour's `(du, dv)` per unit of the loft's `v`,
 which increases at both ends: the neighbour lies where `-across` points at the
 first end and where `across` points at the last. These names are provisional.
 
@@ -2199,7 +2199,7 @@ first end and where `across` points at the last. These names are provisional.
   both.
 
 ```rust
-use construct::{LoftEnd, end_derivatives_from_surface};
+use construct::{EndSurfaceOptions, LoftEnd, end_derivatives_from_surface};
 use geometry::{Curve2, Frame, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve};
@@ -2228,7 +2228,7 @@ let ends = end_derivatives_from_surface(
     &plane,
     &[&path as &dyn Curve2],
     Vector2::new(0.0, 0.25),
-    true,
+    EndSurfaceOptions::default().with_curvature(true),
     tolerance,
 )?;
 for vector in &ends.first[0] {

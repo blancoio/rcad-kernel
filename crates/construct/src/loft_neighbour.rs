@@ -34,6 +34,24 @@ use geometry::{Curve2, GeometryError, Point3, Side, Surface, Vector2, Vector3};
 use numeric::Tolerance;
 use nurbs::NurbsCurve;
 
+/// What [`end_derivatives_from_surface`] gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct EndSurfaceOptions {
+    /// Also give the second derivative, so the loft meets the neighbour's
+    /// normal curvature. Default `false`: the tangent only.
+    pub curvature: bool,
+}
+
+impl EndSurfaceOptions {
+    /// Sets whether the second derivative is given too.
+    #[must_use]
+    pub fn with_curvature(mut self, curvature: bool) -> Self {
+        self.curvature = curvature;
+        self
+    }
+}
+
 /// The end derivatives a loft needs to continue `neighbour` across its `end`
 /// section, in the form [`loft_with_ends`](crate::loft_with_ends) takes.
 ///
@@ -51,7 +69,7 @@ use nurbs::NurbsCurve;
 /// leaves the neighbour's domain is the neighbour's
 /// [`SideOutOfDomain`](GeometryError::SideOutOfDomain).
 ///
-/// The vectors are `D1 = a S_u + b S_v` and, with `curvature`,
+/// The vectors are `D1 = a S_u + b S_v` and, with [`EndSurfaceOptions::curvature`],
 /// `D2 = a^2 S_uu + 2 a b S_uv + b^2 S_vv`, taken at each segment's Greville
 /// abscissae and carried to its control points (see the module comment). The
 /// helper does not join segments or check a tangent's length: `loft_with_ends`
@@ -75,9 +93,10 @@ pub fn end_derivatives_from_surface(
     neighbour: &dyn Surface,
     paths: &[&dyn Curve2],
     across: Vector2,
-    curvature: bool,
+    options: EndSurfaceOptions,
     tolerance: Tolerance,
 ) -> Result<EndDerivatives, ConstructError> {
+    let curvature = options.curvature;
     if section.is_empty() {
         return Err(ConstructError::NoSegments);
     }

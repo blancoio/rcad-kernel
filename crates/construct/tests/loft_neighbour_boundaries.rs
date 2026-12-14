@@ -10,7 +10,9 @@ use crate::common;
 use crate::ends_common;
 
 use common::*;
-use construct::{ConstructError, EndDerivatives, LoftEnd, end_derivatives_from_surface};
+use construct::{
+    ConstructError, EndDerivatives, EndSurfaceOptions, LoftEnd, end_derivatives_from_surface,
+};
 use ends_common::*;
 use geometry::{Curve2, GeometryError, Line2, Plane, Point2, Vector2};
 use nurbs::NurbsCurve;
@@ -53,7 +55,15 @@ fn helper_at(
     paths: &[&dyn Curve2],
     across: Vector2,
 ) -> Result<EndDerivatives, ConstructError> {
-    end_derivatives_from_surface(end, section, &plane(), paths, across, true, tolerance())
+    end_derivatives_from_surface(
+        end,
+        section,
+        &plane(),
+        paths,
+        across,
+        with_curvature(true),
+        tolerance(),
+    )
 }
 
 fn up() -> Vector2 {
@@ -303,7 +313,7 @@ fn on_sphere(
         &sphere,
         &[&path as &dyn Curve2],
         across,
-        true,
+        with_curvature(true),
         tolerance(),
     )
 }
@@ -361,10 +371,32 @@ fn a_zero_component_takes_the_plain_side_and_the_end_of_its_domain_takes_before(
                 &plane,
                 &[&a],
                 across,
-                true,
+                with_curvature(true),
                 tolerance(),
             );
             assert!(got.is_ok(), "{end:?} {across:?}: {:?}", got.err());
         }
     }
+}
+
+fn with_curvature(curvature: bool) -> EndSurfaceOptions {
+    EndSurfaceOptions::default().with_curvature(curvature)
+}
+
+#[test]
+fn the_options_default_asks_for_the_tangent_only() {
+    let a = path();
+    let got = end_derivatives_from_surface(
+        LoftEnd::First,
+        &[raised_line(0.0, 0.0)],
+        &plane(),
+        &[&a],
+        up(),
+        EndSurfaceOptions::default(),
+        tolerance(),
+    )
+    .unwrap();
+    assert!(got.second.is_none());
+    assert!(!EndSurfaceOptions::default().curvature);
+    assert!(EndSurfaceOptions::default().with_curvature(true).curvature);
 }

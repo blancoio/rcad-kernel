@@ -506,7 +506,8 @@ impl fmt::Display for ConstructError {
                 gap,
             } => write!(
                 f,
-                "segment {segment} of the end section is {gap} from the neighbouring surface at                  parameter {parameter}, not under the linear tolerance"
+                "segment {segment} of the end section is {gap} from the neighbouring surface at \
+                 parameter {parameter}, not under the linear tolerance"
             ),
             Self::Fit(error) => error.fmt(f),
             Self::MatchPointListCount { sections, lists } => write!(

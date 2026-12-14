@@ -185,7 +185,7 @@ pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
 pub use loft::{Loft, LoftOptions, LoftPiece, LoftSection, loft, loft_sections};
 pub use loft_ends::{EndDerivatives, LoftEnd, LoftEnds, loft_with_ends};
-pub use loft_neighbour::end_derivatives_from_surface;
+pub use loft_neighbour::{EndSurfaceOptions, end_derivatives_from_surface};
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
