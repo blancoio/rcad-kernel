@@ -1731,3 +1731,8 @@ The kind is checked after `validate_structure` and before winding. Rejected: win
 There is no separate check that a sheet's faces agree on the front. It follows from twins running opposite ways (`InconsistentWinding`) and from each loop winding about the side its sense gives (`WrongLoopWinding`). Loops whose winding that check skips are left unjudged, as for a solid. Rejected: comparing normals across edges, which is geometry and fails at creases. The limit is listed in docs/enhancements.md.
 B3's `remove_face.rs` asserts that open bodies validate change here: as a solid they fail with `FreeEdgeOnSolid`, as a sheet they pass. Rejected: amending B3 before it merges. That is still an owner question, and it is cheap either way.
 Prior art: none consulted.
+
+## PR #226 — 2026-12-13
+
+T1, part 1. `Tolerance::with_linear_at_least` returns a `Result` and refuses a value that is not positive and finite, even one below the tolerance; a larger value is used as given and a smaller or equal one gives back `self`, so the result is always one of the inputs. Rejected: an infallible helper that treats bad input as the session's, which hides a corrupt value; an `Option<f64>` parameter, which mixes "absent" into a numeric helper.
+Revisit: if every caller already holds a checked value; make it infallible in crates/numeric/src/tolerance.rs. Cheap, a signature change.
