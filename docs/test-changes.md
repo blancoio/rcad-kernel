@@ -662,3 +662,17 @@ literal. The `collapsed` helpers in `crates/construct/tests/loft_point.rs` and
 `loft_point_boundaries.rs` now call `CollapsedSides::new(v_start, v_end)`. They
 build the same value as before; no assertion or expected value changed. New
 tests: `crates/construct/tests/collapsed_sides.rs`.
+
+## Loops of arcs and lines are judged (S8a)
+
+In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`
+and `a_loop_of_half_an_ellipse_and_a_line_is_not_judged` asserted that a half
+disc passes `validate()` with every combination of its two faces' senses,
+because a loop of an arc and a line was skipped. `validate()` now judges it by
+signed area, so they are renamed `..._is_judged` and share
+`assert_half_disk_is_judged`. It expects `Ok(())` only where each face's sense
+says how its loop winds (the face of the arc's halfedge winds as the arc turns,
+the other face the other way), and `WrongLoopWinding` at the first face in the
+arena that has the wrong one. The same four sense combinations and both turns
+are checked. The assertion is stricter, not weaker: of each four sense
+combinations, three used to pass and now fail.
