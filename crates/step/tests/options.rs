@@ -141,3 +141,19 @@ fn options_built_with_the_setters_write_the_golden_box() {
     let written = export_body(&build().unwrap(), &corpus::options(name)).unwrap();
     assert_eq!(written, include_str!("golden/box.stp"));
 }
+
+#[test]
+fn with_use_file_uncertainty_sets_the_flag_and_nothing_else() {
+    let off = ImportOptions::default();
+    assert!(!off.use_file_uncertainty);
+    let on = off.with_use_file_uncertainty(true);
+    assert!(on.use_file_uncertainty);
+    assert_eq!(on.tolerance, off.tolerance);
+    assert_eq!(on.with_use_file_uncertainty(false), off);
+    // The two setters, in either order, give the same options.
+    let t = Tolerance::new(2e-4, 1e-9).unwrap();
+    assert_eq!(
+        off.with_tolerance(t).with_use_file_uncertainty(true),
+        off.with_use_file_uncertainty(true).with_tolerance(t)
+    );
+}
