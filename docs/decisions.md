@@ -1736,3 +1736,8 @@ Prior art: none consulted.
 
 T1, part 1. `Tolerance::with_linear_at_least` returns a `Result` and refuses a value that is not positive and finite, even one below the tolerance; a larger value is used as given and a smaller or equal one gives back `self`, so the result is always one of the inputs. Rejected: an infallible helper that treats bad input as the session's, which hides a corrupt value; an `Option<f64>` parameter, which mixes "absent" into a numeric helper.
 Revisit: if every caller already holds a checked value; make it infallible in crates/numeric/src/tolerance.rs. Cheap, a signature change.
+
+## PR #231 — 2026-12-14
+
+CI runs rustdoc with warnings as errors in the `check` job, and the suite in release mode in one Linux job. Rejected: release runs on every platform, which adds several jobs for the same case counts; a separate rustdoc job, which would not be covered by a required check.
+Revisit: if a release-only fault shows up on another platform; add `--release` entries in .github/workflows/ci.yml. Cheap.
