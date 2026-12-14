@@ -1632,3 +1632,16 @@ Task B3, part 1, `Body::remove_face`, in the new `crates/topology/src/boundary.r
 
 Merge queue on gpullela/dev: CI runs once per queued PR or batch, on the PR merged with the branch as it will land. Rejected: requiring every PR head to contain dev before merging (a catch-up commit and a second CI run each time dev moves); merging when behind if the catch-up would change no file the PR touched (the combination is only tested after it lands); our own batching script (the same thing as the queue, with more moving parts).
 Revisit: if queue runs are slower than PR runs or the queue stalls; turn the queue off in the ruleset and restore the head-contains-dev check in mergepr.sh. Cheap either way.
+
+
+## PR #209 — 2026-12-13
+
+Task P4-10, part a: compatible curves with exact knots.
+The common domain is the first curve's, so that curve keeps its parameter exactly, as `join` and `with_start` do, and every mapped knot stays within `MAX_KNOT`. Rejected: `[0, 1]` for all, which moves the parameter of a curve that is already right; a domain the caller passes.
+Revisit: if a caller needs another common domain; add a `ParameterRange` argument to `make_compatible` in `crates/construct/src/compatible.rs`; cheap, one signature and its callers.
+First and last weights must be equal bit for bit, and every weight is divided by the first. Rejected: equal within a relative tolerance, which breaks the boundary that neighbouring loft faces must share bit for bit (P4-13). Unequal end weights are refused until P4-L2.
+`make_compatible` returns new curves with the map from each old parameter, and writes no p-curve: `construct` never sees a body, so the body that P4-28 builds stores these curves and takes its p-curves from the surface. Rejected: changing stored curves in place.
+Step 9 (dividing the weights by the first again after insertion and elevation) is kept though no input reaches it today: after step 4 no weight is under `f64::MIN_POSITIVE`, and `insert_knot` and `elevate_degree` put each new weight between two old ones, so their 2^52 rescale never fires. No test can reach it through the public API, so a mutant that drops it survives. Rejected: dropping it, which would make the exact end weights rest on how `nurbs` blends weights.
+Revisit: if `nurbs` blends weights outside their neighbours' range; then step 9 runs, and a test that reaches it goes in `crates/construct/tests/compatible.rs`.
+Prior art: knot insertion and degree elevation are the `nurbs` crate's own (Piegl and Tiller, The NURBS Book, ch. 5). Nothing taken from another kernel.
+`ConstructError` and `CompatibleCurve` are `#[non_exhaustive]`; `DomainMap` is not, since it is exactly the affine map between two ranges and callers can usefully build one. Rejected: matching the crate's other types, which are not marked, because adding a variant or a field later would then break callers.
