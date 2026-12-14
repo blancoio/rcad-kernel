@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
 
+# A new push to a PR cancels that PR's run still in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   # opt-level 1 for test and dev builds: faster tests, while debug
@@ -20,6 +25,39 @@ env:
   CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
 
 jobs:
+  # Does this change touch anything that is built or tested? A PR that only
+  # changes prose docs (STATUS, decisions, enhancements, plan, drafts, ...)
+  # skips the test and build jobs. README.md and docs/usage.md run as
+  # doctests, so they count as code. check and deny always run: they are
+  # the required checks.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Code or docs only
+        id: diff
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "$files"
+          code=$(echo "$files" | grep -Ev '^(docs/.*|[^/]*\.md)$' || true; \
+                 echo "$files" | grep -Ex 'README\.md|docs/usage\.md' || true)
+          if [ -n "$code" ] || [ -z "$files" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs only: skipping tests and builds."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -63,6 +101,8 @@ jobs:
   # for, split into 3 shards per platform with nextest. Each test lands in
   # exactly one shard, so every platform still runs every test once.
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -87,6 +127,8 @@ jobs:
   # builds only its own crates' test binaries. The check job fails if a
   # workspace crate is in no group of some platform.
   test-split:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: test (${{ matrix.os }}, ${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -122,6 +164,8 @@ jobs:
 
   # 32-bit: catches code that assumes a 64-bit usize. Split as macOS is.
   test-i686:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: test-i686 (${{ matrix.name }})
     strategy:
       fail-fast: false
@@ -150,6 +194,8 @@ jobs:
 
   # Targets that build but whose tests cannot run on a hosted runner.
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: build (${{ matrix.target }})
     strategy:
       fail-fast: false
