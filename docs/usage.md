@@ -305,8 +305,8 @@ A `RigidTransform` is a rotation followed by a translation, never a mirror or a
 scaling. `RigidTransform::new(frame)` is the map that takes the world frame onto
 `frame`; `IDENTITY` leaves everything where it is. `apply_point` rotates and
 translates, `apply_vector` only rotates, and `apply_frame` moves a frame and keeps
-its axes orthonormal. `compose` and `inverse` give the transform that does two in
-turn, and the one that undoes it. The only error is `GeometryError::Overflow`,
+its axes orthonormal. `a.compose(&b)` gives the transform that applies `b` first and then
+`a`, and `inverse` the one that undoes it. The only error is `GeometryError::Overflow`,
 for a result too large for an `f64`. Positions pick up rounding along a long
 chain of `compose` calls.
 
