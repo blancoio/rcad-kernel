@@ -1611,3 +1611,9 @@ Task G1, part 1, `RigidTransform`.
 - `Overflow` means the rounded result is too large, not that a partial sum was: a sum that comes out non-finite is redone with the input scaled by 1/4 and the result scaled back by 4, which is exact away from the subnormals, and a finite sum is unchanged bit for bit. Rejected: documenting that an intermediate sum can report `Overflow` (a half turn about `(1, 1, 1)` failed on `(0.9 MAX, 0.9 MAX, 0.9 MAX)`, which it maps to itself); summing the largest term last, which still overflows when the origin brings a rotated image past `MAX` back into range.
 - Error bounds in the tests are derived, not fitted: `32 eps M` for a point, `64 eps M` for two computed images of one point, `8 eps` for an axis against the exact rational oracle, `4 eps` for orthonormality at any chain length.
   Revisit: once measured worst cases are recorded; tighten the constants in the tests that state them. Cheap.
+
+
+## PR #208 — 2026-12-13
+
+Merge queue on gpullela/dev: CI runs once per queued PR or batch, on the PR merged with the branch as it will land. Rejected: requiring every PR head to contain dev before merging (a catch-up commit and a second CI run each time dev moves); merging when behind if the catch-up would change no file the PR touched (the combination is only tested after it lands); our own batching script (the same thing as the queue, with more moving parts).
+Revisit: if queue runs are slower than PR runs or the queue stalls; turn the queue off in the ruleset and restore the head-contains-dev check in mergepr.sh. Cheap either way.
