@@ -1,6 +1,8 @@
 # Decisions
 
-## PR #11 — 2026-09-13
+New entries are one file each in `docs/decisions/PR-<number>.md`; the entries below stay here.
+
+## Before the initial commit (1) — 2026-09-13
 
 Chose to nest crates under `crates/` rather than the repo root, and to
 declare `version`/`edition`/`publish` once in `[workspace.package]` with
@@ -20,7 +22,9 @@ Edit (2026-12-12): This entry is not about PR #11, which added 2D curves and
 has its own entry below. It came with the repository's initial commit, before
 PRs were numbered here.
 
-## PR #18 — 2026-09-14
+Edit (2026-12-14): Retitled from "PR #11" to mark it as a decision from before the initial commit; the text above is unchanged.
+
+## Before the initial commit (2) — 2026-09-14
 
 `Tolerance::is_parallel` treats antiparallel directions (angle within
 angular tolerance of π, not just of 0) as parallel. Rejected: only
@@ -40,6 +44,8 @@ constructors and a real common shape is visible.
 
 Edit (2026-12-12): Like the first PR #11 entry, this came with the initial commit
 and is not about this repository's PR #18.
+
+Edit (2026-12-14): Retitled from "PR #18" to mark it as a decision from before the initial commit; the text above is unchanged.
 
 ## PR #3 — 2026-12-11
 
