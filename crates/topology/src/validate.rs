@@ -4,7 +4,7 @@
 use crate::{
     Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex,
 };
-use geometry::Winding;
+use geometry::{Circle2, Ellipse2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
 use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
@@ -80,6 +80,9 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
+    /// A loop with an arc or ellipse arc has a signed area no larger than the bound on its
+    /// rounding, so it is too thin to judge which way it winds.
+    LoopTooThin,
     /// The body is a [`BodyKind::Solid`] and this edge has a free side.
     FreeEdgeOnSolid,
 }
@@ -103,6 +106,7 @@ impl fmt::Display for ValidationError {
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
+            Fault::LoopTooThin => "encloses too little area to judge its winding",
             Fault::FreeEdgeOnSolid => "has a side with no face, but the body is a solid",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
@@ -132,19 +136,25 @@ impl Body {
     /// with spurs, or edges whose p-curves are for another face, and no
     /// winding to judge; use `validate_structure` for those.
     ///
-    /// The winding is decided exactly, from the p-curves' (u, v) positions
-    /// alone. A loop of straight p-curves that encloses no area at its lowest
-    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
-    /// kinds of loop are skipped, without a fault, because there is nothing
-    /// this can decide, so nothing else checks their winding:
+    /// A loop of straight p-curves is decided exactly, from their (u, v)
+    /// positions alone. One that encloses no area at its lowest corner, such
+    /// as a spur, fails with [`Fault::DegenerateLoop`]. A loop of one
+    /// `Circle2` or `Ellipse2` is judged by the way it turns.
+    ///
+    /// Any other loop of lines, [`Circle2`](geometry::Circle2) arcs and
+    /// [`Ellipse2`](geometry::Ellipse2) arcs is judged by its signed area: the
+    /// polygon through the starts of its pieces, plus the area between each arc
+    /// and its chord, with a bound on rounding (see
+    /// [`SignedArea`](geometry::SignedArea)). An area no larger than its bound
+    /// fails with [`Fault::LoopTooThin`], so a loop is refused when it cannot
+    /// be certified, never judged the wrong way. Two kinds of loop are skipped,
+    /// without a fault, because there is nothing this can decide, so nothing
+    /// else checks their winding:
     /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
-    ///   [`Circle2`](geometry::Circle2) or an [`Ellipse2`](geometry::Ellipse2),
-    ///   including one that cannot be saved because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2` or an `Ellipse2`,
-    ///   such as one with arcs and lines together;
+    ///   `Circle2` or an `Ellipse2`, including one that cannot be saved because
+    ///   it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// A loop of one `Circle2` or `Ellipse2` is judged by the way it turns.
     /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
@@ -593,6 +603,8 @@ impl Body {
         let cycle = self.cycle(bound)?;
         let mut corners = Vec::with_capacity(cycle.len());
         let mut all_lines = true;
+        let mut skipped = false;
+        let mut chords = Vec::new();
         for &handle in &cycle {
             let entity = Entity::HalfEdge(handle);
             let halfedge = follow(&self.halfedges, handle, entity)?;
@@ -641,12 +653,45 @@ impl Body {
                         };
                     return Ok(Some(along(turn, edge.halfedge == handle)));
                 }
-                _ => all_lines = false,
+                Some(Curve2Record::Circle2 { .. } | Curve2Record::Ellipse2 { .. }) => {
+                    all_lines = false;
+                    let any = pcurve.as_any();
+                    let area = match (
+                        any.downcast_ref::<Circle2>(),
+                        any.downcast_ref::<Ellipse2>(),
+                    ) {
+                        (Some(circle), _) => circle.chord_area(),
+                        (_, Some(ellipse)) => ellipse.chord_area(),
+                        _ => SignedArea::ZERO,
+                    };
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                _ => skipped = true,
             }
             corners.push([start.u, start.v]);
         }
-        if cycle.is_empty() || !all_lines {
+        if cycle.is_empty() || skipped {
             return Ok(None);
+        }
+        if !all_lines {
+            // The area of the polygon through the starts of the pieces, and
+            // of the piece between each curved one and its chord. Summed in
+            // this order, so the bound follows it.
+            let polygon: Vec<_> = corners.iter().map(|c| Point2::new(c[0], c[1])).collect();
+            let area = chords
+                .into_iter()
+                .fold(SignedArea::polygon(&polygon), SignedArea::plus);
+            return match area.winding() {
+                Some(winding) => Ok(Some(winding)),
+                None => Err(ValidationError {
+                    fault: Fault::LoopTooThin,
+                    entity,
+                }),
+            };
         }
         // For a simple polygon, the corner with the lowest v, and of those
         // the lowest u, is on the convex hull, so the polygon turns there the

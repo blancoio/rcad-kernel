@@ -10,6 +10,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 ## Unreleased
 
 - #249 — M1 part 1: area of a face, shell and body: `Body::face_area`, `shell_area`, `area`, with `Measure`, `MeasureOptions`, `MeasureError` (provisional names, `#[non_exhaustive]`); volume comes in part 2 and M1 stays open.
+- #247 — S8a: `validate()` judges loops of lines, arcs and ellipse arcs by signed area; new `Circle2::chord_area`, `Ellipse2::chord_area`, `Fault::LoopTooThin` (task S8 stays open for splines, S8b); two half-disc tests now expect the judgement.
 - #246 — G6 part 1: `Sphere` in `geometry`, a surface with an exact bounding box and the pole rule for its normal; new `GeometryError::LatitudeOutOfRange` (records, STEP refusal and the whole-sphere body come later; task G6 stays open).
 - #245 — B6: `export_body` picks the model by the body's kind (solid: `MANIFOLD_SOLID_BREP`, sheet: `SHELL_BASED_SURFACE_MODEL`) and the shell by free halfedges (`OPEN_SHELL` with, `CLOSED_SHELL` without); an open box is no longer written as a closed solid; two new golden files, `one_sided_square.stp` and `open_box.stp`. No public name changes.
 - #244 — P4-15 part a: `loft_with_ends` with `LoftEnd`, `EndDerivatives`, `LoftEnds` (derivatives at a loft's outer ends); new `ConstructError` variants `EndOnPoint`, `TooManyEndDerivatives` (task P4-15 stays open for part b).
