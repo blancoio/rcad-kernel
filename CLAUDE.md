@@ -69,7 +69,7 @@
 
 - When you make a non-obvious design choice, reject an approach, or hit a
   dead end, record an entry in its own file, docs/decisions/PR-<number>.md
-  (older entries stay in docs/decisions.md). Add it in a follow-up
+  (the earlier entries were moved there too). Add it in a follow-up
   commit after opening the PR, so you can include the PR number.
 - Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
   what was rejected, why. Conclusions only — don't write out your reasoning.
