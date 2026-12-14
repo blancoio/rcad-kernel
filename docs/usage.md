@@ -2094,7 +2094,10 @@ the time stamp and the uncertainty, so the same body always gives the same
 file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
-kernel entity is named `rcad:<n>` after its stable ID.
+kernel entity is named `rcad:<n>` after its stable ID. Export does not yet go by
+free edges (task B6 in [plan.md](plan.md)): an open body whose faces do not all
+lie on one plane or cylinder is written as a closed solid, which `import_body`
+refuses.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
@@ -2150,9 +2153,9 @@ tolerance, to pass to `validate()` later. P-curves and surface domains are
 worked out, since the file has none. Stable IDs are read back from the
 `rcad:<n>` names when every entity in the file has one and `ids` has given none
 of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
-A free halfedge has no entity, so no name: it gets the number just above the
-highest name, in the order its edge is first met (or, with fresh IDs, the next
-from `ids` after every entity of the file). If no number is left above the
+Free halfedges have no entity, so no name: they get the numbers just above the
+highest name, in the order their edges are first met (or, with fresh IDs, the
+next from `ids` after every entity of the file). If no number is left above the
 highest name, the IDs are fresh.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
