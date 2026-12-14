@@ -181,17 +181,14 @@ fn a_window_anywhere_but_across_the_seam_imports() {
 
 #[test]
 fn a_windowed_cylinder_round_trips() {
-    let options = step::ExportOptions {
-        product: step::ProductSpec {
-            id: "w".to_string(),
-            name: "w".to_string(),
-            description: String::new(),
-        },
+    let product = step::ProductSpec {
+        id: "w".to_string(),
+        name: "w".to_string(),
         description: String::new(),
-        file_name: "w.stp".to_string(),
-        time_stamp: "2026-01-02T03:04:05".to_string(),
-        length_uncertainty_mm: 1e-5,
     };
+    let options = step::ExportOptions::new(product, "2026-01-02T03:04:05")
+        .with_file_name("w.stp")
+        .with_length_uncertainty_mm(1e-5);
     for from in [0.5, PI - 0.5, PI + 0.5] {
         let first = import(&windowed(from, from + 1.0, 0, 0)).unwrap();
         let written = step::export_body(&first.body, &options).expect("exports");

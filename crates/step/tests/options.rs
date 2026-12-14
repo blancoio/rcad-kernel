@@ -13,8 +13,7 @@ mod corpus;
 
 use numeric::Tolerance;
 use step::{
-    ExportOptions, IMPORT_LINEAR_TOLERANCE_MM, ImportOptions, ProductSpec, export_body,
-    import_body,
+    ExportOptions, IMPORT_LINEAR_TOLERANCE_MM, ImportOptions, ProductSpec, export_body, import_body,
 };
 use topology::IdSource;
 
@@ -30,10 +29,7 @@ fn product(name: &str) -> ProductSpec {
 fn the_default_import_options_are_the_import_tolerance_and_the_kernels_angle() {
     let options = ImportOptions::default();
     assert_eq!(options.tolerance.linear(), IMPORT_LINEAR_TOLERANCE_MM);
-    assert_eq!(
-        options.tolerance.angular(),
-        Tolerance::default().angular()
-    );
+    assert_eq!(options.tolerance.angular(), Tolerance::default().angular());
 }
 
 #[test]
@@ -121,8 +117,8 @@ fn each_export_setter_sets_its_own_field_only() {
 fn a_bad_uncertainty_set_on_the_options_is_refused_by_export() {
     let body = bodies::ALL[0].1().unwrap();
     for bad in [0.0, -1e-5, f64::NAN, f64::INFINITY] {
-        let options = ExportOptions::new(product("p"), "2026-01-02T03:04:05")
-            .with_length_uncertainty_mm(bad);
+        let options =
+            ExportOptions::new(product("p"), "2026-01-02T03:04:05").with_length_uncertainty_mm(bad);
         assert!(
             matches!(
                 export_body(&body, &options),

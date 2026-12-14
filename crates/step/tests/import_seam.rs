@@ -337,17 +337,14 @@ fn moved_cylinder(rotate: [Vector3; 3], shift: Vector3) -> String {
 #[test]
 fn moved_cylinders_import_and_round_trip() {
     let mut rng = Rng(0x5eed_1234_abcd_0001);
-    let options = step::ExportOptions {
-        product: step::ProductSpec {
-            id: "c".to_string(),
-            name: "c".to_string(),
-            description: String::new(),
-        },
+    let product = step::ProductSpec {
+        id: "c".to_string(),
+        name: "c".to_string(),
         description: String::new(),
-        file_name: "c.stp".to_string(),
-        time_stamp: "2026-01-02T03:04:05".to_string(),
-        length_uncertainty_mm: 1e-5,
     };
+    let options = step::ExportOptions::new(product, "2026-01-02T03:04:05")
+        .with_file_name("c.stp")
+        .with_length_uncertainty_mm(1e-5);
     for case in 0..500 {
         let rotate = rotation(&mut rng);
         let scale = 10f64.powf(4.0 * rng.next());
@@ -439,7 +436,8 @@ fn a_span_of_exactly_a_turn_plus_the_tolerance_is_refused() {
         let tolerance = numeric::Tolerance::new(linear, angular).unwrap();
         let text = cylinder_with_seam_vertices(1.0, 5e-5, -5e-5);
         let file = step::read(text.as_bytes()).unwrap();
-        import_body(&file, &ImportOptions { tolerance }, IdSource::new())
+        let options = ImportOptions::default().with_tolerance(tolerance);
+        import_body(&file, &options, IdSource::new())
     };
     let excess = |result: Result<ImportedBody, ImportError>| match result {
         Err(ImportError::Geometry {

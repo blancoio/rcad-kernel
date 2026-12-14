@@ -71,7 +71,10 @@ pub enum ShapeKind {
 }
 
 /// Error returned by [`export_body`](crate::export_body).
+///
+/// Non-exhaustive, so that a new error is not a breaking change.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ExportError {
     /// The file could not be written: a bad option, or a value Part 21
     /// cannot hold.

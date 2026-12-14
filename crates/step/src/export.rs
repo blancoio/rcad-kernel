@@ -8,7 +8,11 @@ use std::collections::HashMap;
 use topology::{Body, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, StableId, Vertex};
 
 /// What an exported file says about itself.
+///
+/// Non-exhaustive, so that a new option is not a breaking change: start from
+/// [`ExportOptions::new`] and change what you need with the `with_` setters.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ExportOptions {
     /// The product the body belongs to. Its `name` also names the solid or
     /// surface model.
@@ -22,6 +26,44 @@ pub struct ExportOptions {
     pub time_stamp: String,
     /// The length uncertainty of the file's context, in millimetres.
     pub length_uncertainty_mm: f64,
+}
+
+impl ExportOptions {
+    /// Options for a file of `product` written at `time_stamp`, with no
+    /// description or file name, and the kernel's linear tolerance, `1e-5`
+    /// mm, as the uncertainty. Nothing is checked until
+    /// [`export_body`].
+    pub fn new(product: ProductSpec, time_stamp: impl Into<String>) -> Self {
+        Self {
+            product,
+            description: String::new(),
+            file_name: String::new(),
+            time_stamp: time_stamp.into(),
+            length_uncertainty_mm: numeric::Tolerance::default().linear(),
+        }
+    }
+
+    /// These options with `description` as `FILE_DESCRIPTION`'s.
+    #[must_use]
+    pub fn with_description(mut self, description: impl Into<String>) -> Self {
+        self.description = description.into();
+        self
+    }
+
+    /// These options with `file_name` as `FILE_NAME`'s name.
+    #[must_use]
+    pub fn with_file_name(mut self, file_name: impl Into<String>) -> Self {
+        self.file_name = file_name.into();
+        self
+    }
+
+    /// These options with `length_uncertainty_mm` as the file's length
+    /// uncertainty, in millimetres.
+    #[must_use]
+    pub fn with_length_uncertainty_mm(mut self, length_uncertainty_mm: f64) -> Self {
+        self.length_uncertainty_mm = length_uncertainty_mm;
+        self
+    }
 }
 
 /// Writes `body` as an AP242 Part 21 file.

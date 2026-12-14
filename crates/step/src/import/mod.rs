@@ -16,7 +16,12 @@ use topology::{Body, IdSource};
 pub const IMPORT_LINEAR_TOLERANCE_MM: f64 = 1e-4;
 
 /// How a file is imported.
+///
+/// Non-exhaustive, so that a new option is not a breaking change: start from
+/// [`ImportOptions::default`] and change what you need with the `with_`
+/// setters.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ImportOptions {
     /// The tolerance every curve and surface is built with, and the body is
     /// checked at. Looser than the kernel's own, because files from other
@@ -35,8 +40,20 @@ impl Default for ImportOptions {
     }
 }
 
+impl ImportOptions {
+    /// These options with `tolerance` as the import tolerance.
+    #[must_use]
+    pub fn with_tolerance(mut self, tolerance: Tolerance) -> Self {
+        self.tolerance = tolerance;
+        self
+    }
+}
+
 /// Where an imported body's stable IDs came from.
+///
+/// Non-exhaustive, so that a new origin is not a breaking change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IdOrigin {
     /// Read from the `rcad:<n>` names the exporter writes.
     Restored,
@@ -47,6 +64,9 @@ pub enum IdOrigin {
 }
 
 /// A body read from a file, with the tolerance it was built and checked at.
+///
+/// Non-exhaustive, so that a new field is not a breaking change.
+#[non_exhaustive]
 pub struct ImportedBody {
     pub body: Body,
     /// The tolerance the body was imported at, and must be worked on at:

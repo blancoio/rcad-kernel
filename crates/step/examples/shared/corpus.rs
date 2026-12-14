@@ -15,15 +15,13 @@ pub const UNCERTAINTY_MM: f64 = 1e-5;
 
 /// The options for the corpus body called `name`.
 pub fn options(name: &str) -> ExportOptions {
-    ExportOptions {
-        product: ProductSpec {
-            id: name.to_string(),
-            name: name.to_string(),
-            description: String::new(),
-        },
-        description: format!("rcad corpus: {name}"),
-        file_name: format!("{name}.stp"),
-        time_stamp: TIME_STAMP.to_string(),
-        length_uncertainty_mm: UNCERTAINTY_MM,
-    }
+    let product = ProductSpec {
+        id: name.to_string(),
+        name: name.to_string(),
+        description: String::new(),
+    };
+    ExportOptions::new(product, TIME_STAMP)
+        .with_description(format!("rcad corpus: {name}"))
+        .with_file_name(format!("{name}.stp"))
+        .with_length_uncertainty_mm(UNCERTAINTY_MM)
 }

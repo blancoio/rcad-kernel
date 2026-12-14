@@ -562,9 +562,8 @@ fn rotating_which_edge_a_loop_starts_at_changes_no_stored_value_on_planes() {
 fn the_stored_values_do_not_depend_on_how_loose_the_import_is() {
     let text = box_with_origin_moved(2e-5, 3e-5, 6e-5);
     let file = step::read(text.as_bytes()).unwrap();
-    let loose = ImportOptions {
-        tolerance: Tolerance::new(1e-3, Tolerance::default().angular()).unwrap(),
-    };
+    let loose = ImportOptions::default()
+        .with_tolerance(Tolerance::new(1e-3, Tolerance::default().angular()).unwrap());
     let at_default = imported(&text);
     let at_loose = import_body(&file, &loose, IdSource::new()).unwrap();
     assert_eq!(

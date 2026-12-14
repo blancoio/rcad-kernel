@@ -120,9 +120,8 @@ fn the_gap_is_checked_at_the_tolerance_the_import_is_given() {
         import(&text),
         Err(ImportError::VertexOffCurve { vertex: 56, .. })
     ));
-    let loose = ImportOptions {
-        tolerance: Tolerance::new(1e-3, Tolerance::default().angular()).unwrap(),
-    };
+    let loose = ImportOptions::default()
+        .with_tolerance(Tolerance::new(1e-3, Tolerance::default().angular()).unwrap());
     assert!(import_at(&text, &loose).is_ok());
 }
 
