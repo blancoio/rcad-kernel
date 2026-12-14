@@ -15,8 +15,8 @@ use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
 use std::collections::{HashMap, HashSet};
 use topology::{
-    Body, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord, IdSource,
-    LoadError, LoopRecord, ShellRecord, StableId, ValidationError, VertexRecord,
+    Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord,
+    IdSource, LoadError, LoopRecord, ShellRecord, StableId, ValidationError, VertexRecord,
 };
 
 /// The import error for a record that its constructor refused, at `instance`
@@ -226,6 +226,7 @@ pub(crate) fn assemble(
 
     let record = BodyRecord {
         last_id: all.iter().max().copied(),
+        kind: BodyKind::Solid,
         vertices: model
             .vertices
             .iter()

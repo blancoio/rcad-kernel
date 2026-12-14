@@ -1710,3 +1710,29 @@ Task B3, part 3, `Body::remove_faces`.
 
 `tests/invert_free.rs` keeps its own copy of B2's `Table` helper. Rejected: moving it into `tests/support/mod.rs` now, which would edit B2's test file while B3 plans that module.
 Revisit: when B3's `tests/support` lands, switch to it; test-only and cheap.
+
+## PR #224 — 2026-12-13
+
+B4 part 1, body kind in bodies and records. The kind is stated on the body and never inferred, and whether the body has free halfedges is computed. Rejected: inferring the kind from free edges, because a solid with a gap would quietly become a sheet; deriving free edges from the kind.
+`Body::set_kind` cannot fail and checks nothing. Rejected: refusing `Solid` while free halfedges exist, because that forbids building a solid face by face with its kind set first. The check belongs to `validate()` (part 2).
+Revisit: if callers keep forgetting to set a sheet after opening a body; a checked setter beside `set_kind` in crates/topology/src/body.rs. Cheap, additive.
+`from_record` loads the kind and does not check it, so an open solid loads. Rejected: refusing an open solid on load, because B2 loads open records, B5 will read open shells and repair needs broken solids to load.
+Revisit: when import repair lands; a check in `from_record` in crates/topology/src/record.rs. Cheap to add.
+`BodyRecord::kind` is a plain `BodyKind` field with `serde(default, skip_serializing_if)`, placed right after `last_id`, so a solid's JSON is unchanged byte for byte. Rejected: `Option<BodyKind>`, which gives a solid two spellings; a format version, which is not needed because the JSON makes no format promise. The cost is that `BodyRecord` struct literals break once (two in the repo).
+`BodyKind` has two variants and is non-exhaustive. Rejected: `Wire` and `Compound` now, because design.md has neither. Adding one later is not breaking.
+B4 is split into two PRs, kind and record first and the `validate()` check second, because its tests came to about 1900 lines, too many for one review. Prior art: none consulted.
+
+## PR #225 — 2026-12-13
+
+B4 part 2, `validate()` against a solid's free halfedges. A sheet with no free halfedge is allowed (plan).
+The fault is one `FreeEdgeOnSolid` on the edge of the first free halfedge in storage order. Rejected: naming the halfedge, because the plan says the edge; one fault per free edge, or a count, because a `ValidationError` is one fault at one entity, as for every other check; the lowest stable ID, which stays the same across a save and load but differs from every other check, all of which report in storage order.
+Revisit: if a caller needs the same edge named before and after reloading a body whose slots were reused; replace the `find` in `check_kind` (crates/topology/src/validate.rs) with a `min_by_key` on stable ID. Cheap to reverse.
+The kind is checked after `validate_structure` and before winding. Rejected: winding first, which would make the answer for an open solid depend on its p-curves; a check inside `validate_structure`, which the plan keeps free of the kind.
+There is no separate check that a sheet's faces agree on the front. It follows from twins running opposite ways (`InconsistentWinding`) and from each loop winding about the side its sense gives (`WrongLoopWinding`). Loops whose winding that check skips are left unjudged, as for a solid. Rejected: comparing normals across edges, which is geometry and fails at creases. The limit is listed in docs/enhancements.md.
+B3's `remove_face.rs` asserts that open bodies validate change here: as a solid they fail with `FreeEdgeOnSolid`, as a sheet they pass. Rejected: amending B3 before it merges. That is still an owner question, and it is cheap either way.
+Prior art: none consulted.
+
+## PR #226 — 2026-12-13
+
+T1, part 1. `Tolerance::with_linear_at_least` returns a `Result` and refuses a value that is not positive and finite, even one below the tolerance; a larger value is used as given and a smaller or equal one gives back `self`, so the result is always one of the inputs. Rejected: an infallible helper that treats bad input as the session's, which hides a corrupt value; an `Option<f64>` parameter, which mixes "absent" into a numeric helper.
+Revisit: if every caller already holds a checked value; make it infallible in crates/numeric/src/tolerance.rs. Cheap, a signature change.

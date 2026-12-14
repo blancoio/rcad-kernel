@@ -644,7 +644,7 @@ with boundaries, where `B` is the number of boundary cycles.
     the count checked in the test rather than by `validate()`.
   _Depends on: B2._
 
-- [ ] **B4. Body kind.** _Decisions._
+- [x] **B4. Body kind.** _Decisions._
   - `BodyKind { Solid, Sheet }`, non-exhaustive, on `Body`. A new body is a
     solid; `Body::set_kind` changes it. In records, left out for a solid, so
     existing JSON is unchanged and old bodies load as solids.
