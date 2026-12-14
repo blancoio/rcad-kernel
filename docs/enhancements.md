@@ -509,7 +509,7 @@ changes of a whole model.
 plus a method on `Curve` and `Surface` that every implementor and mock must
 gain again.
 
-**Source.** G1, rigid transforms (part 1).
+**Source.** PR #202 (G1-1).
 
 ### Positional error of long chains of moves
 
@@ -532,7 +532,7 @@ composed with the one before.
 **Cost.** Option 1 is nothing in the kernel. Option 2 is a few lines in
 `crates/geometry/src/rigid.rs`.
 
-**Source.** G1, rigid transforms (part 1).
+**Source.** PR #202 (G1-1).
 
 ### Rotation and translation constructors for RigidTransform
 
@@ -556,7 +556,7 @@ quarter turn.
 **Cost.** A few lines in `crates/geometry/src/rigid.rs` and their tests; no
 change to `moved` or to any implementor.
 
-**Source.** G1, rigid transforms (part 1).
+**Source.** PR #202 (G1-1).
 
 ### A signed area's bound does not cover `evaluate`
 
