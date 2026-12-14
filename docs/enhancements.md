@@ -860,6 +860,33 @@ or lens. Straight loops keep the exact rule and are not affected.
 
 **Source.** PR #201 (S8a-1).
 
+### `closed_form_pcurve` does not say why it has no answer
+
+**Limit.** It returns `None` alike for a pair outside its table, a curve
+exactly square to the surface, and a p-curve its constructor refuses. It does
+not check that the curve lies on the surface: a curve off it gets the p-curve
+of its projection (a ruling's angle and height, a circle's centre and start
+direction). On a cylinder the radius and a circle's centre are not read.
+
+**When it matters.** A caller that must tell "fit a p-curve instead" from
+"this curve is not on this surface" checks the distance itself, as STEP
+import's gap check does. Cones, spheres and tori give `None` until the later
+parts of G4 add their rows.
+
+**Options**
+
+1. **A second function that returns a public error with the reason** (no
+   closed form, cannot lie, constructor failure), keeping this one.
+   Recommended when a second caller needs the reason. The owner kept G4's
+   first part to one public name.
+2. **Check the distance inside,** with the linear tolerance. Moves import's
+   `CurveOffSurface` refusals to a different check.
+
+**Cost.** Option 1 is a new function and error type in
+`crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
+
+**Source.** G4 part 1 (PR #N).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
