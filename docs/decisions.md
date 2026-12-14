@@ -1656,6 +1656,9 @@ A group of near knots is measured from its lowest knot and takes that knot's val
 An interior knot closer than the limit to an end of the common domain is refused (`KnotAtEnd`) rather than merged into the end. Rejected: merging it into the end, which would raise the end's multiplicity past `degree + 1`.
 The constant is `KNOT_MERGE_FRACTION`. Rejected: `KNOT_MERGE`, which reads as an action or an absolute distance.
 
+Edit (2026-12-13): the measurement used knots L/4 apart, so `g(p)` also depends on the knot spacing, and 5.34 is not its largest value. At degree 1 the change is about the jump between neighbouring control points times the shift over the spacing. A freeze stress test found 2.2e-10 mm at size 20 with knots 0.0018 of the domain apart. The limit stays 2^-44: a smaller one merges less and only scales the change down. The enhancement "Merging knots has no bound on the change of shape" has the case and the fix, a returned bound.
+
+
 ## PR #211 — 2026-12-13
 
 Task P4-10, part c: ruled surfaces.
