@@ -148,9 +148,10 @@ fn bad_middles(case: &[Spec]) -> Vec<usize> {
         let near: Vec<usize> = (0..case.len())
             .filter(|&i| i != j && coincident(&case[i], &case[j]))
             .collect();
-        let faulty = near
-            .iter()
-            .any(|&i| near.iter().any(|&k| i != k && !coincident(&case[i], &case[k])));
+        let faulty = near.iter().any(|&i| {
+            near.iter()
+                .any(|&k| i != k && !coincident(&case[i], &case[k]))
+        });
         if faulty {
             bad.push(j);
         }
@@ -283,7 +284,11 @@ fn random_case(random: &mut Random, loose: bool) -> Vec<Spec> {
 }
 
 fn cases() -> usize {
-    if cfg!(debug_assertions) { 2_000 } else { 20_000 }
+    if cfg!(debug_assertions) {
+        2_000
+    } else {
+        20_000
+    }
 }
 
 // The check agrees with the brute-force oracle on a seeded corpus, with
@@ -304,7 +309,10 @@ fn agrees_with_the_oracle_on_random_clusters() {
     }
     // Enough of each answer, and enough faults named at a loose vertex, for
     // the comparison to mean something.
-    assert!(faults > cases() / 10 && faults < cases() * 9 / 10, "{faults}");
+    assert!(
+        faults > cases() / 10 && faults < cases() * 9 / 10,
+        "{faults}"
+    );
     assert!(loose_faults > cases() / 50, "{loose_faults}");
 }
 
@@ -339,7 +347,8 @@ fn old_first_bad(points: &[Point3], t: Tolerance) -> Option<usize> {
     let c = |a: usize, b: usize| points[a].coincides_with(points[b], t);
     (0..points.len()).find(|&j| {
         let near: Vec<usize> = (0..points.len()).filter(|&i| i != j && c(i, j)).collect();
-        near.iter().any(|&a| near.iter().any(|&b| a != b && !c(a, b)))
+        near.iter()
+            .any(|&a| near.iter().any(|&b| a != b && !c(a, b)))
     })
 }
 
@@ -484,7 +493,10 @@ fn permuting_storage_keeps_the_bad_set_and_the_largest_tolerance() {
             }
         }
     }
-    assert!(checked > 100 && seen_tie_break > 0, "{checked} {seen_tie_break}");
+    assert!(
+        checked > 100 && seen_tie_break > 0,
+        "{checked} {seen_tie_break}"
+    );
 }
 
 // ---------------------------------------------------------- design examples
@@ -531,8 +543,14 @@ fn loose_ends_are_valid_where_tight_ends_are_a_fault_at_the_middle() {
     assert_eq!(run(&[wide(0), tight(8), wide(16)]), None);
     assert_eq!(run(&[tight(8), wide(0), wide(16)]), None);
     // One loose end is enough: the pair is compared at the larger value.
-    assert_eq!(run(&[spec(0, 0, 0, Stored::Units(17)), tight(8), tight(16)]), None);
-    assert_eq!(run(&[tight(0), tight(8), spec(16, 0, 0, Stored::Units(17))]), None);
+    assert_eq!(
+        run(&[spec(0, 0, 0, Stored::Units(17)), tight(8), tight(16)]),
+        None
+    );
+    assert_eq!(
+        run(&[tight(0), tight(8), spec(16, 0, 0, Stored::Units(17))]),
+        None
+    );
     // But a stored value at or below the session's does nothing.
     for stored in [Stored::Session, Stored::BelowSession] {
         assert_eq!(run(&[spec(0, 0, 0, stored), tight(8), tight(16)]), Some(1));
@@ -582,7 +600,11 @@ fn vertices_at_one_point_with_different_values_are_each_coincident_with_the_othe
     // A third vertex 24 away: inside the loose one's 32, outside the tight
     // one's 16. The loose one has two neighbours that are not coincident.
     let far = spec(24, 0, 0, t);
-    for case in [[here(l), here(t), far], [here(t), here(l), far], [far, here(t), here(l)]] {
+    for case in [
+        [here(l), here(t), far],
+        [here(t), here(l), far],
+        [far, here(t), here(l)],
+    ] {
         let at = case.iter().position(|p| p.stored == l).unwrap();
         assert_eq!(run(&case), Some(at), "{case:?}");
     }
@@ -622,7 +644,11 @@ fn among_equal_tolerances_the_first_in_storage_order_is_named() {
     let t = Stored::None;
     let l = Stored::Units(35);
     let one = [spec(-30, 0, 0, t), spec(0, 0, 0, l), spec(30, 0, 0, t)];
-    let two = [spec(-30, 1000, 0, t), spec(0, 1000, 0, l), spec(30, 1000, 0, t)];
+    let two = [
+        spec(-30, 1000, 0, t),
+        spec(0, 1000, 0, l),
+        spec(30, 1000, 0, t),
+    ];
     let case: Vec<Spec> = one.iter().chain(&two).copied().collect();
     assert_eq!(run(&case), Some(1));
     let case: Vec<Spec> = two.iter().chain(&one).copied().collect();
@@ -640,7 +666,13 @@ fn a_pairs_coincidence_does_not_depend_on_storage_order_or_on_which_is_loose() {
     for gap in [16, 18, 24, 30] {
         for ra in [16, 17, 18, 24, 29, 30, 31, 32, 40] {
             for rb in [16, 17, 18, 24, 29, 30, 31, 32, 40] {
-                let stored = |r| if r == 16 { Stored::None } else { Stored::Units(r) };
+                let stored = |r| {
+                    if r == 16 {
+                        Stored::None
+                    } else {
+                        Stored::Units(r)
+                    }
+                };
                 let a = spec(0, 0, 0, stored(ra));
                 let b = spec(gap, 0, 0, stored(rb));
                 let probe = spec(gap / 2, 0, 0, Stored::None);
@@ -685,7 +717,12 @@ fn an_edges_stored_value_does_not_change_vertex_coincidence() {
             .unwrap()
             .body
     };
-    for check_t in [session(2e-5), session(1e-5), session(1.5e-5), session(1.6e-5)] {
+    for check_t in [
+        session(2e-5),
+        session(1e-5),
+        session(1.5e-5),
+        session(1.6e-5),
+    ] {
         let bare = base();
         let expected = bare.validate_structure(check_t);
         let mut loose = base();
@@ -735,7 +772,18 @@ fn time_to_validate(case: &[Spec], exponent: i32) -> Duration {
 #[test]
 fn many_vertices_at_one_point_with_two_tolerances_validate_quickly() {
     let case: Vec<Spec> = (0..4_000)
-        .map(|i| spec(0, 0, 0, if i % 2 == 0 { Stored::None } else { Stored::Units(40) }))
+        .map(|i| {
+            spec(
+                0,
+                0,
+                0,
+                if i % 2 == 0 {
+                    Stored::None
+                } else {
+                    Stored::Units(40)
+                },
+            )
+        })
         .collect();
     let elapsed = time_to_validate(&case, -17);
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
@@ -775,8 +823,9 @@ fn oracle_fast(case: &[Spec]) -> Option<usize> {
     let near: Vec<usize> = (1..case.len())
         .filter(|&i| coincident(&case[i], centre))
         .collect();
-    let apart = near
-        .iter()
-        .any(|&i| near.iter().any(|&k| i != k && !coincident(&case[i], &case[k])));
+    let apart = near.iter().any(|&i| {
+        near.iter()
+            .any(|&k| i != k && !coincident(&case[i], &case[k]))
+    });
     if apart { Some(0) } else { oracle(case) }
 }

@@ -174,7 +174,12 @@ fn gadget(
 }
 
 /// The expected answer: a fault naming `P` iff `d < max(r_P, r_Q)`.
-fn expected(rp: Option<f64>, rq: Option<f64>, d: f64, p: Handle<Vertex>) -> Result<(), ValidationError> {
+fn expected(
+    rp: Option<f64>,
+    rq: Option<f64>,
+    d: f64,
+    p: Handle<Vertex>,
+) -> Result<(), ValidationError> {
     if d < eff(rp).max(eff(rq)) {
         not_transitive(p)
     } else {
@@ -258,7 +263,11 @@ fn stored_values_at_or_below_the_session_act_as_none() {
             (Some(next(s)), Some(s), true),
         ] {
             let (body, p) = gadget(rp, rq, 0.0, s, order);
-            let want = if coincident { not_transitive(p) } else { Ok(()) };
+            let want = if coincident {
+                not_transitive(p)
+            } else {
+                Ok(())
+            };
             assert_eq!(body.validate_structure(t), want, "{rp:?} {rq:?} {order:?}");
         }
     }
@@ -286,7 +295,11 @@ fn a_loose_vertex_at_exactly_the_growth_limit_is_used_at_that_value() {
     let t = Tolerance::default();
     let limit = t.max_entity_linear();
     assert_eq!(limit.to_bits(), 1e-4_f64.to_bits());
-    for (rp, rq) in [(Some(limit), None), (None, Some(limit)), (Some(limit), Some(limit))] {
+    for (rp, rq) in [
+        (Some(limit), None),
+        (None, Some(limit)),
+        (Some(limit), Some(limit)),
+    ] {
         for d in [prev(limit), limit, next(limit)] {
             for order in ORDERS {
                 let w_x = -eff_with(t, rp) / 2.0;
@@ -375,10 +388,10 @@ fn same_position_with_different_tolerances_are_both_kept() {
     let s = s();
     let make = |order: &[usize]| {
         let all = [
-            on_axis(0.0, None),            // 0: P1
-            on_axis(0.0, Some(4.0 * s)),   // 1: P2
-            on_axis(3.0 * s, None),        // 2: X
-            on_axis(-3.0 * s, None),       // 3: Y
+            on_axis(0.0, None),          // 0: P1
+            on_axis(0.0, Some(4.0 * s)), // 1: P2
+            on_axis(3.0 * s, None),      // 2: X
+            on_axis(-3.0 * s, None),     // 3: Y
         ];
         let list: Vec<V> = order.iter().map(|&k| all[k]).collect();
         let (body, handles) = build(&list);
@@ -410,7 +423,12 @@ fn same_position_with_the_same_effective_tolerance_merges_and_the_first_is_named
             let a = on_axis(0.0, None);
             let b = on_axis(0.0, stored);
             let (first, second) = if none_first { (a, b) } else { (b, a) };
-            let list = [first, second, on_axis(s / 2.0, None), on_axis(-s / 2.0, None)];
+            let list = [
+                first,
+                second,
+                on_axis(s / 2.0, None),
+                on_axis(-s / 2.0, None),
+            ];
             let (body, h) = build(&list);
             assert_eq!(
                 body.validate_structure(t),
@@ -418,7 +436,12 @@ fn same_position_with_the_same_effective_tolerance_merges_and_the_first_is_named
                 "{stored:?} none_first {none_first}"
             );
             // And with the pair stored after X and Y.
-            let list = [on_axis(s / 2.0, None), on_axis(-s / 2.0, None), first, second];
+            let list = [
+                on_axis(s / 2.0, None),
+                on_axis(-s / 2.0, None),
+                first,
+                second,
+            ];
             let (body, h) = build(&list);
             assert_eq!(
                 body.validate_structure(t),
@@ -497,7 +520,11 @@ fn naming_a_single_group_is_the_middle_whatever_its_tolerance() {
     let s = s();
     for stored in [None, Some(s), Some(next(s)), Some(2.0 * s), Some(10.0 * s)] {
         let (body, h) = build(&group(0.0, stored));
-        assert_eq!(body.validate_structure(t), not_transitive(h[1]), "{stored:?}");
+        assert_eq!(
+            body.validate_structure(t),
+            not_transitive(h[1]),
+            "{stored:?}"
+        );
     }
 }
 
