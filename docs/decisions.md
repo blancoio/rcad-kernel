@@ -1849,3 +1849,8 @@ Rejected: ignoring the flag at an end, which hides a mistake.
   Revisit: if callers are confused by it; one `map_err` in `loft_sections`.
 - `InvalidDegree` and `NonPositiveWeight` do not name the piece. Rejected: a
   piece index field on both, breaking for a `match` that lists the fields.
+
+
+## PR #239 — 2026-12-14
+`CollapsedSides` is `#[non_exhaustive]`, built with `CollapsedSides::new(v_start, v_end)` and `Default`, per the owner. Rejected: leaving the public fields open to struct literals, because a type that may grow (more collapse information) would break every caller. A breaking change to API already on dev, flagged in the PR.
+Revisit: if collapsed sides stay two numbers for good; the type could go back to plain fields in construct/src/revolution.rs, at the cost of breaking callers that already use `new`.
