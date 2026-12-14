@@ -163,6 +163,36 @@ pub enum ConstructError {
     },
     /// Parameters, knots or an interpolation could not be computed.
     Fit(FitError),
+    /// `lists` lists of matching points were given for `sections` sections.
+    MatchPointListCount { sections: usize, lists: usize },
+    /// Section `section` was given no matching points.
+    NoMatchPoints { section: usize },
+    /// Section `section` has `found` matching points and section 0 has `expected`.
+    MatchPointCount {
+        section: usize,
+        expected: usize,
+        found: usize,
+    },
+    /// Point `point` of section `section` has no segment, or a parameter outside its segment's
+    /// domain.
+    MatchPointOutOfRange { section: usize, point: usize },
+    /// Point `point` of section `section` is not strictly after the one before it.
+    MatchPointsNotAscending { section: usize, point: usize },
+    /// Joint `joint` of section `section` (the start of segment `joint`; 0 is also the seam of a
+    /// closed section) is not listed and is a crease: the tangents on its two sides are `angle`
+    /// apart, not strictly under the angular tolerance.
+    UnlistedCrease {
+        section: usize,
+        joint: usize,
+        angle: f64,
+    },
+    /// Piece `piece` of section `section`, as cut, has length `length`, not over the linear
+    /// tolerance.
+    PieceTooShort {
+        section: usize,
+        piece: usize,
+        length: f64,
+    },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -342,6 +372,46 @@ impl fmt::Display for ConstructError {
                  which is not positive and finite"
             ),
             Self::Fit(error) => error.fmt(f),
+            Self::MatchPointListCount { sections, lists } => write!(
+                f,
+                "{lists} lists of matching points were given for {sections} sections"
+            ),
+            Self::NoMatchPoints { section } => {
+                write!(f, "section {section} has no matching points")
+            }
+            Self::MatchPointCount {
+                section,
+                expected,
+                found,
+            } => write!(
+                f,
+                "section {section} has {found} matching points and section 0 has {expected}"
+            ),
+            Self::MatchPointOutOfRange { section, point } => write!(
+                f,
+                "matching point {point} of section {section} is not on its segment"
+            ),
+            Self::MatchPointsNotAscending { section, point } => write!(
+                f,
+                "matching point {point} of section {section} is not after the one before"
+            ),
+            Self::UnlistedCrease {
+                section,
+                joint,
+                angle,
+            } => write!(
+                f,
+                "joint {joint} of section {section} is a crease of {angle} radians and is not a \
+                 matching point"
+            ),
+            Self::PieceTooShort {
+                section,
+                piece,
+                length,
+            } => write!(
+                f,
+                "piece {piece} of section {section} is {length} long, not over the linear tolerance"
+            ),
         }
     }
 }
