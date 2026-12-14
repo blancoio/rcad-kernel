@@ -1789,7 +1789,7 @@ loop in `make_compatible`.
 
 ### A ruled surface between coincident curves has no area
 
-**Limit.** `ruled` does not refuse two curves that coincide. It returns a
+**Limit.** `ruled_surface` does not refuse two curves that coincide. It returns a
 surface whose rulings all have length 0, so its normal is undefined everywhere.
 
 **When it matters.** When a loft or a sweep is built from sections the caller
@@ -1799,7 +1799,7 @@ meant to be apart.
 
 1. **Leave it to the checks in P4-13 and P4-28** that sections are apart.
    Recommended: those tasks hold the tolerance and the context.
-2. **Refuse in `ruled`**, with a new `ConstructError` variant. The variant
+2. **Refuse in `ruled_surface`**, with a new `ConstructError` variant. The variant
    breaks no caller, since `ConstructError` is `#[non_exhaustive]`.
 
 **Cost.** Option 1 is nothing here. Option 2 is one variant and a distance

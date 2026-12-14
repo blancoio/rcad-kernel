@@ -27,7 +27,7 @@
 //! [`CollapsedSides`] which ends of the profile are on the axis.
 //!
 //! [`make_compatible`] gives several curves one domain, one degree and one knot
-//! vector, and [`ruled`] joins two of them with straight lines: the result is
+//! vector, and [`ruled_surface`] joins two of them with straight lines: the result is
 //! always a [`NurbsSurface`](nurbs::NurbsSurface), whatever the curves are.
 //!
 //! # Frames along a path
@@ -132,7 +132,7 @@
 //! domain.
 //!
 //! ```
-//! use construct::ruled;
+//! use construct::ruled_surface;
 //! use geometry::Point3;
 //! use nurbs::{KnotVector, NurbsCurve, NurbsError};
 //! use numeric::Tolerance;
@@ -147,7 +147,7 @@
 //!
 //! let a = line(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), 1.0, 3.0)?;
 //! let b = line(Point3::new(0.0, 2.0, 0.0), Point3::new(4.0, 2.0, 0.0), 0.0, 1.0)?;
-//! let strip = ruled(&a, &b, Tolerance::default())?;
+//! let strip = ruled_surface(&a, &b, Tolerance::default())?;
 //!
 //! // `u` is the first line's parameter; `v` runs from the first line to the second.
 //! let point = strip.surface.point_at(2.5, 0.25)?;
@@ -175,4 +175,4 @@ pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames,
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
-pub use ruled::{RuledSurface, ruled};
+pub use ruled::{RuledSurface, ruled_surface};
