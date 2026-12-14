@@ -125,7 +125,7 @@ fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<LoftPiece>,
 }
 
 fn collapsed(v_start: bool, v_end: bool) -> CollapsedSides {
-    CollapsedSides { v_start, v_end }
+    CollapsedSides::new(v_start, v_end)
 }
 
 fn bad_weights(z: f64) -> LoftSection {

@@ -620,3 +620,12 @@ before.
 - `docs/usage.md`: the `loft` and `loft_sections` doctests read the pieces.
 
 New tests: `crates/construct/tests/loft_pieces.rs`.
+
+## `CollapsedSides` marked non-exhaustive
+
+`CollapsedSides` is `#[non_exhaustive]` (a breaking change; owner decision
+2026-12-14), so the tests, an external crate, cannot build it with a struct
+literal. The `collapsed` helpers in `crates/construct/tests/loft_point.rs` and
+`loft_point_boundaries.rs` now call `CollapsedSides::new(v_start, v_end)`. They
+build the same value as before; no assertion or expected value changed. New
+tests: `crates/construct/tests/collapsed_sides.rs`.
