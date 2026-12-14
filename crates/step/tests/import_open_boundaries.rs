@@ -338,7 +338,7 @@ fn annulus() -> String {
     let c = doc.vertex([-1.0, 0.0, 0.0]);
     let d = doc.vertex([1.0, 0.0, 0.0]);
     let (plus, minus) = ([1.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
-    let mut arc = |doc: &mut Doc, from, to, x, r: f64| {
+    let arc = |doc: &mut Doc, from, to, x, r: f64| {
         let at = doc.placement(x);
         let circle = doc.add(&format!("CIRCLE('',#{at},{r:.1})"));
         doc.edge_curve(from, to, circle)
@@ -347,7 +347,7 @@ fn annulus() -> String {
     let lower = arc(&mut doc, b, a, minus, 2.0);
     let inner_upper = arc(&mut doc, d, c, plus, 1.0);
     let inner_lower = arc(&mut doc, c, d, minus, 1.0);
-    let mut radial = |doc: &mut Doc, from, to, at: [f64; 3]| {
+    let radial = |doc: &mut Doc, from, to, at: [f64; 3]| {
         let origin = doc.point(at);
         let direction = doc.add("DIRECTION('',(1.0,0.0,0.0))");
         let vector = doc.add(&format!("VECTOR('',#{direction},1.0)"));
