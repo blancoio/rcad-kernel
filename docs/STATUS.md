@@ -110,6 +110,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `TopologyError` (non-exhaustive) gains `LoopHasNoEdges`, `OnlyFaceOfShell`,
   `EdgeWouldBeWire`, `PinchedBoundary` and `NotFreeHalfEdge`. Nothing else
   changed.
+- `topology`: `Body::kill_face_make_handle` and `Body::make_face_kill_handle`
+  are new (Mäntylä's KFMRH and MFKRH, within one shell). `TopologyError`
+  (non-exhaustive) gains `SameFace`, `DifferentShells`, `NotInnerLoop` and
+  `ShellWouldSplit`. Nothing else changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains
