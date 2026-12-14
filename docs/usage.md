@@ -17,7 +17,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
-| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
+| `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, and `ruled_surface` joins two of them with straight lines. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles) and [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
@@ -1032,7 +1032,10 @@ a quadratic with both ends free.
 - `Parameterization` gives the points their parameters in `[0, 1]`. The default
   is centripetal; `UNIFORM`, `CHORD_LENGTH` and `Parameterization::new(a)`
   for an exponent `a` in `[0, 1]` are the others. A point equal to the one
-  before it is an error.
+  before it is an error. `parameters_from_distances(&distances)` does the same
+  from the distance between each pair of neighbours, `distances.len() + 1`
+  parameters; a distance that is NaN or negative is `InvalidDistance`, and zero
+  is `RepeatedPoint`.
 - `check_schoenberg_whitney` says whether the parameters can determine a spline
   on the knots, and names a basis function that has no data if not.
 - `KnotVector::basis_functions(t)` gives the `degree + 1` basis values at `t`
@@ -2098,6 +2101,100 @@ assert!(body.validate_structure(t).is_ok());
 let fault = body.validate(t).unwrap_err();
 assert_eq!(fault.fault, Fault::FreeEdgeOnSolid);
 assert!(matches!(fault.entity, Entity::Edge(_)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Entity tolerance
+
+A vertex or an edge can carry a linear tolerance of its own, in millimetres, for
+a place where the geometry is looser than the session's. `vertex.tolerance()`
+and `edge.tolerance()` give it as an `Option<f64>`: `None`, which every new
+entity has, means the session's tolerance applies. `body.set_vertex_tolerance`
+and `body.set_edge_tolerance` store a value or clear it with `None`. They
+refuse, leaving the body as it was, a stale handle with
+`TopologyError::StaleHandle`, and, checked second, a value that is not positive
+and finite with `TopologyError::InvalidTolerance`. Zero, `-0.0`, a negative
+number, NaN and infinity are refused; `5e-324` and `f64::MAX` are not. A value
+is stored as given, even one below the session's: the body does not know the
+session's tolerance, and a smaller value has no effect once it is combined with
+it. An entity's value is its own: setting an edge's does not set its vertices',
+and no operator changes a value it keeps. KEV, the inverse of MEV, removes the
+end vertex with its value.
+
+`Tolerance::with_linear_at_least(value)` combines the two: it returns the
+tolerance with its linear value raised to `value` if that is larger, and the
+tolerance itself, bit for bit, if `value` is equal or smaller. The angular value
+is kept. It refuses a `value` that is not positive and finite, even one below
+the tolerance, with `ToleranceError::NotPositiveFinite`. The result's linear
+value is one of the two, so the order of several calls does not matter.
+
+Nothing reads the stored values yet: `validate()` and `validate_structure()`
+give the same answer with or without them. No operator splits an edge or
+merges two entities. One that does must copy the value of a split edge to both
+pieces, and keep the larger value of a merge.
+
+A record keeps the values. In JSON a vertex or an edge writes `"tolerance"` as
+its last key, and leaves it out when `None`; a record without the key has
+`None`. `from_record` refuses a value that is not positive and finite with
+`LoadError::InvalidTolerance`, carrying the ID of the vertex or edge. It checks
+before it builds the edge's curve, so a bad value with a bad curve reports the
+value. `VertexRecord` and `EdgeRecord` have the new field `tolerance`, so a
+struct literal needs it.
+
+```rust
+use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::{Tolerance, ToleranceError};
+use std::sync::Arc;
+use topology::{Body, Corner, EdgeGeometry, IdSource, TopologyError};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+let pcurve = Arc::new(Line2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(1.0, 0.0),
+    ParameterRange::new(0.0, 1.0)?,
+)?);
+let edge = EdgeGeometry {
+    curve: Arc::new(Line::between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), t)?),
+    along: pcurve.clone(),
+    against: pcurve,
+};
+
+// One edge and its two vertices.
+let mut body = Body::new(IdSource::new());
+let start = body.make_vertex_face_shell(Point3::new(0.0, 0.0, 0.0), plane)?;
+let halfedge = body.make_edge_vertex(Corner::LoneVertex(start), Point3::new(1.0, 0.0, 0.0), edge)?;
+let halfedge = body.halfedges().get(halfedge)?;
+let (vertex, edge) = (halfedge.origin(), halfedge.edge());
+
+// A new entity has none. A stored value is read back as it was set.
+assert_eq!(body.vertices().get(vertex)?.tolerance(), None);
+body.set_vertex_tolerance(vertex, Some(1e-4))?;
+assert_eq!(body.vertices().get(vertex)?.tolerance(), Some(1e-4));
+assert_eq!(body.edges().get(edge)?.tolerance(), None);
+
+// Zero is refused, and the stored value stays.
+assert_eq!(body.set_vertex_tolerance(vertex, Some(0.0)), Err(TopologyError::InvalidTolerance));
+assert_eq!(body.vertices().get(vertex)?.tolerance(), Some(1e-4));
+body.set_vertex_tolerance(vertex, None)?;
+assert_eq!(body.vertices().get(vertex)?.tolerance(), None);
+
+// The session's tolerance, widened to the stored value.
+let wider = Tolerance::default().with_linear_at_least(1e-4)?;
+assert_eq!(wider.linear(), 1e-4);
+assert_eq!(wider.angular(), Tolerance::default().angular());
+assert_eq!(Tolerance::default().with_linear_at_least(1e-6)?, Tolerance::default());
+assert_eq!(
+    Tolerance::default().with_linear_at_least(-1.0),
+    Err(ToleranceError::NotPositiveFinite),
+);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

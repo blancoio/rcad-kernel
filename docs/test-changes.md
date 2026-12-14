@@ -515,6 +515,13 @@ No assertion was removed or weakened.
   still asserted, for a sheet, so nothing is weakened. The comment above the
   second test says so too.
 
+## Tolerance on vertices and edges (T1) — 2026-12-13
+
+- **`crates/topology/tests/free_halfedges.rs`, `body_kind.rs` and
+  `body_kind_boundaries.rs`, `invert_free.rs`**: each `VertexRecord` and `EdgeRecord` literal
+  gains `tolerance: None`, because the records have a new field. No assertion
+  changed.
+
 ## Open shells in STEP (B5) — 2026-12-13
 
 Both changes are in `crates/step/tests/import.rs`.

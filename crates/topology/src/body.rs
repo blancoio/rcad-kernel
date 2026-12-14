@@ -37,6 +37,14 @@ pub struct Body {
     pub(crate) kind: BodyKind,
 }
 
+/// Whether a stored tolerance, if there is one, is positive and finite.
+pub(crate) fn check_tolerance(tolerance: Option<f64>) -> Result<(), TopologyError> {
+    match tolerance {
+        Some(value) if !(value > 0.0 && value.is_finite()) => Err(TopologyError::InvalidTolerance),
+        _ => Ok(()),
+    }
+}
+
 impl Body {
     /// A solid with no entities, which takes their IDs from `ids`.
     ///
@@ -63,6 +71,47 @@ impl Body {
     /// kind set first. No operator changes the kind.
     pub fn set_kind(&mut self, kind: BodyKind) {
         self.kind = kind;
+    }
+
+    /// Stores a linear tolerance, in millimetres, on a vertex, or clears it
+    /// with `None`. A vertex with none uses the session's tolerance. A stored
+    /// value acts as the session's, or as a larger value, once combined with
+    /// it by [`Tolerance::with_linear_at_least`](numeric::Tolerance::with_linear_at_least):
+    /// one below the session's is stored as given and has no effect.
+    ///
+    /// Only the vertex changes: not its edges, and not its ID. No operator
+    /// splits an edge or merges two entities today. One that does must copy
+    /// the value to both pieces of a split, and keep the larger value of a
+    /// merge.
+    ///
+    /// Fails, leaving the body as it was, with
+    /// [`TopologyError::StaleHandle`] if the vertex is not in this body, or,
+    /// checked second, [`TopologyError::InvalidTolerance`] if the value is
+    /// zero, negative, NaN or infinite. There is no upper limit here.
+    pub fn set_vertex_tolerance(
+        &mut self,
+        vertex: Handle<Vertex>,
+        tolerance: Option<f64>,
+    ) -> Result<(), TopologyError> {
+        let vertex = self.vertices.get_mut(vertex)?;
+        check_tolerance(tolerance)?;
+        vertex.tolerance = tolerance;
+        Ok(())
+    }
+
+    /// Stores a linear tolerance on an edge, or clears it with `None`. It is
+    /// kept apart from the tolerances of the edge's vertices, and follows the
+    /// same rules as [`set_vertex_tolerance`](Self::set_vertex_tolerance),
+    /// including its errors and what a split or a merge must do with it.
+    pub fn set_edge_tolerance(
+        &mut self,
+        edge: Handle<Edge>,
+        tolerance: Option<f64>,
+    ) -> Result<(), TopologyError> {
+        let edge = self.edges.get_mut(edge)?;
+        check_tolerance(tolerance)?;
+        edge.tolerance = tolerance;
+        Ok(())
     }
 
     pub fn vertices(&self) -> &Entities<Vertex> {
@@ -151,6 +200,7 @@ mod tests {
             .insert(Vertex {
                 position,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let face = body.faces.next_handle().unwrap();
@@ -220,6 +270,7 @@ mod tests {
             .insert(Vertex {
                 position: END,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let edge = body.edges.next_handle().unwrap();
@@ -243,6 +294,7 @@ mod tests {
             .insert(Edge {
                 halfedge: there,
                 curve: Arc::new(line),
+                tolerance: None,
             })
             .unwrap();
         body.vertices.get_mut(start).unwrap().outgoing = Some(there);
@@ -292,6 +344,7 @@ mod tests {
             .insert(Vertex {
                 position: top,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let edge = body.edges.next_handle().unwrap();
@@ -317,6 +370,7 @@ mod tests {
             .insert(Edge {
                 halfedge: up,
                 curve: Arc::new(seam),
+                tolerance: None,
             })
             .unwrap();
 

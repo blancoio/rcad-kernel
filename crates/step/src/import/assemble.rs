@@ -203,6 +203,7 @@ pub(crate) fn assemble(
             id: e[i],
             halfedge: h[edge.along],
             curve,
+            tolerance: None,
         });
     }
     let mut halfedges = Vec::new();
@@ -290,6 +291,7 @@ pub(crate) fn assemble(
                 id: v[i],
                 position: vertex.position,
                 outgoing: outgoing[i],
+                tolerance: None,
             })
             .collect(),
         halfedges,
