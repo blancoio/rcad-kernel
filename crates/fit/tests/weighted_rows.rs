@@ -2,7 +2,7 @@
 //! section, with its weight, interpolated across the sections. The fit does
 //! not know that the fourth number is a weight.
 
-mod support;
+use crate::support;
 
 use fit::{interpolate_control_points, interpolation_knots};
 use nurbs::KnotVector;

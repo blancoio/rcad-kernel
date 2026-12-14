@@ -1,6 +1,6 @@
 //! Weights, coordinates and knots near the ends of the range of an `f64`.
 
-use crate::fixtures::{NONE, Random, coords, curve, interior, random_curve};
+use super::fixtures::{NONE, Random, coords, curve, interior, random_curve};
 
 const INF: f64 = f64::INFINITY;
 

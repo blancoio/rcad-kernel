@@ -1,7 +1,7 @@
 //! The bodies against counts and sizes worked out by hand, and against area and
 //! volume measured from their own surfaces.
 
-mod measure;
+use crate::measure;
 
 use geometry::{Frame, Point3, Vector3};
 use measure::{area_and_volume, largest_gap};

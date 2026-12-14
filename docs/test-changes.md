@@ -361,3 +361,101 @@ No assertion was removed or weakened.
 the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
 surface record, so its arm for planes and cylinders also takes `Cone`: the test
 has only cylinders. No assertion or expected value changed.
+
+## Free halfedges in records (B2) — 2026-12-13
+
+`HalfEdgeRecord`'s `parent_loop` and `pcurve` are now `Option`.
+
+- **Unwrapped or compared as `Option`.** Every halfedge in these bodies is on
+  a face, so `None` would fail the test: `crates/step/tests/import.rs` (the
+  `cycle` filter compares with `Some(loop_id)`, and `assert_same_body` and
+  `a_circle_on_a_turned_plane_has_its_radius_along_both_axes` unwrap the
+  p-curve), `crates/step/tests/import_seam.rs` (`pcurve_ends` unwraps, and
+  `assert_full_turn` compares with `Some(l.id)`), and
+  `crates/topology/tests/nurbs_records.rs` (two unwraps in
+  `a_body_with_spline_geometry_saves_and_loads`, one in
+  `a_bad_weight_in_a_p_curve_is_refused`).
+- **Expectation changed**, in the inline tests of `crates/topology/src/record.rs`.
+  `a_body_with_a_free_halfedge_has_no_record` is now
+  `the_record_of_a_free_halfedge_has_no_loop_and_no_pcurve`: `record()` of a
+  body with a free halfedge was `Err(FreeHalfEdge)`, which B1 said B2 would
+  lift, and is now a record in which that halfedge has no loop and no p-curve
+  and its twin still has both. `a_free_halfedge_is_reported_before_other_faults_on_it`
+  is now `a_free_halfedge_with_a_dangling_edge_is_reported_as_stale`: a free
+  halfedge is no longer refused, so its dangling edge is reported, as
+  `StaleHandle`.
+
+No other assertion was removed or weakened.
+
+## Rules for free halfedges (B2) — 2026-12-13
+
+In the inline tests of `crates/topology/src/validate.rs`,
+`a_cycle_of_free_halfedges_is_refused_for_now` is now
+`a_cycle_of_free_halfedges_is_accepted`. B1 refused any free halfedge with
+`LoopNotClosed` and said that rules for free halfedges would replace that
+expectation. A closed cycle with the count right now passes, so the test
+expects no fault. The comments "Inline because the public API cannot make a
+free halfedge" in `entities.rs` and `record.rs` now say that the
+tests free a halfedge by hand. No other assertion was removed or weakened.
+
+## The `axis_distance` tests of `Torus` (G7 part 1) — 2026-12-13
+
+PRs #181 to #189 (P4-16, P4-8, P4-9 and G7 parts 1 to 3) changed no test that
+was on `main`: the only edit to an existing test file is three added `mod` lines
+in `crates/geometry/tests/shapes/main.rs`. One test changed inside its own PR
+(#187), after it was first committed and before it was merged:
+`axis_distance_answers_at_both_ends_of_the_v_domain` and
+`axis_distance_is_refused_just_outside_the_v_domain` in
+`crates/geometry/tests/shapes/torus_new.rs` built a torus with major radius 1,
+minor radius 2 and `v` in `[1.5, 2.5]`. That patch passes through the axis
+(the distance from it is `1 + 2 cos v`, about -0.6 at `v = 2.5`), so
+`Torus::new` rightly refused it and the tests' `unwrap()` failed. The domain is
+now `[-1.0, 1.0]` and the middle value `0.0`, an outer patch that stays off the
+axis. The assertions are the same, and the refusal of a torus that reaches its
+axis is pinned by its own tests.
+
+## Path frames at the step limit — 2026-12-13
+
+In `crates/construct/tests/path_frames_boundaries.rs`, the comment in
+`a_path_that_needs_more_steps_than_the_limit_is_refused` said that no path can
+be built to land exactly on `MAX_STEPS` steps, so only the refusal was tested.
+That was wrong: a line cut by breaks into `MAX_STEPS / INITIAL_STEPS_PER_PIECE`
+pieces takes exactly the initial steps on each, so exactly `MAX_STEPS`. The
+comment now points to the new test
+`exactly_max_steps_is_accepted_and_one_piece_more_is_refused`, which does that.
+Only the comment changed; no assertion was removed or weakened.
+
+## One test binary per crate — 2026-12-13
+
+Every crate's integration tests now build as one test binary: the crate's
+`Cargo.toml` sets `autotests = false` and names `tests/main.rs` as its only
+`[[test]]`, and `tests/main.rs` declares each former test file as a module
+(`mod circle;`, `#[path = "shapes/main.rs"] mod shapes;` for a former
+directory binary, `mod r#box;` for `topology/tests/box.rs`). No test body,
+assertion, expected value or test name changed; the full path of each test is
+now its former binary's name followed by its former path, for example
+`construct_tests` `circle::a_circle_seen_as_a_line_is_refused_as_its_spline_is`
+instead of `circle` `a_circle_seen_as_a_line_is_refused_as_its_spline_is`.
+Under nextest the topology `box` tests show as `r#box::...`.
+
+Only wiring lines changed in the existing files:
+
+- Helpers that several files included are declared once in `tests/main.rs`,
+  and each file's `mod common;` / `mod support;` / `mod arcs;` /
+  `mod measure;` / `#[path = ...] mod bodies;` / `#[path = ...] mod corpus;`
+  became `use crate::common;` and so on (construct, fit, nurbs, test-bodies,
+  step). The two `#[path = "profile_support/mod.rs"] mod support;` lines in
+  construct became `use crate::profile_support as support;`.
+- In the former directory binaries (`geometry/tests/shapes`,
+  `nurbs/tests/remove_knot`, `nurbs/tests/surface`), `use crate::...` became
+  `use super::...`, since their `main.rs` is no longer the crate root.
+- `nurbs/tests/remove_knot/extremes.rs` names `crate::fixtures::change` in a
+  test body. Rather than edit the body, `remove_knot/main.rs` makes
+  `fixtures` `pub` and `nurbs/tests/main.rs` re-exports it as
+  `use remove_knot::fixtures;`.
+
+Under plain `cargo test` the tests of a crate now share one process.
+`many_vertices_at_one_point_validate_quickly` and the other timing tests in
+`topology/tests/coincidence.rs` measure wall time, so they now run beside
+more tests at once; under nextest, which CI uses, each test still runs in its
+own process.

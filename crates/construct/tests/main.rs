@@ -1,0 +1,31 @@
+//! The integration tests of `construct`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+// Helpers shared by several test modules, included once.
+pub mod common;
+#[path = "profile_support/mod.rs"]
+pub mod profile_support;
+
+mod circle;
+mod errors;
+mod frames_pointwise;
+mod frames_pointwise_boundaries;
+mod frames_pointwise_thresholds;
+mod line;
+mod path_frames;
+mod path_frames_boundaries;
+mod profile;
+mod profile_area;
+mod profile_full_turn_reversal;
+mod profile_full_turn_reversed_domain;
+mod profile_limits;
+mod profile_orientation;
+mod revolve_boundaries;
+mod revolve_circle;
+mod revolve_line;
+mod revolve_line_boundaries;
+mod revolve_spline;
+mod spline;

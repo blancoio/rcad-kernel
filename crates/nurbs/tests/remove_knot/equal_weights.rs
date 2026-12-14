@@ -1,7 +1,7 @@
 //! Curves whose weights are all 1, where the bound is a distance between
 //! control points.
 
-use crate::fixtures::{
+use super::fixtures::{
     NONE, Random, assert_bound, assert_near, change, coords, curve, curve2, interior, random_curve,
 };
 use nurbs::NurbsCurve;

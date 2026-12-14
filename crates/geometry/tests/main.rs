@@ -1,0 +1,20 @@
+//! The integration tests of `geometry`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+mod breaks;
+mod curvature_boundary;
+mod normal_curvatures;
+mod range_ends;
+#[path = "shapes/main.rs"]
+mod shapes;
+mod signed_area;
+mod signed_area_boundaries;
+mod signed_area_edges;
+mod support_types;
+mod tangent;
+mod tangent_mismatch;
+mod tangent_mismatch_boundaries;
+mod undefined_normal;
