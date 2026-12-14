@@ -1425,3 +1425,10 @@ fn a_refusal_of_either_operator_leaves_the_next_call_unchanged() {
         assert_eq!(state(&refused), state(&fresh));
     }
 }
+
+#[test]
+fn not_inner_loop_says_inner_in_its_message() {
+    let text = TopologyError::NotInnerLoop.to_string();
+    assert!(text.contains("inner"), "{text}");
+    assert!(!text.contains("hole"), "{text}");
+}
