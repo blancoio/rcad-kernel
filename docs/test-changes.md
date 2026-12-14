@@ -691,11 +691,12 @@ design changes.
 - `crates/step/tests/import*.rs`: `SHEET` and `corpus("square_sheet")` are the
   two-sided file and `corpus("two_sided_square")`. The assertions are the same.
 - `crates/step/tests/export.rs`: `the_sheet_has_four_corners_four_edges_and_two_faces`
-  becomes `..._and_one_face` with the one-sided counts (4 oriented edges, one
-  loop, one face, one plane, an open shell with one face), and a new test keeps
-  the old two-face counts for the two-sided square as a sheet (a closed shell).
-  `the_sheet_has_one_face_each_way` is split into the one-sided sheet's single
-  upward face and the two-sided square's one face each way. In
+  and `the_sheet_has_one_face_each_way` now export the two-sided square with
+  its kind set to `Sheet` (the two-sided square is a closed shell now, so the
+  shell counts are `CLOSED_SHELL` 1 and `OPEN_SHELL` 0; every other count and
+  assertion is the same). New:
+  `the_one_sided_sheet_has_four_corners_four_edges_and_one_face` and
+  `the_sheet_has_one_face_and_it_faces_up`. In
   `an_open_shell_is_a_shell_based_surface_model_...` the shell holds one face
   and not two. `corpus_bodies()` leaves out the one-sided sheet (its free
   halfedges are not written, so the "each edge used twice" tests do not apply)

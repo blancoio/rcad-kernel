@@ -363,7 +363,7 @@ fn counts(file: &File, expected: &[(&str, usize)]) {
 }
 
 #[test]
-fn the_sheet_has_four_corners_four_edges_and_one_face() {
+fn the_one_sided_sheet_has_four_corners_four_edges_and_one_face() {
     let file = read(&export(&bodies::square_sheet().unwrap()));
     counts(
         &file,
@@ -390,7 +390,7 @@ fn the_sheet_has_four_corners_four_edges_and_one_face() {
 }
 
 #[test]
-fn the_two_sided_square_as_a_sheet_has_two_faces_on_a_closed_shell() {
+fn the_sheet_has_four_corners_four_edges_and_two_faces() {
     let mut body = bodies::two_sided_square().unwrap();
     body.set_kind(BodyKind::Sheet);
     let file = read(&export(&body));
@@ -399,10 +399,17 @@ fn the_two_sided_square_as_a_sheet_has_two_faces_on_a_closed_shell() {
         &[
             ("VERTEX_POINT", 4),
             ("EDGE_CURVE", 4),
+            ("LINE", 4),
+            ("VECTOR", 4),
+            ("CIRCLE", 0),
             ("ORIENTED_EDGE", 8),
             ("EDGE_LOOP", 2),
+            ("VERTEX_LOOP", 0),
+            ("FACE_OUTER_BOUND", 2),
+            ("FACE_BOUND", 0),
             ("ADVANCED_FACE", 2),
             ("PLANE", 2),
+            ("CYLINDRICAL_SURFACE", 0),
             ("OPEN_SHELL", 0),
             ("CLOSED_SHELL", 1),
             ("SHELL_BASED_SURFACE_MODEL", 1),
@@ -497,7 +504,7 @@ fn the_sheet_has_one_face_and_it_faces_up() {
 }
 
 #[test]
-fn the_two_sided_square_has_one_face_each_way() {
+fn the_sheet_has_one_face_each_way() {
     let mut body = bodies::two_sided_square().unwrap();
     body.set_kind(BodyKind::Sheet);
     let file = read(&export(&body));
