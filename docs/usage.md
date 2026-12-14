@@ -1565,6 +1565,71 @@ assert!((at_start.x_axis() - Vector3::new(-1.0, 0.0, 0.0)).length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Swept surfaces
+
+`sweep(profile, path, rule, limits, tolerance)` carries a profile along a path
+and returns a `Sweep`: a one-piece `Loft` through the profile placed at a row of
+path parameters, with the error it was measured to have. `profile` is the
+segments of one section, given in place at the start of the path: its points keep
+the coordinates they have in the start frame, in the frame at every other
+parameter (`FrameRule` as in the previous section). Knots and weights are
+unchanged by the placement.
+
+`SweepLimits::new(tolerance)` takes a `FitTolerance`, which has no default and so
+neither has the limits; `with_max_added_sections(n)` caps the sections added to
+the first layout (default: no cap). The layout is the path's domain cut at its
+breaks, each piece in 4 equal steps (`INITIAL_STEPS_PER_PIECE`). The first section
+is the profile bit for bit and the last is its placement at the end of the path.
+The loft's `v` for a section is its path parameter over the domain, so
+`section_parameters` says where each section is.
+
+The error is measured at three samples in each span between sections (at 0.25,
+0.5 and 0.75 of it): the largest distance between a column of the loft's control
+net and the placed control point. At a sample, every point of the placed profile
+is within it of the surface point at the same `(u, v)`. **Between samples it is
+not proved**, and the frames' own error is not part of it. The worst span is split
+at its midpoint until `max_sampled_error <= tolerance` (equal passes). Only that
+is `Ok`: a spent budget is `SweepToleranceNotMet { reason: Budget, .. }` and a
+loop that cannot improve (the error not halving, a midpoint that is not between
+its ends, or a section closer than the linear tolerance to a neighbour) is
+`reason: Stalled`; both say `achieved`, `tolerance` and `sections`.
+
+Errors, in order: no segments; the frames (`ConstructError::Frame`, the path's
+creases and start first, then each section's frame); the loft's own errors; the
+frame at each sample, which is where a Frenet sweep meets an inflection between
+sections; then the stops.
+
+```rust
+use construct::{FrameRule, SweepLimits, sweep};
+use fit::FitTolerance;
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+
+let tolerance = Tolerance::default();
+let plane = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let arc = Circle::new(plane, 2.0, ParameterRange::new(0.0, 1.5)?, tolerance)?;
+// A segment from the path's start toward its centre.
+let profile = NurbsCurve::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![Point3::new(2.0, 0.0, 0.0), Point3::new(1.5, 0.0, 0.0)],
+    vec![1.0, 1.0],
+)?;
+let rule = FrameRule::RotationMinimising { start: Vector3::new(-1.0, 0.0, 0.0) };
+let limits = SweepLimits::new(FitTolerance::new(1e-4)?).with_max_added_sections(100);
+
+let swept = sweep(&[profile], &arc, rule, limits, tolerance)?;
+assert!(swept.max_sampled_error <= 1e-4);
+assert_eq!(swept.section_parameters[0], 0.0);
+assert_eq!(*swept.section_parameters.last().unwrap(), 1.5);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Compatible curves and ruled surfaces
 
 `make_compatible(&curves, tolerance)` gives the curves what a surface through
