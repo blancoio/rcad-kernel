@@ -346,6 +346,50 @@ or edges is added (phases 4 and 5).
 
 **Source.** T1 (part 2).
 
+### The geometric validity check samples
+
+**Limit.** `validate_geometry` compares the surface at each p-curve with the
+curve at 17 points per smooth piece, and tests the p-curve against the
+surface's domain at the same points. A bump between two points is missed, and
+so is a p-curve that leaves the domain and comes back between them. A fault
+narrower than a sixteenth of a piece can pass.
+
+**When it matters.** For a spline edge with a local wiggle, or a long edge
+whose p-curve strays briefly. Smooth analytic shapes are unaffected in
+practice.
+
+**Options**
+
+1. **A proven distance bound** per pair of shapes, from phase 5's surface
+   bounds. Recommended: it cannot miss, and replaces the sampler in
+   `crates/topology/src/geometric.rs` with the same API.
+2. **More samples**, or refine where the distance is largest. Cheap, but still
+   only a sample.
+
+**Cost.** Option 1 is a task of its own, after the bounds exist. Option 2 is
+a constant (`Body::GEOMETRY_SAMPLES_PER_PIECE`).
+
+**Source.** S3 (part a).
+
+### The geometric validity check does not cut pieces at surface breaks
+
+**Limit.** Pieces are cut at the breaks of the curve and of the p-curve, not
+of the surface. A p-curve's parameter does not map onto a surface's break
+simply, so the points near a crease of a surface with breaks are not placed to
+fall on either side of it.
+
+**When it matters.** For a face on a surface with breaks, such as a NURBS
+surface with interior knots of reduced continuity, where a p-curve crosses
+one.
+
+**Options**
+
+1. **Cut at the parameters where the p-curve crosses a surface break.**
+   Recommended, with the proven bound above, which needs them anyway.
+2. **Leave as is** and rely on the sample count.
+
+**Source.** S3 (part a).
+
 ## Geometry
 
 ### The curvature mismatch is a sampled maximum

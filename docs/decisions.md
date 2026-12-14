@@ -1401,3 +1401,18 @@ Task G5, part 3, records and STEP.
 - A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
 - STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
   Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #TBD — 2026-12-13
+
+Task S3, part a, `Body::validate_geometry` on edges.
+- Distances are sampled, as the plan states: each edge is cut into smooth pieces at the union of the curve's and the p-curve's breaks, and each piece into 16 equal parameter steps (17 points), the ends exact. Rejected: closed-form cases only, which leaves out splines; a proven bound, which needs a distance bound for every pair of shapes and is the target with phase 5's surface bounds.
+  Revisit: when phase 5's bounds exist; replace the sampler in `crates/topology/src/geometric.rs`, same API.
+- 16 steps. Rejected: 8 (`CREASE_SAMPLES_PER_SPAN`), too coarse for a check whose job is finding faults; 64, a cost per edge with no measured need. A power of two, so the sample parameters are exact.
+  Revisit: if a real file has a fault between samples; change `Body::GEOMETRY_SAMPLES_PER_PIECE`. Cheap.
+- The checks run in phases after `validate()`: p-curve range, p-curve in the surface's domain, vertices at curve ends, surface at the p-curve against the curve. Each returns the first fault, at the first failing sample. Rejected: the worst sample, which needs every sample and is still only a sample; every fault, since `validate` reports the first.
+- Vertex and curve-end comparisons, and `S(p(t))` against `C(t)`, use `numeric::coincident` exactly, strictly `<`: for a vertex at the larger of the vertex's and the edge's effective tolerances, for a p-curve at the edge's alone (a face has none). Reported distances are `f64` and informational.
+- The range must be exactly equal and the domain test is inclusive and exact. Rejected: a tolerance in parameter space, which design.md does not give.
+- The error is an enum over `ValidationError` and a `Misfit` with the same fields for every kind (kind, entity, distance, parameter), and the enum and the kind are `#[non_exhaustive]`. Rejected: struct variants with per-kind fields, which make every caller match each kind; new variants on `Fault`, which is `Copy + Eq` and carries no numbers.
+  Revisit: before anyone outside the workspace uses it; changing it is a breaking change to `GeometricError` in `crates/topology/src/geometric.rs`.
+- `VertexOffCurve` names the edge, so `parameter` refers to it: the curve's start for the first vertex, the end for the other. Rejected: naming the vertex, which has several edges.
+- Pieces are not cut at surface breaks. Listed in docs/enhancements.md.

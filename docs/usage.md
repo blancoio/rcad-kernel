@@ -1382,7 +1382,8 @@ area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
 with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
 several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
 skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
-that edges lie on their faces' surfaces.
+that edges lie on their faces' surfaces; `validate_geometry` does (see
+[Geometric validity](#geometric-validity)).
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
 the surface normal points out of the solid and `false` if it points in. Faces
@@ -1403,6 +1404,40 @@ face (`Fault::WireEdge`), and at most one free halfedge starts at a vertex
 (`Fault::PinchedBoundary`). Each cycle counts as one more face in the
 Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G) = 0`, in the shell
 of the face beside it. Nothing checks where a free halfedge lies.
+
+### Geometric validity
+
+`validate_geometry(tolerance)` asks what `validate` leaves out: whether the
+shapes of a body fit one another. It runs `validate` first, and returns its
+error as `GeometricError::Structure`. Then it checks, each over the whole body
+before the next, and returns the first fault as a `GeometricError::Misfit`:
+
+1. each p-curve has exactly its edge's parameter range
+   (`MisfitKind::PcurveRange`);
+2. each p-curve stays in its surface's (u, v) domain, ends included
+   (`MisfitKind::PcurveOutsideSurface`);
+3. each edge's vertices are at the ends of its curve, at the larger of the
+   vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
+4. the surface at each p-curve is at the curve, at the edge's tolerance
+   (`MisfitKind::PcurveOffCurve`).
+
+A `Misfit` has the same fields for every kind: the `entity` where it was
+noticed, the `distance` (in millimetres, or in parameter units for the first
+two kinds) and the `parameter` of the edge's curve. A comparison of positions
+is strict, so a distance exactly at the tolerance is a fault; the range and the
+domain have no tolerance. Checks 2 and 4 sample each smooth piece of the edge
+at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
+samples is missed.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+
+let t = Tolerance::default();
+let body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+assert_eq!(body.validate_geometry(t), Ok(()));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Body kind
 
