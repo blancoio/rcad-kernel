@@ -354,7 +354,13 @@ by `check_normal` as a failure.
 
 **Cost.** Small for option 1; G6 owns option 3.
 
-**Source.** PR #167, task G5.
+**Torus.** `Torus::bounding_box` (G7) did not need a signed radius: it calls
+`arc_bounding_box` once for each of the two rims of its `v` domain, and once for
+each meridian at an end of `u` or at a `u` where an axis peaks. The distance from
+the axis on an accepted torus is always above the tolerance, so each arc has one
+positive multiple, as the routine needs.
+
+**Source.** PR #167, task G5; the torus note, task G7 part 3.
 
 ### Revolutions: a control polygon past the axis
 
@@ -489,12 +495,14 @@ axis) or STEP import meets such a surface.
    a total `normal`. Recommended.
 2. A spline for those surfaces, which loses the exact torus.
 3. Loosen the rule in `Torus::new`: cheap in code, but `normal` becomes
-   fallible at the axis.
+   fallible at the axis. It would store the linear tolerance in `Torus`, as
+   `Cone` does, which adds a field and changes `PartialEq`, and the record
+   would store it too.
 
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187.
+**Source.** PR #187; task G7, part 4 (the record and STEP).
 
 ### Mirroring and scaling of shapes
 
@@ -624,8 +632,10 @@ or lens. Straight loops keep the exact rule and are not affected.
 derivative limits to each shape, but the normal check still uses the fixed
 `ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
 accepted" branch. For a small shape far from the origin, rounding of the
-position dominates the derivative limit, so the check is only about 1e-6
-relative there.
+position dominates the derivative limit, so the check is only about 8e-5
+relative there, not the 1e-6 this entry first gave. A stress run of bbe02d5
+measured it: on a 0.01 mm block about 2291 mm from the origin, the checks did
+not catch faults of 1e-6 mm or 1e-5 mm.
 
 The derivative limit can also be too tight, and report a fault on a right
 shape. It allows for rounding by the size of the point, not of the terms that
@@ -647,7 +657,7 @@ origin, or thin rotated faces that pass near it, in shape tests.
    origin as well, as the wrong-derivative tests already do, and thin planes
    with their frame's origin at the origin.
 
-**Source.** PR #85. Stress test of 88de55b.
+**Source.** PR #85. Stress tests of 88de55b and bbe02d5.
 
 ### An exact extent predicate
 

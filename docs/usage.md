@@ -14,7 +14,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -163,6 +163,50 @@ let apex = Cone::new(
     t,
 )?;
 assert!(matches!(apex.normal(0.0, 0.0), Err(GeometryError::UndefinedNormal { .. })));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+`Torus::new(frame, major_radius, minor_radius, u_domain, v_domain, tolerance)` is
+a torus about the frame's z axis. `u` goes round the ring and `v` round the tube:
+`v = 0` is the outermost circle, `v = pi / 2` the top, towards `+z`, and `v = pi`
+the innermost circle. The distance from the axis at `v` is `major_radius +
+minor_radius * cos(v)`, which `axis_distance(v)` gives. A domain on which it is at
+most the linear tolerance is refused as `GeometryError::TorusReachesAxis`, with
+the smallest distance, which is negative where the domain crosses the axis. Unlike
+the usual extent rule, a distance exactly equal to the tolerance is refused. So the
+minor radius may equal or exceed the major one on a domain that stays on the outer
+part, such as the rounded end of a shaft, and not on one that reaches the inner
+part. The normal is defined everywhere on a torus that is accepted.
+
+```rust
+use geometry::{Frame, GeometryError, ParameterRange, Point3, Surface, Torus, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let turn = ParameterRange::FULL_TURN;
+// A whole torus, ring radius 5 and tube radius 3: its outermost point is at 8.
+let torus = Torus::new(frame, 5.0, 3.0, turn, turn, t)?;
+let p = torus.evaluate(0.0, 0.0)?;
+assert!((p.x - 8.0).abs() < 1e-12 && p.z == 0.0);
+let bounds = torus.bounding_box()?;
+assert!((bounds.max().x - 8.0).abs() < 1e-12 && (bounds.max().z - 3.0).abs() < 1e-12);
+
+// The outer part of a fat tube, as the end of a rounded shaft: the tube radius
+// 2 is above the ring radius 1, and the domain stays off the axis.
+let outer = ParameterRange::new(-1.0, 1.0)?;
+assert!(Torus::new(frame, 1.0, 2.0, turn, outer, t).is_ok());
+
+// The whole of it reaches across the axis, and is refused with the distance.
+assert_eq!(
+    Torus::new(frame, 1.0, 2.0, turn, turn, t),
+    Err(GeometryError::TorusReachesAxis { distance: -1.0 })
+);
 # Ok::<(), geometry::GeometryError>(())
 ```
 
@@ -1842,7 +1886,7 @@ kernel entity is named `rcad:<n>` after its stable ID.
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
 the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as an ellipse, a cone, or a NURBS curve or surface, fails with an `ExportError`
+a shape export cannot write, such as an ellipse, a cone, a torus, or a NURBS curve or surface, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
 
@@ -1866,7 +1910,7 @@ What it accepts, today:
 - lengths in millimetres.
 
 Anything else that the body uses, such as B-spline curves and surfaces, cones or
-spheres, fails with an `ImportError`. So does a file with several bodies or with
+spheres or tori, fails with an `ImportError`. So does a file with several bodies or with
 another kind of body, such as a `BREP_WITH_VOIDS`. Entities that the body doesn't
 refer to, such as colours, are ignored. Nothing is repaired.
 
