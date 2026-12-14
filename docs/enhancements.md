@@ -371,6 +371,26 @@ a constant (`Body::GEOMETRY_SAMPLES_PER_PIECE`).
 
 **Source.** S3 (part a).
 
+### A jump along a collapsed side passes the loop check
+
+**Limit.** The loop check scales the gap between consecutive p-curves by the
+surface's speed at the end of the first. Along a collapsed side (a cone apex, a
+pole) the speed is about zero, so a jump in (u, v) there scales to about zero
+and passes, whether or not it is meant.
+
+**When it matters.** When P4-19 marks collapsed sides. The check has a private
+place for the marker (`corner_gap_allowed` in
+`crates/topology/src/geometric.rs`), which returns `false` today.
+
+**Options**
+
+1. **P4-19 makes a marked corner return `true`**, and decides whether an
+   unmarked jump along a collapsed side should fail. Recommended.
+2. **Fail any jump larger than a tolerance in (u, v)** at such a corner. Needs
+   a parameter-space tolerance, which design.md does not give.
+
+**Source.** S3 (part b).
+
 ### The geometric validity check does not cut pieces at surface breaks
 
 **Limit.** Pieces are cut at the breaks of the curve and of the p-curve, not
@@ -1360,10 +1380,12 @@ part of a circle.
 
 **Options**
 
-1. **Wait for the planned checks** (S3 and S8 in plan.md), and have import run
-   them. Recommended. Either would catch the half-cylinder:
+1. **Have import run the planned checks** (S3 and S8 in plan.md). Recommended.
+   Either catches the half-cylinder:
    - S3b, on the side face: the p-curves do not meet. The loop ends a full
-     turn in `u` from where it starts.
+     turn in `u` from where it starts. `Body::validate_geometry` does this
+     now, with `MisfitKind::PcurvesApart` and a distance of about `2 pi r`
+     (tested in `geometric_loops.rs`), but import does not call it yet.
    - S8a, on the top face: its loop of a line and an arc runs the wrong way
      round.
 
@@ -1422,9 +1444,9 @@ seam edge, and parts with several loose gaps on one face.
 
 1. **Add the missing seam** to a band with two rims on import. Recommended
    first, since such files are valid STEP.
-2. **Check each p-curve against its edge curve** after import, with the
-   geometric validity check (S3 in plan.md, not done yet), which bounds the
-   total gap.
+2. **Check each p-curve against its edge curve** after import, with
+   `Body::validate_geometry` (S3), which bounds the total gap. The check
+   exists; import does not call it yet.
 3. **Refuse a radius past the model range** by name.
 
 PR #100 tests that a hole is moved by a whole turn when it should be. The hole

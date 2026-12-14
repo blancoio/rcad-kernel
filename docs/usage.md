@@ -1419,7 +1419,11 @@ before the next, and returns the first fault as a `GeometricError::Misfit`:
 3. each edge's vertices are at the ends of its curve, at the larger of the
    vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
 4. the surface at each p-curve is at the curve, at the edge's tolerance
-   (`MisfitKind::PcurveOffCurve`).
+   (`MisfitKind::PcurveOffCurve`);
+5. the p-curves of each loop meet: each ends where the next begins in
+   (u, v), the gap scaled to millimetres by the surface's speed there
+   (`MisfitKind::PcurvesApart`). The distance in space is not used, because on
+   a cylinder's seam two points agree while the loop is a full turn out.
 
 A `Misfit` has the same fields for every kind: the `entity` where it was
 noticed, the `distance` (in millimetres, or in parameter units for the first

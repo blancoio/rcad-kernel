@@ -828,7 +828,7 @@ The code has one `Tolerance` passed in by the caller, and
   _Depends on: nothing. Adds a workspace member; no change to protected parts
   of the root `Cargo.toml`._
 
-- [ ] **S3. Geometric validity check.** _Decisions. Two PRs._
+- [x] **S3. Geometric validity check.** _Decisions. Two PRs._
   `validate()` checks structure and winding. It never asks whether curves lie
   on their surfaces. Phases 4 and 5 and repair all need that answer.
   - **S3a: edges.** `Body::validate_geometry` runs `validate()`, then:
