@@ -514,3 +514,20 @@ No assertion was removed or weakened.
   cycle, and that after `set_kind(Sheet)` `validate()` is `Ok`. The old `Ok` is
   still asserted, for a sheet, so nothing is weakened. The comment above the
   second test says so too.
+
+## Open shells in STEP (B5) — 2026-12-13
+
+Both changes are in `crates/step/tests/import.rs`.
+
+- **`every_imported_body_is_a_solid`** is renamed `the_model_gives_the_kind`.
+  It said that until B5 every import is a solid, the sheet and a closed shell
+  in a surface model included. The kind now comes from the model: the box and
+  the cylinder (`MANIFOLD_SOLID_BREP`) are solids, and the square sheet and the
+  box in a `SHELL_BASED_SURFACE_MODEL` are sheets. The solids' assertion is
+  unchanged; the other two expected `Solid` and now expect `Sheet`.
+- **`an_edge_not_used_once_each_way_fails`**, second case: one face on an
+  `OPEN_SHELL` now imports, as a one-sided sheet with four free halfedges, so
+  it is no longer an error. The same edit on a `CLOSED_SHELL` still gives
+  `EdgeNotPaired { instance: 23 }`, and the test now asserts that, and that the
+  `OPEN_SHELL` form imports as a sheet with four free halfedges. The first
+  case (both faces on one loop) is unchanged.

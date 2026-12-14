@@ -2094,7 +2094,10 @@ the time stamp and the uncertainty, so the same body always gives the same
 file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
-kernel entity is named `rcad:<n>` after its stable ID.
+kernel entity is named `rcad:<n>` after its stable ID. Export does not yet go by
+free edges (task B6 in [plan.md](plan.md)): an open body whose faces do not all
+lie on one plane or cylinder is written as a closed solid, which `import_body`
+refuses.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
@@ -2117,10 +2120,17 @@ What it accepts, today:
 - `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
   `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
   `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
-- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. So
-  an open shell with a boundary edge is refused for now (task B5 in
-  [plan.md](plan.md));
+- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. In
+  an `OPEN_SHELL` an edge may also be used once: it is a boundary edge, and its
+  other side is a free halfedge with no loop and no p-curve. In a
+  `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
+  refused as a pinched boundary (`Invalid` with `Fault::PinchedBoundary`);
 - lengths in millimetres.
+
+The model gives the body's kind: a `SHELL_BASED_SURFACE_MODEL` is a sheet, with
+or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided
+sheet written earlier reads as before, with both faces and no free edge, as a
+sheet.
 
 Anything else that the body uses, such as B-spline curves and surfaces, cones or
 spheres or tori, fails with an `ImportError`. So does a file with several bodies or with
@@ -2141,13 +2151,17 @@ A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
 tolerance, to pass to `validate()` later. P-curves and surface domains are
 worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity has one and `ids` has given none of them
-out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+`rcad:<n>` names when every entity in the file has one and `ids` has given none
+of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+Free halfedges have no entity, so no name: they get the numbers just above the
+highest name, in the order their edges are first met (or, with fresh IDs, the
+next from `ids` after every entity of the file). If no number is left above the
+highest name, the IDs are fresh.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
-this example is marked as text here and runs as a doctest of the `step`
-crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that the two
-copies match.
+the examples of this section are marked as text here and run as doctests of
+the `step` crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that
+each matches its copy there.
 
 ```text
 use step::{IdOrigin, ImportOptions, import_body, read};
@@ -2160,6 +2174,27 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+A face with its other side left out gives a sheet with a boundary. This keeps
+one of the two faces of the two-sided square, so its four edges are used once
+and each gets a free halfedge:
+
+```text
+use step::{ImportOptions, import_body, read};
+use topology::{BodyKind, IdSource};
+
+let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/square_sheet.stp");
+// Keep one of the two faces: its four edges are now used once.
+let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
+let file = read(text.as_bytes())?;
+let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+let body = &imported.body;
+assert_eq!(body.kind(), BodyKind::Sheet);
+assert_eq!(body.faces().len(), 1);
+let free = body.halfedges().iter().filter(|(_, h)| h.parent_loop().is_none());
+assert_eq!(free.count(), 4);
+assert!(body.validate(imported.tolerance).is_ok());
 ```
 
 ## Change reports

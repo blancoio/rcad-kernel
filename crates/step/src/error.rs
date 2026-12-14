@@ -185,7 +185,8 @@ pub enum ImportError {
         detail: String,
     },
     /// The `EDGE_CURVE` at `instance` is not used exactly once each way, so
-    /// its two sides cannot be paired.
+    /// its two sides cannot be paired. In an `OPEN_SHELL` an edge used once
+    /// is a boundary edge and is accepted; in a `CLOSED_SHELL` it is not.
     EdgeNotPaired { instance: u32 },
     /// The vertex at `vertex` is not within the import tolerance of the
     /// curve of the edge at `edge`, which it bounds.
