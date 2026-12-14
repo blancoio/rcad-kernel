@@ -337,34 +337,6 @@ positive multiple, as the routine needs.
 
 **Source.** PR #167, task G5; the torus note, task G7 part 3.
 
-### A torus touching its axis
-
-**Limit.** `Torus::new` refuses any domain on which the distance from the axis,
-`major_radius + minor_radius * cos(v)`, is at most the linear tolerance, with
-`GeometryError::TorusReachesAxis`. A horn torus (the minor radius equal to the
-major) or a spindle torus (above it) over a domain that reaches the axis is
-therefore not a `Torus`, though it is a real surface. The normal there is
-undefined, by the rule of task 21, at the point where the surface touches itself.
-
-**When it matters.** P4-27 revolves an arc about the axis it touches or crosses;
-that gives a sphere, or a spindle, which has to be a different shape or a spline.
-
-**Options**
-
-1. **Refuse, as now.** Recommended: every accepted torus has a normal everywhere,
-   and a rounded shaft end, which stays on the outer part, is accepted.
-2. **Accept it,** with the linear tolerance stored in `Torus` and `UndefinedNormal`
-   at the axis, as `Cone` does at its apex. This adds a field and changes
-   `PartialEq`, and the shape still crosses itself where the domain does.
-3. **Split the revolved arc into sphere-like patches** that each stay on one side
-   of the axis.
-
-**Cost.** Small for option 2 (a field in `crates/geometry/src/torus.rs`, and the
-record would store the tolerance or rebuild with the caller's); option 3 is in
-the construction code.
-
-**Source.** Task G7, part 4 (the record and STEP).
-
 ### Revolutions: a control polygon past the axis
 
 **Limit.** `revolve_spline` refuses a spline when any control point is at least
@@ -498,12 +470,14 @@ axis) or STEP import meets such a surface.
    a total `normal`. Recommended.
 2. A spline for those surfaces, which loses the exact torus.
 3. Loosen the rule in `Torus::new`: cheap in code, but `normal` becomes
-   fallible at the axis.
+   fallible at the axis. It would store the linear tolerance in `Torus`, as
+   `Cone` does, which adds a field and changes `PartialEq`, and the record
+   would store it too.
 
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187.
+**Source.** PR #187; task G7, part 4 (the record and STEP).
 
 ### Mirroring and scaling of shapes
 
