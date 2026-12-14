@@ -612,6 +612,8 @@ Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once whe
 - `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.
 Revisit: if a platform's runner time becomes a burden, drop it to a nightly schedule; if an FFI crate needs a target that hosted runners can't build, add `cross` there.
 
+Edit (2026-12-13): PR #195 changed how these platforms are run: tests use cargo-nextest at opt-level 1, split by crate group on macOS, i686 and Windows, and a prose-docs-only PR skips the test and build jobs. The platform list here is unchanged; the runner-time concern in the Revisit line was met by splitting, not by a nightly schedule. See PR #195 and PR #196.
+
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.
@@ -1574,3 +1576,13 @@ Revisit: if a caller needs `-s` in the reversed domain; make `check_at_most_full
 ## PR #191 — 2026-12-13
 
 Freeze finding RB-1: `revolve_circle` signs the crossing test to the side of the arc's own point farthest from the axis (among its ends and the two points whose radial direction is along the axis's radial), so a corner control point past the axis no longer refuses an arc that clears it. Rejected: keeping the farthest control point's side (a one-segment arc's corner always reaches further than the arc and lies past the axis when the arc bows towards it). Lines and splines are unchanged: a line's control points are its ends, and a spline is judged by its control points by design.
+
+## PR #195 — 2026-12-13
+
+CI runs the tests with cargo-nextest at opt-level 1 with line tables only (debug assertions and overflow checks stay on), split by crate group: Linux one job, macOS and i686 two each, Windows five, linked with rust-lld and with the build kept out of Defender's scans; doctests run on every platform. A PR that changes only prose docs skips the test and build jobs (check and deny, the required checks, always run), and a new push cancels the PR's run in progress. Measured on this PR: 1:48 end to end (two runs) against 3:33 before. Rejected: hash partitions of the test list (every shard rebuilt all ~130 test binaries, and building is the cost at opt-level 1: 3:41 to 3:43); release builds (drop the checks); dropping i686 (the only 32-bit check); Windows tests only on PRs into main (Windows bugs would surface only at release); larger paid runners.
+Revisit: when a crate is added, put it in a group for each OS (the check job fails until then); if one group becomes the slowest job by much, split it the same way; if a file under docs/ other than usage.md starts feeding the build, take it out of the docs-only pattern; in .github/workflows/ci.yml. Cheap to reverse.
+
+## PR #196 — 2026-12-13
+
+Each crate's integration tests build as one test binary: `autotests = false` and one `[[test]]` at `tests/main.rs`, which declares every former test file as a module. Rejected: one binary per file (~130 binaries; building and linking them, not running the tests, is most of CI's time: a clean build of the test binaries at CI's settings on a 14-core Mac with 4 jobs took 56 s wall (cargo 32.5 s) for 133 integration test binaries against 27 s (cargo 23 s) for 11); moving the files into a `tests/<crate>/` subdirectory per crate (same result, every file moves, larger diff).
+Revisit: a new file under `tests/` runs only once it is declared in its crate's `tests/main.rs`; the check job's step "Every test file is in its crate's test binary" fails until it is, and also fails for a crate with a `tests/` directory but no `autotests = false`. If one crate's binary becomes the slowest link, split it into two `[[test]]` targets in that crate's Cargo.toml. Cheap to reverse: drop `autotests`, the `[[test]]` and `tests/main.rs`, and turn the `use crate::...` lines back into `mod` lines.

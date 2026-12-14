@@ -424,3 +424,38 @@ pieces takes exactly the initial steps on each, so exactly `MAX_STEPS`. The
 comment now points to the new test
 `exactly_max_steps_is_accepted_and_one_piece_more_is_refused`, which does that.
 Only the comment changed; no assertion was removed or weakened.
+
+## One test binary per crate — 2026-12-13
+
+Every crate's integration tests now build as one test binary: the crate's
+`Cargo.toml` sets `autotests = false` and names `tests/main.rs` as its only
+`[[test]]`, and `tests/main.rs` declares each former test file as a module
+(`mod circle;`, `#[path = "shapes/main.rs"] mod shapes;` for a former
+directory binary, `mod r#box;` for `topology/tests/box.rs`). No test body,
+assertion, expected value or test name changed; the full path of each test is
+now its former binary's name followed by its former path, for example
+`construct_tests` `circle::a_circle_seen_as_a_line_is_refused_as_its_spline_is`
+instead of `circle` `a_circle_seen_as_a_line_is_refused_as_its_spline_is`.
+Under nextest the topology `box` tests show as `r#box::...`.
+
+Only wiring lines changed in the existing files:
+
+- Helpers that several files included are declared once in `tests/main.rs`,
+  and each file's `mod common;` / `mod support;` / `mod arcs;` /
+  `mod measure;` / `#[path = ...] mod bodies;` / `#[path = ...] mod corpus;`
+  became `use crate::common;` and so on (construct, fit, nurbs, test-bodies,
+  step). The two `#[path = "profile_support/mod.rs"] mod support;` lines in
+  construct became `use crate::profile_support as support;`.
+- In the former directory binaries (`geometry/tests/shapes`,
+  `nurbs/tests/remove_knot`, `nurbs/tests/surface`), `use crate::...` became
+  `use super::...`, since their `main.rs` is no longer the crate root.
+- `nurbs/tests/remove_knot/extremes.rs` names `crate::fixtures::change` in a
+  test body. Rather than edit the body, `remove_knot/main.rs` makes
+  `fixtures` `pub` and `nurbs/tests/main.rs` re-exports it as
+  `use remove_knot::fixtures;`.
+
+Under plain `cargo test` the tests of a crate now share one process.
+`many_vertices_at_one_point_validate_quickly` and the other timing tests in
+`topology/tests/coincidence.rs` measure wall time, so they now run beside
+more tests at once; under nextest, which CI uses, each test still runs in its
+own process.

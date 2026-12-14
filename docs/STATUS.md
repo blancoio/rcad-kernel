@@ -160,8 +160,10 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2276 tests pass with `cargo test --all-features --workspace`, which CI runs
-  (counted with `--release`; the count is the same).
+- 2276 tests pass with `cargo test --all-features --workspace` (counted with
+  `--release`; the count is the same). CI runs the same tests with cargo-nextest
+  (2228 tests) plus the doctests (48).
+- CI end to end takes 1:30, against 3:33 before (#195, #196).
 - Freeze stress test on 1a180ef (P4-8, P4-9, P4-16 and G7 parts 1 to 3): about
   1,363,000 cases in 12 shards, each with a verify stage. Confirmed and fixed or
   documented: RB-1, `revolve_circle` refused an arc clear of the axis (fixed in

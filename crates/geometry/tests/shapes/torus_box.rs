@@ -18,7 +18,7 @@
 //! - dense sampling over a 1200 x 1200 grid, `oracle/brute_box.py`, agrees to
 //!   five decimals with every closed form here.
 
-use crate::{range, tilted_frame, world_frame};
+use super::{range, tilted_frame, world_frame};
 use geometry::{Frame, ParameterRange, Point3, Surface, Torus};
 use numeric::Tolerance;
 use shape_checks::{assert_points_near, check_surface};

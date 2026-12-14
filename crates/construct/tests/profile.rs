@@ -7,8 +7,7 @@
 //! placement, so the true normal, the vertices and the projected centres are
 //! known without running the code under test.
 
-#[path = "profile_support/mod.rs"]
-mod support;
+use crate::profile_support as support;
 
 use construct::{Profile, ProfileCurve, ProfileEdge};
 use geometry::{Curve, Frame, Point3, Vector3, Winding};

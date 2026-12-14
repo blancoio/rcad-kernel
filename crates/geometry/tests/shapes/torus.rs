@@ -23,7 +23,7 @@
 //! away from the centre of the tube. `S_u x S_v = rho r` times it, so it is
 //! defined wherever `rho > 0`, which `Torus::new` guarantees on the domain.
 
-use crate::{range, tilted_frame, world_frame};
+use super::{range, tilted_frame, world_frame};
 use geometry::{
     Frame, GeometryError, MAX_DERIVATIVE_ORDER, NormalScale, ParameterRange, Point3, Surface,
     Torus, Vector3, normal_is_undefined,
