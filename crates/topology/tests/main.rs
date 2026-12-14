@@ -1,0 +1,24 @@
+//! The integration tests of `topology`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+mod arena;
+mod body;
+mod r#box;
+mod coincidence;
+mod cylinder;
+mod degenerate;
+mod euler;
+mod examples;
+mod free_halfedges;
+mod invert;
+mod nurbs_records;
+mod nurbs_surface_records;
+mod records;
+mod remove_face;
+mod remove_face_boundaries;
+mod stable_ids;
+mod validate;
+mod winding;
