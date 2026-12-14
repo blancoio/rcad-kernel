@@ -1879,3 +1879,9 @@ Revisit (names): `SameFace`, `DifferentShells`, `NotInnerLoop` and `ShellWouldSp
 ## PR #242 — 2026-12-14
 A root CHANGELOG.md, one line per PR, links docs/decisions.md; chosen at GP's request. Rejected: renaming decisions.md to CHANGELOG.md, since the guard and scripts name it and its entries record rejected alternatives and Revisit lines, which a changelog line does not.
 Revisit: if the two files drift into repeating each other; merge them by one rename plus script changes (guard.sh, openpr.sh, CLAUDE.md).
+
+## PR #244 — 2026-12-14
+P4-15 part a: `loft_with_ends(&[LoftSection], &LoftEnds, LoftOptions, Tolerance) -> Result<Loft>`, with `LoftEnd`, `EndDerivatives` and `LoftEnds`, all `#[non_exhaustive]` (constructors and setters, `Default`). A loft returns one `Loft` and the ends apply only at its outer ends; sharp sections stay plain creases. Rejected: `Vec<Loft>` (GP's answer on P4-14/P4-15, 2026-12-14). Each piece's degree counts the derivatives at the ends it touches (default `min(3, m+s+e-1)`); `InvalidDegree` is checked against `m+s+e-1` per piece and `TooManyEndDerivatives` against that piece's degree.
+Derivatives at a point end section are refused as the new `EndOnPoint { end }`: a point has no control points to carry the vectors. Provisional.
+Rejected, the author's own (no source gives them): `LoftEnds` inside `LoftOptions` (it would make the options non-`Copy`); one uniform degree raised across all pieces; derivatives at sharp sections; vectors for a point end with apex meaning; keeping the input as `Vec<Vec<NurbsCurve>>`, which cannot express sharp sections.
+Revisit: `EndOnPoint`, if apex end conditions are wanted; relax the one check in `crates/construct/src/loft.rs`, no public name changes. Revisit (names): the three type names follow the plan's "end conditions" wording; a rename touches `loft_with_ends` and `end_derivatives_from_surface` (part b) together.
