@@ -1627,3 +1627,8 @@ Task B3, part 1, `Body::remove_face`, in the new `crates/topology/src/boundary.r
   Revisit: if P6-1's callers need to know what was removed; `kernel` would diff two `Inventory` values, with no change in `topology`.
 - The code is in a new file, `boundary.rs`. Rejected: `euler.rs`, already long. Cheap to reverse.
 - Prior art: none consulted. The open-shell Euler-Poincaré formula is the one in docs/design.md.
+
+## PR #208 — 2026-12-13
+
+Merge queue on gpullela/dev: CI runs once per queued PR or batch, on the PR merged with the branch as it will land. Rejected: requiring every PR head to contain dev before merging (a catch-up commit and a second CI run each time dev moves); merging when behind if the catch-up would change no file the PR touched (the combination is only tested after it lands); our own batching script (the same thing as the queue, with more moving parts).
+Revisit: if queue runs are slower than PR runs or the queue stalls; turn the queue off in the ruleset and restore the head-contains-dev check in mergepr.sh. Cheap either way.
