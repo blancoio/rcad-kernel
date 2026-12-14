@@ -1,0 +1,10 @@
+//! The integration tests of `kernel`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+mod report_bodies;
+mod report_check;
+mod report_join;
+mod usage;

@@ -4,3 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
+
+[[test]]
+name = "numeric_tests"
+path = "tests/main.rs"
+harness = true

@@ -1,5 +1,5 @@
-use crate::curve2::{Flat, check_pcurve};
-use crate::{assert_turn_limit, range, tilted_frame};
+use super::curve2::{Flat, check_pcurve};
+use super::{assert_turn_limit, range, tilted_frame};
 use geometry::{
     Circle, Circle2, Curve, Curve2, Ellipse, Ellipse2, GeometryError, ParameterRange, Plane,
     Point2, Point3, Surface, Vector2, Vector3, Winding,

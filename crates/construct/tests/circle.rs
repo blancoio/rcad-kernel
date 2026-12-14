@@ -3,7 +3,7 @@
 //! the point set (sliding a surface point back along the direction lands on
 //! the circle) and the circle's point at the angle `AngleMap` gives.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, extrude_circle, extrude_spline};

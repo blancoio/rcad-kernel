@@ -2,7 +2,7 @@
 //! worked out by hand, and every profile point pushed
 //! along the direction landing on the plane at the mapped parameters.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, extrude_line};
