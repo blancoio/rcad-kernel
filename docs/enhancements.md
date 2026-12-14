@@ -189,6 +189,28 @@ have mixed senses, and the import does not compare them across an edge.
 
 **Source.** B4.
 
+### A once-used edge in a closed shell is refused
+
+**The limit.** STEP import accepts an edge used once only in an `OPEN_SHELL`.
+In a `CLOSED_SHELL`, whether of a `MANIFOLD_SOLID_BREP` or of a
+`SHELL_BASED_SURFACE_MODEL`, it is `ImportError::EdgeNotPaired`, as is an edge
+used three times or twice the same way. A file from another system that
+writes an open sheet as a `CLOSED_SHELL`, or a solid with a gap, is refused
+whole, with no way to read it as a sheet.
+
+**When it matters.** When real files from other systems are read.
+
+**Options**
+
+1. **Keep the refusal** (design.md: rejection, not repair). Recommended until
+   such files are seen.
+2. **An import option to read a `CLOSED_SHELL` with once-used edges as an open
+   sheet.** `pair_twins` in `crates/step/src/import/model.rs` already takes
+   whether once-used edges are allowed; the option would set it, a new public
+   field on `ImportOptions`.
+
+**Source.** B5.
+
 ### Which free edge a solid's fault names
 
 **Limit.** `Fault::FreeEdgeOnSolid` names one edge: that of the first free

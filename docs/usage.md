@@ -1602,9 +1602,9 @@ from `ids` after every entity of the file). If no number is left above the
 highest name, the IDs are fresh.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
-this example is marked as text here and runs as a doctest of the `step`
-crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that the two
-copies match.
+the examples of this section are marked as text here and run as doctests of
+the `step` crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that
+each matches its copy there.
 
 ```text
 use step::{IdOrigin, ImportOptions, import_body, read};
@@ -1617,6 +1617,27 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+A face with its other side left out gives a sheet with a boundary. This keeps
+one of the two faces of the two-sided square, so its four edges are used once
+and each gets a free halfedge:
+
+```text
+use step::{ImportOptions, import_body, read};
+use topology::{BodyKind, IdSource};
+
+let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/square_sheet.stp");
+// Keep one of the two faces: its four edges are now used once.
+let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
+let file = read(text.as_bytes())?;
+let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+let body = &imported.body;
+assert_eq!(body.kind(), BodyKind::Sheet);
+assert_eq!(body.faces().len(), 1);
+let free = body.halfedges().iter().filter(|(_, h)| h.parent_loop().is_none());
+assert_eq!(free.count(), 4);
+assert!(body.validate(imported.tolerance).is_ok());
 ```
 
 ## Examples

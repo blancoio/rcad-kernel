@@ -67,9 +67,9 @@ stands is in [usage.md](usage.md).
   `validate_structure()` does not read the kind. B5 reads open shells from
   STEP: an edge used once in an `OPEN_SHELL` gets a free twin, a surface model
   is a sheet and a `MANIFOLD_SOLID_BREP` a solid, and a pinched boundary is
-  refused. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now
-  shared with `Ellipse`, a curve with a frame, two radii and the ellipse's own
-  angle as its parameter, with its record. STEP export refuses it by name
+  refused. Until B6, an open body is exported to STEP as a closed solid. The
+  arc box code of `Circle` is now shared with `Ellipse`, a curve with a frame,
+  two radii and the ellipse's own angle as its parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
   and `validate()` now judges the winding of a loop of one `Ellipse2` edge,
   exactly. `Curve2Record::build` now
