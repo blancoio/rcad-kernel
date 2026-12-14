@@ -2441,21 +2441,3 @@ error: the index names the section before the one at fault.
 changes the number a caller sees after a first point. Option 2 is nothing.
 
 **Source.** Task P4-14, part 2.
-
-### The loft smoothness check against `tangent_mismatch` waits for P4-6
-
-**Limit.** The tests of an unsharp section check that the loft is smooth there
-with `nurbs::find_surface_creases` and the one-sided `S_v`. The check the plan
-names, `geometry::tangent_mismatch` (P4-6) along the shared section, is not in
-the loft tests, because P4-6 is not in the branch the loft work is built on.
-
-**When it matters.** Until it lands, the P4-14 box in plan.md stays unticked.
-
-**Options**
-
-1. **Add crates/construct/tests/loft_sharp_mismatch.rs** once the loft branches
-   contain P4-6 (written, held back). Recommended.
-
-**Cost.** One test file; no code change expected.
-
-**Source.** Task P4-14, part 2. Remove when that test lands.
