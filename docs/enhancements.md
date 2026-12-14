@@ -2142,6 +2142,28 @@ of a section of one segment depend on rounding, and on the quadrature.
 
 **Source.** Task P4-11, part 3.
 
+### `ConstructError` has two variants for a segment count that differs from section 0
+
+**Limit.** `SegmentCount` (from `line_up_sections`) and `SegmentCountMismatch`
+(from `loft_sections`) both say that section `section` has `found` segments
+where section 0 has `expected`. They were added by separate PRs and kept apart
+so that neither side's tests changed.
+
+**When it matters.** A caller that handles a count mismatch has to match both
+variants, and nothing tells it that they mean the same.
+
+**Options**
+
+1. **Merge them into one variant.** Recommended: one meaning, one name. Removing a
+   variant is a breaking change to code that names it.
+2. **Keep both**, and say in their docs that they are the same case.
+
+**Cost.** Option 1 changes the two producers in crates/construct/src/sections.rs
+and loft.rs, the error's `Display` and the tests that name either variant.
+Option 2 is two doc lines.
+
+**Source.** PRs #236 (`SegmentCount`) and #238 (`SegmentCountMismatch`).
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
