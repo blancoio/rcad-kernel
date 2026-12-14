@@ -17,8 +17,8 @@
 //!
 //! Written before the implementation; public API only; names provisional.
 
-mod common;
-mod ends_common;
+use crate::common;
+use crate::ends_common;
 
 use common::*;
 use construct::{ConstructError, EndDerivatives, LoftEnd, LoftEnds, LoftOptions, loft_with_ends};

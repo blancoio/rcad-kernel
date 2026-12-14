@@ -13,7 +13,7 @@
 //! parameters and knots only, so each column of the right-hand side scales
 //! exactly. Odd `k` is not tested, because the square root would not be exact.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{CompatibleCurve, Loft, LoftOptions, loft};

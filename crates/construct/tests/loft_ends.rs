@@ -24,8 +24,8 @@
 //! Written before the implementation; public API only. The names `loft_with_ends`,
 //! `LoftEnds`, `EndDerivatives` and `LoftEnd` are the spec's, and provisional.
 
-mod common;
-mod ends_common;
+use crate::common;
+use crate::ends_common;
 
 use common::*;
 use construct::{DomainMap, EndDerivatives, Loft, LoftEnds, LoftOptions, loft, loft_with_ends};

@@ -5,10 +5,8 @@
 //! body and against counts worked out by hand, so a golden file that was
 //! regenerated from a buggy writer would still fail them.
 
-#[path = "../../topology/examples/shared/bodies.rs"]
-mod bodies;
-#[path = "../examples/shared/corpus.rs"]
-mod corpus;
+use crate::bodies;
+use crate::corpus;
 
 use geometry::{
     BoundingBox, Circle2, Curve, CurveDerivatives, Ellipse, Frame, GeometryError, Line, Line2,
