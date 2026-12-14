@@ -7,7 +7,7 @@
 //! `oracle/knot_merge_b.py` (Python `fractions`, each value checked to be
 //! exactly representable as an `f64`), pasted below with their derivation.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{CompatibleCurve, ConstructError, KNOT_MERGE, make_compatible};

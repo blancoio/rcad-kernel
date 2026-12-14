@@ -24,7 +24,7 @@
 //! acceptance. The tests assert the bound, assert that the library's evaluation
 //! agrees with the oracle `g`, and print `g(p)` (run with `--nocapture`).
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{CompatibleCurve, KNOT_MERGE, make_compatible};

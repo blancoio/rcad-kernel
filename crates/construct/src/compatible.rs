@@ -51,6 +51,7 @@ impl DomainMap {
 
 /// One curve made compatible with the others.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CompatibleCurve {
     /// The new curve: the common domain, degree and knot vector, first and last
     /// weights exactly 1.
