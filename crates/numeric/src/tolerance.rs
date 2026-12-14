@@ -79,7 +79,8 @@ impl std::error::Error for ToleranceError {}
 
 impl Tolerance {
     /// How many times the session's linear tolerance the value stored on a
-    /// vertex or an edge may be. See [`max_entity_linear`](Self::max_entity_linear).
+    /// vertex or an edge may be. See
+    /// [`max_entity_linear`](Self::max_entity_linear).
     pub const GROWTH_LIMIT: f64 = 10.0;
 
     /// Constructs a `Tolerance`, rejecting non-positive or non-finite

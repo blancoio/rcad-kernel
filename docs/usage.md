@@ -1304,12 +1304,12 @@ body never gives one out twice.
 
 `validate(tolerance)` is for a finished body. It checks that the links agree,
 that the counts satisfy the Euler-Poincaré formula, that each shell is
-connected, that every position is finite, that no stored tolerance is above the growth limit
-(see [Growth limit](#growth-limit)), and that vertex coincidence is
-transitive (see [Coincidence](#coincidence)). It also checks
-that each loop winds the right way in its face's (u, v) space: an outer loop
-anticlockwise about the outward normal, and a hole clockwise. The winding is
-decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
+connected, that every position is finite, that no stored tolerance is above the
+growth limit (see [Growth limit](#growth-limit)), and that vertex coincidence
+is transitive (see [Coincidence](#coincidence)). It also checks that each loop
+winds the right way in its face's (u, v) space: an outer loop anticlockwise
+about the outward normal, and a hole clockwise. The winding is decided exactly,
+from the p-curves' (u, v) positions. A loop that encloses no
 area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
 with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
 several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
@@ -1478,8 +1478,8 @@ its last key, and leaves it out when `None`; a record without the key has
 before it builds the edge's curve, so a bad value with a bad curve reports the
 value. A value above the growth limit of the tolerance passed to `from_record`
 is refused later, by the validation that ends the load, as `LoadError::Invalid`
-with `Fault::ToleranceTooLoose`. `VertexRecord` and `EdgeRecord` have the new field `tolerance`, so a
-struct literal needs it.
+with `Fault::ToleranceTooLoose`. `VertexRecord` and `EdgeRecord` have the new
+field `tolerance`, so a struct literal needs it.
 
 ```rust
 use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
