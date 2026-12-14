@@ -2242,3 +2242,220 @@ with no change to the API.
 **Cost.** Option 1 is a line in the `changes` job of `.github/workflows/ci.yml`, a protected file, so it needs the owner's OK. Option 2 is a small script in the same job.
 
 **Source.** PR #195.
+
+### Errors from `make_compatible` inside a loft name the section, not the segment
+
+**Limit.** `loft` calls `make_compatible` on each segment's column of curves, so
+an error such as `UnequalEndWeights { index }` names the section but not the
+segment it was found in.
+
+**When it matters.** A loft of many segments with one bad curve: the caller
+looks through the segments of that section.
+
+**Options**
+
+1. **Leave it.** Recommended: the section is enough to find the curve when
+   segments are few, and a wrapper would double every `make_compatible` variant.
+2. **Wrap the error** with the segment, a new `ConstructError` variant or a
+   field on each, which is breaking for a `match` that lists every variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
+
+### Section distance is a control-point distance
+
+**Limit.** The distance between two sections, which gives their parameters and
+the check against sections that are too close, is the largest distance between
+corresponding control points. With weights that differ, that is not a bound on
+the distance between the curves themselves.
+
+**When it matters.** Sections of very different weights whose control polygons
+are further apart than the curves are, which changes the parameters a little,
+or two sections whose curves touch while their polygons do not.
+
+**Options**
+
+1. **Leave it.** Recommended: it is cheap, exact, and the same for every
+   segment.
+2. **Sample the curves** and take the largest distance, which costs evaluations
+   and a choice of sample count.
+
+**Cost.** Option 1 is nothing. Option 2 is one function, `section_distances` in
+crates/construct/src/loft.rs.
+
+**Source.** Task P4-13, part b.
+
+### A loft meets its sections but does not keep a rational scale across `v`
+
+**Limit.** `make_compatible` scales every curve so that its end weights are
+exactly 1. A surface that was rational across `v` (its weights scale from one
+section to the next) is met at its sections but not rebuilt between them: the
+loft interpolates the scaled sections.
+
+**When it matters.** Lofting sections cut from a rational surface and expecting
+the surface back, rather than the sections.
+
+**Options**
+
+1. **Leave it.** Recommended: it is what `ruled_surface` does, and the end weights must
+   be 1 for neighbouring faces to share a boundary bit for bit.
+2. **Keep the caller's scale** of each section, which gives up the exact end
+   weights.
+
+**Cost.** Option 1 is nothing. Option 2 changes `make_compatible` and every
+caller of it.
+
+**Source.** Task P4-13, part b.
+
+### A `Fit` error from a loft does not name the segment or the column
+
+**Limit.** `ConstructError::Fit` wraps the error of `fit` as it is, and it
+holds no segment or control point index.
+
+**When it matters.** An interpolation that fails for one column of one segment
+of a large loft.
+
+**Options**
+
+1. **Leave it, and refit** the suspect segment on its own, as a loft of one
+   segment. Recommended: the shared parameters and knots are checked first, so
+   what is left is the interpolation of one column, which a loft of that
+   segment alone reproduces.
+2. **Wrap the error** with the segment and column, a new variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
+
+### `InvalidDegree` and `NonPositiveWeight` from a split loft do not name the piece
+
+**Limit.** `loft_sections` fits its pieces one after another. `InvalidDegree`
+names the failing piece by its section count (`sections`), and
+`NonPositiveWeight` names the segment, but neither says which piece it was, so
+two pieces of the same size cannot be told apart.
+
+**When it matters.** A loft with several sharp sections and one piece at fault:
+the caller has to refit the pieces one by one to find it.
+
+**Options**
+
+1. **Leave it.** Recommended: for `InvalidDegree` the same degree fails every piece
+   of that size, and a weight fault is rare.
+2. **Add the piece's index** to both variants, or wrap the error with it, which
+   is breaking for a `match` that lists every field.
+
+**Cost.** Option 1 is nothing. Option 2 is a field on two variants and a loop
+index passed to `fit_piece` in crates/construct/src/loft.rs.
+
+**Source.** Task P4-14, part 1.
+
+### A `Loft` does not record which input sections it spans
+
+**Limit.** The pieces of `loft_sections` come back in order, and each holds its
+own sections, but nothing says which indices of the input row the first and the
+last of a piece are.
+
+**When it matters.** A caller that matches pieces back to its own sections after
+several sharp sections, without recomputing the split from the flags.
+
+**Options**
+
+1. **Leave it.** Recommended: the split follows from the flags, which the caller
+   holds: the pieces run between the sharp inner sections.
+2. **Add a field** to `Loft`, `first_section: usize`, which `loft` would set to 0.
+
+**Cost.** Option 1 is nothing. Option 2 is one field, breaking for anyone who
+builds a `Loft` by hand.
+
+**Source.** Task P4-14, part 1.
+
+### Every piece of a split loft carries the knots of the other pieces
+
+**Limit.** The curves of each segment are made compatible once across all
+sections, so that a sharp section is one curve for both neighbours. Each piece's
+`u` knot vector is then the union of the knots of every section, including those
+it does not pass through, and its surface has control points a lone piece would
+not need.
+
+**When it matters.** A loft whose pieces have very different curves (a circle in
+one, a spline with many knots in another): the simple piece is as large as the
+complex one.
+
+**Options**
+
+1. **Leave it.** Recommended: sharing the boundary bit for bit needs one knot
+   vector at each sharp section, and the surplus knots do not change the shape.
+2. **Remove the surplus knots** from each piece after fitting, with `nurbs`
+   knot removal, which would have to leave the shared row's knots equal on both
+   sides. That is a bound to check and a second knot vector to reconcile.
+
+**Cost.** Option 1 is nothing. Option 2 is a pass after `fit_piece`, and it
+loses the bit-for-bit equality of the shared row unless both sides are
+reduced together.
+
+**Source.** Task P4-14, part 1.
+
+### A curve section that is a point in disguise is not seen as collapsed
+
+**Limit.** Only `LoftSection::point` gives a collapsed end. A curve section whose
+control points all lie within the linear tolerance of one point is lofted as a
+curve: `Loft::collapsed` is false for it, its net row is not one point, and the
+neighbouring distance may be small enough to be refused as `SectionsTooClose` or
+fitted with a surface that has a near-zero width at that end.
+
+**When it matters.** A caller that builds a section from a profile that shrinks
+to nothing (a circle of radius 0, a curve produced by an earlier operation) and
+passes it as a curve.
+
+**Options**
+
+1. **Leave it.** Recommended: design.md asks for degenerate ends to be marked,
+   not found by chance, and `LoftSection::point` is the mark.
+2. **Detect it** in `loft_sections` and treat the section as a point. That would
+   give two ways to say the same thing and a tolerance to choose.
+
+**Cost.** Option 1 is nothing. Option 2 is a check of every curve section's
+control points in `loft_sections` in crates/construct/src/loft.rs, and a rule
+for which point it collapses to.
+
+**Source.** Task P4-14, part 2.
+
+### `make_compatible` errors from a loft count curve sections, not the whole row
+
+**Limit.** After a first point section, the `index` in an error from
+`make_compatible` that `loft_sections` returns is the position among the curve
+sections, one less than the section's index in the row, while the joint,
+closure and distance errors use the index in the row.
+
+**When it matters.** A caller that has a point first and gets a compatibility
+error: the index names the section before the one at fault.
+
+**Options**
+
+1. **Map the index** in `loft_sections` with one `map_err`. Recommended: every
+   loft error would then name a section the same way.
+2. **Leave it**, as usage.md and the `loft_sections` docs say now.
+
+**Cost.** Option 1 is one `map_err` in crates/construct/src/loft.rs, and it
+changes the number a caller sees after a first point. Option 2 is nothing.
+
+**Source.** Task P4-14, part 2.
+
+### The loft smoothness check against `tangent_mismatch` waits for P4-6
+
+**Limit.** The tests of an unsharp section check that the loft is smooth there
+with `nurbs::find_surface_creases` and the one-sided `S_v`. The check the plan
+names, `geometry::tangent_mismatch` (P4-6) along the shared section, is not in
+the loft tests, because P4-6 is not in the branch the loft work is built on.
+
+**When it matters.** Until it lands, the P4-14 box in plan.md stays unticked.
+
+**Options**
+
+1. **Add crates/construct/tests/loft_sharp_mismatch.rs** once the loft branches
+   contain P4-6 (written, held back). Recommended.
+
+**Cost.** One test file; no code change expected.
+
+**Source.** Task P4-14, part 2. Remove when that test lands.

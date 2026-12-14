@@ -1,4 +1,5 @@
 use crate::LoopIndex;
+use fit::FitError;
 use geometry::GeometryError;
 use nurbs::{CreaseError, NurbsError};
 use std::fmt;
@@ -95,6 +96,24 @@ pub enum ConstructError {
         expected: usize,
         found: usize,
     },
+    /// A loft was given `count` sections; it needs at least two.
+    TooFewSections { count: usize },
+    /// No section of a loft is made of curves, or the first one that is has no
+    /// segments.
+    NoSegments,
+    /// Section `section` of a loft is marked sharp, but it is the first or the
+    /// last, and there is nothing to split on either side of it.
+    SharpEndSection { section: usize },
+    /// Section `section` of a loft is a point, but it is neither the first nor
+    /// the last; it is the lowest such index.
+    InnerPointSection { section: usize },
+    /// Section `section` has `found` segments; the first section has
+    /// `expected`.
+    SegmentCountMismatch {
+        section: usize,
+        expected: usize,
+        found: usize,
+    },
     /// Section `open` is open and section `closed` is closed; each is the lowest
     /// such index.
     MixedSectionClosure { open: usize, closed: usize },
@@ -121,6 +140,29 @@ pub enum ConstructError {
         second: f64,
         difference: f64,
     },
+    /// The degree across a loft's `sections` sections was `degree`: it must
+    /// be at least 1, at most `sections - 1`, and at most the largest degree a
+    /// spline may have.
+    InvalidDegree { degree: usize, sections: usize },
+    /// Sections `first` and `first + 1` of a loft are `distance` apart, under
+    /// the linear tolerance; `first` is the lowest such index.
+    SectionsTooClose { first: usize, distance: f64 },
+    /// A loft's surface for `segment` would have weight `weight` at control
+    /// point `index` (`i * n_v + j`), which is not positive and finite.
+    NonPositiveWeight {
+        segment: usize,
+        index: usize,
+        weight: f64,
+    },
+    /// In section `section`, the end of segment `joint` and the start of
+    /// segment `joint + 1` are `gap` apart, not under the linear tolerance.
+    SectionNotJoined {
+        section: usize,
+        joint: usize,
+        gap: f64,
+    },
+    /// Parameters, knots or an interpolation could not be computed.
+    Fit(FitError),
 }
 
 impl From<GeometryError> for ConstructError {
@@ -132,6 +174,12 @@ impl From<GeometryError> for ConstructError {
 impl From<NurbsError> for ConstructError {
     fn from(error: NurbsError) -> Self {
         Self::Nurbs(error)
+    }
+}
+
+impl From<FitError> for ConstructError {
+    fn from(error: FitError) -> Self {
+        Self::Fit(error)
     }
 }
 
@@ -220,6 +268,26 @@ impl fmt::Display for ConstructError {
                 f,
                 "section {section} has {found} segments and section 0 has {expected}"
             ),
+            Self::TooFewSections { count } => {
+                write!(f, "{count} sections are too few; a loft needs at least 2")
+            }
+            Self::NoSegments => write!(f, "no section has any segments"),
+            Self::InnerPointSection { section } => write!(
+                f,
+                "section {section} is a point, but only the first and the last section may be"
+            ),
+            Self::SharpEndSection { section } => write!(
+                f,
+                "section {section} is marked sharp, but it is at an end of the loft"
+            ),
+            Self::SegmentCountMismatch {
+                section,
+                expected,
+                found,
+            } => write!(
+                f,
+                "section {section} has {found} segments; the first has {expected}"
+            ),
             Self::MixedSectionClosure { open, closed } => {
                 write!(f, "section {open} is open and section {closed} is closed")
             }
@@ -246,6 +314,34 @@ impl fmt::Display for ConstructError {
                 "section {section} has two nearest points, at parameters {first} and {second}, \
                  whose distances differ by {difference}"
             ),
+            Self::InvalidDegree { degree, sections } => write!(
+                f,
+                "degree {degree} is not allowed across {sections} sections"
+            ),
+            Self::SectionsTooClose { first, distance } => write!(
+                f,
+                "sections {first} and {} are only {distance} apart",
+                first + 1
+            ),
+            Self::SectionNotJoined {
+                section,
+                joint,
+                gap,
+            } => write!(
+                f,
+                "in section {section}, segments {joint} and {} are {gap} apart at their joint",
+                joint + 1
+            ),
+            Self::NonPositiveWeight {
+                segment,
+                index,
+                weight,
+            } => write!(
+                f,
+                "the surface for segment {segment} has weight {weight} at control point {index}, \
+                 which is not positive and finite"
+            ),
+            Self::Fit(error) => error.fmt(f),
         }
     }
 }

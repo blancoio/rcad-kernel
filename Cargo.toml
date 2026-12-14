@@ -21,6 +21,7 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+fit = { path = "crates/fit", version = "0.1.0" }
 geometry = { path = "crates/geometry", version = "0.1.0" }
 numeric = { path = "crates/numeric", version = "0.1.0" }
 records = { path = "crates/records", version = "0.1.0" }
