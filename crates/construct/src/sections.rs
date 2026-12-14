@@ -31,6 +31,9 @@
 
 mod area;
 mod smooth;
+mod split;
+
+pub use split::{MatchPoint, MatchPoints, split_sections_at};
 
 use crate::ConstructError;
 use geometry::GeometryError;
