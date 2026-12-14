@@ -502,3 +502,15 @@ setter and JSON-only assertion is as it was.
 
 No assertion was removed. Those that expected a load of a value above 1e-4 to
 succeed are the ones now expecting `ToleranceTooLoose`.
+
+## STEP import carries tolerance (T3, part 2) — 2026-12-13
+
+`ImportOptions` has a new field, `use_file_uncertainty`, so three tests that
+built it with a struct literal now end the literal with
+`..ImportOptions::default()`. No expectation changed.
+
+- **`crates/step/tests/import.rs`**: the options of the test that imports the
+  box at a chosen tolerance.
+- **`crates/step/tests/import_gaps.rs`**: `loose`, the options at 1e-3.
+- **`crates/step/tests/import_seam.rs`**: the options in the closure that
+  imports at a chosen tolerance.

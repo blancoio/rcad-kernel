@@ -1747,7 +1747,15 @@ crate's `//!` docs shows a complete call.
 must have exactly one shell, and every edge and face must be a line, circle,
 plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
-file. A shell whose faces all lie on one plane or one cylinder, such as the
+file. The uncertainty is a minimum: the file states the larger of
+`length_uncertainty_mm` and the largest tolerance stored on any vertex or edge
+(through `context_uncertainty`), so a caller who gives 1e-5 gets a body with an
+edge at 1e-4 written as 1e-4, and a body with nothing stored is written as it
+always was. A caller's value that is not positive and finite is still
+`InvalidUncertainty`. The file has one uncertainty, not one per entity, so the
+detail is lost: a file read back is as loose as the import measures each
+entity, and a stored value that was only a claim, with no gap behind it, does
+not come back. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
 kernel entity is named `rcad:<n>` after its stable ID.
@@ -1795,10 +1803,34 @@ The body is built and checked at `options.tolerance`, by default
 `IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
 A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
-tolerance, to pass to `validate()` later. P-curves and surface domains are
-worked out, since the file has none. Stable IDs are read back from the
+tolerance, to pass to `validate()` later: the tolerance the body was imported
+at and must be worked on at. The growth limit is ten times it, so a body
+imported at the default has room for a stored value up to 1e-3 mm. P-curves and
+surface domains are worked out, since the file has none. Stable IDs are read back from the
 `rcad:<n>` names when every entity has one and `ids` has given none of them
 out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+
+Each vertex and edge stores what the import measured on it, not the tolerance
+of the whole body. A vertex stores the smallest `f64` at which it coincides,
+exactly, with the point where each of its edges' curves is trimmed for it, and
+an edge stores the next `f64` above the farthest its curve is from the surface
+of a face it bounds, plus the arc its p-curve was moved round a cylinder to
+meet its neighbours. A value of 1e-5 mm, the kernel's tolerance, or less is not
+stored: the vertex or edge has `None`, so a body we wrote comes back as tight
+as it left. A vertex's gaps are on the vertex alone, not on its edges. Read
+them with `Vertex::tolerance` and `Edge::tolerance`.
+
+A file states one length uncertainty, and the import does not read it unless
+asked: with `ImportOptions::use_file_uncertainty` on, the largest length
+uncertainty the file gives is read after its units and before any gap. If it is
+at least `options.tolerance` (`u >= option`), the body is imported at the next
+`f64` above it, so that an entity exactly that far off is accepted, and
+`ImportedBody::tolerance_origin` is `ToleranceOrigin::File`; otherwise the
+option is used and the origin is `ToleranceOrigin::Options`. A value that is
+not a positive, finite length is `ImportError::Malformed`, naming the
+instance. The flag is off by default, since a file can state any number. A
+struct literal of `ImportOptions` or `ImportedBody` needs the new fields, or
+`..ImportOptions::default()`.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
 this example is marked as text here and runs as a doctest of the `step`
@@ -1816,6 +1848,8 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+// A file we wrote comes back with nothing stored on its vertices.
+assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
 ```
 
 ## Examples

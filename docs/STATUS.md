@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 11 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -75,7 +75,11 @@ stands is in [usage.md](usage.md).
   effective tolerances, the session's widened to the stored value, so the
   transitivity check names the loosest bad vertex first; an edge's value does
   not change vertex coincidence, and nothing compares a vertex with an edge's
-  curve yet (S3a). The arc box code of `Circle` is now shared with `Ellipse`,
+  curve yet (S3a). T3 makes STEP carry the tolerance: import stores on each
+  vertex and edge what it measured, and `ImportOptions::use_file_uncertainty`
+  (off by default) takes the file's own length uncertainty, as the next `f64`
+  above it, when it is at least the option; export states the larger of the
+  caller's uncertainty and the largest stored tolerance. The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its
   parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve, and
@@ -108,7 +112,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2207 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2268 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -132,7 +136,10 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   out. `LoadError` (non-exhaustive) gains `InvalidTolerance(StableId)`.
   No operator changes a value it keeps. Only the growth limit reads the values
   so far (next entry).
-  `step`: the import sets `None` on every vertex and edge.
+  `step`: the import stores what it measured: a vertex the smallest value at
+  which it coincides with each of its edges' trim points, an edge the next
+  `f64` above its curve's gap to its faces' surfaces plus the arc its p-curve
+  was moved round a cylinder, each only when over 1e-5 mm, and `None` otherwise.
 - `numeric`: `Tolerance::GROWTH_LIMIT` (10.0) and
   `Tolerance::max_entity_linear()` are new: the largest linear tolerance a
   vertex or an edge may store, `GROWTH_LIMIT * linear` rounded to nearest in

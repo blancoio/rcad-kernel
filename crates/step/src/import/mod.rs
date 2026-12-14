@@ -102,11 +102,34 @@ pub struct ImportedBody {
 /// [`ImportedBody::ids`] says which. Either way `ids` never gives out an ID
 /// of the body again.
 ///
-/// Gaps are checked at `options.tolerance`: each vertex against the point
-/// where its edge's curve is trimmed for it, exactly, and each edge's curve
-/// against the surface of each face it bounds. A gap strictly under the
-/// tolerance is accepted and kept as it is; one at or over it is an error.
-/// Lengths must be in millimetres.
+/// Gaps are checked at the import tolerance, `options.tolerance` unless the
+/// file's uncertainty is used (below): each vertex against the point where its
+/// edge's curve is trimmed for it, exactly, and each edge's curve against the
+/// surface of each face it bounds. A gap strictly under the tolerance is
+/// accepted and kept as it is; one at or over it is an error. Lengths must be
+/// in millimetres.
+///
+/// What is accepted is stored where it was measured. A vertex stores the
+/// smallest `f64` at which it coincides, as [`Body::validate`] decides it,
+/// with the point where each curve it bounds is trimmed for it, which is the
+/// next `f64` above its largest gap. An edge stores the next `f64` above the
+/// largest, over its halfedges, of the curve's distance from the face's
+/// surface plus the arc its p-curve was moved round a cylinder to meet its
+/// neighbours (net of whole turns), so that a check of the surface at the
+/// p-curve against the curve passes at the edge's own value. Each stores
+/// `None` when that is the kernel's linear tolerance, `1e-5` mm, or less (for
+/// an edge, strictly under it), so a body we wrote comes back as tight as it
+/// left. A vertex's gaps are on the vertex only, not on its edges.
+///
+/// With [`ImportOptions::use_file_uncertainty`] on, the largest length
+/// uncertainty the file states is read, after its units and before any gap.
+/// When `u`, that value, is at least `options.tolerance`'s, the import
+/// tolerance is the next `f64` above `u`, with the option's angular value, and
+/// [`ImportedBody::tolerance_origin`] is [`ToleranceOrigin::File`]; so a gap
+/// of exactly `u` is accepted. A smaller one is ignored. A value that is not
+/// a positive, finite length is [`ImportError::Malformed`], naming the
+/// `UNCERTAINTY_MEASURE_WITH_UNIT`. With the flag off the file's uncertainty
+/// is not read at all.
 ///
 /// Fails on the first entity the kernel cannot represent, or that does not
 /// fit the others, naming its keyword and instance number; on the first

@@ -642,6 +642,8 @@ Task 35.
   Revisit: if files with many faces on one surface grow large.
 - Negative zero is written as `0.0` in points and directions. It is a rounding artefact of frames, and made golden files differ for no reason.
 
+Edit (2026-12-13): export now takes the larger of the caller's value and the largest tolerance stored on the body, through `context_uncertainty`, which is what this entry's Revisit asked for. See T3, part 2.
+
 ## PR #82 — 2026-12-12
 
 Task 36, the Part 21 reader. Written from the Part 21 grammar and this crate's writer; no other parser was read.
@@ -765,6 +767,8 @@ Task 37, importing analytic bodies. Written from ISO 10303-42's entity definitio
 - usage.md's Reading STEP example cannot run as a `topology` doctest, so it is a `text` block there and runs from the `step` crate docs; `tests/usage.rs` keeps the copies equal. Rejected: an `ignore` block, which shows as a skipped test.
 
 Edit (2026-12-12): The full-turn Revisit was met (stress test of aa7f2c2), and `$` placement axes are now read; see PR #92.
+
+Edit (2026-12-13): "once for the whole body" is partly superseded by T3. `ImportedBody::tolerance` is still the tolerance the body was imported at and must be worked on at, but each vertex and edge now stores what the import measured on it (T3, part 1). The file's uncertainty is read, as this entry's Revisit allowed, only on request and only when it is at least the option's value (T3, part 2). Rejected there: the larger of the option and the file's value always, which this entry rejected for making the boundary depend on each file.
 
 ## PR #90 — 2026-12-12
 
@@ -1401,3 +1405,24 @@ Task G5, part 3, records and STEP.
 - A record holds constructor inputs, not the tolerance, as for every shape. Rejected: storing the tolerance in `SurfaceRecord::Cone` alone.
 - STEP export refuses a cone with the existing `ExportError::Unsupported`. Rejected: a `Cone` variant of the error, which G6 and G7 would copy.
   Revisit: when G9 writes cones to STEP; remove the refusal in crates/step/src/shapes.rs and its test. Cheap to reverse.
+
+## PR #TBD — 2026-12-13
+
+T3, part 1: import stores what it measured.
+- Each vertex and edge stores its own measured value. Rejected: the import tolerance on every entity, which makes every imported edge look as loose as the worst one could be, and a body we wrote would come back at 1e-4 and not at 1e-5.
+- A vertex stores the smallest `f64` at which the exact `coincident` predicate puts it within reach of every curve end it bounds, found by bisection on the bits between the kernel's value and the import tolerance, and `None` when that is `<= 1e-5`. Rejected: `next_up` of the rounded `f64` distance, which can land at or under the true gap and fail a strict check.
+- A vertex's gaps are on the vertex only. Rejected: also on its edges, which loosens edges whose curves are exact. T2 and S3a compare at the larger of the two values, so one is enough.
+- An edge stores `next_up` of the largest, over its halfedges, of the curve-to-surface bound plus the arc its p-curve was moved round a cylinder (radius times the remainder of the total move in `u` after whole turns), and `None` when that is strictly under `1e-5`. Rejected: the curve-to-surface gap alone, which S3a's check of the surface at the p-curve against the curve would refuse on a cylinder face whose p-curves were moved to meet.
+  Revisit: if S3a's check proves the sum too loose; replace it with a measured chord in `crates/step/src/import/gaps.rs`. Cheap to reverse.
+- The move is measured as the change in each p-curve's starting `u` between the closed form and the end of `cylinder_domain`, not by tracking each shift. Rejected: adding up the shifts, which would need every `slide` to report.
+
+## PR #TBD — 2026-12-13
+
+T3, part 2: the file's uncertainty, and export.
+- The file's length uncertainty `u` is used only when asked (`ImportOptions::use_file_uncertainty`, off by default), and as `next_up(u)` when that is strictly above the option's value, that is when `u >= option`. Rejected: requiring `u > option`, which ignores a file at exactly 1e-4, the very case the option exists for: an entity exactly at the option's value has no margin otherwise. This is a reading of the plan's "larger than the option's". Rejected: using it always, as PR #89 rejected.
+  Revisit: one comparison in `import_body` (`crates/step/src/import/mod.rs`); cheap to reverse.
+- Export writes the larger of the caller's value and the body's largest stored tolerance, through `context_uncertainty`. Rejected: refusing a caller value below the body's largest, which makes every caller compute it first. A bad caller value is still `InvalidUncertainty`, at the same point of the error order.
+  Revisit: one line in `export_body` (`crates/step/src/export.rs`); cheap to reverse, but an `ExportError` variant would be new public API.
+- If a file states several length uncertainties, the largest counts, and one that is not a positive finite length (or whose next `f64` is infinite) is `ImportError::Malformed`, naming that `UNCERTAINTY_MEASURE_WITH_UNIT`, first in the list's order, even beside a valid larger one. Rejected: ignoring a bad value, which is skipping it silently. An uncertainty on another unit than the context's length unit is left alone, since it is not a length.
+- The flag and the origin are `ImportOptions::use_file_uncertainty` and `ImportedBody::tolerance_origin: ToleranceOrigin { Options, File }`, as the owner named them. Neither type is `#[non_exhaustive]` yet, so a struct literal needs `..ImportOptions::default()`.
+  Revisit: before publication; marking them non-exhaustive needs setters or a builder, and changes every literal in the repository.

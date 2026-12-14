@@ -1104,7 +1104,7 @@ Rules for every shape in this track:
 
 Phase 4 doesn't wait for these. Phase 5 does.
 
-- [ ] **T3. STEP import and export carry tolerance.** _Decisions._
+- [x] **T3. STEP import and export carry tolerance.** _Decisions._
   - **The problem.** The default import tolerance is `1e-4` mm and the
     kernel's is `1e-5` mm, so an imported entity sits *exactly* at 10x
     (`10.0 * 1e-5 == 1e-4` in `f64`). It is valid, but nothing may loosen it.

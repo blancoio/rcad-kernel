@@ -1138,39 +1138,31 @@ allowed licence can run there.
   become `BREP_WITH_VOIDS`.
 - **Shared surfaces.** One surface entity is written per face. Sharing them
   would make files with many faces on one surface smaller.
-- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
-  Once entities carry tolerances, it would be the largest of them, using
+- **Per-entity tolerance.** Done by T3: export writes the larger of the
+  caller's value and the largest tolerance stored on the body, using
   `context_uncertainty`.
 
 **Source.** PR #81.
 
-### Import tolerance held once per body
+### A refitted p-curve aims at a tenth of the tolerance
 
-**Limit.** design.md says imported entities keep the import tolerance as
-their own (Tier 2). Vertices and edges can store a tolerance since T1, but
-import does not set it yet, so `import_body` returns one tolerance for the
-whole body in `ImportedBody::tolerance`, and the caller must pass it to
-`validate()` and to later operations. A body
-merged with a kernel-built one has no record of which entities are looser.
+**Limit.** Import works out each p-curve in closed form, on lines and circles
+only, and stores on each edge the arc its p-curve was moved round a cylinder
+(T3). When spline import lands, a p-curve is fitted, and its error adds to the
+edge's stored value.
 
-**When it matters.** When imported and kernel-built geometry meet, as in a
-Boolean between them (phase 5).
+**When it matters.** Spline import (phase 5, the STEP track). A fit that uses
+the whole import tolerance leaves an edge with no margin: the surface at its
+p-curve is then at the tolerance from the curve, and a strict check fails.
 
 **Options**
 
-1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
-   and by any operation that loosens geometry; `validate()` then uses each
-   entity's own. Recommended, when phase 5 needs it.
-2. **A tolerance on the body.** Cheap, but a merged body would still need
-   per-entity values.
+1. **Fit to a tenth of the import tolerance** and add the measured error to the
+   edge's stored value, as the arc is added today. Recommended.
+2. **Fit to the whole tolerance**, which leaves no margin and is refused by a
+   strict check at the edge of it.
 
-**Cost.** Option 1 changes the entity types, the records and `validate()`.
-
-**Plan.** T1 in plan.md stores it, and is done. T2 checks it against the growth
-limit (done in its first part) and compares at it, and T3 sets it on import.
-T3 is not done yet.
-
-**Source.** PR #89 (task 37).
+**Source.** T3 (plan.md).
 
 ### What import accepts beyond the exporter's output
 
@@ -1183,7 +1175,9 @@ may also have:
 - p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
 - shared `ORIENTED_EDGE` instances, or two bodies in one file.
 
-The file's own uncertainty is not read; the caller's tolerance is used.
+The file's own uncertainty is read only when the caller asks
+(`ImportOptions::use_file_uncertainty`, T3); by default the caller's tolerance
+is used.
 
 **When it matters.** When the corpus of real files the plan mentions is
 built.
@@ -1292,8 +1286,10 @@ slivers left by an operation.
 1. **Document it** on `export_body` and `ImportOptions`: read a file this
    kernel wrote at the kernel's tolerance. Recommended, since it works today.
 2. **Let the caller ask import to use the file's own uncertainty** when it is
-   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
-   this only for a larger one.
+   smaller than the import tolerance. T3 does this only for one at or above it,
+   so a smaller one is ignored; using it would be a change to the comparison
+   in `import_body` (`crates/step/src/import/mod.rs`), and a smaller tolerance
+   would refuse files that import today.
 3. **Refuse such a body at export.** This would stop files that other systems
    may read.
 
