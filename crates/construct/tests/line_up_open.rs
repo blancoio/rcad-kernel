@@ -29,7 +29,7 @@ fn reversed_joints(joints: &[Xyz]) -> Vec<Xyz> {
 }
 
 /// A polyline of 3 joints from the origin along `end`, the middle joint at half of it.
-fn line(end: [f64; 3], z: f64) -> Section {
+fn line(end: [f64; 2], z: f64) -> Section {
     open_polyline(&[
         [0.0, 0.0, z],
         [end[0] / 2.0, end[1] / 2.0, z],

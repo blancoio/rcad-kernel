@@ -592,7 +592,7 @@ with boundaries, where `B` is the number of boundary cycles.
   - Breaking change to `topology`'s public API; flag it.
   _Depends on: 23a (to avoid a conflict, not for anything in it)._
 
-- [ ] **B2. Free halfedges in records and `validate_structure()`.**
+- [x] **B2. Free halfedges in records and `validate_structure()`.**
   - **Records:** `HalfEdgeRecord`'s loop and p-curve become optional and are
     left out when absent, so existing JSON is unchanged. One without the other
     is a load error.
@@ -611,7 +611,7 @@ with boundaries, where `B` is the number of boundary cycles.
     pass, two fail.
   _Depends on: B1._
 
-- [ ] **B3. Operators that remove and add a face at a boundary.** _Decision._
+- [x] **B3. Operators that remove and add a face at a boundary.** _Decision._
   - `remove_face`: the face goes, and its outer loop becomes a boundary cycle.
     `F−1, L−1, B+1`.
   - `cap_boundary`: the inverse. It takes the new face's geometry and one
@@ -774,7 +774,7 @@ The code has one `Tolerance` passed in by the caller, and
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
 
-- [ ] **P6-1. One change report for every operation.** _Decision._
+- [x] **P6-1. One change report for every operation.** _Decision._
   - The type design.md describes ("One change report"), in `kernel`. The drafts call
     it the account. Each entry for the result is one of:
     - **kept:** the operand's entity, with the same ID;
@@ -794,7 +794,7 @@ The code has one `Tolerance` passed in by the caller, and
     return one. Adding it later would reopen every operation.
   _Depends on: S0._
 
-- [ ] **S1. Invert a body.** _Decision._
+- [x] **S1. Invert a body.** _Decision._
   - Turn a solid inside out in one step: flip every face's sense and reverse
     every loop. Flipping the sense alone fails `validate()` with
     `WrongLoopWinding`.
@@ -984,7 +984,7 @@ Rules for every shape in this track:
   _Depends on: G3. Moves existing code: import tests and golden files must not
   change._
 
-- [ ] **G5. `Cone`.** _Decision._
+- [x] **G5. `Cone`.** _Decision._
   - Frame, radius at `v = 0`, and half-angle; `v` runs along the axis. One
     side of the apex only.
   - Half-angle strictly between 0 and 90°. One within the angular tolerance of
@@ -1014,7 +1014,7 @@ Rules for every shape in this track:
     each pole (`V=2, E=1, F=1`). It needs the marker (P4-18, P4-19).
   _Depends on: G5 (its decision)._
 
-- [ ] **G7. `Torus`.** _Decision._
+- [x] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
   - Where the domain reaches the inner part, the minor radius is below the major
@@ -1353,7 +1353,7 @@ holds.
   - Import repair will also use this.
   _Depends on: 26, 27, 28 for the surface part._
 
-- [ ] **P4-6. Position and tangent match across a boundary.**
+- [x] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
     boundary of two surfaces, or the seam of one. It sits beside task 29's
     curvature measure and samples the same way.
@@ -1384,7 +1384,7 @@ holds.
     own plane is an error.
   _Depends on: 23a, 27, P4-1._
 
-- [ ] **P4-8. Surfaces of revolution.** _Decision._
+- [x] **P4-8. Surfaces of revolution.** _Decision._
   - For a curve in a plane through the axis, up to a full turn. A line parallel
     to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
     an exact rational surface. Spline parameters round the axis are P4-1's.
@@ -1401,7 +1401,7 @@ holds.
     error; a curve that crosses the axis is an error.
   _Depends on: 27, P4-1, P4-7._
 
-- [ ] **P4-9. Planar profiles.** _Decision._
+- [x] **P4-9. Planar profiles.** _Decision._
   - A type for one outer loop and any number of holes, each a closed ring of
     curves in one plane. It finds the plane, splits at creases (P4-5), joins the
     ends, turns loops the right way round, and gives each curve's p-curve on the
@@ -1515,7 +1515,7 @@ holds.
   - The measured bounds go to the owner before design.md states one.
   _Depends on: 29, 31, P4-6, P4-13._
 
-- [ ] **P4-16. Frames along a path.** _Decision._
+- [x] **P4-16. Frames along a path.** _Decision._
   - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
     2008), fixed direction, and Frenet.
   - The samples are fixed by the path alone: per smooth piece, by a stated rule.

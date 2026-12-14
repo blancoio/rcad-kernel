@@ -193,8 +193,8 @@ fn two_rotated_copies_are_both_brought_back_and_agree_with_the_pair() {
         .iter()
         .map(|q| [q[0], q[1]])
         .collect();
-    for i in 1..3 {
-        let xyi: Vec<_> = joints_closed(&chain.sections[i])
+    for (i, section) in chain.sections.iter().enumerate().take(3).skip(1) {
+        let xyi: Vec<_> = joints_closed(section)
             .iter()
             .map(|q| [q[0], q[1]])
             .collect();

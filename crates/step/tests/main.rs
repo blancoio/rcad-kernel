@@ -1,0 +1,31 @@
+//! The integration tests of `step`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+// Helpers shared by several test modules, included once.
+#[path = "../../topology/examples/shared/bodies.rs"]
+pub mod bodies;
+#[path = "../examples/shared/corpus.rs"]
+pub mod corpus;
+
+mod context;
+mod export;
+mod export_unsupported;
+mod export_unsupported_torus;
+mod header;
+mod import;
+mod import_gaps;
+mod import_holes;
+mod import_placement;
+mod import_seam;
+mod instances;
+mod nurbs;
+mod reader;
+mod reader_malformed;
+mod reader_roundtrip;
+mod reals;
+mod strings;
+mod usage;
+mod values;

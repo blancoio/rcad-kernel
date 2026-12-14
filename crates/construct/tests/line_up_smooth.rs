@@ -409,8 +409,8 @@ fn each_circle_is_started_at_the_previous_circles_start() {
         circle_section(1.0, f64::to_radians(250.0), 2.0),
     ];
     let out = run(&sections).unwrap();
-    for i in 1..3 {
-        assert_starts_at(&out.sections[i], [1.0, 0.0, i as f64], 1e-12);
+    for (i, section) in out.sections.iter().enumerate().take(3).skip(1) {
+        assert_starts_at(section, [1.0, 0.0, i as f64], 1e-12);
     }
 }
 
