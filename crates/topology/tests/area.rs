@@ -244,3 +244,19 @@ fn a_removed_face_is_a_stale_handle() {
         Err(MeasureError::Topology(topology::TopologyError::StaleHandle))
     );
 }
+
+#[test]
+fn a_measure_that_is_not_finite_is_non_finite() {
+    let error = MeasureError::NonFinite;
+    assert_eq!(format!("{error:?}"), "NonFinite");
+    assert!(error.to_string().contains("finite"));
+}
+
+#[test]
+fn the_achieved_error_is_the_results_and_the_target_the_options() {
+    let made = block([1.0, 1.0, 1.0], &world(), tolerance()).unwrap();
+    let options = MeasureOptions::default().with_error(1e-3);
+    let measured = made.body.area(&options).unwrap();
+    assert_eq!(options.error(), 1e-3);
+    assert!(measured.error() <= options.error());
+}

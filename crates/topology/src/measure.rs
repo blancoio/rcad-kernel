@@ -43,8 +43,9 @@ impl Measure {
         self.value
     }
 
-    /// How far the exact value can be from [`value`](Self::value), in the same
-    /// unit. Never negative.
+    /// The achieved error: how far the exact value can be from
+    /// [`value`](Self::value), in the same unit. Never negative. The target
+    /// that was asked for is [`MeasureOptions::error`].
     pub fn error(&self) -> f64 {
         self.error
     }
@@ -91,10 +92,13 @@ impl MeasureOptions {
         self
     }
 
+    /// The target error that was set: what a result's
+    /// [`Measure::error`], the error actually achieved, must be `<=`.
     pub fn error(&self) -> f64 {
         self.error
     }
 
+    /// The most points per piece that was set.
     pub fn max_points(&self) -> usize {
         self.max_points
     }
@@ -122,7 +126,7 @@ pub enum MeasureError {
     /// A curve or surface failed to evaluate.
     Geometry(GeometryError),
     /// The measure overflowed or is not a number.
-    NotFinite,
+    NonFinite,
 }
 
 impl fmt::Display for MeasureError {
@@ -137,7 +141,7 @@ impl fmt::Display for MeasureError {
             }
             Self::Topology(e) => write!(f, "{e}"),
             Self::Geometry(e) => write!(f, "{e}"),
-            Self::NotFinite => write!(f, "the measure is not a finite number"),
+            Self::NonFinite => write!(f, "the measure is not a finite number"),
         }
     }
 }
@@ -234,7 +238,7 @@ impl Body {
                 let rounding = (2 * points + 32) as f64 * UNIT_ROUNDOFF * absolute;
                 let error = (value - coarse).abs() + rounding;
                 if !value.is_finite() || !error.is_finite() {
-                    return Err(MeasureError::NotFinite);
+                    return Err(MeasureError::NonFinite);
                 }
                 best = Measure::new(value, error);
                 if error <= options.error {
