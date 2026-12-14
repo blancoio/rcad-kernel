@@ -35,3 +35,35 @@ fn the_guides_reading_example_is_the_crates_doctest() {
         "docs/usage.md's Reading STEP example differs from the doctest in crates/step/src/lib.rs"
     );
 }
+
+/// The lines of every `text` block in the `## Reading STEP` section, in order.
+fn guide_examples() -> Vec<Vec<&'static str>> {
+    let start = USAGE.find("## Reading STEP").expect("the section");
+    let rest = &USAGE[start + "## Reading STEP".len()..];
+    let section = &rest[..rest.find("\n## ").unwrap_or(rest.len())];
+    section
+        .split("```text\n")
+        .skip(1)
+        .map(|block| {
+            block[..block.find("```").expect("the end of the example")]
+                .lines()
+                .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn every_reading_example_in_the_guide_is_a_crate_doctest() {
+    let examples = guide_examples();
+    // The box, then the open sheet with its boundary.
+    assert_eq!(examples.len(), 2);
+    let docs = crate_docs();
+    for example in &examples {
+        assert!(example.len() > 5);
+        assert!(
+            docs.windows(example.len()).any(|w| w == example.as_slice()),
+            "a Reading STEP example in docs/usage.md differs from the doctests in crates/step/src/lib.rs:\n{}",
+            example.join("\n")
+        );
+    }
+}

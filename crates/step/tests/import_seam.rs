@@ -107,16 +107,14 @@ fn point_at(pcurve: &Curve2Record, t: f64) -> Point2 {
 /// Where a halfedge's p-curve starts and ends, in the halfedge's direction.
 fn pcurve_ends(record: &BodyRecord, h: &HalfEdgeRecord) -> (Point2, Point2) {
     let edge = record.edges.iter().find(|e| e.id == h.edge).unwrap();
-    let domain = match h.pcurve {
+    let pcurve = h.pcurve.as_ref().unwrap();
+    let domain = match *pcurve {
         Curve2Record::Line2 { domain, .. }
         | Curve2Record::Circle2 { domain, .. }
         | Curve2Record::Ellipse2 { domain, .. } => domain,
         Curve2Record::NurbsCurve2 { .. } => panic!("no spline p-curve on a cylinder"),
     };
-    let (a, b) = (
-        point_at(&h.pcurve, domain.start),
-        point_at(&h.pcurve, domain.end),
-    );
+    let (a, b) = (point_at(pcurve, domain.start), point_at(pcurve, domain.end));
     if edge.halfedge == h.id {
         (a, b)
     } else {
@@ -144,7 +142,11 @@ fn assert_full_turn(body: &Body, gap: f64) {
         .halfedges
         .iter()
         .filter(|h| {
-            let bound = record.loops.iter().find(|l| l.id == h.parent_loop).unwrap();
+            let bound = record
+                .loops
+                .iter()
+                .find(|l| Some(l.id) == h.parent_loop)
+                .unwrap();
             bound.face == face.id
         })
         .collect();
@@ -380,7 +382,10 @@ fn moved_cylinders_import_and_round_trip() {
         // geometry is compared to within rounding, not bit for bit.
         for (x, y) in a.faces.iter().zip(&b.faces) {
             let frame = |s: &SurfaceRecord| match *s {
-                SurfaceRecord::Plane { frame, .. } | SurfaceRecord::Cylinder { frame, .. } => frame,
+                SurfaceRecord::Plane { frame, .. }
+                | SurfaceRecord::Cylinder { frame, .. }
+                | SurfaceRecord::Cone { frame, .. }
+                | SurfaceRecord::Torus { frame, .. } => frame,
                 SurfaceRecord::NurbsSurface { .. } => panic!("no spline surface on a cylinder"),
             };
             let (f, g) = (frame(&x.surface), frame(&y.surface));

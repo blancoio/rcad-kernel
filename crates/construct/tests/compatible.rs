@@ -4,7 +4,7 @@
 //! the exact rational rounded once to f64).  Knots that are near but not equal
 //! are the business of `knot_merge.rs`; here knots are equal or far apart.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{DomainMap, make_compatible};
