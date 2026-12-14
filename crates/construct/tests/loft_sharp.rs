@@ -137,10 +137,7 @@ fn opts() -> LoftOptions {
 }
 
 fn degree1() -> LoftOptions {
-    LoftOptions {
-        degree: Some(1),
-        parameterization: Parameterization::default(),
-    }
+    LoftOptions::default().with_degree(1)
 }
 
 fn angle(a: Vector3, b: Vector3) -> f64 {
@@ -367,10 +364,7 @@ fn the_number_of_pieces_is_the_number_of_flags_plus_one() {
 fn an_explicit_degree_applies_to_every_piece() {
     // Flag at 2 of 5: two pieces of three sections; degree 2 is the most.
     let curves = lines_on_path(5, 1.0);
-    let options = LoftOptions {
-        degree: Some(2),
-        parameterization: Parameterization::default(),
-    };
+    let options = LoftOptions::default().with_degree(2);
     let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance()).unwrap();
     assert_eq!(pieces.len(), 2);
     for piece in &pieces {
@@ -539,10 +533,10 @@ fn without_flags_the_options_pass_through_unchanged() {
         (Some(4), Parameterization::CENTRIPETAL),
         (None, Parameterization::UNIFORM),
     ] {
-        let options = LoftOptions {
-            degree,
-            parameterization,
-        };
+        let mut options = LoftOptions::default().with_parameterization(parameterization);
+        if let Some(degree) = degree {
+            options = options.with_degree(degree);
+        }
         assert_is_the_plain_loft(&sections, options, &format!("{degree:?}"));
     }
 }
@@ -627,10 +621,7 @@ fn a_pieces_parameters_come_from_its_own_distances_only() {
     // the first piece's chord-length parameters are [0, 3/8, 1], whatever
     // the second piece is: 3 / (3 + 5) = 0.375 is exact in binary.
     let curves = lines_on_path(5, 1.0);
-    let options = LoftOptions {
-        degree: None,
-        parameterization: Parameterization::CHORD_LENGTH,
-    };
+    let options = LoftOptions::default().with_parameterization(Parameterization::CHORD_LENGTH);
     let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance()).unwrap();
     assert_eq!(pieces[0].parameters, vec![0.0, 0.375, 1.0]);
     // Steps d3 = 3 and d4 = 5: the second piece is [0, 3/8, 1] too.

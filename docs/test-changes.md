@@ -541,3 +541,7 @@ use `LoftOptions::default()` with `with_degree` and `with_parameterization`: in
 `loft_boundaries.rs` (`with_degree`, `uniform`) and `loft_properties.rs`
 (`scaling_leaves_the_parameters_alone_for_every_parameterization`). They build
 the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_sharp.rs` (`degree1` and three inline options) and
+`loft_sharp_boundaries.rs` (`with_degree`, `uniform2`) get the same rewrite.
+They build the same options as before; no assertion or expected value changed.
