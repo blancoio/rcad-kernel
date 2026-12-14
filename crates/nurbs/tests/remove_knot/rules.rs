@@ -1,6 +1,6 @@
 //! What is refused, what is left alone and what is kept.
 
-use crate::fixtures::{NONE, Random, curve, curve2, interior, random_curve};
+use super::fixtures::{NONE, Random, curve, curve2, interior, random_curve};
 use nurbs::{NurbsCurve, NurbsError};
 
 const INF: f64 = f64::INFINITY;
