@@ -53,3 +53,6 @@ mod revolve_line_boundaries;
 mod revolve_spline;
 mod ruled;
 mod spline;
+mod split_sections;
+mod split_sections_boundaries;
+mod split_sections_errors;
