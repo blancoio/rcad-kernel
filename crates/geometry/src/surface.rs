@@ -47,8 +47,8 @@ pub trait Surface {
     /// is a property of the face using the surface, not of the surface.
     ///
     /// Fails with [`GeometryError::UndefinedNormal`] on a degenerate
-    /// boundary, such as a cone apex or sphere pole, and wherever
-    /// [`evaluate`](Self::evaluate) does.
+    /// boundary, such as a cone apex or sphere pole, or as near to one as the
+    /// implementor documents, and wherever [`evaluate`](Self::evaluate) does.
     fn normal(&self, u: f64, v: f64) -> Result<Vector3, GeometryError>;
 
     /// The partial derivatives at `(u, v)` as the limit from one side in each

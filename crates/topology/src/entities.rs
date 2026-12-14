@@ -31,12 +31,12 @@ pub(crate) enum HalfEdgeSide {
         pcurve: Arc<dyn Curve2 + Send + Sync>,
     },
     /// Nothing: the halfedge is on an open boundary.
-    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make one so far"))]
     Free,
 }
 
 /// One side of an edge. It runs along the boundary of one loop, or, if it is
-/// free, along an open boundary. Nothing can make a free halfedge yet.
+/// free, along an open boundary: it has no loop and no p-curve, and its twin
+/// is on a face.
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
@@ -166,7 +166,8 @@ pub struct Face {
     pub(crate) inner: Vec<Handle<Loop>>,
     /// Shared, because splitting a face leaves two on the same surface.
     pub(crate) surface: Arc<dyn Surface + Send + Sync>,
-    /// Whether the surface's normal, `S_u × S_v`, points out of the solid.
+    /// Whether the surface's normal, `S_u × S_v`, points out of the solid, or
+    /// for a sheet toward its front.
     pub(crate) same_sense: bool,
 }
 
@@ -189,7 +190,8 @@ impl Face {
     }
 
     /// Whether the surface's normal, `S_u × S_v`, points out of the solid
-    /// (`true`) or into it (`false`). The same as STEP's `same_sense` on
+    /// (`true`) or into it (`false`); for a sheet, toward its front (`true`)
+    /// or away from it. The same as STEP's `same_sense` on
     /// `ADVANCED_FACE`. It decides which way the face's loops must wind in
     /// (u, v): see [`Body::validate`](crate::Body::validate).
     pub fn same_sense(&self) -> bool {
@@ -197,7 +199,7 @@ impl Face {
     }
 }
 
-/// A closed set of faces forming one connected boundary.
+/// A connected set of faces; open if it has a free halfedge.
 pub struct Shell {
     pub(crate) faces: Vec<Handle<Face>>,
 }
@@ -209,7 +211,7 @@ impl Shell {
     }
 }
 
-// Inline because the public API cannot make a free halfedge.
+// Inline because the tests free a halfedge by hand.
 #[cfg(test)]
 mod tests {
     use super::*;

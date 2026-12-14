@@ -5,7 +5,7 @@
 //! At most `degree` derivatives are accepted at an end, and the two ends may
 //! fix exactly as many control points as there are (`<=` both times).
 
-mod support;
+use crate::support;
 
 use fit::{
     EndCondition, FitError, least_squares_control_points, least_squares_curve,
