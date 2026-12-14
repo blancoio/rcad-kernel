@@ -11,6 +11,10 @@
 //! [`make_compatible`] gives several curves one domain, one degree and one knot
 //! vector, and [`ruled`] joins two of them with straight lines: the result is
 //! always a [`NurbsSurface`](nurbs::NurbsSurface), whatever the curves are.
+//!
+//! [`line_up_sections`] comes before them: it checks that sections pair up, turns each to
+//! the way of the one before it, and for closed sections moves the start to where the twist
+//! is least. It says what it did, and can be told to leave the sections as given.
 
 //! # Example
 //!
@@ -78,9 +82,11 @@ mod error;
 mod extrude;
 mod extrusion;
 mod ruled;
+mod sections;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE, make_compatible};
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use ruled::{RuledSurface, ruled};
+pub use sections::{LineUpOptions, LinedUp, SectionChange, StartMove, line_up_sections};
