@@ -1,7 +1,8 @@
 use crate::{Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, Shell, TopologyError, Vertex};
 
 /// Whether a body is meant to enclose a volume. It is stated when the body is
-/// built, and never worked out from the body's free halfedges.
+/// built, and the body's free halfedges are the fact it is checked against: see
+/// [`Body::validate`]. Neither is worked out from the other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
@@ -57,9 +58,9 @@ impl Body {
         self.kind
     }
 
-    /// Sets the kind. It checks nothing and cannot fail, so a solid can be
-    /// built face by face with its kind set first. No operator changes the
-    /// kind.
+    /// Sets the kind, which only [`validate`](Self::validate) reads. It checks
+    /// nothing and cannot fail, so a solid can be built face by face with its
+    /// kind set first. No operator changes the kind.
     pub fn set_kind(&mut self, kind: BodyKind) {
         self.kind = kind;
     }

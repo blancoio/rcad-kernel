@@ -1,7 +1,9 @@
 //! Checks that a [`Body`] is well formed. The Euler operators already keep its
 //! structure so; this is a second line of defence.
 
-use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
+use crate::{
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex,
+};
 use geometry::Winding;
 use numeric::{Sign, Tolerance, orient2d};
 use records::Curve2Record;
@@ -78,6 +80,8 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
+    /// The body is a [`BodyKind::Solid`] and this edge has a free side.
+    FreeEdgeOnSolid,
 }
 
 impl fmt::Display for ValidationError {
@@ -99,6 +103,7 @@ impl fmt::Display for ValidationError {
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
+            Fault::FreeEdgeOnSolid => "has a side with no face, but the body is a solid",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -111,12 +116,17 @@ impl std::error::Error for ValidationError {}
 
 impl Body {
     /// Checks everything [`validate_structure`](Self::validate_structure) does,
-    /// and that each loop of each face winds the right way in the face's
-    /// (u, v) space for the face's [sense](Face::same_sense): an outer loop
-    /// anticlockwise about the outward normal, and a hole clockwise. The
-    /// outward normal is `S_u × S_v` when the sense is `true`, which is
+    /// that a [`BodyKind::Solid`] has no free halfedge, and that each loop of
+    /// each face winds the right way in the face's (u, v) space for the face's
+    /// [sense](Face::same_sense): an outer loop anticlockwise about the outward
+    /// normal, and a hole clockwise. The outward normal (for a sheet, the one
+    /// toward its front) is `S_u × S_v` when the sense is `true`, which is
     /// anticlockwise in (u, v); when the sense is `false` every loop must wind
     /// the other way. Reports the first fault found.
+    ///
+    /// A solid must have no free halfedge: the edge of the first one, in
+    /// storage order, is reported with [`Fault::FreeEdgeOnSolid`], before any
+    /// winding. A sheet may have free halfedges.
     ///
     /// For finished bodies: one part-built with the Euler operators has faces
     /// with spurs, or edges whose p-curves are for another face, and no
@@ -138,6 +148,7 @@ impl Body {
     /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
+        self.check_kind()?;
         self.check_winding()
     }
 
@@ -150,6 +161,9 @@ impl Body {
     /// starts at a vertex. Each cycle of free halfedges counts as one more
     /// face in the Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G)
     /// = 0`, in the shell of the face beside it.
+    ///
+    /// Does not read the body's [kind](Body::kind), so a solid can be built, or
+    /// opened, face by face.
     ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds:
     /// the Euler operators keep a body sound in this sense at every step, but
@@ -527,6 +541,25 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// That a solid has no free halfedge. Runs after the structure is checked,
+    /// so every link is live.
+    fn check_kind(&self) -> Result<(), ValidationError> {
+        if self.kind != BodyKind::Solid {
+            return Ok(());
+        }
+        match self
+            .halfedges
+            .iter()
+            .find(|(_, halfedge)| halfedge.parent_loop().is_none())
+        {
+            Some((_, free)) => Err(ValidationError {
+                fault: Fault::FreeEdgeOnSolid,
+                entity: Entity::Edge(free.edge),
+            }),
+            None => Ok(()),
+        }
     }
 
     /// That each loop winds the way its face's sense says.

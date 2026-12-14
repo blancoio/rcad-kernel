@@ -1721,3 +1721,13 @@ Revisit: when import repair lands; a check in `from_record` in crates/topology/s
 `BodyRecord::kind` is a plain `BodyKind` field with `serde(default, skip_serializing_if)`, placed right after `last_id`, so a solid's JSON is unchanged byte for byte. Rejected: `Option<BodyKind>`, which gives a solid two spellings; a format version, which is not needed because the JSON makes no format promise. The cost is that `BodyRecord` struct literals break once (two in the repo).
 `BodyKind` has two variants and is non-exhaustive. Rejected: `Wire` and `Compound` now, because design.md has neither. Adding one later is not breaking.
 B4 is split into two PRs, kind and record first and the `validate()` check second, because its tests came to about 1900 lines, too many for one review. Prior art: none consulted.
+
+## PR #225 — 2026-12-13
+
+B4 part 2, `validate()` against a solid's free halfedges. A sheet with no free halfedge is allowed (plan).
+The fault is one `FreeEdgeOnSolid` on the edge of the first free halfedge in storage order. Rejected: naming the halfedge, because the plan says the edge; one fault per free edge, or a count, because a `ValidationError` is one fault at one entity, as for every other check; the lowest stable ID, which stays the same across a save and load but differs from every other check, all of which report in storage order.
+Revisit: if a caller needs the same edge named before and after reloading a body whose slots were reused; replace the `find` in `check_kind` (crates/topology/src/validate.rs) with a `min_by_key` on stable ID. Cheap to reverse.
+The kind is checked after `validate_structure` and before winding. Rejected: winding first, which would make the answer for an open solid depend on its p-curves; a check inside `validate_structure`, which the plan keeps free of the kind.
+There is no separate check that a sheet's faces agree on the front. It follows from twins running opposite ways (`InconsistentWinding`) and from each loop winding about the side its sense gives (`WrongLoopWinding`). Loops whose winding that check skips are left unjudged, as for a solid. Rejected: comparing normals across edges, which is geometry and fails at creases. The limit is listed in docs/enhancements.md.
+B3's `remove_face.rs` asserts that open bodies validate change here: as a solid they fail with `FreeEdgeOnSolid`, as a sheet they pass. Rejected: amending B3 before it merges. That is still an owner question, and it is cheap either way.
+Prior art: none consulted.

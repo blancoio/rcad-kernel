@@ -1681,10 +1681,11 @@ or every face of a shell. A shell that falls apart becomes one shell for each
 part: the part with the shell's first remaining face keeps the shell, and the
 others get new shells, one ID each.
 
-The open body passes `validate_structure()` and, if its geometry is right,
-`validate()`. Nothing checks geometry in the operators: the new face's surface
-and p-curves are the caller's. The new face's sense is `true`, as MVFS gives;
-`set_face_sense` changes it.
+The open body passes `validate_structure()`. Once it is a sheet (`set_kind`, see
+[Body kind](#body-kind)) it passes `validate()` too if its geometry is right; as
+a solid, `validate()` reports a free edge. Nothing checks geometry in the
+operators: the new face's surface and p-curves are the caller's. The new face's
+sense is `true`, as MVFS gives; `set_face_sense` changes it.
 
 A face is refused, with the body as it was, if it has a hole
 (`FaceHasOtherLoops`), is a lone vertex (`LoopHasNoEdges`), is the only face of
@@ -1885,6 +1886,95 @@ for face in faces {
     body.set_face_sense(face, !sense)?;
 }
 assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Body kind
+
+A body is a solid or a sheet. `BodyKind::Solid` encloses a volume;
+`BodyKind::Sheet` is a surface with no inside, with or without a boundary.
+`Body::new` makes a solid, `body.kind()` reads the kind, and
+`body.set_kind(kind)` changes it. `set_kind` checks nothing and cannot fail, so
+a solid can be built face by face with its kind set first. No operator reads or
+changes the kind. The kind is stated and the free halfedges are computed;
+neither is worked out from the other.
+
+`validate()` fails with `Fault::FreeEdgeOnSolid` on a solid with a free
+halfedge. It names the edge of the first free halfedge in storage order, and
+reports it before any winding fault. A sheet may have free halfedges or none.
+`validate_structure()` never reads the kind. For a sheet, `Face::same_sense()`
+says whether the surface normal points toward the front.
+
+A record keeps the kind, and `from_record` loads it without checking it against
+the free halfedges, so an open solid loads. In JSON a solid has no `"kind"` key,
+and a record without one is a solid; a sheet has `"kind":"Sheet"`. Any other
+value is a `serde` error.
+
+```rust
+use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use std::sync::Arc;
+use topology::{Body, BodyKind, Corner, EdgeGeometry, Entity, Fault, IdSource};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+    let length = (b - a).length();
+    let pcurve = Arc::new(Line2::new(
+        Point2::new(a.x, a.y),
+        Vector2::new((b.x - a.x) / length, (b.y - a.y) / length),
+        geometry::ParameterRange::new(0.0, length)?,
+    )?);
+    Ok(EdgeGeometry {
+        curve: Arc::new(Line::between(a, b, t)?),
+        along: pcurve.clone(),
+        against: pcurve,
+    })
+};
+
+// The square sheet of "Building a body": two faces, four edges.
+let corners = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(0.0, 1.0, 0.0),
+];
+let mut body = Body::new(IdSource::new());
+assert_eq!(body.kind(), BodyKind::Solid);
+let outer = body.make_vertex_face_shell(corners[0], plane)?;
+let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+let mut last = first;
+for i in 1..3 {
+    let twin = body.halfedges().get(last)?.twin();
+    last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+}
+let twin = body.halfedges().get(last)?.twin();
+let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
+body.set_face_sense(back, false)?;
+
+// Closed, so it is valid as either kind.
+assert!(body.validate(t).is_ok());
+body.set_kind(BodyKind::Sheet);
+assert!(body.validate(t).is_ok());
+
+// Open it. As a sheet that is fine; as a solid it is a fault, on an edge of
+// the boundary.
+body.remove_face(back)?;
+assert!(body.validate(t).is_ok());
+body.set_kind(BodyKind::Solid);
+assert!(body.validate_structure(t).is_ok());
+let fault = body.validate(t).unwrap_err();
+assert_eq!(fault.fault, Fault::FreeEdgeOnSolid);
+assert!(matches!(fault.entity, Entity::Edge(_)));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
