@@ -1443,9 +1443,10 @@ distance they stay two (`<`). A group is measured from its lowest knot, not from
 neighbour to neighbour, so grouping is not transitive, and it takes the value of
 that lowest knot. `knot_shift` is the largest distance a knot of the curve was
 moved, in the common parameter. Moving a knot changes the curve by about its
-derivative times that, and `knot_shift` does not bound it. Measured for
-degrees 1 to 8 on two control polygons, the change stayed under a tenth of the
-default linear tolerance at a model size of 2^20 mm. Merged
+derivative times that, and neither `bound` nor `knot_shift` bounds it. Measured for
+degrees 1 to 8 on two control polygons with knots a quarter of the domain apart,
+the change stayed under a tenth of the default linear tolerance at a model size of
+2^20 mm. It is larger where the curve's own knots are closer together. Merged
 knots must still fit the degree, and no knot may be that close to an end of the
 domain.
 

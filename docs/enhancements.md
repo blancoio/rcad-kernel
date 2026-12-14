@@ -1769,10 +1769,16 @@ re-run of the measurement in `knot_limit.rs`.
 **Limit.** `CompatibleCurve::knot_shift` is a distance in the parameter. The
 change of the curve that the move causes is not returned. It was measured at
 no more than `5.34 * size * 2^-44` for degrees 1 to 8 on two control polygons
-(3.2e-7 mm at a 2^20 mm model), not proved for every curve.
+(3.2e-7 mm at a 2^20 mm model), not proved for every curve. Those polygons had
+knots a quarter of the domain apart. The change grows as the curve's own knots
+get closer: at degree 1 it is about the jump between neighbouring control points
+times `knot_shift` over the knot spacing. A stress test found 2.2e-10 mm at size
+20, on a curve of degree 1 with knots 0.0018 of the domain apart.
 
-**When it matters.** A curve whose control points jump across a model far
-larger than 2^20 mm, or a degree above 8.
+**When it matters.** A curve with a large jump between control points whose
+knots are close together, a model far larger than 2^20 mm, or a degree above 8.
+By the degree 1 estimate, a jump of 2^20 mm between knots 0.001 of the domain
+apart could move by about 6e-5 mm, over the default linear tolerance.
 
 **Options**
 

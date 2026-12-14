@@ -57,7 +57,10 @@ pub struct CompatibleCurve {
     /// weights exactly 1.
     pub curve: NurbsCurve,
     /// The input curve's point at `u` is this curve's point at `map.apply(u)`,
-    /// within `bound` (plus rounding).
+    /// within `bound` (plus rounding) when `knot_shift` is 0.0. Merging a knot
+    /// changes the curve by a further amount that `bound` does not cover: it
+    /// grows with `knot_shift`, and the closer the curve's own knots are to the
+    /// one that moved.
     pub map: DomainMap,
     /// The sum of the `DegreeElevation::bound`s of the elevations this curve
     /// needed; 0.0 when it needed none.
