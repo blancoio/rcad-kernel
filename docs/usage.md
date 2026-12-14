@@ -1427,7 +1427,10 @@ two kinds) and the `parameter` of the edge's curve. A comparison of positions
 is strict, so a distance exactly at the tolerance is a fault; the range and the
 domain have no tolerance. Checks 2 and 4 sample each smooth piece of the edge
 at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
-samples is missed.
+samples is missed. A stored tolerance over the growth limit is found by
+`validate`, so it comes back as `GeometricError::Structure` with
+`Fault::ToleranceTooLoose`. A face that crosses itself or another is not found:
+that is for phase 5.
 
 ```rust
 use numeric::Tolerance;
