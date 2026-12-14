@@ -1586,3 +1586,15 @@ Revisit: when a crate is added, put it in a group for each OS (the check job fai
 
 Each crate's integration tests build as one test binary: `autotests = false` and one `[[test]]` at `tests/main.rs`, which declares every former test file as a module. Rejected: one binary per file (~130 binaries; building and linking them, not running the tests, is most of CI's time: a clean build of the test binaries at CI's settings on a 14-core Mac with 4 jobs took 56 s wall (cargo 32.5 s) for 133 integration test binaries against 27 s (cargo 23 s) for 11); moving the files into a `tests/<crate>/` subdirectory per crate (same result, every file moves, larger diff).
 Revisit: a new file under `tests/` runs only once it is declared in its crate's `tests/main.rs`; the check job's step "Every test file is in its crate's test binary" fails until it is, and also fails for a crate with a `tests/` directory but no `autotests = false`. If one crate's binary becomes the slowest link, split it into two `[[test]]` targets in that crate's Cargo.toml. Cheap to reverse: drop `autotests`, the `[[test]]` and `tests/main.rs`, and turn the `use crate::...` lines back into `mod` lines.
+
+
+## PR #201 — 2026-12-13
+
+S8a-1, `SignedArea`. A loop's winding will be judged from a signed area with a bound on rounding, `geometry::SignedArea { value, bound }`, certified only when `value > bound` (`<=` refuses, as the `orient2d` filter does). Rejected, as the plan names: replacing arcs by chords, which gives a slot the wrong sign; and PR #72's lowest point on the arcs, which needs the sign of a tangent where two smooth pieces meet.
+- `polygon` measures from the first corner and rounds, with a bound from the permanent of the products (Shewchuk's filter analysis, cited in design.md, is the model). Rejected: exact expansions, since `numeric::expansion` is private and arcs round anyway.
+- The bound covers the arithmetic on its inputs as given, not `evaluate`'s error in the corners. Rejected: a per-corner evaluation term, which needs an error constant no curve publishes and would judge a different figure from the exact straight rule.
+- `winding()` refuses a NaN or infinite value or bound, and a negative bound, which `new` does not check; rejected checking in `new`, which the spec keeps a plain `const fn`.
+- `plus` widens by `(1 + 4u)`, not the spec's `(1 + 2u)`: `(1 - u)^3 (1 + 2u) < 1`, and `1 + 3u` is not an `f64`. The polygon bound uses `gamma(n + 4)(1 + 2 gamma(n + 4))` for the spec's `gamma(n + 4)(1 + 4u)`, to cover the permanent as computed. Both are looser, so still sound; tests pin them bit for bit.
+Revisit (evaluate): if S3 or phase 5 needs a sign certified for the true curves; add one term where S8a-3 sums a loop's area, and a constant per curve type. Cheap.
+Revisit (expansions): if a real thin mixed loop is refused; replace `SignedArea::polygon` in crates/geometry/src/signed_area.rs and make the expansion type public, an API change.
+Revisit (name): `SignedArea` in `geometry` is provisional until the owner confirms it; a rename touches lib.rs, the module, the tests, usage.md and STATUS.md. Cheap before a release.
