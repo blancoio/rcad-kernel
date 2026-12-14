@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 11 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -74,8 +74,13 @@ stands is in [usage.md](usage.md).
   the vertex or edge. T2 also compares two vertices at the larger of their
   effective tolerances, the session's widened to the stored value, so the
   transitivity check names the loosest bad vertex first; an edge's value does
-  not change vertex coincidence, and nothing compares a vertex with an edge's
-  curve yet (S3a). The arc box code of `Circle` is now shared with `Ellipse`,
+  not change vertex coincidence. S3 adds `Body::validate_geometry`, which runs
+  `validate()` and then checks that each p-curve has its edge's exact range and
+  stays in its surface's domain, that each vertex is at the end of its edge's
+  curve, that the surface at each p-curve is at the curve (both sampled, 16
+  steps per smooth piece), and that the p-curves of each loop meet in (u, v),
+  scaled by the surface's speed. Nothing calls it yet, and it does not find a
+  face that crosses itself (phase 5). The arc box code of `Circle` is now shared with `Ellipse`,
   a curve with a frame, two radii and the ellipse's own angle as its
   parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve, and
@@ -108,7 +113,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2207 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2334 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -122,6 +127,13 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `topology`: `Body::validate_geometry(tolerance)` is new, with
+  `Body::GEOMETRY_SAMPLES_PER_PIECE` (16), `GeometricError`
+  (`Structure(ValidationError)` or `Misfit(Misfit)`, non-exhaustive,
+  `From<ValidationError>`), `Misfit { kind, entity, distance, parameter }` and
+  `MisfitKind` (`PcurveRange`, `PcurveOutsideSurface`, `VertexOffCurve`,
+  `PcurveOffCurve`, `NotEvaluable`, `PcurvesApart`; non-exhaustive).
+  `validate()` is unchanged. Nothing breaking.
 - `topology`: `Vertex::tolerance` and `Edge::tolerance` (an `Option<f64>`, the
   linear tolerance in mm, `None` meaning the session's) are new, with
   `Body::set_vertex_tolerance` and `Body::set_edge_tolerance`. They refuse a
