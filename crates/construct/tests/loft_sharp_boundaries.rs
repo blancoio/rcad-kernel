@@ -85,10 +85,7 @@ fn stack(n: usize, sharp: &[usize]) -> Vec<LoftSection> {
 }
 
 fn with_degree(degree: usize) -> LoftOptions {
-    LoftOptions {
-        degree: Some(degree),
-        ..LoftOptions::default()
-    }
+    LoftOptions::default().with_degree(degree)
 }
 
 fn run(sections: &[LoftSection]) -> Result<Vec<Loft>, ConstructError> {
@@ -684,10 +681,9 @@ fn weighted(bad: usize, e: f64) -> Vec<LoftSection> {
 }
 
 fn uniform2() -> LoftOptions {
-    LoftOptions {
-        degree: Some(2),
-        parameterization: fit::Parameterization::UNIFORM,
-    }
+    LoftOptions::default()
+        .with_degree(2)
+        .with_parameterization(fit::Parameterization::UNIFORM)
 }
 
 #[test]

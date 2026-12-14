@@ -69,10 +69,9 @@ fn defaults() -> LoftOptions {
 }
 
 fn with(degree: usize, parameterization: Parameterization) -> LoftOptions {
-    LoftOptions {
-        degree: Some(degree),
-        parameterization,
-    }
+    LoftOptions::default()
+        .with_degree(degree)
+        .with_parameterization(parameterization)
 }
 
 fn e_plus() -> f64 {

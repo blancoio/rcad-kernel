@@ -531,3 +531,22 @@ Both changes are in `crates/step/tests/import.rs`.
   `EdgeNotPaired { instance: 23 }`, and the test now asserts that, and that the
   `OPEN_SHELL` form imports as a sheet with four free halfedges. The first
   case (both faces on one loop) is unchanged.
+
+## Loft types marked non-exhaustive
+
+`LoftOptions` and `Loft` are `#[non_exhaustive]`, so the tests, an external
+crate, cannot build `LoftOptions` with a struct literal. The option helpers now
+use `LoftOptions::default()` with `with_degree` and `with_parameterization`: in
+`crates/construct/tests/loft.rs` (`options`), `loft_errors.rs` (`with`),
+`loft_boundaries.rs` (`with_degree`, `uniform`) and `loft_properties.rs`
+(`scaling_leaves_the_parameters_alone_for_every_parameterization`). They build
+the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_sharp.rs` (`degree1` and three inline options) and
+`loft_sharp_boundaries.rs` (`with_degree`, `uniform2`) get the same rewrite.
+They build the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_point.rs` (the parameterization loop in the
+point-section test) and `loft_point_boundaries.rs` (`run_degree` and the uniform degree-2 helper) get the same
+rewrite. They build the same options as before; no assertion or expected value
+changed.

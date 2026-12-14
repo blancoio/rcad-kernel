@@ -118,14 +118,7 @@ fn run(sections: &[LoftSection]) -> Result<Vec<Loft>, ConstructError> {
 }
 
 fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<Loft>, ConstructError> {
-    loft_sections(
-        sections,
-        LoftOptions {
-            degree: Some(degree),
-            ..LoftOptions::default()
-        },
-        tol(),
-    )
+    loft_sections(sections, LoftOptions::default().with_degree(degree), tol())
 }
 
 fn collapsed(v_start: bool, v_end: bool) -> CollapsedSides {
@@ -805,10 +798,9 @@ fn weighted_with_point(first: bool, e: f64) -> Vec<LoftSection> {
 }
 
 fn uniform2() -> LoftOptions {
-    LoftOptions {
-        degree: Some(2),
-        parameterization: fit::Parameterization::UNIFORM,
-    }
+    LoftOptions::default()
+        .with_degree(2)
+        .with_parameterization(fit::Parameterization::UNIFORM)
 }
 
 #[test]

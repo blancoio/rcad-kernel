@@ -540,10 +540,7 @@ fn the_parameters_use_the_distances_to_the_point_row_too() {
         Parameterization::CENTRIPETAL,
         Parameterization::CHORD_LENGTH,
     ] {
-        let options = LoftOptions {
-            degree: None,
-            parameterization,
-        };
+        let options = LoftOptions::default().with_parameterization(parameterization);
         let l = &loft_sections(&sections, options, tolerance()).unwrap()[0];
         let d = section_distances(l);
         assert_eq!(d.len(), 3);
