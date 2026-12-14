@@ -658,23 +658,54 @@ pipe), when the end section must meet the first.
 
 **Source.** PR #182, task P4-16 part 2.
 
-### Frenet and fixed-direction frames are checked only where asked
+### A sweep's error is measured at samples, not proved between them
 
-**Limit.** `PathFrames::new` does not scan the path for an inflection (Frenet) or
-a tangent along the fixed direction. `frame_at` refuses at the parameter asked.
-A sweep that samples between its sections does not see one.
+**Limit.** `sweep` measures its error at three parameters in every span. Between
+them the loft may stray further, and nothing bounds it. A Frenet frame or a fixed
+direction that fails between two samples is not seen either.
 
-**When it matters.** A Frenet sweep over a path with an inflection between
-sections; a fixed-direction sweep whose path turns through the direction.
+**When it matters.** A path with a feature narrower than a span's quarter, such as
+a tight bend, that the three samples step over.
 
 **Options**
 
-1. **Check at every section the sweep uses, and between them with a stated rule.**
-   Recommended; the sweep task (P4-17) owns the sampling.
-2. A whole-path scan at construction. It has no complete rule: a zero of
-   curvature between probes is missed.
+1. **More samples per span, or a sample count the caller sets in `SweepLimits`.**
+   Recommended; a field and a setter, not breaking.
+2. A bound from the derivatives of the placement. It needs a bound on the frames'
+   own derivatives, which P4-16 does not give.
 
-**Source.** PR #182, task P4-16 part 2.
+**Source.** PR #N, task P4-17 part 1.
+
+### A sweep refits every section on every pass
+
+**Limit.** `sweep` adds one section per pass and refits and measures the whole
+loft, so a long path that needs many sections costs time quadratic in them.
+
+**When it matters.** A helix of many turns at a tight tolerance.
+
+**Options**
+
+1. **Split every span whose error is over the tolerance in one pass.** Recommended;
+   the budget then counts in batches.
+2. Fit each smooth piece on its own and keep the pieces of a sharp path.
+
+**Source.** PR #N, task P4-17 part 1.
+
+### A path whose parameter speed jumps converges slowly
+
+**Limit.** The sections' `v` is the path parameter. Where the speed of the
+parameter changes at a break, the loft interpolates a placement that is not smooth
+in `v` across the break, so the error falls slowly there.
+
+**When it matters.** A path of two splines with very different parameter speeds.
+
+**Options**
+
+1. **Reparameterise the path by arc length before the sweep.** Recommended; the
+   caller can do it today.
+2. One loft per smooth piece, joined by a sharp section.
+
+**Source.** PR #N, task P4-17 part 1.
 
 ### Rounding-level kinks need a larger crease angle
 
