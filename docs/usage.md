@@ -2731,6 +2731,40 @@ assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Area
+
+`body.face_area(face, &options)`, `body.shell_area(shell, &options)` and
+`body.area(&options)` give the area of a face, a shell and the whole body, in
+mm², as a `Measure`: `value()` and `error()`, the most the exact area can be
+from it. The area is an integral on the exact surfaces, not a sum over a mesh:
+Green's theorem turns the integral of `|S_u × S_v|` over a face's region in
+`(u, v)` into one along its loops, taken as they are. A seam, or a side
+collapsed at a pole or an apex, needs no special case. A sheet or an open shell
+has an area. A face whose loops wind the other way for its sense has a negative
+one.
+
+`MeasureOptions` has `Default` and setters. `with_error(e)` is the largest
+error to accept, in mm²: a result whose error is `<=` it is returned. For a
+shell or a body it is shared equally between the faces. `with_max_points(n)`
+is the most Gauss-Legendre points per piece, at least 8. Counts of 4, 8, 16 and
+so on are tried, and the error is the change from the previous count plus a
+bound on rounding, so a count of 8 is the least that gives one. If `max_points`
+does not reach the target, the result is
+`MeasureError::ErrorNotReached(best)`, with the best measure found.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::MeasureOptions;
+
+let made = block([1.0, 2.0, 3.0], &world(), Tolerance::default())?;
+let area = made.body.area(&MeasureOptions::default().with_error(1e-9))?;
+assert!((area.value() - 22.0).abs() <= area.error());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Volume is not here yet.
+
 ## Body kind
 
 A body is a solid or a sheet. `BodyKind::Solid` encloses a volume;
