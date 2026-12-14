@@ -169,10 +169,13 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2746 tests pass with `cargo test --all-features --workspace` (counted with
+- 2772 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2690 tests) plus the doctests (56).
+  (2716 tests) plus the doctests (56).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
+- Added to the same release after the freeze (b7fdb36, T1 part 1,
+  `Tolerance::with_linear_at_least`): about 97 million cases, 7 mutants, all
+  killed, no fault. The full suite passed in release and debug.
 - Freeze stress test on a7796c9 (B4; the freeze commit cfeacd1 differs from it
   only in one sentence of usage.md): four shards with a verify stage, on
   `validate()` against free edges, records and JSON, the callers that make or
@@ -224,6 +227,9 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `numeric`: `Tolerance::with_linear_at_least` is new (T1, part 1): the
+  tolerance with its linear value raised to a given one, if that is larger.
+  Nothing else changed.
 - `topology`: `BodyKind` (non-exhaustive: `Solid`, `Sheet`), `Body::kind` and
   `Body::set_kind` are new (B4). Breaking behaviour: `validate()` now fails with
   the new `Fault::FreeEdgeOnSolid` on a solid with a free edge, so a body opened
