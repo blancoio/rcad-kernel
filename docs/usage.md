@@ -2258,6 +2258,74 @@ assert!(s_vv.length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+#### Taking the derivatives from a neighbouring surface
+
+`end_derivatives_from_surface(end, section, neighbour, paths, across, options,
+tolerance)` gives the `EndDerivatives` that make a loft leave a surface with the
+same tangent plane and, with `options.curvature`, the same normal curvature. `section`
+is the end section's segments and `end` says which end of the loft it is
+(`LoftEnd::First` or `Last`). `neighbour` is any `Surface` and `paths[k]` is
+segment `k` on it, a `Curve2` in the neighbour's `(u, v)` with the segment's own
+parameter. `options` is an `EndSurfaceOptions` (`#[non_exhaustive]`, `Default`, `with_curvature(bool)`; the tangent only by default). `across` is the neighbour's `(du, dv)` per unit of the loft's `v`,
+which increases at both ends: the neighbour lies where `-across` points at the
+first end and where `across` points at the last. These names are provisional.
+
+- The vectors are `a S_u + b S_v` and `a^2 S_uu + 2 a b S_uv + b^2 S_vv` for
+  `across = (a, b)`, taken at each segment's Greville abscissae and carried to
+  its control points. Beside a sphere, a cylinder or a plane they are exact to
+  rounding; for a neighbour whose partials are not in the section's spline
+  space they interpolate, and docs/enhancements.md has measured numbers.
+- The partials come from the side the neighbour lies on, so a neighbour that
+  ends at the section is read inside its domain; a component of `across` that
+  is zero takes the plain side. A side outside the neighbour is its
+  `SideOutOfDomain`.
+- The section must lie on the neighbour at the sites: a gap of at least
+  `tolerance.linear()` is `SectionOffSurface` (`gap < linear` passes). A wrong
+  number of paths is `PathCountMismatch`; a zero or non-finite `across` is
+  `InvalidDirection`; an empty `section` is `NoSegments`.
+- It does not join segments or check a tangent's length: `loft_with_ends` does
+  both.
+
+```rust
+use construct::{EndSurfaceOptions, LoftEnd, end_derivatives_from_surface};
+use geometry::{Curve2, Frame, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+// The plane z = 0 with u = x and v = y, below y = 0 where the loft starts.
+let plane = Plane::new(frame, ParameterRange::new(-1.0, 3.0)?, ParameterRange::new(-1.0, 0.0)?, tolerance)?;
+// The section is the line from (0, 0, 0) to (1, 0, 0); its path on the plane is (t, 0).
+let section = NurbsCurve::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+    vec![1.0, 1.0],
+)?;
+let path = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), ParameterRange::new(0.0, 1.0)?)?;
+
+// The loft leaves along +v (y), a quarter of a unit per unit of its `v`.
+let ends = end_derivatives_from_surface(
+    LoftEnd::First,
+    &[section],
+    &plane,
+    &[&path as &dyn Curve2],
+    Vector2::new(0.0, 0.25),
+    EndSurfaceOptions::default().with_curvature(true),
+    tolerance,
+)?;
+for vector in &ends.first[0] {
+    assert!((*vector - Vector3::new(0.0, 0.25, 0.0)).length() < 1e-12);
+}
+assert!(ends.second.is_some());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Building a body
 
 Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out)),
