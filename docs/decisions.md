@@ -1741,3 +1741,28 @@ Revisit: if every caller already holds a checked value; make it infallible in cr
 
 CI runs rustdoc with warnings as errors in the `check` job, and the suite in release mode in one Linux job. Rejected: release runs on every platform, which adds several jobs for the same case counts; a separate rustdoc job, which would not be covered by a required check.
 Revisit: if a release-only fault shows up on another platform; add `--release` entries in .github/workflows/ci.yml. Cheap.
+
+
+## PR #234 — 2026-12-14
+
+B5, STEP import of open shells. A free halfedge has no entity in the file, so
+no name: it gets a new ID above every restored one (highest name plus 1, 2,
+...) in the order its edge is first met, and with fresh IDs it comes after
+every entity of the file. Rejected: packing a second ID into the `EDGE_CURVE`
+name (`rcad:<edge>:<free>`), which other tools would not keep and which would
+read as no name, sending the whole file to fresh IDs.
+- A two-sided sheet reads as a sheet with both faces. Rejected: merging the
+  two faces into one with a boundary, a repair nobody asked for.
+- A pinched boundary is `ImportError::Invalid { fault: PinchedBoundary,
+  keyword: "VERTEX_POINT" }`, found while linking the free cycles. Rejected: a
+  new `ImportError` variant; leaving it to `from_record`, which names only the
+  shell.
+- No room above the highest name for the free halfedges: fresh IDs for the
+  whole body, as design.md says for unusable names. Rejected: failing with
+  `TopologyError::IdsExhausted`, since the source is not exhausted.
+- The kind comes from the model (`SHELL_BASED_SURFACE_MODEL` is a sheet on
+  either shell type, `MANIFOLD_SOLID_BREP` a solid). Rejected: deriving it from
+  free edges, which would read a closed surface model as a solid.
+Revisit: if a free halfedge's ID must survive a round trip, write the IDs in a
+side entity; a change in `crates/step/src/import/assemble.rs` only, cheap now,
+but B6's golden files would change once they exist.
