@@ -291,9 +291,11 @@ fn box_with_plane_moved(point: u32, at: (f64, f64, f64), axis: usize, delta: f64
     edit(BOX, &old, &new)
 }
 
-// Each face of the box, its placement's point, the axis of its normal, and
-// the numbers of its four edges.
-const BOX_FACES: [(u32, (f64, f64, f64), usize, [u64; 4]); 6] = [
+/// A face of the box: its placement's point's instance, that point, the axis
+/// of its normal, and the numbers of its four edges.
+type BoxFace = (u32, (f64, f64, f64), usize, [u64; 4]);
+
+const BOX_FACES: [BoxFace; 6] = [
     (49, (0.5, 0.5, 1.0), 2, [42, 47, 52, 57]),  // top
     (89, (0.5, 0.5, 0.0), 2, [8, 21, 16, 12]),   // bottom
     (111, (0.5, 0.0, 0.5), 1, [8, 29, 42, 25]),  // front
@@ -414,6 +416,14 @@ fn a_body_we_wrote_comes_back_as_tight_as_it_left() {
 // Oracle 4: the cylinder's seam vertex, `rcad:1` at (1, 0, 0), turned about
 // the axis by `d` radians. Its edges are the bottom rim `rcad:9` and the
 // seam `rcad:13`; the top rim `rcad:18` is not at it.
+//
+// The cylinder's loop is the bottom rim, the seam up, the top rim and the
+// seam down. The first p-curve of a loop is laid at its vertex's angle, so
+// the bottom rim's starts where its curve is trimmed and is not moved: it
+// stores nothing. Each p-curve after it is slid round to start where the one
+// before it ended: the seam's by `d`, and so the top rim's too. Those two
+// store the arc, `|d|` at radius 1, to within the rounding of working it out
+// from angles near a whole turn: a few units in the last place of `2π`.
 fn cylinder_with_seam_vertex_at(x: f64, y: f64) -> String {
     edit(
         CYLINDER,
@@ -422,7 +432,7 @@ fn cylinder_with_seam_vertex_at(x: f64, y: f64) -> String {
     )
 }
 
-fn assert_cylinder_turn(x: f64, y: f64, d: f64, expected: Option<f64>) {
+fn assert_cylinder_turn(x: f64, y: f64, expected: Option<f64>) {
     let import = imported(&cylinder_with_seam_vertex_at(x, y));
     let body = &import.body;
     match expected {
@@ -435,38 +445,36 @@ fn assert_cylinder_turn(x: f64, y: f64, d: f64, expected: Option<f64>) {
         "vertex",
     );
     let edges = edge_values(body);
-    // The rim and the seam at the vertex have their p-curves slid round by
-    // about d, at radius 1, so each stores at least the kernel's tolerance
-    // and at most twice the arc (the slide, and the curve's gap to the
-    // cylinder, which is rounding only).
-    for id in [9, 13] {
-        if d.abs() > 2.0 * KERNEL {
+    let arc = y.atan2(x).abs();
+    assert_eq!(edges[&9], None, "the bottom rim");
+    for id in [13, 18] {
+        if arc > KERNEL {
             let v = edges[&id].unwrap_or_else(|| panic!("edge {id} has no value"));
-            assert!(v > KERNEL, "edge {id}: {v}");
-            assert!(v <= (2.0 * d.abs()).next_up(), "edge {id}: {v}");
-        } else if d.abs() < 0.9 * KERNEL {
+            let rounding = 64.0 * f64::EPSILON;
+            assert!(v >= arc - rounding, "edge {id}: {v} is under the arc {arc}");
+            assert!(v <= arc + rounding, "edge {id}: {v} is over the arc {arc}");
+        } else {
             assert_eq!(edges[&id], None, "edge {id}");
         }
     }
-    assert_eq!(edges[&18], None, "the top rim");
 }
 
 #[test]
-fn a_cylinder_seam_vertex_turned_stores_a_value_on_it_and_its_edges_only() {
+fn a_cylinder_seam_vertex_turned_stores_a_value_on_it_and_the_moved_p_curves_edges() {
     // cos and sin of 4e-5, as Python's `math` gives them, and the least
     // value that coincides with the seam's foot (1, 0, 0), from exact
     // arithmetic on those two numbers.
     let (x, y) = (0.9999999992, 3.999999998933334e-05);
     let value = 3.999999999733334e-05;
-    assert_cylinder_turn(x, y, 4e-5, Some(value));
+    assert_cylinder_turn(x, y, Some(value));
     // The other way round is the same.
-    assert_cylinder_turn(x, -y, -4e-5, Some(value));
+    assert_cylinder_turn(x, -y, Some(value));
 }
 
 #[test]
 fn a_cylinder_seam_vertex_turned_by_under_the_kernel_tolerance_stores_nothing() {
     let d = 5e-6_f64;
-    assert_cylinder_turn(d.cos(), d.sin(), d, None);
+    assert_cylinder_turn(d.cos(), d.sin(), None);
 }
 
 // Oracle 5: the body is valid at the tolerance it came at, and at the kernel's
@@ -556,7 +564,6 @@ fn the_stored_values_do_not_depend_on_how_loose_the_import_is() {
     let file = step::read(text.as_bytes()).unwrap();
     let loose = ImportOptions {
         tolerance: Tolerance::new(1e-3, Tolerance::default().angular()).unwrap(),
-        ..ImportOptions::default()
     };
     let at_default = imported(&text);
     let at_loose = import_body(&file, &loose, IdSource::new()).unwrap();

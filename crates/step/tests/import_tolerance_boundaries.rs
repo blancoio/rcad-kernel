@@ -69,8 +69,11 @@ fn plane_moved(text: &str, y: f64) -> String {
     )
 }
 
+/// Stored values by stable ID, in ID order.
+type Values = Vec<(u64, Option<f64>)>;
+
 /// Every vertex's and edge's stored value, by stable ID.
-fn stored(import: &ImportedBody) -> (Vec<(u64, Option<f64>)>, Vec<(u64, Option<f64>)>) {
+fn stored(import: &ImportedBody) -> (Values, Values) {
     let body = &import.body;
     let mut vertices: Vec<_> = body
         .vertices()
