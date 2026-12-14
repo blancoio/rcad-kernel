@@ -8,9 +8,9 @@
 //!   `next(s)` are the floats just below and above it, `s -+ 2^-65`;
 //! - the shapes are a plane with origin 0 and unit axes, so `S(u, v) = (u, v,
 //!   0)`, and lines along the axes, so a curve's point is exact;
-//! - a coordinate near 1 has an ulp of `2^-52`, so `1 + s - 2^-52` and `1 + s
-//!   + 2^-52` are the neighbours of `1 + s`, each a distance from 1 of `s -+
-//!   2^-52` exactly. The values were worked out with Python `Fraction`s, and
+//! - a coordinate near 1 has an ulp of `2^-52`, so `1 + s - 2^-52` and
+//!   `1 + s + 2^-52` are the neighbours of `1 + s`, each a distance from 1 of
+//!   `s -+ 2^-52` exactly. The values were worked out with Python `Fraction`s, and
 //!   the constants are asserted against the arithmetic in
 //!   `the_constants_are_what_they_are_said_to_be`:
 //!
@@ -64,7 +64,7 @@ use std::any::Any;
 use std::sync::Arc;
 use topology::{
     Body, Corner, Edge, EdgeGeometry, Entity, Fault, GeometricError, HalfEdge, Handle, IdSource,
-    LoopBoundary, Misfit, MisfitKind, ValidationError, Vertex,
+    Misfit, MisfitKind, ValidationError, Vertex,
 };
 // ===================================================================== builder
 //
