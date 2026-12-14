@@ -3,8 +3,9 @@
 //! they lie on. Nothing is built yet, and no record is touched.
 
 use super::file::{self, Inst, instance, simple, stable_number};
+use super::units::{Scale, read_units};
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
-use crate::{ImportError, InstanceId, Part21File, Value};
+use crate::{ImportError, InstanceId, Part21File};
 use geometry::{Point3, Vector3};
 use std::collections::HashMap;
 use topology::Fault;
@@ -133,6 +134,8 @@ struct Use {
 
 struct Reader<'a> {
     file: &'a Part21File,
+    /// To millimetres.
+    unit: Scale,
     vertices: Vec<Vertex>,
     vertex_index: HashMap<u32, usize>,
     edges: Vec<Edge>,
@@ -173,11 +176,12 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
             });
         }
     };
-    check_length_unit(file, &root)?;
+    let unit = read_units(file, &root)?.length;
     let shell = shell_of(file, root)?;
 
     let mut reader = Reader {
         file,
+        unit,
         vertices: Vec::new(),
         vertex_index: HashMap::new(),
         edges: Vec::new(),
@@ -206,76 +210,6 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
     })
 }
 
-/// Fails unless the representation holding `root` gives lengths in
-/// millimetres, the kernel's unit. Angles are not checked: no entity the
-/// importer reads holds one.
-fn check_length_unit(file: &Part21File, root: &Inst<'_>) -> Result<(), ImportError> {
-    let holds_root = |params: &[Value]| match params {
-        [_, Value::List(items), Value::Reference(_)] => items
-            .iter()
-            .any(|v| matches!(v, Value::Reference(id) if id.get() == root.id)),
-        _ => false,
-    };
-    let representation = file
-        .instances
-        .iter()
-        .find_map(|raw| match raw.parts.as_slice() {
-            [only] if !raw.complex && holds_root(&only.params) => Some(simple(raw)),
-            _ => None,
-        })
-        .ok_or_else(|| {
-            root.malformed("is in no representation, so its length unit is unknown")
-        })??;
-    let context_id = representation.reference(2)?;
-    let context = file
-        .instance(context_id.get())
-        .ok_or_else(|| representation.malformed("its context is not in the file"))?;
-    let units = context
-        .parts
-        .iter()
-        .find(|p| p.keyword == "GLOBAL_UNIT_ASSIGNED_CONTEXT")
-        .and_then(|p| match p.params.as_slice() {
-            [Value::List(units)] => Some(units),
-            _ => None,
-        });
-    let no_unit = || ImportError::Malformed {
-        keyword: "GLOBAL_UNIT_ASSIGNED_CONTEXT".to_string(),
-        instance: context_id.get(),
-        detail: "gives no length unit".to_string(),
-    };
-    for unit in units.ok_or_else(no_unit)? {
-        let Value::Reference(id) = unit else {
-            continue;
-        };
-        let Some(raw) = file.instance(id.get()) else {
-            continue;
-        };
-        if !raw.parts.iter().any(|p| p.keyword == "LENGTH_UNIT") {
-            continue;
-        }
-        let millimetre = raw.parts.iter().any(|p| {
-            p.keyword == "SI_UNIT"
-                && matches!(p.params.as_slice(),
-                    [Value::Enumeration(prefix), Value::Enumeration(name)]
-                        if prefix == "MILLI" && name == "METRE")
-        });
-        return if millimetre {
-            Ok(())
-        } else {
-            Err(ImportError::Unsupported {
-                keyword: raw
-                    .parts
-                    .iter()
-                    .map(|p| p.keyword.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                instance: id.get(),
-            })
-        };
-    }
-    Err(no_unit())
-}
-
 /// The shell of a body: a solid's must be closed, and a surface model must
 /// have exactly one, open or closed.
 fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, ImportError> {
@@ -299,11 +233,15 @@ fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, Import
 /// A placement's origin and axes, as the file gives them. An axis left out
 /// (`$`) is +z, and a reference direction left out is
 /// [`default_ref_direction`]'s. One the file gives is used as it is.
-pub(crate) fn placement(file: &Part21File, id: InstanceId) -> Result<Placement, ImportError> {
+pub(crate) fn placement(
+    file: &Part21File,
+    id: InstanceId,
+    unit: Scale,
+) -> Result<Placement, ImportError> {
     let p = instance(file, id)?
         .one_of(&["AXIS2_PLACEMENT_3D"])?
         .arity(4)?;
-    let origin = file::point(file, p.reference(1)?)?;
+    let origin = file::point(file, p.reference(1)?, unit)?;
     let axis = match p.optional_reference(2)? {
         Some(axis) => file::direction(file, axis)?,
         None => Vector3::new(0.0, 0.0, 1.0),
@@ -352,14 +290,16 @@ impl Reader<'_> {
         let surface_inst =
             instance(self.file, face.reference(2)?)?.one_of(&["PLANE", "CYLINDRICAL_SURFACE"])?;
         let surface = match surface_inst.keyword {
-            "PLANE" => {
-                SurfaceShape::Plane(placement(self.file, surface_inst.arity(2)?.reference(1)?)?)
-            }
+            "PLANE" => SurfaceShape::Plane(placement(
+                self.file,
+                surface_inst.arity(2)?.reference(1)?,
+                self.unit,
+            )?),
             _ => {
                 let s = surface_inst.arity(3)?;
                 SurfaceShape::Cylinder {
-                    placement: placement(self.file, s.reference(1)?)?,
-                    radius: s.real(2)?,
+                    placement: placement(self.file, s.reference(1)?, self.unit)?,
+                    radius: s.length(2, self.unit)?,
                 }
             }
         };
@@ -499,14 +439,14 @@ impl Reader<'_> {
                 return Err(vector.malformed("magnitude is not above zero"));
             }
             CurveShape::Line {
-                origin: file::point(self.file, line.reference(1)?)?,
+                origin: file::point(self.file, line.reference(1)?, self.unit)?,
                 direction: file::direction(self.file, vector.reference(1)?)?,
             }
         } else {
             let circle = curve_inst.arity(3)?;
             CurveShape::Circle {
-                placement: placement(self.file, circle.reference(1)?)?,
-                radius: circle.real(2)?,
+                placement: placement(self.file, circle.reference(1)?, self.unit)?,
+                radius: circle.length(2, self.unit)?,
             }
         };
         let (curve_start, curve_end) = if same_sense {
@@ -539,7 +479,7 @@ impl Reader<'_> {
         let index = self.vertices.len();
         self.vertices.push(Vertex {
             tag: Tag::of(&vertex)?,
-            position: file::point(self.file, vertex.reference(1)?)?,
+            position: file::point(self.file, vertex.reference(1)?, self.unit)?,
         });
         self.vertex_index.insert(id.get(), index);
         Ok(index)
