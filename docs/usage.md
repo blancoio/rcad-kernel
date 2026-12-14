@@ -287,6 +287,46 @@ assert_eq!(
 # Ok::<(), geometry::GeometryError>(())
 ```
 
+### Closed-form p-curves
+
+`closed_form_pcurve(curve, surface, tolerance)` gives the exact p-curve of a
+curve lying on a surface, at the curve's own parameter and over its domain,
+or `None` where there is no closed form. A line, circle or ellipse on a plane
+gives a `Line2`, `Circle2` or `Ellipse2`. A line along a cylinder's axis gives
+a `Line2` along `v`, and a circle about the axis a `Line2` along `u`, whose
+start angle is rounded to 2^-47 rad so that a closed circle spans exactly one
+turn. An ellipse cut obliquely from a cylinder has none: it is fitted. The
+curve is not checked to lie on the surface, and the surface's domains are not
+read.
+
+```rust
+use geometry::{Circle, Curve2, Cylinder, Frame, Line2, ParameterRange, Point3, Vector2, Vector3};
+use geometry::closed_form_pcurve;
+use numeric::Tolerance;
+use std::f64::consts::{PI, TAU};
+
+let t = Tolerance::default();
+let z = Vector3::new(0.0, 0.0, 1.0);
+let axis = Frame::new(Point3::new(0.0, 0.0, 0.0), z, Vector3::new(1.0, 0.0, 0.0), t)?;
+let cylinder = Cylinder::new(
+    axis,
+    2.0,
+    ParameterRange::new(-PI, PI)?,
+    ParameterRange::new(0.0, 10.0)?,
+    t,
+)?;
+// A rim at height 3, starting a quarter turn round.
+let rim_frame = Frame::new(Point3::new(0.0, 0.0, 3.0), z, Vector3::new(0.0, 1.0, 0.0), t)?;
+let rim = Circle::new(rim_frame, 2.0, ParameterRange::FULL_TURN, t)?;
+let pcurve = closed_form_pcurve(&rim, &cylinder, t).expect("a circle about the axis");
+let line = pcurve.as_any().downcast_ref::<Line2>().expect("a line in (u, v)");
+assert_eq!(line.velocity(), Vector2::new(1.0, 0.0));
+assert_eq!(line.origin().v, 3.0);
+let (start, end) = (pcurve.evaluate(0.0)?.u, pcurve.evaluate(TAU)?.u);
+assert_eq!(end - start, TAU);
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Curvature across a boundary
 
 `curvature_mismatch` takes two surfaces that meet along a boundary, and gives
