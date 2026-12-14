@@ -4,7 +4,7 @@
 //! [`CurveRecord::of`] and its siblings recognise a shape by downcasting it
 //! through `as_any()` to the types this crate knows. A shape it does not
 //! know has no record. It knows `geometry`'s lines, circles, ellipses, planes,
-//! cylinders and cones, the p-curves `Line2`, `Circle2` and `Ellipse2`, the
+//! cylinders, cones and tori, the p-curves `Line2`, `Circle2` and `Ellipse2`, the
 //! spline curves and p-curves `NurbsCurve` and `NurbsCurve2`, and the spline
 //! surface `NurbsSurface`.
 //!
@@ -20,7 +20,7 @@
 
 use geometry::{
     Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, GeometryError, Line,
-    Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Line2, ParameterRange, Plane, Point2, Point3, Surface, Torus, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError, NurbsSurface};
@@ -273,6 +273,15 @@ pub enum SurfaceRecord {
         u_domain: RangeRecord,
         v_domain: RangeRecord,
     },
+    Torus {
+        frame: FrameRecord,
+        /// The radius of the circle the centre of the tube follows.
+        major_radius: f64,
+        /// The radius of the tube.
+        minor_radius: f64,
+        u_domain: RangeRecord,
+        v_domain: RangeRecord,
+    },
 }
 
 impl SurfaceRecord {
@@ -302,6 +311,15 @@ impl SurfaceRecord {
                 half_angle: cone.half_angle(),
                 u_domain: cone.u_domain().into(),
                 v_domain: cone.v_domain().into(),
+            });
+        }
+        if let Some(torus) = any.downcast_ref::<Torus>() {
+            return Some(Self::Torus {
+                frame: torus.frame().into(),
+                major_radius: torus.major_radius(),
+                minor_radius: torus.minor_radius(),
+                u_domain: torus.u_domain().into(),
+                v_domain: torus.v_domain().into(),
             });
         }
         let spline = any.downcast_ref::<NurbsSurface>()?;
@@ -365,6 +383,24 @@ impl SurfaceRecord {
                 let frame = frame.build(tolerance)?;
                 let (u, v) = (u_domain.build()?, v_domain.build()?);
                 Arc::new(Cone::new(frame, radius, half_angle, u, v, tolerance)?)
+            }
+            Self::Torus {
+                frame,
+                major_radius,
+                minor_radius,
+                u_domain,
+                v_domain,
+            } => {
+                let frame = frame.build(tolerance)?;
+                let (u, v) = (u_domain.build()?, v_domain.build()?);
+                Arc::new(Torus::new(
+                    frame,
+                    major_radius,
+                    minor_radius,
+                    u,
+                    v,
+                    tolerance,
+                )?)
             }
         })
     }

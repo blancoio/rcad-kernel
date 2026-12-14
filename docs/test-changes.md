@@ -459,3 +459,10 @@ Under plain `cargo test` the tests of a crate now share one process.
 `topology/tests/coincidence.rs` measure wall time, so they now run beside
 more tests at once; under nextest, which CI uses, each test still runs in its
 own process.
+
+## Task G7, the torus record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes, cylinders and cones also takes `Torus`:
+the test has only cylinders. No assertion or expected value changed.

@@ -329,7 +329,13 @@ by `check_normal` as a failure.
 
 **Cost.** Small for option 1; G6 owns option 3.
 
-**Source.** PR #167, task G5.
+**Torus.** `Torus::bounding_box` (G7) did not need a signed radius: it calls
+`arc_bounding_box` once for each of the two rims of its `v` domain, and once for
+each meridian at an end of `u` or at a `u` where an axis peaks. The distance from
+the axis on an accepted torus is always above the tolerance, so each arc has one
+positive multiple, as the routine needs.
+
+**Source.** PR #167, task G5; the torus note, task G7 part 3.
 
 ### Revolutions: a control polygon past the axis
 
@@ -464,12 +470,14 @@ axis) or STEP import meets such a surface.
    a total `normal`. Recommended.
 2. A spline for those surfaces, which loses the exact torus.
 3. Loosen the rule in `Torus::new`: cheap in code, but `normal` becomes
-   fallible at the axis.
+   fallible at the axis. It would store the linear tolerance in `Torus`, as
+   `Cone` does, which adds a field and changes `PartialEq`, and the record
+   would store it too.
 
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187.
+**Source.** PR #187; task G7, part 4 (the record and STEP).
 
 ### Mirroring and scaling of shapes
 
