@@ -112,7 +112,8 @@ let frame = Frame::new(
     t,
 )?;
 let side = ParameterRange::new(-1.0, 1.0)?;
-let plane: Arc<dyn Surface + Send + Sync> = Arc::new(Plane::new(frame, side, side, t)?);
+let plane: Arc<dyn Surface + Send + Sync> =
+    Arc::new(Plane::new(frame, side, side, t)?);
 
 // Three lone vertices in a row, the ends exactly one tolerance apart.
 let mut body = Body::new(IdSource::new());

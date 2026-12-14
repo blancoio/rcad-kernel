@@ -533,6 +533,8 @@ impl Body {
             require(within(vertex.tolerance), Fault::ToleranceTooLoose, entity)?;
             effective.push(match vertex.tolerance {
                 None => tolerance,
+                // `within` has passed `x`, so this cannot fail; the error arm
+                // is defence in depth, not a path the API can reach.
                 Some(x) => tolerance
                     .with_linear_at_least(x)
                     .map_err(|_| ValidationError {
@@ -570,21 +572,21 @@ impl Body {
     /// The cost of those checks stays a constant times the coincident pairs
     /// because of the order. An entry `m` is checked pair by pair only if no
     /// entry before it was simplicial with `m` as a neighbour, so none of its
-    /// neighbours was handled before it; with the loosest first, each
-    /// neighbour `a` of `m` then has a tolerance `r_a <= r_m` and lies within
-    /// `r_m` of it. Two such entries `m` and `m'` that share the neighbour `a`
-    /// are not coincident with each other, or the earlier of them, found
-    /// simplicial, would have covered the later. So they are at least
-    /// `max(r_m, r_m')` apart, which is more than either distance to `a`. Then `m m'` is the longest side of
-    /// the triangle `a m m'`, and the angle at `a` is over 60 degrees. Seen
-    /// from `a`, at most 12 such entries fit (and one only, if one is at `a`),
-    /// so each pairwise check is paid for by a bounded number of coincident
-    /// pairs. Taken in storage order instead, one loose vertex could be next
-    /// to as many as `(r_a / r_m)^3` tight entries that are all apart from one
-    /// another. The grid below is as wide as the loosest vertex needs, which
-    /// the growth limit bounds, so a query near a loose vertex can visit up to
-    /// 1000 times the candidates it would with one tolerance. Every decision is
-    /// still `coincides_with`.
+    /// neighbours was handled before it; with the loosest first, each neighbour
+    /// `a` of `m` then has a tolerance `r_a <= r_m` and lies within `r_m` of
+    /// it. Two such entries `m` and `m'` that share the neighbour `a` are not
+    /// coincident with each other, or the earlier of them, found simplicial,
+    /// would have covered the later. So they are at least `max(r_m, r_m')`
+    /// apart, which is more than either distance to `a`. Then `m m'` is the
+    /// longest side of the triangle `a m m'`, and the angle at `a` is over 60
+    /// degrees. Seen from `a`, at most 12 such entries fit (and one only, if
+    /// one is at `a`), so each pairwise check is paid for by a bounded number
+    /// of coincident pairs. Taken in storage order instead, one loose vertex
+    /// could be next to as many as `(r_a / r_m)^3` tight entries that are all
+    /// apart from one another. The grid below is as wide as the loosest vertex
+    /// needs, which the growth limit bounds, so a query near a loose vertex can
+    /// visit up to 1000 times the candidates it would with one tolerance. Every
+    /// decision is still `coincides_with`.
     fn check_coincidence(&self, effective: &[Tolerance]) -> Result<(), ValidationError> {
         struct Entry {
             handle: Handle<Vertex>,

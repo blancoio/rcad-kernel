@@ -69,20 +69,20 @@ stands is in [usage.md](usage.md).
   linear tolerance of its own, saved in the record;
   `Tolerance::with_linear_at_least` combines it with the session's. T2 limits
   it to `Tolerance::GROWTH_LIMIT` (10) times the session's linear tolerance,
-  `max_entity_linear()`: `validate()`, `validate_structure()` and `from_record`
-  refuse a larger value with `Fault::ToleranceTooLoose`, naming the vertex or
-  edge. T2 also compares two vertices at the larger of their effective
-  tolerances, the session's widened to the stored value, so the transitivity
-  check names the loosest bad vertex first; an edge's value does not change
-  vertex coincidence, and nothing compares a vertex with an edge's curve yet
-  (S3a). The arc box code of
-  `Circle` is now shared with `Ellipse`, a curve with a frame, two radii and the
-  ellipse's own angle as its parameter, with its record. STEP export refuses it by name
-  (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
-  and `validate()` now judges the winding of a loop of one `Ellipse2` edge,
-  exactly. `Curve2Record::build` now
-  takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
-  record, and STEP export refuses it by name until G9
+  `max_entity_linear()`: `validate()`, `validate_structure()` and
+  `from_record` refuse a larger value with `Fault::ToleranceTooLoose`, naming
+  the vertex or edge. T2 also compares two vertices at the larger of their
+  effective tolerances, the session's widened to the stored value, so the
+  transitivity check names the loosest bad vertex first; an edge's value does
+  not change vertex coincidence, and nothing compares a vertex with an edge's
+  curve yet (S3a). The arc box code of `Circle` is now shared with `Ellipse`,
+  a curve with a frame, two radii and the ellipse's own angle as its
+  parameter, with its record. STEP export refuses it by name
+  (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve, and
+  `validate()` now judges the winding of a loop of one `Ellipse2` edge,
+  exactly. `Curve2Record::build` now takes a `Tolerance`, which is breaking.
+  G5 adds `geometry::Cone`, with its record, and STEP export refuses it by
+  name until G9
 - [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
