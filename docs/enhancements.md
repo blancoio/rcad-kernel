@@ -312,9 +312,9 @@ that assumes `v` is the distance for a plane is wrong for oblique pushes.
 
 1. **Leave it.** Recommended: the map and `deviation` carry what is needed.
 2. **Refuse a thin surface at construction.** Needs the curve's own plane,
-   which P4-9 finds, with its tenth-of-tolerance limit.
+   which `Profile` (P4-9, done) finds, with its tenth-of-tolerance limit.
 
-**Cost.** Small for option 2 once P4-9 has the plane.
+**Cost.** Small for option 2, now that P4-9 has the plane.
 
 **Source.** P4-7 design, 2026-12-13.
 
@@ -335,7 +335,8 @@ by `check_normal` as a failure.
 **Options**
 
 1. **Let `arc_bounding_box` take a signed radius,** and call it once per rim.
-   Recommended once G6 and G7 need the same for the sphere and torus.
+   Recommended once G6 needs the same for the sphere. G7's torus did not: its
+   radius stays positive, so it uses `arc_bounding_box` as it is (PR #189).
 2. **Leave it.** The cone's copy is tested on its own.
 3. **For the normal,** G6 makes `check_normal` accept `UndefinedNormal` up to
    the tolerance. Recommended; no trait change.
@@ -364,7 +365,7 @@ bulge, such as a fitted arc that nearly touches it.
 
 **Cost.** Small for option 2 in `Profile::check_crossing`, plus the cap's rule.
 
-**Source.** P4-8 part 1.
+**Source.** PR #184, task P4-8 part 1.
 
 ### Revolutions: a profile that runs along the axis
 
@@ -385,7 +386,7 @@ it, is not reported: the surface is a single line there, and
 
 **Cost.** Small for option 2: a scan of the radii already found in `Profile::new`.
 
-**Source.** P4-8 part 2.
+**Source.** PR #185, task P4-8 part 2.
 
 ### A closed path's frames do not close
 
@@ -402,7 +403,7 @@ pipe), when the end section must meet the first.
    frames stay close to rotation-minimising and meet at the join.
 2. Leave it to the caller, who turns the end section.
 
-**Source.** P4-16.
+**Source.** PR #182, task P4-16 part 2.
 
 ### Frenet and fixed-direction frames are checked only where asked
 
@@ -420,7 +421,7 @@ sections; a fixed-direction sweep whose path turns through the direction.
 2. A whole-path scan at construction. It has no complete rule: a zero of
    curvature between probes is missed.
 
-**Source.** P4-16.
+**Source.** PR #182, task P4-16 part 2.
 
 ### Rounding-level kinks need a larger crease angle
 
@@ -436,7 +437,7 @@ rounding size (see P4-5), and there is no parameter to allow a larger angle.
    Recommended; this changes the signature, so it needs the owner's word.
 2. The caller fixes the path first.
 
-**Source.** P4-16.
+**Source.** PR #182, task P4-16 part 2.
 
 ### The step estimate looks at two points of each step
 
@@ -459,7 +460,7 @@ points to hide it.
    NURBS paths: the bound is complete. Analytic paths would need their own.
 2. More probes per step: cheaper, but still a finite set that a path can defeat.
 
-**Source.** P4-16.
+**Source.** PR #182, task P4-16 part 2.
 
 ### A torus touching its axis
 
@@ -1494,7 +1495,7 @@ curves, rather than from a caller who built them to be simple.
 2. **Leave it to the caller.** Cheapest; a bad profile is found only when a
    boolean fails.
 
-**Source.** P4-9, in this PR (the plan says it is not checked).
+**Source.** PR #183, task P4-9 part 1 (the plan says it is not checked).
 
 ### Planarity is tested at control points
 
@@ -1518,7 +1519,7 @@ splines with control points out of the plane that cancel.
 3. **Raise `PLANARITY_FRACTION`.** One constant in `crates/construct/src/profile.rs`,
    if real faces are refused.
 
-**Source.** P4-9, in this PR.
+**Source.** PR #183, task P4-9 part 1.
 
 ### Spline area and perimeter by quadrature
 
@@ -1544,7 +1545,7 @@ orders of magnitude within one span.
    integrating each exactly. Exact for the area, but long, and not for the
    perimeter.
 
-**Source.** P4-9 part 2, in this PR.
+**Source.** PR #186, task P4-9 part 2.
 
 ### A reversed full-turn circle can end a rounding short of `-s`
 
@@ -1576,6 +1577,60 @@ vertex parameter carried across a reversal.
 and the reversal in `crates/construct/src/profile.rs`, plus a test change.
 
 **Source.** Freeze stress finding profile-rules-1 on 1a180ef, in PR #190.
+
+### Reflections that overflow in one frame step
+
+**Limit.** `double_reflection` finds the mirror's squared length with a dot
+product. For a chord longer than about 1.3e154 mm that overflows to infinity,
+and `reflect` then multiplies by `2 / inf = 0`: the reflection is skipped
+without an error, and the new `x` is wrong. A zero mirror is the only case
+`reflect` checks for.
+
+**When it matters.** Only for a path with a step that long, far beyond
+`MAX_MM` (1e6 mm, the largest size the test bodies use) and beyond any
+coordinate the kernel is meant to carry.
+
+**Options**
+
+1. **Scale the mirror by its largest component** before squaring, so the
+   squared length is at least 1 and at most 3. A reflection depends on the
+   mirror's direction only, so the result is the same where the old one was
+   finite, and right where it was not. Recommended.
+2. **Return `FrameError::Geometry(GeometryError::Overflow)`** when the squared
+   length is not finite. Honest, and one comparison, but it refuses a path the
+   frames could follow.
+3. **Leave it.** The sizes are far outside the kernel's range.
+
+**Cost.** Option 1 is a few lines in `reflect` in `crates/construct/src/frames.rs`,
+and it can change the last bit of a frame for chords near 1e154, so the
+bit-for-bit tests would need a case at that size, not a changed value.
+
+**Source.** Freeze stress test on 1a180ef (finding FB-1), PR #193.
+
+### A full-turn circle of a very large radius is refused as a gap
+
+**Limit.** A full-turn circle in a profile ends at `sin(TAU) * radius`, about
+`-2.4e-16 * radius`, from where it starts, because `TAU` is not `2 pi`. At a
+radius of about 4e10 mm that is the linear tolerance (1e-5), and `Profile::new`
+refuses the loop with `ConstructError::Gap`, though the circle is closed.
+
+**When it matters.** Only for a circle some 40,000 times larger than `MAX_MM`
+(1e6 mm), the largest size the test bodies use. No part has one.
+
+**Options**
+
+1. **Leave it.** Recommended: the refusal is honest and named, and no real part
+   is that large.
+2. **Treat a domain of exactly one turn as closed** in `check_closed` in
+   `crates/construct/src/profile.rs`: a circle whose `end - start` is `TAU`
+   joins to itself, whatever its evaluation gives at the end. It is a special
+   case in the join check.
+3. **Evaluate the end of a full turn as the start** in `Circle::evaluate`, which
+   changes a shape's answer for every caller.
+
+**Cost.** Option 2 is a few lines and a test at the radius.
+
+**Source.** Freeze stress test on 1a180ef (finding profile-rules-2), PR #193.
 
 ## Operations
 
