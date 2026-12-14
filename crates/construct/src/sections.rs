@@ -29,6 +29,8 @@
 //! [`LineUpOptions::as_given`] turns all of this off: the sections are checked and come back as
 //! they are.
 
+mod area;
+
 use crate::ConstructError;
 use geometry::GeometryError;
 use numeric::{Tolerance, compare_dot_sums};
@@ -134,10 +136,14 @@ pub fn line_up_sections(
     lined.push(sections[0].clone());
     changes.push(UNCHANGED);
     if closed {
-        // Closed sections are turned and started by the next parts: for now they stay as given.
-        for given in &sections[1..] {
-            lined.push(given.clone());
-            changes.push(UNCHANGED);
+        let mut previous = area::measure(&lined[0])?;
+        previous.check(0, tolerance)?;
+        for (index, given) in sections.iter().enumerate().skip(1) {
+            let (section, change, measure) =
+                line_up_closed(index, &lined[index - 1], &previous, given, tolerance)?;
+            lined.push(section);
+            changes.push(change);
+            previous = measure;
         }
     } else {
         for given in &sections[1..] {
@@ -243,6 +249,11 @@ fn turned_open_joints(section: &[NurbsCurve]) -> Vec<Joint> {
     joints
 }
 
+/// The `n` joints of a closed section.
+fn closed_joints(section: &[NurbsCurve]) -> Vec<Joint> {
+    section.iter().map(|c| joint(first_point(c))).collect()
+}
+
 fn not_finite() -> ConstructError {
     ConstructError::Geometry(GeometryError::NonFinitePoint)
 }
@@ -272,4 +283,51 @@ fn line_up_open(
     } else {
         Ok((given.to_vec(), false))
     }
+}
+
+/// A closed section: turned if its area points away from the previous section's, then started
+/// where it has the least twist. Returns the section, what was done, and its measure.
+fn line_up_closed(
+    index: usize,
+    previous: &[NurbsCurve],
+    reference: &area::Measure,
+    given: &[NurbsCurve],
+    tolerance: Tolerance,
+) -> Result<(Vec<NurbsCurve>, SectionChange, area::Measure), ConstructError> {
+    let measure = area::measure(given)?;
+    measure.check(index, tolerance)?;
+    let turned = measure.is_opposite(index, reference, tolerance)?;
+    let mut section = if turned { turn(given)? } else { given.to_vec() };
+    let mut start = StartMove::Unchanged;
+    if section.len() >= 2 {
+        let shift = best_shift(&closed_joints(previous), &closed_joints(&section))?;
+        if shift != 0 {
+            section.rotate_left(shift);
+            start = StartMove::Segment(shift);
+        }
+    }
+    // The measure of what is returned, which a turn or a move changes in the last bits.
+    let measure = if turned || start != StartMove::Unchanged {
+        area::measure(&section)?
+    } else {
+        measure
+    };
+    Ok((section, SectionChange { turned, start }, measure))
+}
+
+/// The shift `k` in `0..n` with the greatest `sum_j a_j . b_{(j + k) % n}`; the smallest on a
+/// tie.
+fn best_shift(a: &[Joint], b: &[Joint]) -> Result<usize, ConstructError> {
+    let n = b.len();
+    let shifted = |k: usize| -> Vec<Joint> { (0..n).map(|j| b[(j + k) % n]).collect() };
+    let mut best = 0;
+    let mut best_joints = shifted(0);
+    for k in 1..n {
+        let candidate = shifted(k);
+        if nearer(a, &candidate, &best_joints)? {
+            best = k;
+            best_joints = candidate;
+        }
+    }
+    Ok(best)
 }
