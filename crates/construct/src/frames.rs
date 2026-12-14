@@ -4,6 +4,7 @@ use std::fmt;
 
 /// Why a frame along a path could not be made.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum FrameError {
     /// A break of the path where the tangents of the two sides meet at
     /// `tol.angular()` or more. Nothing is smooth there for a frame to follow.

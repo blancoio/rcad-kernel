@@ -468,6 +468,29 @@ bound, and `reversed` flips the sign.
 `orient2d` filter does. A value equal to its bound, a NaN or an infinite value
 gives `None`: too thin to judge, never a guess.
 
+`Circle2::chord_area()` and `Ellipse2::chord_area()` give the area between an
+arc and its chord, positive where the arc bulges to the right of its direction
+of travel. Add one to the polygon of a loop's corners for each arc, and the
+sum is the area the loop encloses:
+
+```rust
+use geometry::{Circle2, ParameterRange, Point2, SignedArea, Vector2, Winding};
+use std::f64::consts::PI;
+
+// A half disc of radius 2: the arc from (2, 0) to (-2, 0), and the line back.
+let arc = Circle2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(2.0, 0.0),
+    Winding::CounterClockwise,
+    ParameterRange::new(0.0, PI).unwrap(),
+)
+.unwrap();
+let corners = [Point2::new(2.0, 0.0), Point2::new(-2.0, 0.0)];
+let area = SignedArea::polygon(&corners).plus(arc.chord_area());
+assert!((area.value() - 2.0 * PI).abs() < 1e-12);
+assert_eq!(area.winding(), Some(Winding::CounterClockwise));
+```
+
 ```rust
 use geometry::{Point2, SignedArea, Winding};
 
@@ -1542,6 +1565,71 @@ assert!((at_start.x_axis() - Vector3::new(-1.0, 0.0, 0.0)).length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Swept surfaces
+
+`sweep(profile, path, rule, limits, tolerance)` carries a profile along a path
+and returns a `Sweep`: a one-piece `Loft` through the profile placed at a row of
+path parameters, with the error it was measured to have. `profile` is the
+segments of one section, given in place at the start of the path: its points keep
+the coordinates they have in the start frame, in the frame at every other
+parameter (`FrameRule` as in the previous section). Knots and weights are
+unchanged by the placement.
+
+`SweepLimits::new(tolerance)` takes a `FitTolerance`, which has no default and so
+neither has the limits; `with_max_added_sections(n)` caps the sections added to
+the first layout (default: no cap). The layout is the path's domain cut at its
+breaks, each piece in 4 equal steps (`INITIAL_STEPS_PER_PIECE`). The first section
+is the profile bit for bit and the last is its placement at the end of the path.
+The loft's `v` for a section is its path parameter over the domain, so
+`section_parameters` says where each section is.
+
+The error is measured at three samples in each span between sections (at 0.25,
+0.5 and 0.75 of it): the largest distance between a column of the loft's control
+net and the placed control point. At a sample, every point of the placed profile
+is within it of the surface point at the same `(u, v)`. **Between samples it is
+not proved**, and the frames' own error is not part of it. The worst span is split
+at its midpoint until `max_sampled_error <= tolerance` (equal passes). Only that
+is `Ok`: a spent budget is `SweepToleranceNotMet { reason: Budget, .. }` and a
+loop that cannot improve (the error not halving, a midpoint that is not between
+its ends, or a section closer than the linear tolerance to a neighbour) is
+`reason: Stalled`; both say `achieved`, `tolerance` and `sections`.
+
+Errors, in order: no segments; the frames (`ConstructError::Frame`, the path's
+creases and start first, then each section's frame); the loft's own errors; the
+frame at each sample, which is where a Frenet sweep meets an inflection between
+sections; then the stops.
+
+```rust
+use construct::{FrameRule, SweepLimits, sweep};
+use fit::FitTolerance;
+use geometry::{Circle, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+
+let tolerance = Tolerance::default();
+let plane = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let arc = Circle::new(plane, 2.0, ParameterRange::new(0.0, 1.5)?, tolerance)?;
+// A segment from the path's start toward its centre.
+let profile = NurbsCurve::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![Point3::new(2.0, 0.0, 0.0), Point3::new(1.5, 0.0, 0.0)],
+    vec![1.0, 1.0],
+)?;
+let rule = FrameRule::RotationMinimising { start: Vector3::new(-1.0, 0.0, 0.0) };
+let limits = SweepLimits::new(FitTolerance::new(1e-4)?).with_max_added_sections(100);
+
+let swept = sweep(&[profile], &arc, rule, limits, tolerance)?;
+assert!(swept.max_sampled_error <= 1e-4);
+assert_eq!(swept.section_parameters[0], 0.0);
+assert_eq!(*swept.section_parameters.last().unwrap(), 1.5);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Compatible curves and ruled surfaces
 
 `make_compatible(&curves, tolerance)` gives the curves what a surface through
@@ -2170,6 +2258,74 @@ assert!(s_vv.length() < 1e-9);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+#### Taking the derivatives from a neighbouring surface
+
+`end_derivatives_from_surface(end, section, neighbour, paths, across, options,
+tolerance)` gives the `EndDerivatives` that make a loft leave a surface with the
+same tangent plane and, with `options.curvature`, the same normal curvature. `section`
+is the end section's segments and `end` says which end of the loft it is
+(`LoftEnd::First` or `Last`). `neighbour` is any `Surface` and `paths[k]` is
+segment `k` on it, a `Curve2` in the neighbour's `(u, v)` with the segment's own
+parameter. `options` is an `EndSurfaceOptions` (`#[non_exhaustive]`, `Default`, `with_curvature(bool)`; the tangent only by default). `across` is the neighbour's `(du, dv)` per unit of the loft's `v`,
+which increases at both ends: the neighbour lies where `-across` points at the
+first end and where `across` points at the last. These names are provisional.
+
+- The vectors are `a S_u + b S_v` and `a^2 S_uu + 2 a b S_uv + b^2 S_vv` for
+  `across = (a, b)`, taken at each segment's Greville abscissae and carried to
+  its control points. Beside a sphere, a cylinder or a plane they are exact to
+  rounding; for a neighbour whose partials are not in the section's spline
+  space they interpolate, and docs/enhancements.md has measured numbers.
+- The partials come from the side the neighbour lies on, so a neighbour that
+  ends at the section is read inside its domain; a component of `across` that
+  is zero takes the plain side. A side outside the neighbour is its
+  `SideOutOfDomain`.
+- The section must lie on the neighbour at the sites: a gap of at least
+  `tolerance.linear()` is `SectionOffSurface` (`gap < linear` passes). A wrong
+  number of paths is `PathCountMismatch`; a zero or non-finite `across` is
+  `InvalidDirection`; an empty `section` is `NoSegments`.
+- It does not join segments or check a tangent's length: `loft_with_ends` does
+  both.
+
+```rust
+use construct::{EndSurfaceOptions, LoftEnd, end_derivatives_from_surface};
+use geometry::{Curve2, Frame, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve};
+
+let tolerance = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+// The plane z = 0 with u = x and v = y, below y = 0 where the loft starts.
+let plane = Plane::new(frame, ParameterRange::new(-1.0, 3.0)?, ParameterRange::new(-1.0, 0.0)?, tolerance)?;
+// The section is the line from (0, 0, 0) to (1, 0, 0); its path on the plane is (t, 0).
+let section = NurbsCurve::new(
+    KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+    vec![Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0)],
+    vec![1.0, 1.0],
+)?;
+let path = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), ParameterRange::new(0.0, 1.0)?)?;
+
+// The loft leaves along +v (y), a quarter of a unit per unit of its `v`.
+let ends = end_derivatives_from_surface(
+    LoftEnd::First,
+    &[section],
+    &plane,
+    &[&path as &dyn Curve2],
+    Vector2::new(0.0, 0.25),
+    EndSurfaceOptions::default().with_curvature(true),
+    tolerance,
+)?;
+for vector in &ends.first[0] {
+    assert!((*vector - Vector3::new(0.0, 0.25, 0.0)).length() < 1e-12);
+}
+assert!(ends.second.is_some());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Building a body
 
 Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out)),
@@ -2499,11 +2655,15 @@ connected, that every position is finite, and that vertex coincidence is
 transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
-decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
-area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
-with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
-several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
-skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
+decided from the p-curves' (u, v) positions. A loop of straight edges is
+decided exactly; one that encloses no area, such as a face with a spur, fails
+with `Fault::DegenerateLoop`. A loop of one `Circle2` or `Ellipse2` edge is
+judged by the way it turns. Any other loop of `Line2`, `Circle2` and `Ellipse2`
+pieces, such as a slot or a half disc, is judged by its signed area with a bound
+on rounding: an area no larger than its bound fails with `Fault::LoopTooThin`,
+so a loop that cannot be certified is refused, never judged the wrong way. A
+loop with any other p-curve (a spline, or one with no record) and a loop with no
+edges are skipped, not failed. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if

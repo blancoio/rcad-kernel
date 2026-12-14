@@ -1,3 +1,5 @@
+use crate::FrameError;
+use crate::SweepStop;
 use crate::{LoftEnd, LoopIndex};
 use fit::FitError;
 use geometry::GeometryError;
@@ -217,6 +219,16 @@ pub enum ConstructError {
         joint: usize,
         gap: f64,
     },
+    /// `found` paths were given for the `expected` segments of an end section.
+    PathCountMismatch { expected: usize, found: usize },
+    /// The point at `parameter` of segment `segment` of an end section is `gap`
+    /// from the neighbouring surface at its path's point, not under the linear
+    /// tolerance.
+    SectionOffSurface {
+        segment: usize,
+        parameter: f64,
+        gap: f64,
+    },
     /// Parameters, knots or an interpolation could not be computed.
     Fit(FitError),
     /// `lists` lists of matching points were given for `sections` sections.
@@ -249,6 +261,17 @@ pub enum ConstructError {
         piece: usize,
         length: f64,
     },
+    /// A frame along a path could not be made.
+    Frame(FrameError),
+    /// A sweep stopped for `reason` with its largest sampled error `achieved`
+    /// still above `tolerance`, at `sections` sections. A sweep that misses its
+    /// tolerance is an error, not a result with a flag.
+    SweepToleranceNotMet {
+        reason: SweepStop,
+        achieved: f64,
+        tolerance: f64,
+        sections: usize,
+    },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -266,6 +289,12 @@ impl From<NurbsError> for ConstructError {
 impl From<FitError> for ConstructError {
     fn from(error: FitError) -> Self {
         Self::Fit(error)
+    }
+}
+
+impl From<FrameError> for ConstructError {
+    fn from(error: FrameError) -> Self {
+        Self::Frame(error)
     }
 }
 
@@ -486,7 +515,31 @@ impl fmt::Display for ConstructError {
                 "derivatives of order {order} at the {end:?} section are {gap} apart at joint \
                  {joint}"
             ),
+            Self::PathCountMismatch { expected, found } => write!(
+                f,
+                "{found} paths were given for the {expected} segments of the end section"
+            ),
+            Self::SectionOffSurface {
+                segment,
+                parameter,
+                gap,
+            } => write!(
+                f,
+                "segment {segment} of the end section is {gap} from the neighbouring surface at \
+                 parameter {parameter}, not under the linear tolerance"
+            ),
             Self::Fit(error) => error.fmt(f),
+            Self::Frame(error) => error.fmt(f),
+            Self::SweepToleranceNotMet {
+                reason,
+                achieved,
+                tolerance,
+                sections,
+            } => write!(
+                f,
+                "the sweep stopped ({reason}) at {sections} sections with a sampled error of \
+                 {achieved}, above the tolerance {tolerance}"
+            ),
             Self::MatchPointListCount { sections, lists } => write!(
                 f,
                 "{lists} lists of matching points were given for {sections} sections"

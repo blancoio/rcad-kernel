@@ -1503,7 +1503,7 @@ holds.
     sections; a point as an inner section is an error.
   _Depends on: P4-6, P4-13._
 
-- [ ] **P4-15. Tangent and curvature at a loft's ends.**
+- [x] **P4-15. Tangent and curvature at a loft's ends.**
   - Prescribe the first and second `v` derivatives at the first and last
     section, through task 31's end constraints with the weight's derivatives set
     to zero. A helper takes them from a neighbouring surface.

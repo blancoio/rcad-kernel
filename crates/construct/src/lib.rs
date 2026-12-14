@@ -170,12 +170,14 @@ mod extrusion;
 mod frames;
 mod loft;
 mod loft_ends;
+mod loft_neighbour;
 mod path_frames;
 mod profile;
 mod revolution;
 mod revolve;
 mod ruled;
 mod sections;
+mod sweep;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE_FRACTION, make_compatible};
 pub use error::ConstructError;
@@ -184,6 +186,7 @@ pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
 pub use loft::{Loft, LoftOptions, LoftPiece, LoftSection, loft, loft_sections};
 pub use loft_ends::{EndDerivatives, LoftEnd, LoftEnds, loft_with_ends};
+pub use loft_neighbour::{EndSurfaceOptions, end_derivatives_from_surface};
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
@@ -193,3 +196,4 @@ pub use sections::{
     LineUpOptions, LinedUp, MatchPoint, MatchPoints, SectionChange, StartMove, line_up_sections,
     split_sections_at,
 };
+pub use sweep::{Sweep, SweepLimits, SweepStop, sweep};
