@@ -1575,7 +1575,7 @@ Revisit: if a caller needs `-s` in the reversed domain; make `check_at_most_full
 
 Freeze finding RB-1: `revolve_circle` signs the crossing test to the side of the arc's own point farthest from the axis (among its ends and the two points whose radial direction is along the axis's radial), so a corner control point past the axis no longer refuses an arc that clears it. Rejected: keeping the farthest control point's side (a one-segment arc's corner always reaches further than the arc and lies past the axis when the arc bows towards it). Lines and splines are unchanged: a line's control points are its ends, and a spline is judged by its control points by design.
 
-## PR #PRNUM — 2026-12-13
+## PR #195 — 2026-12-13
 
 CI runs the tests with cargo-nextest, split by `--partition hash:N/3` into 3 shards per platform (Linux x86_64, macOS, Windows, i686), with opt-level 1 for dev and test builds and doctests run by shard 1 of each platform; this revisits the platform entry of PR #74 above without changing its coverage of platforms. Rejected: keeping one sequential `cargo test` per platform (2.5-3 min of each job is running ~118 binaries one after another); running tests in release (drops overflow checks and debug assertions); dropping i686 (it is the slowest job but the only 32-bit check).
 Revisit: if CI times change enough that 3 shards is too many or too few; the shard count in .github/workflows/ci.yml. Cheap to reverse.
