@@ -16,6 +16,8 @@ mod errors;
 mod frames_pointwise;
 mod frames_pointwise_boundaries;
 mod frames_pointwise_thresholds;
+mod knot_limit;
+mod knot_merge;
 mod line;
 mod path_frames;
 mod path_frames_boundaries;

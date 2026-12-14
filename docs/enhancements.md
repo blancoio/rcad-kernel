@@ -907,7 +907,9 @@ measured run, so nothing is silently wrong. Up to degree 5 the change is a few
 ulps.
 
 **When it matters.** When P4-10 (compatible sections) raises curves to a common
-degree above about 8, or with many interior knots.
+degree above about 8, or with many interior knots. P4-10 raises sections with
+`elevate_degree` and reports the sum of the bounds as `CompatibleCurve::bound`;
+it does not use the polar-form route.
 
 **Options**
 
@@ -1737,6 +1739,53 @@ refuses the loop with `ConstructError::Gap`, though the circle is closed.
 **Cost.** Option 2 is a few lines and a test at the radius.
 
 **Source.** Freeze stress test on 1a180ef (finding profile-rules-2), PR #193.
+
+### Knots far from zero are not merged
+
+**Limit.** `make_compatible` merges knots closer than `KNOT_MERGE_FRACTION` (2^-44)
+times the common domain's length. When the domain starts far from zero, with
+`|c|` above about `2^8 (d - c)`, one ulp of a knot is already at least that
+limit, so near knots stay apart, as they would with exact comparison.
+
+**When it matters.** For sections split from a long curve, or a first section
+whose domain is far from zero, with other sections' knots an ulp or two apart.
+`knot_merge.rs` has a case on `[2^19, 2^20]` that still merges; merging stops
+only past the ratio above.
+
+**Options**
+
+1. **A limit of `max(KNOT_MERGE_FRACTION * (d - c), 4 ulp(max(|c|, |d|)))`.**
+   Recommended. At worst it moves a knot by a few ulps of its own size.
+2. **Map the common domain toward zero.** The P4-10 decision on the common
+   domain rejected this, since it changes the first curve's parameter.
+
+**Cost.** Option 1 is one line in `crates/construct/src/compatible.rs` and a
+re-run of the measurement in `knot_limit.rs`.
+
+**Source.** Task P4-10, part b (the knot merge limit).
+
+### Merging knots has no bound on the change of shape
+
+**Limit.** `CompatibleCurve::knot_shift` is a distance in the parameter. The
+change of the curve that the move causes is not returned. It was measured at
+no more than `5.34 * size * 2^-44` for degrees 1 to 8 on two control polygons
+(3.2e-7 mm at a 2^20 mm model), not proved for every curve.
+
+**When it matters.** A curve whose control points jump across a model far
+larger than 2^20 mm, or a degree above 8.
+
+**Options**
+
+1. **Bound it from the control polygon and the moved span**, as
+   `DegreeElevation::bound` does for elevation. Recommended.
+2. **Measure it by sampling** the curve before and after. Cheap, but not a
+   bound.
+
+**Cost.** Option 1 needs a derivation and a field next to `knot_shift`, which
+breaks no caller since `CompatibleCurve` is `#[non_exhaustive]`. Option 2 is a
+loop in `make_compatible`.
+
+**Source.** Task P4-10, part b (the knot merge limit).
 
 ## Operations
 

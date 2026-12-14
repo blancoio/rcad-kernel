@@ -9,6 +9,16 @@ use geometry::{ParameterRange, Point3};
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsError};
 
+/// A curve through step 6: its (unmapped) points, its map, its elevation bound
+/// and its knots mapped onto the common domain.
+type Staged = (NurbsCurve, DomainMap, f64, Vec<f64>);
+
+/// Knots of the compatible curves that are closer than this times the common
+/// domain's length count as one: `2^-44`, about 5.68e-14. The comparison is `<`,
+/// so knots exactly this far apart stay two. Kept in this crate: the `nurbs`
+/// crate compares knots exactly.
+pub const KNOT_MERGE_FRACTION: f64 = 5.684341886080802e-14;
+
 /// The affine map from a curve's own domain onto the common one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DomainMap {
@@ -73,7 +83,12 @@ pub struct CompatibleCurve {
 ///    `f64::MIN_POSITIVE`: `Nurbs(WeightsTooFarApart)`;
 /// 5. degree elevation (errors pass through);
 /// 6. the domain map;
-/// 7. knots that are equal after the map count as one;
+/// 7. a mapped interior knot closer than `KNOT_MERGE_FRACTION * (d - c)` to an end of
+///    the common domain `[c, d]`: [`ConstructError::KnotAtEnd`]; then knots
+///    closer than that limit to the lowest knot of their group are merged into
+///    it (a group is measured from its start, so grouping is not transitive);
+///    a merged multiplicity above the degree is
+///    `Nurbs(InteriorMultiplicityTooHigh)`;
 /// 8. knots inserted until every curve has the largest multiplicity at each.
 pub fn make_compatible(
     curves: &[NurbsCurve],
@@ -102,19 +117,33 @@ pub fn make_compatible(
             from: curve.domain(),
             to: common,
         };
-        let curve = remapped(&curve, &map)?;
-        staged.push((curve, map, bound));
+        let knots = mapped_knots(&curve, &map);
+        staged.push((curve, map, bound, knots));
+    }
+    let limit = (common.end() - common.start()) * KNOT_MERGE_FRACTION;
+    check_ends(&staged, common, limit)?;
+    let values = group_values(&staged, degree, limit);
+
+    let mut merged = Vec::with_capacity(staged.len());
+    for (curve, map, bound, knots) in staged {
+        let (knots, knot_shift) = merged_knots(knots, degree, &values);
+        let curve = NurbsCurve::new(
+            KnotVector::new(degree, knots)?,
+            curve.control_points().to_vec(),
+            curve.weights().to_vec(),
+        )?;
+        merged.push((curve, map, bound, knot_shift));
     }
 
-    let targets = union_multiplicities(staged.iter().map(|(curve, ..)| curve));
-    let mut out = Vec::with_capacity(staged.len());
-    for (curve, map, bound) in staged {
+    let targets = union_multiplicities(merged.iter().map(|(curve, ..)| curve));
+    let mut out = Vec::with_capacity(merged.len());
+    for (curve, map, bound, knot_shift) in merged {
         let curve = with_multiplicities(curve, &targets)?;
         out.push(CompatibleCurve {
             curve: with_end_weights_one(curve)?,
             map,
             bound,
-            knot_shift: 0.0,
+            knot_shift,
         });
     }
     Ok(out)
@@ -200,23 +229,71 @@ fn elevated(curve: NurbsCurve, degree: usize) -> Result<(NurbsCurve, f64), Const
     Ok((curve, bound))
 }
 
-/// Step 6: the same control points and weights over the knots mapped onto the
-/// common domain. A curve already on it comes back unchanged.
-fn remapped(curve: &NurbsCurve, map: &DomainMap) -> Result<NurbsCurve, ConstructError> {
-    if map.from == map.to {
-        return Ok(curve.clone());
-    }
-    let knots = curve
+/// Step 6: the curve's knots mapped onto the common domain. Points and
+/// weights are unchanged by this step.
+fn mapped_knots(curve: &NurbsCurve, map: &DomainMap) -> Vec<f64> {
+    curve
         .knots()
         .as_slice()
         .iter()
         .map(|&k| map.apply(k))
+        .collect()
+}
+
+/// The knots strictly inside the domain, with repeats.
+fn interior_of(knots: &[f64], degree: usize) -> &[f64] {
+    &knots[degree + 1..knots.len() - degree - 1]
+}
+
+/// Step 7a: no interior knot is closer than `limit` to an end of the common
+/// domain (`<`), or on or past it. The lowest curve is named, then its lowest knot.
+fn check_ends(staged: &[Staged], common: ParameterRange, limit: f64) -> Result<(), ConstructError> {
+    let (c, d) = (common.start(), common.end());
+    for (index, (curve, _, _, knots)) in staged.iter().enumerate() {
+        for &k in interior_of(knots, curve.degree()) {
+            if k - c < limit || d - k < limit || k <= c || k >= d {
+                return Err(ConstructError::KnotAtEnd { index, knot: k });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Step 7b: each distinct interior knot of any curve, lowest first, with the
+/// value of its group. A group starts at the lowest knot not yet grouped and
+/// takes every knot closer than `limit` to it (`<`): measured from the start of
+/// the group, not from the neighbour. Its value is that lowest knot.
+fn group_values(staged: &[Staged], degree: usize, limit: f64) -> Vec<(f64, f64)> {
+    let mut all: Vec<f64> = staged
+        .iter()
+        .flat_map(|(_, _, _, knots)| interior_of(knots, degree).iter().copied())
         .collect();
-    Ok(NurbsCurve::new(
-        KnotVector::new(curve.degree(), knots)?,
-        curve.control_points().to_vec(),
-        curve.weights().to_vec(),
-    )?)
+    all.sort_by(f64::total_cmp);
+    all.dedup();
+    let mut values: Vec<(f64, f64)> = Vec::with_capacity(all.len());
+    let mut start = f64::NAN;
+    for k in all {
+        if values.is_empty() || k - start >= limit {
+            start = k;
+        }
+        values.push((k, start));
+    }
+    values
+}
+
+/// Step 7c: the knots with each interior one replaced by its group's value, and
+/// the largest distance one of them moved.
+fn merged_knots(mut knots: Vec<f64>, degree: usize, values: &[(f64, f64)]) -> (Vec<f64>, f64) {
+    let end = knots.len() - degree - 1;
+    let mut shift = 0.0_f64;
+    for k in &mut knots[degree + 1..end] {
+        if let Ok(i) = values.binary_search_by(|(x, _)| x.total_cmp(k)) {
+            let value = values[i].1;
+            shift = shift.max(*k - value);
+            *k = value;
+        }
+    }
+    (knots, shift)
 }
 
 /// The knots strictly inside the domain, with repeats.
