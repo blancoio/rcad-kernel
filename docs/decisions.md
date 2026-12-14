@@ -1876,6 +1876,9 @@ Revisit: when sewing or P5-1's counting must join shells through a face; a secon
 Revisit (names): `SameFace`, `DifferentShells`, `NotInnerLoop` and `ShellWouldSplit` are provisional until the owner confirms them; renaming touches error.rs, genus.rs, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
 - The S2 entry's "Revisit: when P4-20 adds the genus operator" is now met. The through hole is not built here: enhancements.md moves it to P4-23.
 
+## PR #242 — 2026-12-14
+A root CHANGELOG.md, one line per PR, links docs/decisions.md; chosen at GP's request. Rejected: renaming decisions.md to CHANGELOG.md, since the guard and scripts name it and its entries record rejected alternatives and Revisit lines, which a changelog line does not.
+Revisit: if the two files drift into repeating each other; merge them by one rename plus script changes (guard.sh, openpr.sh, CLAUDE.md).
 
 ## PR #244 — 2026-12-14
 P4-15 part a: `loft_with_ends(&[LoftSection], &LoftEnds, LoftOptions, Tolerance) -> Result<Loft>`, with `LoftEnd`, `EndDerivatives` and `LoftEnds`, all `#[non_exhaustive]` (constructors and setters, `Default`). A loft returns one `Loft` and the ends apply only at its outer ends; sharp sections stay plain creases. Rejected: `Vec<Loft>` (GP's answer on P4-14/P4-15, 2026-12-14). Each piece's degree counts the derivatives at the ends it touches (default `min(3, m+s+e-1)`); `InvalidDegree` is checked against `m+s+e-1` per piece and `TooManyEndDerivatives` against that piece's degree.
