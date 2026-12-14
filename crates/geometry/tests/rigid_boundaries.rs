@@ -348,6 +348,27 @@ fn apply_point_overflow_in_the_origin_sum_is_overflow_whatever_the_rotation() {
 
 // ---- apply_vector ----
 
+/// An eighth turn about x: `X = (1, 0, 0)`, `Y = (0, a, a)`, `Z = (0, -a, a)`
+/// with `a` about 0.7071. Applied to `(0, MAX, MAX)`, x is 0, y cancels to
+/// exactly 0 and only z, `2a MAX`, overflows: so each component's finiteness is
+/// checked on its own, z included.
+#[test]
+fn apply_vector_overflows_when_only_z_does() {
+    let f = frame([0.0; 3], [0.0, -1.0, 1.0], [1.0, 0.0, 0.0]);
+    let (x, y, z) = (f.x_axis(), f.y_axis(), f.z_axis());
+    let a = y.y;
+    assert!(a > 0.5 && a < 1.0);
+    assert_eq!((x.x, x.y, x.z), (1.0, 0.0, 0.0));
+    assert_eq!((y.x, y.z), (0.0, a));
+    assert_eq!((z.x, z.y, z.z), (0.0, -a, a));
+    let t = RigidTransform::new(f);
+    overflow(t.apply_vector(vector([0.0, MAX, MAX])));
+    // The same turn on a vector whose z stays in range is fine.
+    let ok = t.apply_vector(vector([0.0, MAX, 0.0])).unwrap();
+    assert_eq!(vcoords(ok)[0], 0.0);
+    assert!(vcoords(ok).iter().all(|c| c.is_finite()));
+}
+
 #[test]
 fn apply_vector_at_max_is_exact_under_a_quarter_turn() {
     // X = (0,1,0), Y = (-1,0,0), Z = (0,0,1): every component has one
