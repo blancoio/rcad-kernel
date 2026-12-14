@@ -485,6 +485,53 @@ through the dispatch, as the sphere and cone were.
 
 **Source.** PR #187.
 
+### A signed area's bound does not cover `evaluate`
+
+**Limit.** `SignedArea` bounds the rounding in the arithmetic that makes an
+area from its inputs as given. A loop's area will be taken through the
+evaluated ends of its pieces, and the bound leaves out the error of
+`evaluate` itself, a few ulps in each corner. The sign is certified for the
+loop through those corners, not for the true curves.
+
+**When it matters.** A loop whose area is smaller than the corners' own
+evaluation error but larger than the arithmetic bound: such a sliver is
+judged, and could be wrong for the true curves.
+
+**Options**
+
+1. **Add each corner's evaluation error** to the bound, about
+   `sum delta_i * |x_(i+1) - x_(i-1)| / 2`, with an error constant for each
+   curve type's `evaluate`. None publishes one yet. Recommended once a
+   consumer needs a sign certified for the true curves (S3 or phase 5).
+2. **Leave it.** The exact straight rule judges evaluated corners too.
+
+**Cost.** Option 1 is one term where the loop's area is summed (S8a-3), and a
+constant per curve type.
+
+**Source.** PR #201 (S8a-1).
+
+### A signed area refuses some real thin loops
+
+**Limit.** `SignedArea::polygon` rounds, with a bound of about
+`n u M / 2` for `n` corners and a permanent `M` of the products. A loop
+thinner than that is refused, though the exact `orient2d` rule could judge a
+straight one of the same shape.
+
+**When it matters.** A mixed loop that really is a sliver, such as a thin cap
+or lens. Straight loops keep the exact rule and are not affected.
+
+**Options**
+
+1. **Exact expansions for the polygon part.** `numeric::expansion` is
+   private, so making it public is an API decision. Recommended first.
+2. **Interval arithmetic for the arcs** as well, if the arcs' bound is what
+   refuses.
+
+**Cost.** Option 1 replaces `SignedArea::polygon` in
+`crates/geometry/src/signed_area.rs` and opens up the expansion type.
+
+**Source.** PR #201 (S8a-1).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
