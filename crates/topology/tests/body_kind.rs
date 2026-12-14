@@ -166,6 +166,7 @@ impl Table {
                     id: v(i),
                     position: Point3::new(p[0], p[1], 0.0),
                     outgoing: self.origins.iter().position(|&o| o == i).map(h),
+                    tolerance: None,
                 })
                 .collect(),
             halfedges: (0..count)
@@ -195,6 +196,7 @@ impl Table {
                                 end: 1.0,
                             },
                         },
+                        tolerance: None,
                     }
                 })
                 .collect(),
@@ -298,6 +300,7 @@ fn disc() -> BodyRecord {
             id: v(0),
             position: Point3::new(1.0, 0.0, 0.0),
             outgoing: Some(h(0)),
+            tolerance: None,
         }],
         halfedges: vec![
             HalfEdgeRecord {
@@ -338,6 +341,7 @@ fn disc() -> BodyRecord {
                 radius: 1.0,
                 domain: turn,
             },
+            tolerance: None,
         }],
         loops: vec![LoopRecord {
             id: l(0),

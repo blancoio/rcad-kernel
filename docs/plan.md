@@ -704,7 +704,7 @@ with boundaries, where `B` is the number of boundary cycles.
 The code has one `Tolerance` passed in by the caller, and
 `ImportedBody::tolerance` for a whole imported body.
 
-- [ ] **T1. Storage, setters and records.** _Decisions._
+- [x] **T1. Storage, setters and records.** _Decisions._
   - `Vertex` and `Edge` each hold an optional linear tolerance in mm. None
     means the session's. The value used is the larger of the two.
   - `Body::set_vertex_tolerance` and `set_edge_tolerance` take a positive

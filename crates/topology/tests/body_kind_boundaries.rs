@@ -172,6 +172,7 @@ impl Table {
                     id: v(i),
                     position,
                     outgoing: self.origins.iter().position(|&o| o == i).map(h),
+                    tolerance: None,
                 })
                 .collect(),
             halfedges: (0..count)
@@ -201,6 +202,7 @@ impl Table {
                                 end: length,
                             },
                         },
+                        tolerance: None,
                     }
                 })
                 .collect(),

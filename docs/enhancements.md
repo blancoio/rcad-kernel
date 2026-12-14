@@ -360,6 +360,43 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 **Source.** Task S2.
 
+### Stored tolerances have no upper limit yet
+
+**Limit.** `set_vertex_tolerance`, `set_edge_tolerance` and `from_record`
+accept any positive finite value, `f64::MAX` included, and keep a value below
+the session's as given. Nothing reads the values yet, so a huge one does no
+harm today; once `validate()` reads them, it would let any two points
+coincide.
+
+**When it matters.** From T2, when `validate()` compares at the stored values.
+
+**Options**
+
+1. **The growth limit T2 plans, checked in `validate()`**, a named constant in
+   `numeric`. Recommended, and already planned.
+2. **A limit in the setters.** The body does not know the session's tolerance,
+   so each setter would need it passed in.
+
+**Source.** T1 (part 2).
+
+### No operator splits an edge or merges entities
+
+**Limit.** The rule for a split (copy the edge's value to both pieces) and for
+a merge (keep the larger value) is written in the setters' docs and in
+usage.md. No operator does either today, so nothing applies the rule and no
+test checks it.
+
+**When it matters.** When an operator that splits an edge or merges vertices
+or edges is added (phases 4 and 5).
+
+**Options**
+
+1. **Apply the rule in that operator, with tests of both cases.** Recommended.
+2. **A shared helper on `Body`** that each such operator calls. More code
+   before there is a caller.
+
+**Source.** T1 (part 2).
+
 ## Geometry
 
 ### The curvature mismatch is a sampled maximum
@@ -1447,9 +1484,10 @@ allowed licence can run there.
 ### Import tolerance held once per body
 
 **Limit.** design.md says imported entities keep the import tolerance as
-their own (Tier 2). Entities have no tolerance field yet, so `import_body`
-returns one tolerance for the whole body in `ImportedBody::tolerance`, and
-the caller must pass it to `validate()` and to later operations. A body
+their own (Tier 2). Vertices and edges can store a tolerance since T1, but
+import does not set it yet, so `import_body` returns one tolerance for the
+whole body in `ImportedBody::tolerance`, and the caller must pass it to
+`validate()` and to later operations. A body
 merged with a kernel-built one has no record of which entities are looser.
 
 **When it matters.** When imported and kernel-built geometry meet, as in a
@@ -1465,8 +1503,8 @@ Boolean between them (phase 5).
 
 **Cost.** Option 1 changes the entity types, the records and `validate()`.
 
-**Plan.** T1 and T2 in plan.md store and check it, and T3 sets it on import. None
-is done yet.
+**Plan.** T1 in plan.md stores it, and is done. T2 checks it, and T3 sets it on
+import. Neither is done yet.
 
 **Source.** PR #89 (task 37).
 
