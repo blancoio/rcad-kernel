@@ -8,3 +8,5 @@ mod coincidence;
 mod degenerate;
 mod orientation;
 mod tolerance;
+mod tolerance_at_least;
+mod tolerance_at_least_boundaries;

@@ -1908,7 +1908,7 @@ says whether the surface normal points toward the front.
 A record keeps the kind, and `from_record` loads it without checking it against
 the free halfedges, so an open solid loads. In JSON a solid has no `"kind"` key,
 and a record without one is a solid; a sheet has `"kind":"Sheet"`. Any other
-value is a `serde` error.
+string, a number or `null` is a `serde` error.
 
 ```rust
 use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};

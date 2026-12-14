@@ -46,13 +46,14 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. Done so far:
+- [ ] Shared tracks, for phases 4 and 5: 11 of 35 tasks done. Done so far:
   the `kernel` crate with the change report, its checker and a join of the
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), removing faces to open a
   body at a boundary and capping a boundary with a face (B3), turning a body
-  inside out (S1), `Ellipse` and `Ellipse2` (G3), `Cone` (G5) and `Torus`
+  inside out (S1), a body kind, solid or sheet, where `validate()` refuses a
+  solid with a free edge (B4), `Ellipse` and `Ellipse2` (G3), `Cone` (G5) and `Torus`
   (G7; saved in records, refused by STEP export until G10). In progress:
   `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not
   yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area
@@ -108,7 +109,7 @@ stands is in [usage.md](usage.md).
 | P4-18 | The collapsed-side marker | 🔜 ready |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
 | P4-20 | A hole through a solid: the genus operator | 🔜 ready |
-| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S3 |
+| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on T1, T2, S3 |
 | P4-22 | Extruded bodies | ⏳ waits on P4-21 |
 | P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
 | P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-21 |
@@ -123,18 +124,18 @@ stands is in [usage.md](usage.md).
 | P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S4, S5, S6, B5, B6, G9, G10, G11, P4-22, P4-31 |
 | P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-12, P4-15, P4-29, P4-30 |
 
-### Shared tracks, task by task: 10 of 35 done
+### Shared tracks, task by task: 11 of 35 done
 
 | Task | | State |
 |---|---|---|
 | B1 | A halfedge may have no face | ✅ done |
 | B2 | Free halfedges in records and `validate_structure()` | ✅ done |
 | B3 | Operators that remove and add a face at a boundary | ✅ done |
-| B4 | Body kind | 🔜 ready |
-| B5 | STEP: read open shells with boundary edges | ⏳ waits on B4 |
+| B4 | Body kind | ✅ done |
+| B5 | STEP: read open shells with boundary edges | 🔜 ready |
 | B6 | STEP: write by kind and boundary | ⏳ waits on B5 |
 | B7 | One-sided sheet fixtures; drop `is_sheet` | ⏳ waits on B6 |
-| T1 | Storage, setters and records | ⏳ waits on B4 |
+| T1 | Storage, setters and records | 🔜 ready |
 | T2 | Checking with mixed tolerances | ⏳ waits on T1 |
 | S0 | The `kernel` crate, empty | ✅ done |
 | P6-1 | One change report for every operation | ✅ done |
@@ -158,7 +159,7 @@ stands is in [usage.md](usage.md).
 | T3 | STEP import and export carry tolerance | ⏳ waits on T2 |
 | G1 | Rigid transforms of shapes | 🔜 ready |
 | G2 | Transform a body | ⏳ waits on G1, T1 |
-| M1 | Volume and area | ⏳ waits on B4 |
+| M1 | Volume and area | 🔜 ready |
 | S8 | Winding of every loop | 🔜 ready |
 | S9 | A solid is the right way out | ⏳ waits on M1, S3 |
 | V2 | STEP: several pieces, both ways | ⏳ waits on B6 |
@@ -168,10 +169,21 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2701 tests pass with `cargo test --all-features --workspace` (counted with
+- 2772 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2646 tests) plus the doctests (55).
+  (2716 tests) plus the doctests (56).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
+- Added to the same release after the freeze (b7fdb36, T1 part 1,
+  `Tolerance::with_linear_at_least`): about 97 million cases, 7 mutants, all
+  killed, no fault. The full suite passed in release and debug.
+- Freeze stress test on a7796c9 (B4; the freeze commit cfeacd1 differs from it
+  only in one sentence of usage.md): four shards with a verify stage, on
+  `validate()` against free edges, records and JSON, the callers that make or
+  change a body, and 11 mutants of the B4 code, all killed. No fault. Confirmed
+  and already recorded: a record round trip can move the last bit of a direction
+  (records hold constructor inputs; decisions.md, PR #33). Confirmed and fixed
+  in #227: usage.md named too few of the `kind` values that load. The full suite
+  passed in release and debug.
 - Freeze stress test on 2cd10a7 (G7 part 4, B3 parts 2 and 3, S1; the freeze
   commit 5a03bb5 differs from it only in README.md): about 25.0 million cases in
   12 shards, each with a verify stage. No new fault. Confirmed and already
@@ -215,6 +227,15 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `numeric`: `Tolerance::with_linear_at_least` is new (T1, part 1): the
+  tolerance with its linear value raised to a given one, if that is larger.
+  Nothing else changed.
+- `topology`: `BodyKind` (non-exhaustive: `Solid`, `Sheet`), `Body::kind` and
+  `Body::set_kind` are new (B4). Breaking behaviour: `validate()` now fails with
+  the new `Fault::FreeEdgeOnSolid` on a solid with a free edge, so a body opened
+  with `remove_face` passes only once it is set to a sheet. `records`/`topology`:
+  `BodyRecord` gains `kind`, which breaks code that builds one by hand; a
+  solid's JSON is unchanged. Nothing else changed.
 - `records`: Breaking for a `match` that lists every variant: `SurfaceRecord`
   gains `Torus` (G7). `step`: exporting a body with a torus face gives
   `ExportError::Unsupported` naming the face. Nothing else changed.
