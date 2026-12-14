@@ -64,29 +64,58 @@ fn tags(model: &Model) -> Vec<&Tag> {
         .collect()
 }
 
-/// The IDs in the names, if every entity has one, no two are the same, and
-/// `ids` has given out none of them; otherwise fresh IDs from `ids`. In the
-/// order of [`tags`].
-fn stable_ids(model: &Model, ids: &IdSource) -> Result<(Vec<StableId>, IdOrigin), ImportError> {
+/// The IDs of the model's entities.
+struct Ids {
+    /// One for each of [`tags`], in its order.
+    file: Vec<StableId>,
+    /// One for each free halfedge, above every other.
+    free: Vec<StableId>,
+    origin: IdOrigin,
+}
+
+/// The IDs in the names, if every entity of the file has one, no two are the
+/// same, `ids` has given out none of them, and there is room above the
+/// highest for the free halfedges, which have no entity and so no name: they
+/// get the numbers just above it, in order. Otherwise fresh IDs from `ids`,
+/// the free halfedges last.
+fn stable_ids(model: &Model, ids: &IdSource) -> Result<Ids, ImportError> {
     let named: Option<Vec<StableId>> = tags(model)
         .iter()
         .map(|t| t.name.and_then(StableId::new))
         .collect();
-    if let Some(named) = named {
-        let unique = named.iter().collect::<HashSet<_>>().len() == named.len();
-        let unused = match (ids.last(), named.iter().min()) {
+    if let Some(file) = named {
+        let unique = file.iter().collect::<HashSet<_>>().len() == file.len();
+        let unused = match (ids.last(), file.iter().min()) {
             (Some(last), Some(&lowest)) => lowest > last,
             _ => true,
         };
-        if unique && unused {
-            return Ok((named, IdOrigin::Restored));
+        let free = file.iter().max().and_then(|highest| {
+            (1..=model.free.len() as u64)
+                .map(|k| highest.get().checked_add(k).and_then(StableId::new))
+                .collect::<Option<Vec<_>>>()
+        });
+        if let (true, true, Some(free)) = (unique, unused, free) {
+            return Ok(Ids {
+                file,
+                free,
+                origin: IdOrigin::Restored,
+            });
         }
     }
-    let fresh = tags(model)
+    let file = tags(model)
         .iter()
         .map(|_| ids.next_id())
         .collect::<Result<_, _>>()?;
-    Ok((fresh, IdOrigin::Fresh))
+    let free = model
+        .free
+        .iter()
+        .map(|_| ids.next_id())
+        .collect::<Result<_, _>>()?;
+    Ok(Ids {
+        file,
+        free,
+        origin: IdOrigin::Fresh,
+    })
 }
 
 fn curve2(pcurve: &Pcurve, domain: (f64, f64)) -> Curve2Record {
@@ -119,10 +148,18 @@ pub(crate) fn assemble(
     tolerance: Tolerance,
     ids: IdSource,
 ) -> Result<(Body, IdOrigin), ImportError> {
-    let (all, origin) = stable_ids(model, &ids)?;
+    let Ids {
+        file: all,
+        free: free_ids,
+        origin,
+    } = stable_ids(model, &ids)?;
     let mut by_id: HashMap<StableId, &Tag> = HashMap::new();
     for (&id, tag) in all.iter().zip(tags(model)) {
         by_id.insert(id, tag);
+    }
+    // A free halfedge is named by its edge.
+    for (&id, free) in free_ids.iter().zip(&model.free) {
+        by_id.insert(id, &model.edges[free.edge].tag);
     }
     let (v, rest) = all.split_at(model.vertices.len());
     let (h, rest) = rest.split_at(model.halfedges.len());
@@ -130,6 +167,8 @@ pub(crate) fn assemble(
     let (l, rest) = rest.split_at(model.loops.len());
     let (f, s) = rest.split_at(model.faces.len());
     let shell = s.first().copied().ok_or(ImportError::NoBody)?;
+    // Every halfedge, the file's and then the free ones, by index.
+    let h: Vec<StableId> = h.iter().chain(&free_ids).copied().collect();
 
     let mut outgoing = vec![None; model.vertices.len()];
     for (i, halfedge) in model.halfedges.iter().enumerate() {
@@ -184,6 +223,18 @@ pub(crate) fn assemble(
             pcurve: Some(pcurve),
         });
     }
+    for (j, free) in model.free.iter().enumerate() {
+        halfedges.push(HalfEdgeRecord {
+            id: free_ids[j],
+            origin: v[free.origin],
+            twin: h[free.twin],
+            next: h[free.next],
+            prev: h[free.prev],
+            edge: e[free.edge],
+            parent_loop: None,
+            pcurve: None,
+        });
+    }
     let mut faces = Vec::new();
     for (i, face) in model.faces.iter().enumerate() {
         let (u, w) = derived.surface_domains[i];
@@ -226,8 +277,12 @@ pub(crate) fn assemble(
     }
 
     let record = BodyRecord {
-        last_id: all.iter().max().copied(),
-        kind: BodyKind::Solid,
+        last_id: all.iter().chain(&free_ids).max().copied(),
+        kind: if model.sheet {
+            BodyKind::Sheet
+        } else {
+            BodyKind::Solid
+        },
         vertices: model
             .vertices
             .iter()
