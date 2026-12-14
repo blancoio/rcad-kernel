@@ -130,9 +130,9 @@ jobs:
           sys.exit(bad)
           PY
 
-  # The full suite on Linux x86_64 and the other platforms the kernel is meant
-  # for, split into 3 shards per platform with nextest. Each test lands in
-  # exactly one shard, so every platform still runs every test once.
+  # The full suite with nextest, plus the doctests, on Linux x86_64 in one
+  # job. The other platforms run it split by crate group in test-split and
+  # test-i686, so every platform still runs every test once.
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
