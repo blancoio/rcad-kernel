@@ -349,14 +349,35 @@ cap the vertices per grid cell in `from_record` and refuse the record.
 
 **Source.** Stress test of the topology freeze (coincidence speed fix).
 
+### The genus operator works within one shell
+
+**Limit.** `kill_face_make_handle` and `make_face_kill_handle` refuse faces of
+different shells (`DifferentShells`) and a hole whose removal would leave the
+shell in two parts (`ShellWouldSplit`). Mäntylä's KFMRH joins the two shells
+instead and leaves the genus unchanged; no operator here joins shells or splits
+one except `remove_faces`, which splits.
+
+**When it matters.** When sewing, or P5-1's counting, needs to join two shells
+through a face.
+
+**Options.**
+1. A second pair of operators in `genus.rs` that joins and splits shells. Cheap,
+   and nothing changes for callers of the first pair. Recommended.
+2. A flag on the existing pair. It would widen operators whose names say
+   "handle", which is right only when the shell count stays the same.
+
+**Source.** P4-20.
+
 ### No test body has a hole right through it
 
 **Limit.** `test-bodies` builds a block with a blind hole, not a through hole.
-Every Euler operator keeps a shell's genus, and a through hole has genus 1.
+Every Euler operator but one keeps a shell's genus, and a through hole has
+genus 1.
 
 **When it matters.** When a test needs a solid of genus 1 built by operators.
 
-**Option.** Add it once the genus operator exists (P4-20 in plan.md).
+**Option.** The genus operator now exists (`kill_face_make_handle`, P4-20), so
+the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
