@@ -74,6 +74,10 @@ pub enum Fault {
     CoincidenceNotTransitive,
     /// The vertex has a NaN or infinite coordinate.
     NonFinitePosition,
+    /// The linear tolerance stored on the vertex or edge is above the growth
+    /// limit, [`Tolerance::max_entity_linear`] of the tolerance the body is
+    /// checked with.
+    ToleranceTooLoose,
     /// A loop winds the wrong way in its face's (u, v) space for the face's
     /// sense: an outer loop must run anticlockwise about the outward normal,
     /// and a hole clockwise.
@@ -101,6 +105,7 @@ impl fmt::Display for ValidationError {
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
+            Fault::ToleranceTooLoose => "has a tolerance looser than the growth limit allows",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
             Fault::FreeEdgeOnSolid => "has a side with no face, but the body is a solid",
@@ -153,8 +158,18 @@ impl Body {
     }
 
     /// Checks every link between entities, the Euler-Poincaré formula for each
-    /// shell, and that coincidence of vertices within `tolerance` is
+    /// shell, that the tolerance stored on each vertex and edge is within the
+    /// growth limit, and that coincidence of vertices within `tolerance` is
     /// transitive. Reports the first fault found.
+    ///
+    /// A stored tolerance above [`Tolerance::max_entity_linear`] of `tolerance`
+    /// fails with [`Fault::ToleranceTooLoose`], at that vertex or edge. Every
+    /// vertex is checked in storage order, then every edge, so a too-loose edge
+    /// stored first still comes after a too-loose vertex. This runs after the
+    /// positions are known to be finite and before coincidence, which reads
+    /// the stored values. A value at the limit passes. The setters keep no
+    /// upper limit, because a body does not know the session's tolerance, so
+    /// loosening an entity can make a valid body invalid: validate again.
     ///
     /// A free halfedge (see [`HalfEdge`]) must be in a closed cycle of free
     /// halfedges, its twin must be on a face, and at most one free halfedge
@@ -180,6 +195,7 @@ impl Body {
         self.check_fans()?;
         self.check_shells_connected()?;
         self.check_finite()?;
+        self.check_tolerances(tolerance)?;
         self.check_coincidence(tolerance)
     }
 
@@ -483,6 +499,27 @@ impl Body {
                 Fault::NonFinitePosition,
                 entity,
             )?;
+        }
+        Ok(())
+    }
+
+    /// That each stored tolerance, if any, is at most the growth limit under
+    /// `tolerance`: every vertex in storage order, then every edge. A value
+    /// that is not positive and finite is refused too, though neither the
+    /// setters nor a record can make one.
+    fn check_tolerances(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
+        let limit = tolerance.max_entity_linear();
+        let within = |stored: Option<f64>| match stored {
+            None => true,
+            Some(x) => x > 0.0 && x.is_finite() && x <= limit,
+        };
+        for (handle, vertex) in self.vertices.iter() {
+            let entity = Entity::Vertex(handle);
+            require(within(vertex.tolerance), Fault::ToleranceTooLoose, entity)?;
+        }
+        for (handle, edge) in self.edges.iter() {
+            let entity = Entity::Edge(handle);
+            require(within(edge.tolerance), Fault::ToleranceTooLoose, entity)?;
         }
         Ok(())
     }

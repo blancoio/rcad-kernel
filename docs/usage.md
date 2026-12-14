@@ -1304,7 +1304,8 @@ body never gives one out twice.
 
 `validate(tolerance)` is for a finished body. It checks that the links agree,
 that the counts satisfy the Euler-Poincaré formula, that each shell is
-connected, that every position is finite, and that vertex coincidence is
+connected, that every position is finite, that no stored tolerance is above the growth limit
+(see [Growth limit](#growth-limit)), and that vertex coincidence is
 transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
@@ -1448,17 +1449,36 @@ is kept. It refuses a `value` that is not positive and finite, even one below
 the tolerance, with `ToleranceError::NotPositiveFinite`. The result's linear
 value is one of the two, so the order of several calls does not matter.
 
-Nothing reads the stored values yet: `validate()` and `validate_structure()`
-give the same answer with or without them. No operator splits an edge or
-merges two entities. One that does must copy the value of a split edge to both
-pieces, and keep the larger value of a merge.
+### Growth limit
+
+A stored value may be at most `Tolerance::GROWTH_LIMIT` (10) times the session's
+linear tolerance, which is `tolerance.max_entity_linear()`: the product rounded
+to nearest in `f64`, and `+inf` if it overflows. A value `<=` the limit passes,
+one equal to it too; above it, `validate()` and `validate_structure()` fail
+with `Fault::ToleranceTooLoose` at the vertex or the edge. Every vertex is
+checked in storage order, then every edge, and the first one that fails is
+named. The check comes after the positions are known to be finite and before
+coincidence, so a looser value never reaches the coincidence check.
+
+The setters have no upper limit, because the body does not know the session's
+tolerance. So loosening an entity can make a valid body invalid: validate it
+again. Because the limit is the rounded `f64` product, with a session value of
+`1e-6` it is `9.999999999999999e-6`, one step under the decimal `1e-5`, which is
+therefore above it. With `1e-5` the limit is exactly the literal `1e-4`.
+
+Nothing yet compares at the stored values: `validate()` still compares vertices
+at the session's tolerance. No operator splits an edge or merges two entities.
+One that does must copy the value of a split edge to both pieces, and keep the
+larger value of a merge.
 
 A record keeps the values. In JSON a vertex or an edge writes `"tolerance"` as
 its last key, and leaves it out when `None`; a record without the key has
 `None`. `from_record` refuses a value that is not positive and finite with
 `LoadError::InvalidTolerance`, carrying the ID of the vertex or edge. It checks
 before it builds the edge's curve, so a bad value with a bad curve reports the
-value. `VertexRecord` and `EdgeRecord` have the new field `tolerance`, so a
+value. A value above the growth limit of the tolerance passed to `from_record`
+is refused later, by the validation that ends the load, as `LoadError::Invalid`
+with `Fault::ToleranceTooLoose`. `VertexRecord` and `EdgeRecord` have the new field `tolerance`, so a
 struct literal needs it.
 
 ```rust
@@ -1515,6 +1535,33 @@ assert_eq!(
     Tolerance::default().with_linear_at_least(-1.0),
     Err(ToleranceError::NotPositiveFinite),
 );
+
+// The growth limit: 10 times the session's, here exactly 1e-4.
+assert_eq!(Tolerance::GROWTH_LIMIT, 10.0);
+assert_eq!(Tolerance::default().max_entity_linear(), 1e-4);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A box with one vertex at the limit, then one step above it:
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::{Entity, Fault};
+
+let t = Tolerance::default();
+let mut body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+let vertex = body.vertices().iter().map(|(h, _)| h).next().ok_or("no vertex")?;
+
+// At the limit it passes.
+body.set_vertex_tolerance(vertex, Some(t.max_entity_linear()))?;
+assert!(body.validate(t).is_ok());
+
+// One step above is refused, at that vertex. The setter did not mind.
+body.set_vertex_tolerance(vertex, Some(t.max_entity_linear().next_up()))?;
+let error = body.validate(t).unwrap_err();
+assert_eq!(error.fault, Fault::ToleranceTooLoose);
+assert_eq!(error.entity, Entity::Vertex(vertex));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

@@ -67,10 +67,13 @@ stands is in [usage.md](usage.md).
   `validate_structure()` does not read the kind. Until B6, an open body is
   exported to STEP as a closed solid. T1 lets a vertex or an edge store a
   linear tolerance of its own, saved in the record;
-  `Tolerance::with_linear_at_least` combines it with the session's, and nothing
-  reads it yet (T2 does). The arc box code of `Circle` is now shared with
-  `Ellipse`, a curve with a frame, two radii and the ellipse's own angle as its
-  parameter, with its record. STEP export refuses it by name
+  `Tolerance::with_linear_at_least` combines it with the session's. T2 part 1
+  limits it to `Tolerance::GROWTH_LIMIT` (10) times the session's linear
+  tolerance, `max_entity_linear()`: `validate()`, `validate_structure()` and
+  `from_record` refuse a larger value with `Fault::ToleranceTooLoose`, naming the
+  vertex or edge. Comparing at the stored values is part 2. The arc box code of
+  `Circle` is now shared with `Ellipse`, a curve with a frame, two radii and the
+  ellipse's own angle as its parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
   and `validate()` now judges the winding of a loop of one `Ellipse2` edge,
   exactly. `Curve2Record::build` now
@@ -101,7 +104,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2102 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2177 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -121,8 +124,17 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   Breaking: `VertexRecord` and `EdgeRecord` have a `tolerance` field, so a struct
   literal needs it. JSON is unchanged when it is `None`, which leaves the key
   out. `LoadError` (non-exhaustive) gains `InvalidTolerance(StableId)`.
-  No operator changes a value it keeps, and nothing reads the values yet.
+  No operator changes a value it keeps. Only the growth limit reads the values
+  so far (next entry).
   `step`: the import sets `None` on every vertex and edge.
+- `numeric`: `Tolerance::GROWTH_LIMIT` (10.0) and
+  `Tolerance::max_entity_linear()` are new: the largest linear tolerance a
+  vertex or an edge may store, `GROWTH_LIMIT * linear` rounded to nearest in
+  `f64`, `+inf` on overflow. `topology`: `Fault::ToleranceTooLoose` is a new
+  variant of the non-exhaustive `Fault`, reported for vertices in storage order,
+  then edges. Breaking in effect: `validate_structure` (so `validate` and
+  `from_record`) now refuses a stored tolerance above the limit, which the
+  setters still accept. Nothing else changed.
 - `numeric`: `Tolerance::with_linear_at_least` is new: it raises the linear
   value to a given one if that is larger, keeps the angular value, and refuses
   a value that is not positive and finite with

@@ -449,3 +449,56 @@ No assertion was removed or weakened.
   `body_kind_boundaries.rs`**: each `VertexRecord` and `EdgeRecord` literal
   gains `tolerance: None`, because the records have a new field. No assertion
   changed.
+
+## Growth limit on stored tolerances (T2, part 1) — 2026-12-13
+
+`validate_structure()` now refuses a stored tolerance above 10 times the
+session's, so `from_record` does too. T1's tests that loaded or validated
+values above 10 times the default 1e-5 (that is, above 1e-4) changed. Each
+value that was loaded now either stays at or below 1e-4, or is expected to
+fail with `Fault::ToleranceTooLoose`. The setters keep no limit, so every
+setter and JSON-only assertion is as it was.
+
+- **`crates/topology/tests/entity_tolerance.rs`**
+  - `a_value_put_in_a_record_is_stored_on_the_entity`: the stored values 4e-4
+    and 6e-4 are now 4e-5 and 6e-5, which load. Same assertion.
+  - `values_at_the_ends_of_the_range_survive_a_record_round_trip_bit_for_bit`:
+    the values up to 1e-4 load and round trip as before. 1.0,
+    `f64::MAX.next_down()` and `f64::MAX` still reach the record bit for bit,
+    and loading them is now expected to fail with
+    `LoadError::Invalid(ToleranceTooLoose)` at the first vertex. The check that
+    the loaded body equals the saved one is for the values that load.
+  - The module comment about the values stored for validation tests is
+    unchanged: they are still below 1e-5.
+- **`crates/topology/tests/entity_tolerance_boundaries.rs`**
+  - `a_box_with_the_largest_values_still_validates` is renamed
+    `a_box_with_the_largest_values_is_refused_by_validate`: the box with
+    `f64::MAX` on every entity now fails with `ToleranceTooLoose` at the first
+    vertex, where it used to pass.
+  - `values_round_trip_through_a_body` and
+    `values_round_trip_through_the_setters` use the new `load_values()`, which
+    is `trip_values()` with the top value, `f64::MAX`, replaced by `prev(1e-4)`,
+    so the record loads; so does `with_values()`, which
+    `a_successful_load_advances_the_ids_past_the_record` and the JSON
+    whole-body test load. `trip_values()` itself is kept for the JSON test that
+    does not load.
+  - `from_record_accepts_the_ends_of_the_range` loads 5e-324 and 1e-4 as before
+    and expects `f64::MAX` on a vertex, and on an edge, to fail with
+    `LoadError::Invalid(ToleranceTooLoose)` at a vertex and an edge.
+  - The three tests behind the `serde` feature that load what they write also
+    changed, which `cargo test --workspace` without it does not show.
+    `a_body_with_values_writes_one_key_for_each_in_pretty_json_too` and
+    `a_fixture_with_values_added_writes_them_last_in_each_object` (in
+    `entity_tolerance.rs`) store 5e-5 on the edge, not 2e-4, so the file's text
+    is `0.00005` where it was `0.0002`; the vertex's 1e-4 is the limit and
+    stays. `the_smallest_number_json_can_spell_parses_and_loads` (in
+    `entity_tolerance_boundaries.rs`) loads 5e-324 and 4.9e-324 as before, and
+    for the largest number, `1.7976931348623157e308`, still checks that it
+    parses to `f64::MAX`, and now expects the load to fail with
+    `ToleranceTooLoose`.
+  - The module comment and a comment in `the_top_of_the_range_is_accepted` (a
+    setter test, otherwise unchanged) no longer say there is no growth limit
+    anywhere: the setters have none, `from_record` has one.
+
+No assertion was removed. Those that expected a load of a value above 1e-4 to
+succeed are the ones now expecting `ToleranceTooLoose`.

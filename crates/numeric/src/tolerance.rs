@@ -32,6 +32,22 @@ use std::fmt;
 /// parallelism). Raw precision is a floor to stay away from, not a target
 /// to design against — features spaced only a few multiples of tolerance
 /// apart are one rounding error away from misclassification.
+///
+/// # Growth limit
+///
+/// The value stored on a vertex or an edge may be larger than the session's,
+/// but not without bound: it must be at most
+/// [`max_entity_linear`](Tolerance::max_entity_linear), which is
+/// [`GROWTH_LIMIT`](Tolerance::GROWTH_LIMIT) times the session's linear value.
+/// The limit sits well inside the 100x guard band above, so a loosened entity
+/// does not reach geometry that was kept clear of it. The topology crate's
+/// `validate` and `validate_structure` refuse a larger stored value.
+///
+/// The limit is the `f64` product, rounded to nearest, and a stored value is
+/// compared with it as plain `f64`. For a decimal session value that
+/// product can be one step under the decimal ten times: with a linear value
+/// of `1e-6` the limit is `9.999999999999999e-6`, so the literal `1e-5` is
+/// above it. With `1e-5` the product is exactly the literal `1e-4`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tolerance {
     linear: f64,
@@ -62,6 +78,10 @@ impl fmt::Display for ToleranceError {
 impl std::error::Error for ToleranceError {}
 
 impl Tolerance {
+    /// How many times the session's linear tolerance the value stored on a
+    /// vertex or an edge may be. See [`max_entity_linear`](Self::max_entity_linear).
+    pub const GROWTH_LIMIT: f64 = 10.0;
+
     /// Constructs a `Tolerance`, rejecting non-positive or non-finite
     /// values (negative, zero, NaN, or infinite) for either field.
     pub fn new(linear: f64, angular: f64) -> Result<Self, ToleranceError> {
@@ -97,6 +117,17 @@ impl Tolerance {
         } else {
             Ok(self)
         }
+    }
+
+    /// The largest linear tolerance a vertex or an edge may store under this
+    /// session tolerance: [`GROWTH_LIMIT`](Self::GROWTH_LIMIT) times
+    /// [`linear`](Self::linear), rounded to nearest in `f64`. A stored value
+    /// passes when it is `<=` this, so one exactly equal to it does.
+    ///
+    /// The angular value does not matter. Where the product overflows the
+    /// result is `+inf`, and then every finite value passes.
+    pub fn max_entity_linear(&self) -> f64 {
+        Self::GROWTH_LIMIT * self.linear
     }
 
     /// The linear precision, in millimetres.

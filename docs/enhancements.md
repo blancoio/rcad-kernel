@@ -305,25 +305,6 @@ Every Euler operator keeps a shell's genus, and a through hole has genus 1.
 
 **Source.** Task S2.
 
-### Stored tolerances have no upper limit yet
-
-**Limit.** `set_vertex_tolerance`, `set_edge_tolerance` and `from_record`
-accept any positive finite value, `f64::MAX` included, and keep a value below
-the session's as given. Nothing reads the values yet, so a huge one does no
-harm today; once `validate()` reads them, it would let any two points
-coincide.
-
-**When it matters.** From T2, when `validate()` compares at the stored values.
-
-**Options**
-
-1. **The growth limit T2 plans, checked in `validate()`**, a named constant in
-   `numeric`. Recommended, and already planned.
-2. **A limit in the setters.** The body does not know the session's tolerance,
-   so each setter would need it passed in.
-
-**Source.** T1 (part 2).
-
 ### No operator splits an edge or merges entities
 
 **Limit.** The rule for a split (copy the edge's value to both pieces) and for
@@ -535,6 +516,28 @@ because the filter cannot decide and the exact expansion runs.
 adaptive evaluation that stops early.
 
 **Source.** Stress test of aa7f2c2.
+
+### Ten times a decimal session tolerance can be a step under the decimal value
+
+**Limit.** The growth limit is the `f64` product `10 * linear`, rounded to
+nearest, and a stored value is compared with it as plain `f64`. With a session
+tolerance of `1e-6` the limit is `9.999999999999999e-6`, so the literal `1e-5`
+is refused by one step; with `1e-5` the limit is exactly the literal `1e-4`.
+
+**When it matters.** A caller that sets an entity to "ten times the session
+tolerance" as a decimal literal, for a session that is not `1e-5`.
+
+**Options**
+
+1. **Keep it, and say so in the docs.** Recommended: callers can read the limit
+   from `max_entity_linear()` and pass that. It is cheap to change later in
+   `Tolerance::max_entity_linear`.
+2. **A few steps of slack** in the comparison. A value just over the limit then
+   passes, and "exactly at the limit" has no clear meaning.
+3. **The exact real comparison `x <= 10 * s`.** The bound is not an `f64`, so
+   no caller or test can name the value exactly at it.
+
+**Source.** T2 (part 1).
 
 ## Fitting
 
@@ -1140,8 +1143,9 @@ Boolean between them (phase 5).
 
 **Cost.** Option 1 changes the entity types, the records and `validate()`.
 
-**Plan.** T1 in plan.md stores it, and is done. T2 checks it, and T3 sets it on
-import. Neither is done yet.
+**Plan.** T1 in plan.md stores it, and is done. T2 checks it against the growth
+limit (done in its first part) and compares at it, and T3 sets it on import.
+T3 is not done yet.
 
 **Source.** PR #89 (task 37).
 
