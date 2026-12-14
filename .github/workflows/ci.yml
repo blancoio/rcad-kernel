@@ -4,11 +4,64 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge queue on gpullela/dev tests each queued PR (or batch) merged
+  # with the branch, once, as it will land. The changes job runs everything
+  # for it (its event is not pull_request).
+  merge_group:
+
+# A new push to a PR cancels that PR's run still in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
+  # opt-level 1 for test and dev builds: faster tests, while debug
+  # assertions and overflow checks stay on (release would drop them).
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
+  CARGO_PROFILE_TEST_OPT_LEVEL: 1
+  # Line tables only: a panic still names its file and line, but building
+  # and linking the test binaries without full debug info is much faster.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  # Windows: Rust's bundled lld links the test binaries much faster
+  # than MSVC's link.exe.
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER: rust-lld
 
 jobs:
+  # Does this change touch anything that is built or tested? A PR that only
+  # changes prose docs (STATUS, decisions, enhancements, plan, drafts, ...)
+  # skips the test and build jobs. README.md and docs/usage.md run as
+  # doctests, so they count as code. check and deny always run: they are
+  # the required checks.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Code or docs only
+        id: diff
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "origin/$BASE...HEAD")
+          echo "$files"
+          code=$(echo "$files" | grep -Ev '^(docs/.*|[^/]*\.md)$' || true; \
+                 echo "$files" | grep -Ex 'README\.md|docs/usage\.md' || true)
+          if [ -n "$code" ] || [ -z "$files" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Docs only: skipping tests and builds."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     runs-on: ubuntu-latest
     steps:
@@ -28,27 +81,135 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-      - name: Test
-        run: cargo test --all-features --workspace
+      # Every split platform's groups must cover every workspace crate.
+      - name: Test groups cover every crate
+        shell: bash
+        run: |
+          python3 -c "import yaml" 2>/dev/null || pip install --quiet pyyaml
+          cargo metadata --no-deps --format-version 1 | python3 -c '
+          import json, sys, yaml, collections
+          crates = {p["name"] for p in json.load(sys.stdin)["packages"]}
+          jobs = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]
+          bad = 0
+          for job in ("test-split", "test-i686"):
+              seen = collections.defaultdict(set)
+              for e in jobs[job]["strategy"]["matrix"]["include"]:
+                  seen[e.get("os", job)].update(e["crates"].replace("-p ", "").split())
+              for os_, got in seen.items():
+                  for c in sorted(crates - got):
+                      print(f"::error::crate {c} is in no {job} group for {os_}"); bad = 1
+          sys.exit(bad)
+          '
 
-  # The `check` job above runs the full suite on Linux x86_64. These run it
-  # on the other platforms the kernel is meant for.
+      # Each crate's integration tests build as one binary from tests/main.rs
+      # (autotests = false), so a test file it does not declare never runs.
+      - name: Every test file is in its crate's test binary
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bad = 0
+          for tests in sorted(pathlib.Path("crates").glob("*/tests")):
+              crate = tests.parent
+              main = tests / "main.rs"
+              if not re.search(r"(?m)^autotests\s*=\s*false", (crate / "Cargo.toml").read_text()):
+                  print(f"::error file={crate}/Cargo.toml::{crate} has tests/ but not autotests = false and tests/main.rs"); bad = 1
+                  continue
+              text = main.read_text() if main.exists() else ""
+              def declared(name, path=None):
+                  if path and f'#[path = "{path}"]' in text:
+                      return True
+                  return re.search(rf"(?m)^\s*(pub(\(crate\))? )?mod (r#)?{name};", text) is not None
+              for f in sorted(tests.iterdir()):
+                  if f.suffix == ".rs" and f.name != "main.rs":
+                      ok = declared(f.stem)
+                  elif f.is_dir() and (f / "main.rs").exists():
+                      ok = declared(f.name, f"{f.name}/main.rs")
+                  elif f.is_dir() and (f / "mod.rs").exists():
+                      ok = declared(f.name, f"{f.name}/mod.rs")
+                  else:
+                      continue
+                  if not ok:
+                      print(f"::error file={f}::{f} is not declared in {main}, so it does not run"); bad = 1
+          sys.exit(bad)
+          PY
+
+  # The full suite with nextest, plus the doctests, on Linux x86_64 in one
+  # job. The other platforms run it split by crate group in test-split and
+  # test-i686, so every platform still runs every test once.
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - uses: Swatinem/rust-cache@v2
       - name: Test
-        run: cargo test --all-features --workspace
+        run: cargo nextest run --workspace --all-features --profile ci
+      # nextest does not run doctests.
+      - name: Doctests
+        run: cargo test --doc --workspace --all-features
 
-  # 32-bit: catches code that assumes a 64-bit usize.
+  # Building the test binaries, not running them, is what makes the
+  # macOS and Windows jobs slow, so these are split by crate group: each job
+  # builds only its own crates' test binaries. The check job fails if a
+  # workspace crate is in no group of some platform.
+  test-split:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: test (${{ matrix.os }}, ${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
+          - { os: windows-latest, name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
+          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel" }
+          - { os: windows-latest, name: topology, crates: "-p topology" }
+          - { os: windows-latest, name: fit, crates: "-p fit" }
+          - { os: windows-latest, name: step, crates: "-p step -p records -p numeric" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      # The runner is thrown away after the job, so stopping Defender from
+      # scanning every file the build writes costs nothing and saves time.
+      - name: Exclude the workspace from Defender
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:USERPROFILE\.cargo, $env:USERPROFILE\.rustup
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - name: Test
+        run: cargo nextest run --all-features --profile ci ${{ matrix.crates }}
+      - name: Doctests
+        run: cargo test --doc --all-features ${{ matrix.crates }}
+
+  # 32-bit: catches code that assumes a 64-bit usize. Split as macOS is.
   test-i686:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: test-i686 (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,12 +218,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: i686-unknown-linux-gnu
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: i686-${{ matrix.name }}
       - name: Test
-        run: cargo test --all-features --workspace --target i686-unknown-linux-gnu
+        run: cargo nextest run --all-features --profile ci --target i686-unknown-linux-gnu ${{ matrix.crates }}
+      - name: Doctests
+        run: cargo test --doc --all-features --target i686-unknown-linux-gnu ${{ matrix.crates }}
 
   # Targets that build but whose tests cannot run on a hosted runner.
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: build (${{ matrix.target }})
     strategy:
       fail-fast: false

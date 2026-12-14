@@ -4,7 +4,7 @@
 //!
 //! Closed forms: `oracle/ruled.py` (Fractions, rounded once to f64).
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, make_compatible, ruled};
