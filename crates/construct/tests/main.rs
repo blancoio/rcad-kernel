@@ -23,6 +23,7 @@ mod loft;
 mod loft_boundaries;
 mod loft_errors;
 mod loft_joints;
+mod loft_pieces;
 mod loft_point;
 mod loft_point_boundaries;
 mod loft_properties;
