@@ -1539,7 +1539,9 @@ links: a halfedge's `twin()`, `next()`, `prev()`, `origin()`, `edge()` and
 `parent_loop()`; a loop's `face()` and `boundary()`; a face's `outer_loop()`,
 `inner_loops()` and `surface()`. A halfedge's `parent_loop()` and `pcurve()` are
 `None` if there is no face on its side of the edge: a free halfedge, on an
-open boundary. No operator makes one yet. The Euler operators refuse one with
+open boundary. `remove_face` makes them: it takes a face away and leaves its
+outer loop as a cycle of free halfedges, in the same order, and returns the
+halfedge the loop named. The Euler operators refuse one with
 `TopologyError::FreeHalfEdge`, and `Body::record` saves it with no loop and no
 p-curve.
 

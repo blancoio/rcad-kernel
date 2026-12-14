@@ -42,6 +42,14 @@ pub enum TopologyError {
     /// The operation needs a halfedge on a face, and this one is free: it has
     /// no loop and no p-curve.
     FreeHalfEdge,
+    /// The operation needs a loop with edges, and this one is a lone vertex.
+    LoopHasNoEdges,
+    /// The operation would remove the only face of a shell.
+    OnlyFaceOfShell,
+    /// The operation would leave an edge with no face on either side.
+    EdgeWouldBeWire,
+    /// The operation would leave two free halfedges starting at one vertex.
+    PinchedBoundary,
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
@@ -70,6 +78,10 @@ impl fmt::Display for TopologyError {
             Self::EdgeInsideLoop => write!(f, "both sides of the edge are in one loop"),
             Self::EdgeBetweenLoops => write!(f, "sides of the edge are in different loops"),
             Self::FreeHalfEdge => write!(f, "halfedge is free, not on a face"),
+            Self::LoopHasNoEdges => write!(f, "loop is a lone vertex, expected edges"),
+            Self::OnlyFaceOfShell => write!(f, "face is the only one in its shell"),
+            Self::EdgeWouldBeWire => write!(f, "an edge would be left with no face"),
+            Self::PinchedBoundary => write!(f, "two free halfedges would start at one vertex"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
