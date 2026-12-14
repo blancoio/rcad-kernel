@@ -495,3 +495,16 @@ In `crates/topology/tests/euler.rs`, the helper `check` and the test
   teardown runs as before.
 
 No assertion was removed or weakened.
+
+## P4-11, lining up sections — 2026-12-14
+
+`line_up_counts::square_closing_at`, the fixture of the closing-distance
+boundary tests, now has side 4, not 2. The test
+`a_closing_distance_one_ulp_under_the_linear_tolerance_is_closed` failed at
+`linear = 0.5`: the section's area (3.5) is below `perimeter * linear` (about
+4.28), so the pair was refused with `NoOrientation`, as the documented rule
+says, before the closure was ever compared. The code is right and the fixture
+was wrong: it had enough area only for the smaller tolerances. With side 4 the
+area (15) is above `perimeter * linear` (about 8.27) at every tolerance in
+`LINEARS`. No assertion was changed or weakened; the closing distances, the
+tolerances and the expected errors are the same.

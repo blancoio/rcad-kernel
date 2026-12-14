@@ -293,13 +293,14 @@ fn the_lowest_gap_of_a_section_is_the_one_named() {
 // `< linear`; `>= linear` is open.
 
 /// Four segments through five joints, the last at `(closing, 0, z)` and the first at `(0, 0, z)`,
-/// so the closing distance is exactly `closing`.
+/// so the closing distance is exactly `closing`. The square has side 4: its area stays above
+/// `perimeter * linear` at every linear tolerance tried, so Pass 1 is the only check that can fail.
 fn square_closing_at(closing: f64, z: f64) -> Section {
     open_polyline(&[
         [0.0, 0.0, z],
-        [2.0, 0.0, z],
-        [2.0, 2.0, z],
-        [0.0, 2.0, z],
+        [4.0, 0.0, z],
+        [4.0, 4.0, z],
+        [0.0, 4.0, z],
         [closing, 0.0, z],
     ])
 }
