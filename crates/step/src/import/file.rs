@@ -2,6 +2,7 @@
 //! and its parameters as the kinds an entity's schema says they are. Every
 //! failure names the instance.
 
+use super::units::Scale;
 use crate::{ImportError, InstanceId, Part21File, RawInstance, Value};
 use geometry::{Point3, Vector3};
 
@@ -124,6 +125,29 @@ impl<'a> Inst<'a> {
             .ok_or_else(|| self.malformed(format!("parameter {} is not a number", i + 1)))
     }
 
+    /// A number written as `keyword(number)`.
+    pub fn measure(&self, i: usize, keyword: &str) -> Result<f64, ImportError> {
+        match self.param(i)? {
+            Value::Typed { keyword: k, value } if k == keyword => as_real(value),
+            _ => None,
+        }
+        .ok_or_else(|| self.malformed(format!("parameter {} is not a {keyword}", i + 1)))
+    }
+
+    /// A length in the file's unit, in millimetres.
+    pub fn length(&self, i: usize, unit: Scale) -> Result<f64, ImportError> {
+        self.scaled(unit, self.real(i)?)
+    }
+
+    fn scaled(&self, unit: Scale, x: f64) -> Result<f64, ImportError> {
+        let mm = unit.apply(x);
+        if mm.is_finite() {
+            Ok(mm)
+        } else {
+            Err(self.malformed("is a length that overflows in millimetres"))
+        }
+    }
+
     pub fn boolean(&self, i: usize) -> Result<bool, ImportError> {
         match self.param(i)? {
             Value::Enumeration(e) if e == "T" => Ok(true),
@@ -167,11 +191,15 @@ fn as_real(v: &Value) -> Option<f64> {
     }
 }
 
-/// A `CARTESIAN_POINT` in three dimensions.
-pub(crate) fn point(file: &Part21File, id: InstanceId) -> Result<Point3, ImportError> {
+/// A `CARTESIAN_POINT` in three dimensions, in millimetres.
+pub(crate) fn point(file: &Part21File, id: InstanceId, unit: Scale) -> Result<Point3, ImportError> {
     let p = instance(file, id)?.one_of(&["CARTESIAN_POINT"])?.arity(2)?;
     let [x, y, z] = p.triple(1)?;
-    Ok(Point3::new(x, y, z))
+    Ok(Point3::new(
+        p.scaled(unit, x)?,
+        p.scaled(unit, y)?,
+        p.scaled(unit, z)?,
+    ))
 }
 
 /// A `DIRECTION` in three dimensions, not yet normalized.

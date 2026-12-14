@@ -6,6 +6,7 @@ mod file;
 mod gaps;
 mod model;
 mod pcurves;
+mod units;
 
 use crate::{ImportError, Part21File};
 use numeric::Tolerance;
@@ -20,7 +21,8 @@ pub const IMPORT_LINEAR_TOLERANCE_MM: f64 = 1e-4;
 pub struct ImportOptions {
     /// The tolerance every curve and surface is built with, and the body is
     /// checked at. Looser than the kernel's own, because files from other
-    /// systems are less precise than the kernel that reads them.
+    /// systems are less precise than the kernel that reads them. Its linear
+    /// value is in millimetres whatever the file's length unit.
     pub tolerance: Tolerance,
 }
 
@@ -99,7 +101,17 @@ pub struct ImportedBody {
 /// where its edge's curve is trimmed for it, exactly, and each edge's curve
 /// against the surface of each face it bounds. A gap strictly under the
 /// tolerance is accepted and kept as it is; one at or over it is an error.
-/// Lengths must be in millimetres.
+///
+/// Lengths are scaled from the file's length unit to millimetres as they are
+/// read: an SI metre with a prefix from exa to atto or none, or a unit
+/// converted from one, such as the inch. The options' tolerance is in
+/// millimetres whatever the file's unit. The factor of a converted unit is the
+/// one the file gives; its name is not read. The plane angle unit, radians or
+/// degrees, is read and checked but no entity the importer reads holds an
+/// angle. A file with no length unit, with several length or several plane
+/// angle units in the body's context, or with a unit the importer does not
+/// know is an error, even if it has no angle. So is a length that overflows
+/// in millimetres.
 ///
 /// Fails on the first entity the kernel cannot represent, or that does not
 /// fit the others, naming its keyword and instance number; on the first
