@@ -55,7 +55,9 @@ B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
 `remove_face` makes one. B4 is done: a body has a kind, and `validate()`
 reports a solid with a free edge, naming the edge of the first one in storage
-order. A solid with a gap is no longer silent. The rest is not done.
+order. A solid with a gap is no longer silent. B5 is done: STEP import reads
+an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
+the model. The rest is not done.
 
 **Status of STEP export (B2).** Until B6, `export_body` writes an open body
 loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
@@ -148,19 +150,24 @@ when two open shells are to be sewn into one.
 that would leave two: two holes that meet at a corner, or a boundary that
 passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
 an edge already free on its other side, or the only face of a shell, where
-`remove_faces` with the same face succeeds.
+`remove_faces` with the same face succeeds. STEP import refuses it too, as
+`ImportError::Invalid` with `PinchedBoundary` on the vertex (B5): a sheet whose
+open shell touches itself at a corner, such as two squares meeting at one
+point, cannot be read.
 
 **When it matters.** In phase 5, when a boolean removes faces whose boundary
-meets another at a single vertex.
+meets another at a single vertex; and when a STEP file has a sheet whose
+boundary touches itself.
 
 **Options**
 
 1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
-   free halfedges link there, in B2's check and in the relinking of
-   `remove_faces`. Recommended when a boolean needs it.
+   free halfedges link there, in B2's check, in the relinking of
+   `remove_faces`, and in the linking of free halfedges in
+   `import/model.rs`. Recommended when a boolean or a real file needs it.
 2. **Keep the refusal**, and have the caller split the faces first.
 
-**Source.** B3 part 3.
+**Source.** B3 part 3; B5 for the import.
 
 ### A sheet's front is not checked across faces
 
@@ -170,8 +177,8 @@ and from each loop winding about the side its face's sense gives, so a loop
 whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
 its face unjudged, as it does for a solid.
 
-**When it matters.** When B5 reads open shells from STEP, whose faces may have
-mixed senses.
+**When it matters.** Now: B5 reads open shells from STEP, whose faces may
+have mixed senses, and the import does not compare them across an edge.
 
 **Options**
 

@@ -46,7 +46,7 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 8 of 35 tasks done. The
+- [ ] Shared tracks, for phases 4 and 5: 9 of 35 tasks done. The
   `kernel` crate, where operations on whole bodies will go, has the change
   report that each of them will return, with its checker (P6-1, first half).
   The test-support crate `test-bodies` (S2) builds a block, a block with a
@@ -64,8 +64,10 @@ stands is in [usage.md](usage.md).
   operators refuse a corner or halfedge on a boundary with `FreeHalfEdge`.
   B4 gives a body a kind, solid or sheet. `validate()` reports a solid with a
   free edge and names it; a sheet may be open or closed, and
-  `validate_structure()` does not read the kind. Until B6, an open body is
-  exported to STEP as a closed solid. The arc box code of `Circle` is now
+  `validate_structure()` does not read the kind. B5 reads open shells from
+  STEP: an edge used once in an `OPEN_SHELL` gets a free twin, a surface model
+  is a sheet and a `MANIFOLD_SOLID_BREP` a solid, and a pinched boundary is
+  refused. Until B6, an open body is exported to STEP as a closed solid. The arc box code of `Circle` is now
   shared with `Ellipse`, a curve with a frame, two radii and the ellipse's own
   angle as its parameter, with its record. STEP export refuses it by name
   (`ExportError::Unsupported`) until G9. G3 adds `Ellipse2`, its p-curve,
@@ -98,7 +100,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2003 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2050 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not
@@ -117,7 +119,16 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
   `"kind":"Sheet"`. `Fault::FreeEdgeOnSolid` is a new variant of the
   non-exhaustive `Fault`: `Body::validate` returns it for a solid with a free
   halfedge. `validate_structure` and `from_record` do not read the kind.
-  `step`: the import sets the kind of every body to a solid.
+  `step`: the import sets the kind from the model: a
+  `SHELL_BASED_SURFACE_MODEL` is a sheet, a `MANIFOLD_SOLID_BREP` a solid.
+- `step`: `import_body` accepts an `EDGE_CURVE` used once in an `OPEN_SHELL`,
+  giving it a free twin (no new public name), and refuses a vertex where two
+  free halfedges start as `ImportError::Invalid` with
+  `Fault::PinchedBoundary` on `VERTEX_POINT`. `ImportError::EdgeNotPaired` now
+  also covers an edge used once in a `CLOSED_SHELL`. Behaviour changes: a
+  `SHELL_BASED_SURFACE_MODEL` imports as a sheet, and an `OPEN_SHELL` edge
+  used once, refused before, is accepted. Free halfedges get IDs above every
+  other, or fresh ones when no number is left above the highest name.
 - `topology`: `Body::remove_face`, `Body::cap_boundary` and
   `Body::remove_faces` are new.
   `TopologyError` (non-exhaustive) gains `LoopHasNoEdges`, `OnlyFaceOfShell`,

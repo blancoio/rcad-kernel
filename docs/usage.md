@@ -1563,10 +1563,17 @@ What it accepts, today:
 - `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
   `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
   `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
-- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. So
-  an open shell with a boundary edge is refused for now (task B5 in
-  [plan.md](plan.md));
+- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. In
+  an `OPEN_SHELL` an edge may also be used once: it is a boundary edge, and its
+  other side is a free halfedge with no loop and no p-curve. In a
+  `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
+  refused as a pinched boundary (`Invalid` with `Fault::PinchedBoundary`);
 - lengths in millimetres.
+
+The model gives the body's kind: a `SHELL_BASED_SURFACE_MODEL` is a sheet, with
+or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided
+sheet written earlier reads as before, with both faces and no free edge, as a
+sheet.
 
 Anything else that the body uses, such as B-spline curves and surfaces, cones or
 spheres, fails with an `ImportError`. So does a file with several bodies or with
@@ -1587,8 +1594,12 @@ A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
 tolerance, to pass to `validate()` later. P-curves and surface domains are
 worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity has one and `ids` has given none of them
-out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+`rcad:<n>` names when every entity in the file has one and `ids` has given none
+of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+A free halfedge has no entity, so no name: it gets the number just above the
+highest name, in the order its edge is first met (or, with fresh IDs, the next
+from `ids` after every entity of the file). If no number is left above the
+highest name, the IDs are fresh.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
 this example is marked as text here and runs as a doctest of the `step`

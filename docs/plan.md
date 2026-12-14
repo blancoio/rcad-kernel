@@ -659,7 +659,7 @@ with boundaries, where `B` is the number of boundary cycles.
     of B2. One free edge is the boundary case: a solid fails with exactly one.
   _Depends on: B3._
 
-- [ ] **B5. STEP: read open shells with boundary edges.** _Decision._
+- [x] **B5. STEP: read open shells with boundary edges.** _Decision._
   - An edge used once in an `OPEN_SHELL` gets a free twin. `pair_twins` in
     `crates/step/src/import/model.rs` refuses it today (`EdgeNotPaired`).
   - An edge used once in a `CLOSED_SHELL` is still refused, naming it.
