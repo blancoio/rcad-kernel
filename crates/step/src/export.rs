@@ -1,7 +1,7 @@
 use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, is_sheet, surface_shape};
 use crate::{
     ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
-    write_ap242_header_and_context,
+    context_uncertainty, write_ap242_header_and_context,
 };
 use geometry::Point3;
 use std::collections::HashMap;
@@ -20,7 +20,10 @@ pub struct ExportOptions {
     /// When the file was written, as `YYYY-MM-DDThh:mm:ss`. Given by the
     /// caller, so the same body and options always give the same file.
     pub time_stamp: String,
-    /// The length uncertainty of the file's context, in millimetres.
+    /// The length uncertainty of the file's context, in millimetres, at
+    /// least: the file states the larger of this and the largest tolerance
+    /// stored on any vertex or edge of the body, so that it covers the
+    /// loosest geometry in the file. It must be positive and finite.
     pub length_uncertainty_mm: f64,
 }
 
@@ -42,6 +45,15 @@ pub struct ExportOptions {
 /// halfedge with the lowest one. Vertices and edges are written where a face
 /// first uses them. The result depends on the body's IDs and links, and not
 /// on where its entities sit in memory.
+///
+/// The file has one length uncertainty, and a body may have a tolerance on
+/// each vertex and edge. The file states the largest of
+/// [`ExportOptions::length_uncertainty_mm`] and every stored tolerance, so a
+/// caller who gives the kernel's precision gets the body's looseness written
+/// and never a value below it. What is lost is the per-entity detail: a file
+/// read back is as loose as measured on each entity, not as loose as the
+/// stored value, and a stored value that was only a claim, with no real gap
+/// behind it, does not come back. See [`import_body`](crate::import_body).
 ///
 /// Fails, before returning any text, if the body has no shell or several, or
 /// if a curve or surface is not a line, circle, plane or cylinder. P-curves
@@ -83,8 +95,14 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         &options.file_name,
         &options.time_stamp,
     );
-    let (writer, context) =
-        write_ap242_header_and_context(header, &options.product, options.length_uncertainty_mm)?;
+    // The caller's value comes first, so that a bad one is the error: every
+    // stored value is positive and finite.
+    let uncertainty = context_uncertainty(
+        std::iter::once(options.length_uncertainty_mm)
+            .chain(body.vertices().iter().filter_map(|(_, v)| v.tolerance()))
+            .chain(body.edges().iter().filter_map(|(_, e)| e.tolerance())),
+    )?;
+    let (writer, context) = write_ap242_header_and_context(header, &options.product, uncertainty)?;
     let mut out = Exporter {
         body,
         w: writer,

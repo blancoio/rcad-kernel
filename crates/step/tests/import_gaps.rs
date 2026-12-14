@@ -122,6 +122,7 @@ fn the_gap_is_checked_at_the_tolerance_the_import_is_given() {
     ));
     let loose = ImportOptions {
         tolerance: Tolerance::new(1e-3, Tolerance::default().angular()).unwrap(),
+        ..ImportOptions::default()
     };
     assert!(import_at(&text, &loose).is_ok());
 }

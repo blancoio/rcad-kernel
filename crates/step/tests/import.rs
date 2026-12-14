@@ -438,7 +438,10 @@ fn the_default_import_tolerance_is_a_tenth_of_a_micrometre_and_the_kernel_angle(
 fn the_import_uses_the_tolerance_it_is_given() {
     let file = step::read(BOX.as_bytes()).unwrap();
     let tolerance = Tolerance::new(1e-3, 1e-9).unwrap();
-    let options = ImportOptions { tolerance };
+    let options = ImportOptions {
+        tolerance,
+        ..ImportOptions::default()
+    };
     let Ok(import) = import_body(&file, &options, IdSource::new()) else {
         panic!("the box imports");
     };

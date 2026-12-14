@@ -439,7 +439,14 @@ fn a_span_of_exactly_a_turn_plus_the_tolerance_is_refused() {
         let tolerance = numeric::Tolerance::new(linear, angular).unwrap();
         let text = cylinder_with_seam_vertices(1.0, 5e-5, -5e-5);
         let file = step::read(text.as_bytes()).unwrap();
-        import_body(&file, &ImportOptions { tolerance }, IdSource::new())
+        import_body(
+            &file,
+            &ImportOptions {
+                tolerance,
+                ..ImportOptions::default()
+            },
+            IdSource::new(),
+        )
     };
     let excess = |result: Result<ImportedBody, ImportError>| match result {
         Err(ImportError::Geometry {

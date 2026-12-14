@@ -63,7 +63,9 @@ pub use context::{
 };
 pub use error::{ExportError, ImportError, ShapeKind, StepError};
 pub use export::{ExportOptions, export_body};
-pub use import::{IMPORT_LINEAR_TOLERANCE_MM, IdOrigin, ImportOptions, ImportedBody, import_body};
+pub use import::{
+    IMPORT_LINEAR_TOLERANCE_MM, IdOrigin, ImportOptions, ImportedBody, ToleranceOrigin, import_body,
+};
 pub use reader::{
     Part21File, RawEntity, RawInstance, ReadError, ReadErrorKind, ReadLimits, read,
     read_with_limits,

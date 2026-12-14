@@ -22,6 +22,11 @@ pub struct ImportOptions {
     /// checked at. Looser than the kernel's own, because files from other
     /// systems are less precise than the kernel that reads them.
     pub tolerance: Tolerance,
+    /// Whether to take a looser tolerance from the file's own length
+    /// uncertainty, when it states one at or over `tolerance`. Off by
+    /// default: the file's value is then not read at all. See
+    /// [`import_body`].
+    pub use_file_uncertainty: bool,
 }
 
 impl Default for ImportOptions {
@@ -31,6 +36,7 @@ impl Default for ImportOptions {
         Self {
             // Both are positive and finite; the fallback cannot be reached.
             tolerance: Tolerance::new(IMPORT_LINEAR_TOLERANCE_MM, angular).unwrap_or_default(),
+            use_file_uncertainty: false,
         }
     }
 }
@@ -46,14 +52,30 @@ pub enum IdOrigin {
     Fresh,
 }
 
+/// Where an imported body's tolerance came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToleranceOrigin {
+    /// [`ImportOptions::tolerance`], as given.
+    Options,
+    /// The file's own length uncertainty, which was at or over the option's
+    /// value and was asked for with [`ImportOptions::use_file_uncertainty`].
+    File,
+}
+
 /// A body read from a file, with the tolerance it was built and checked at.
 pub struct ImportedBody {
     pub body: Body,
-    /// The tolerance of every entity of the body. Entities do not carry
-    /// their own tolerance yet, so it is held here, once for the whole body:
+    /// The tolerance the body was imported at, and must be worked on at:
     /// pass it to [`Body::validate`] and to anything that builds on the body.
+    /// The growth limit is ten times it, so a body imported at the default
+    /// has room for a stored value up to `1e-3` mm, and a guard band at
+    /// `1e-2` mm. Each vertex and edge carries its own looseness, as the
+    /// import measured it, in [`Vertex::tolerance`](topology::Vertex::tolerance)
+    /// and [`Edge::tolerance`](topology::Edge::tolerance).
     pub tolerance: Tolerance,
     pub ids: IdOrigin,
+    /// Whether `tolerance` is the option's or the file's.
+    pub tolerance_origin: ToleranceOrigin,
 }
 
 /// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
@@ -96,12 +118,32 @@ pub fn import_body(
     ids: IdSource,
 ) -> Result<ImportedBody, ImportError> {
     let model = model::read_model(file)?;
-    let derived = pcurves::derive(&model, options.tolerance)?;
-    let measured = gaps::check(&model, &derived, options.tolerance)?;
-    let (body, origin) = assemble::assemble(&model, &derived, &measured, options.tolerance, ids)?;
+    let (tolerance, tolerance_origin) = if options.use_file_uncertainty {
+        match model::file_uncertainty(file, &model)? {
+            // `u` is positive and below `f64::MAX`, so its next `f64` up is
+            // positive and finite and the tolerance is not refused. It is
+            // used when strictly over the option's, which is when `u` is
+            // at least the option's: a gap exactly at `u` is then strictly
+            // under the tolerance.
+            Some(u) if u.next_up() > options.tolerance.linear() => {
+                match options.tolerance.with_linear_at_least(u.next_up()) {
+                    Ok(raised) => (raised, ToleranceOrigin::File),
+                    Err(_) => (options.tolerance, ToleranceOrigin::Options),
+                }
+            }
+            Some(_) => (options.tolerance, ToleranceOrigin::Options),
+            None => (options.tolerance, ToleranceOrigin::Options),
+        }
+    } else {
+        (options.tolerance, ToleranceOrigin::Options)
+    };
+    let derived = pcurves::derive(&model, tolerance)?;
+    let measured = gaps::check(&model, &derived, tolerance)?;
+    let (body, ids) = assemble::assemble(&model, &derived, &measured, tolerance, ids)?;
     Ok(ImportedBody {
         body,
-        tolerance: options.tolerance,
-        ids: origin,
+        tolerance,
+        ids,
+        tolerance_origin,
     })
 }
