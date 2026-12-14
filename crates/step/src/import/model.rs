@@ -7,6 +7,7 @@ use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use crate::{ImportError, InstanceId, Part21File, Value};
 use geometry::{Point3, Vector3};
 use std::collections::HashMap;
+use topology::Fault;
 
 /// The keywords of a body the importer reads.
 const BODIES: [&str; 2] = ["MANIFOLD_SOLID_BREP", "SHELL_BASED_SURFACE_MODEL"];
@@ -71,6 +72,18 @@ pub(crate) struct HalfEdge {
     pub forwards: bool,
 }
 
+/// The twin of a once-used halfedge in an open shell: the file has no entity
+/// for it, so it has no tag. Its index among the halfedges is the number of
+/// halfedges the file gives, plus its place in [`Model::free`].
+pub(crate) struct FreeHalfEdge {
+    pub edge: usize,
+    pub origin: usize,
+    /// The halfedge the file gives, which this one is the twin of.
+    pub twin: usize,
+    pub next: usize,
+    pub prev: usize,
+}
+
 pub(crate) enum Boundary {
     Vertex(usize),
     /// The halfedges in order.
@@ -98,9 +111,16 @@ pub(crate) struct Model {
     pub shell: Tag,
     pub vertices: Vec<Vertex>,
     pub edges: Vec<Edge>,
+    /// The halfedges the file gives, in the order its loops give them. Every
+    /// one is on a loop.
     pub halfedges: Vec<HalfEdge>,
+    /// The free halfedges, in the order their edges are first met.
+    pub free: Vec<FreeHalfEdge>,
     pub loops: Vec<Loop>,
     pub faces: Vec<Face>,
+    /// Whether the body is a `SHELL_BASED_SURFACE_MODEL`, which is a sheet.
+    /// A `MANIFOLD_SOLID_BREP` is a solid.
+    pub sheet: bool,
 }
 
 /// One use of an edge, as read from an `ORIENTED_EDGE`.
@@ -173,14 +193,16 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
     if reader.faces.is_empty() {
         return Err(shell.malformed("has no faces"));
     }
-    reader.pair_twins()?;
+    let free = reader.pair_twins(shell.keyword == "OPEN_SHELL")?;
     Ok(Model {
         shell: Tag::of(&shell)?,
         vertices: reader.vertices,
         edges: reader.edges,
         halfedges: reader.halfedges,
+        free,
         loops: reader.loops,
         faces: reader.faces,
+        sheet: root.keyword == "SHELL_BASED_SURFACE_MODEL",
     })
 }
 
@@ -523,29 +545,87 @@ impl Reader<'_> {
         Ok(index)
     }
 
-    /// Each edge has exactly two halfedges, one running each way: they are
-    /// twins, and the one running with the curve is the edge's own.
-    fn pair_twins(&mut self) -> Result<(), ImportError> {
+    /// Each edge has two halfedges, one running each way: they are twins,
+    /// and the one running with the curve is the edge's own. In an open shell
+    /// an edge used once has a free halfedge for its other side. Returns the
+    /// free halfedges, linked into cycles.
+    fn pair_twins(&mut self, open: bool) -> Result<Vec<FreeHalfEdge>, ImportError> {
         let mut uses: Vec<Vec<usize>> = vec![Vec::new(); self.edges.len()];
         for (i, h) in self.halfedges.iter().enumerate() {
             uses[h.edge].push(i);
         }
+        let first_free = self.halfedges.len();
+        let mut free = Vec::new();
         for (edge, used) in uses.into_iter().enumerate() {
             let not_paired = || ImportError::EdgeNotPaired {
                 instance: self.edges[edge].tag.instance,
             };
-            let [a, b] = used.as_slice() else {
-                return Err(not_paired());
-            };
-            let (a, b) = (*a, *b);
-            let (along, against) = match (self.halfedges[a].forwards, self.halfedges[b].forwards) {
-                (true, false) => (a, b),
-                (false, true) => (b, a),
+            match used.as_slice() {
+                [only] if open => {
+                    let t = *only;
+                    let f = first_free + free.len();
+                    let origin = self.halfedges[self.halfedges[t].next].origin;
+                    self.halfedges[t].twin = f;
+                    self.edges[edge].along = if self.halfedges[t].forwards { t } else { f };
+                    free.push(FreeHalfEdge {
+                        edge,
+                        origin,
+                        twin: t,
+                        // Set when the free halfedges are linked.
+                        next: usize::MAX,
+                        prev: usize::MAX,
+                    });
+                }
+                [a, b] => {
+                    let (a, b) = (*a, *b);
+                    let (along, against) =
+                        match (self.halfedges[a].forwards, self.halfedges[b].forwards) {
+                            (true, false) => (a, b),
+                            (false, true) => (b, a),
+                            _ => return Err(not_paired()),
+                        };
+                    self.halfedges[along].twin = against;
+                    self.halfedges[against].twin = along;
+                    self.edges[edge].along = along;
+                }
                 _ => return Err(not_paired()),
-            };
-            self.halfedges[along].twin = against;
-            self.halfedges[against].twin = along;
-            self.edges[edge].along = along;
+            }
+        }
+        self.link_free(first_free, &mut free)?;
+        Ok(free)
+    }
+
+    /// Links the free halfedges into cycles: each one's next is the free
+    /// halfedge that leaves where it arrives. Uses in equal uses out at every
+    /// vertex, so as long as at most one leaves each, every one has a next. A
+    /// vertex that two leave is a pinched boundary, refused.
+    fn link_free(&self, first_free: usize, free: &mut [FreeHalfEdge]) -> Result<(), ImportError> {
+        let mut leaving: HashMap<usize, usize> = HashMap::new();
+        let mut counts = vec![0_usize; self.vertices.len()];
+        for (j, f) in free.iter().enumerate() {
+            leaving.insert(f.origin, first_free + j);
+            counts[f.origin] += 1;
+        }
+        // The vertex met first, if several are pinched.
+        if let Some(vertex) = counts.iter().position(|&n| n > 1) {
+            let tag = &self.vertices[vertex].tag;
+            return Err(ImportError::Invalid {
+                fault: Fault::PinchedBoundary,
+                keyword: tag.keyword.clone(),
+                instance: tag.instance,
+            });
+        }
+        for j in 0..free.len() {
+            // The free halfedge arrives where its twin starts.
+            let arrives = self.halfedges[free[j].twin].origin;
+            let next = *leaving.get(&arrives).ok_or_else(|| {
+                let tag = &self.edges[free[j].edge].tag;
+                ImportError::EdgeNotPaired {
+                    instance: tag.instance,
+                }
+            })?;
+            free[j].next = next;
+            free[next - first_free].prev = first_free + j;
         }
         Ok(())
     }

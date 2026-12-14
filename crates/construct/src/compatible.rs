@@ -17,7 +17,7 @@ type Staged = (NurbsCurve, DomainMap, f64, Vec<f64>);
 /// domain's length count as one: `2^-44`, about 5.68e-14. The comparison is `<`,
 /// so knots exactly this far apart stay two. Kept in this crate: the `nurbs`
 /// crate compares knots exactly.
-pub const KNOT_MERGE: f64 = 5.684341886080802e-14;
+pub const KNOT_MERGE_FRACTION: f64 = 5.684341886080802e-14;
 
 /// The affine map from a curve's own domain onto the common one.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,12 +51,16 @@ impl DomainMap {
 
 /// One curve made compatible with the others.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CompatibleCurve {
     /// The new curve: the common domain, degree and knot vector, first and last
     /// weights exactly 1.
     pub curve: NurbsCurve,
     /// The input curve's point at `u` is this curve's point at `map.apply(u)`,
-    /// within `bound` (plus rounding).
+    /// within `bound` (plus rounding) when `knot_shift` is 0.0. Merging a knot
+    /// changes the curve by a further amount that `bound` does not cover: it
+    /// grows with `knot_shift`, and the closer the curve's own knots are to the
+    /// one that moved.
     pub map: DomainMap,
     /// The sum of the `DegreeElevation::bound`s of the elevations this curve
     /// needed; 0.0 when it needed none.
@@ -82,7 +86,7 @@ pub struct CompatibleCurve {
 ///    `f64::MIN_POSITIVE`: `Nurbs(WeightsTooFarApart)`;
 /// 5. degree elevation (errors pass through);
 /// 6. the domain map;
-/// 7. a mapped interior knot closer than `KNOT_MERGE * (d - c)` to an end of
+/// 7. a mapped interior knot closer than `KNOT_MERGE_FRACTION * (d - c)` to an end of
 ///    the common domain `[c, d]`: [`ConstructError::KnotAtEnd`]; then knots
 ///    closer than that limit to the lowest knot of their group are merged into
 ///    it (a group is measured from its start, so grouping is not transitive);
@@ -119,7 +123,7 @@ pub fn make_compatible(
         let knots = mapped_knots(&curve, &map);
         staged.push((curve, map, bound, knots));
     }
-    let limit = (common.end() - common.start()) * KNOT_MERGE;
+    let limit = (common.end() - common.start()) * KNOT_MERGE_FRACTION;
     check_ends(&staged, common, limit)?;
     let values = group_values(&staged, degree, limit);
 
