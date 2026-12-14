@@ -426,3 +426,36 @@ In `crates/topology/tests/euler.rs`, the helper `check` and the test
   teardown runs as before.
 
 No assertion was removed or weakened.
+
+## The genus operator (P4-20) — 2026-12-13
+
+In `crates/topology/tests/euler.rs`, the helpers `check`, `check_fans`, `add`
+and `join`, and the test `random_sequences_of_all_operators_keep_every_invariant`,
+change:
+
+- **`check` and `check_fans`** counted `V - E + F + B - (L - F) - 2S = 0`, with
+  no handle possible. Each is now a one-line call of `check_genus` and
+  `check_fans_genus`, which take the genus `G` and count
+  `V - E + F + B - (L - F) - 2(S - G) = 0`. `check(body)` is `check_genus(body, 0)`
+  and `check_fans(body)` is `check_fans_genus(body, 0)`, so every existing
+  caller asserts exactly what it did. `add` and `join` are likewise
+  `add_genus` and `join_genus` with the genus 0.
+- **The chains** gain operator 8, `kill_face_make_handle` on a random halfedge
+  and face (half the calls naming a face of the halfedge's own shell, one call
+  in three with p-curves of the wrong number), and operator 9,
+  `make_face_kill_handle` on a random halfedge (half the calls on a hole). The
+  result of each is predicted in the test from the rules, with its own walk of
+  the faces for `ShellWouldSplit`. The chain tracks the genus it has built and
+  passes it to `check_fans_genus` after every call. The operator is now drawn
+  from 10, not 8, so every seed runs a different sequence than before. There
+  are 200 seeds, up from 60, so that each of the four newest operators
+  succeeds more than 50 times. The existing assertion that every operator
+  succeeds more than 50 times now covers all 10.
+- **Teardown** takes every handle back before the old teardown runs: by
+  `make_face_kill_handle` on any hole the test predicts it accepts, by joining
+  a hole that none accepts, and, when no hole is left and the genus is above 0,
+  by merging faces and by `kill_edge_make_hole` on an edge with both sides in
+  one loop. The tracked genus must reach 0, and then the old teardown runs
+  unchanged.
+
+No assertion was removed or weakened.
