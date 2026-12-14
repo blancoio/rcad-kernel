@@ -1679,6 +1679,98 @@ assert_eq!(same.sections, sections);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Splitting sections at matching points
+
+Sections that should be lofted together may have different numbers of segments:
+a square has four, a rounded rectangle eight. `split_sections_at(&sections,
+&points, tolerance)` cuts each section where the caller says, so that all end up
+with the same number of pieces. `points` has one `MatchPoints` per section, in
+order, and every list has as many points as the first. A `MatchPoint::new(segment,
+parameter)` is a place on a section: the segment's index and a parameter in that
+segment's own domain, ends included. It is a parameter, not a position in space,
+so no search is needed. The end of segment `k` and the start of segment `k + 1`
+are the same place. Within a list the points run along the section, each strictly
+after the one before. `MatchPoint` and `MatchPoints` are `#[non_exhaustive]`
+(`MatchPoints` wraps a list: `new`, `push`, `as_slice`, `len`, `into_vec`; `default()` is empty). The proposing helper
+of a later task returns the same `MatchPoints`.
+
+- A point at an existing joint adds no piece.
+- A joint that is not listed is joined up if it is smooth: the angle between the
+  tangents on its two sides is strictly under the angular tolerance. The two
+  curves become one, raised to the higher degree, and the second part's
+  parameter goes on from the end of the first (`NurbsCurve::join`). At or over
+  the tolerance it is a crease, and the error `UnlistedCrease { section, joint,
+  angle }` names it by the index of the segment that starts there (0 is also the
+  seam of a closed section).
+- An open section with `n` points comes back as `n + 1` pieces, one fewer for a
+  point at its very start and one for its very end. A closed section comes back
+  as `n` pieces, the first starting at the first point. Line the results up with
+  `line_up_sections` afterwards if the starts must match.
+- A piece whose length is less than or equal to the linear tolerance is
+  `PieceTooShort`. The length is the sum of the straight distances between the
+  ends of its parts, one part for each segment it covers.
+- The other errors are `MatchPointListCount`, `NoMatchPoints`, `MatchPointCount`,
+  `MatchPointOutOfRange` and `MatchPointsNotAscending`; see the function's docs
+  for the order they are checked in.
+
+A rounded rectangle cut at the middles of its four arcs has the four pieces of a
+square, here lofted to one:
+
+```rust
+use construct::{LoftOptions, MatchPoint, MatchPoints, loft, split_sections_at};
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve, NurbsError};
+
+fn line(p: [f64; 2], q: [f64; 2], z: f64) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+        vec![Point3::new(p[0], p[1], z), Point3::new(q[0], q[1], z)],
+        vec![1.0, 1.0],
+    )
+}
+
+// A quarter circle from `p` to `q` with its corner at `c`.
+fn arc(p: [f64; 2], c: [f64; 2], q: [f64; 2], z: f64) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0])?,
+        vec![Point3::new(p[0], p[1], z), Point3::new(c[0], c[1], z), Point3::new(q[0], q[1], z)],
+        vec![1.0, std::f64::consts::FRAC_1_SQRT_2, 1.0],
+    )
+}
+
+let tolerance = Tolerance::default();
+// Half sides 2 and 1, corner radius 0.5: line, arc, line, arc, ...
+let rounded = vec![
+    line([-1.5, -1.0], [1.5, -1.0], 0.0)?,
+    arc([1.5, -1.0], [2.0, -1.0], [2.0, -0.5], 0.0)?,
+    line([2.0, -0.5], [2.0, 0.5], 0.0)?,
+    arc([2.0, 0.5], [2.0, 1.0], [1.5, 1.0], 0.0)?,
+    line([1.5, 1.0], [-1.5, 1.0], 0.0)?,
+    arc([-1.5, 1.0], [-2.0, 1.0], [-2.0, 0.5], 0.0)?,
+    line([-2.0, 0.5], [-2.0, -0.5], 0.0)?,
+    arc([-2.0, -0.5], [-2.0, -1.0], [-1.5, -1.0], 0.0)?,
+];
+let corners = [[2.0, -1.0], [2.0, 1.0], [-2.0, 1.0], [-2.0, -1.0]];
+let square = (0..4)
+    .map(|i| line(corners[i], corners[(i + 1) % 4], 1.0))
+    .collect::<Result<Vec<_>, _>>()?;
+
+// The middle of each arc is parameter 0.5 of segments 1, 3, 5 and 7.
+let middles = MatchPoints::new(
+    [1, 3, 5, 7].iter().map(|&s| MatchPoint::new(s, 0.5)).collect(),
+);
+// The square is cut at its own corners: nothing changes.
+let corner_points = MatchPoints::new((0..4).map(|s| MatchPoint::new(s, 0.0)).collect());
+let cut = split_sections_at(&[rounded, square.clone()], &[middles, corner_points], tolerance)?;
+assert_eq!((cut[0].len(), cut[1].len()), (4, 4));
+assert_eq!(cut[1], square);
+
+let lofted = loft(&cut, LoftOptions::default(), tolerance)?;
+assert_eq!(lofted.pieces()[0].surfaces.len(), 4);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Lofts
 
 `loft(&sections, options, tolerance)` gives a surface through a row of
