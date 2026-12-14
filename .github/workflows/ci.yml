@@ -52,7 +52,8 @@ jobs:
           for job in ("test-split", "test-i686"):
               seen = collections.defaultdict(set)
               for e in jobs[job]["strategy"]["matrix"]["include"]:
-                  seen[e.get("os", job)].update(e["crates"].replace("-p ", "").split())
+                  names = crates if e["crates"] == "--workspace" else set(e["crates"].replace("-p ", "").split())
+                  seen[e.get("os", job)].update(names)
               for os_, got in seen.items():
                   for c in sorted(crates - got):
                       print(f"::error::crate {c} is in no {job} group for {os_}"); bad = 1
@@ -125,13 +126,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
-          - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
-          - { os: windows-latest, name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
-          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel" }
-          - { os: windows-latest, name: topology, crates: "-p topology" }
-          - { os: windows-latest, name: fit, crates: "-p fit" }
-          - { os: windows-latest, name: step, crates: "-p step -p records -p numeric" }
+          - { os: macos-latest, name: all, crates: "--workspace" }
+          - { os: windows-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { os: windows-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
     runs-on: ${{ matrix.os }}
     steps:
       # The runner is thrown away after the job, so stopping Defender from
@@ -160,8 +157,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
-          - { name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
+          - { name: all, crates: "--workspace" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
