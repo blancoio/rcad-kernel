@@ -15,14 +15,8 @@ fn run(sections: &[Section]) -> construct::LinedUp {
     line_up_sections(sections, LineUpOptions::default(), t()).unwrap()
 }
 
-const KEEP: SectionChange = SectionChange {
-    turned: false,
-    start: StartMove::Unchanged,
-};
-const TURN: SectionChange = SectionChange {
-    turned: true,
-    start: StartMove::Unchanged,
-};
+const KEEP: SectionChange = SectionChange::new(false, StartMove::Unchanged);
+const TURN: SectionChange = SectionChange::new(true, StartMove::Unchanged);
 
 fn reversed_joints(joints: &[Xyz]) -> Vec<Xyz> {
     joints.iter().rev().copied().collect()

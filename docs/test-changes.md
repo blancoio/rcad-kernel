@@ -508,3 +508,22 @@ was wrong: it had enough area only for the smaller tolerances. With side 4 the
 area (15) is above `perimeter * linear` (about 8.27) at every tolerance in
 `LINEARS`. No assertion was changed or weakened; the closing distances, the
 tolerances and the expected errors are the same.
+
+`LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are now
+`#[non_exhaustive]` (owner's decision, 2026-12-14), so the tests, which are an
+external crate, can no longer build them with struct literals or match
+`StartMove` without a wildcard arm. Touched, with no assertion weakened and no
+expected value changed:
+
+- `LineUpOptions { as_given: true }` is now
+  `LineUpOptions::default().with_as_given(true)` in `common/section_limits.rs`,
+  `line_up_closed.rs`, `line_up_smooth.rs` and `line_up_properties.rs`.
+- Every `SectionChange { turned, start }` literal used as an expected value is
+  now `SectionChange::new(turned, start)`, with the same two values, in
+  `common/section_limits.rs`, `line_up_closed.rs`, `line_up_closed_boundaries.rs`,
+  `line_up_counts.rs`, `line_up_open.rs`, `line_up_properties.rs`,
+  `line_up_smooth.rs` and `line_up_smooth_boundaries.rs`.
+- `line_up_properties.rs`: the `StartMove::Parameter(_) => unreachable!()` arm
+  of `shift` is now `_ => unreachable!()`; it still fails on any `Parameter`.
+- New: `line_up_api.rs` pins the public shape (default, setter, `new`, wildcard
+  match).

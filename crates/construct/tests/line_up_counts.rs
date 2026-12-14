@@ -581,10 +581,7 @@ fn kept(lined: &LinedUp, b: &Section) {
 fn turned_result(lined: &LinedUp, b: &Section) {
     assert_eq!(
         lined.changes[1],
-        SectionChange {
-            turned: true,
-            start: StartMove::Unchanged
-        }
+        SectionChange::new(true, StartMove::Unchanged)
     );
     assert_eq!(lined.sections[1], turned(b));
 }

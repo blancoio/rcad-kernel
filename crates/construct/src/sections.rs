@@ -40,14 +40,25 @@ use std::cmp::Ordering;
 
 /// What [`line_up_sections`] may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub struct LineUpOptions {
     /// Use the sections exactly as given: no turn, no start move. Off by default. The sections
     /// are still checked for gaps, counts and closure.
     pub as_given: bool,
 }
 
+impl LineUpOptions {
+    /// Sets [`as_given`](Self::as_given).
+    #[must_use]
+    pub const fn with_as_given(mut self, as_given: bool) -> Self {
+        self.as_given = as_given;
+        self
+    }
+}
+
 /// Where the start of a section went.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum StartMove {
     /// The start was not moved.
     Unchanged,
@@ -61,6 +72,7 @@ pub enum StartMove {
 
 /// What was done to one section.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SectionChange {
     /// The section's segments were put in the other order and each was reversed.
     pub turned: bool,
@@ -68,8 +80,17 @@ pub struct SectionChange {
     pub start: StartMove,
 }
 
+impl SectionChange {
+    /// A change that turned the section or not, then moved its start like this.
+    #[must_use]
+    pub const fn new(turned: bool, start: StartMove) -> Self {
+        Self { turned, start }
+    }
+}
+
 /// The lined-up sections, and what was done to each.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LinedUp {
     /// The sections, in the order given.
     pub sections: Vec<Vec<NurbsCurve>>,

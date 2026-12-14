@@ -19,6 +19,7 @@ mod frames_pointwise_thresholds;
 mod knot_limit;
 mod knot_merge;
 mod line;
+mod line_up_api;
 mod line_up_closed;
 mod line_up_closed_boundaries;
 mod line_up_counts;

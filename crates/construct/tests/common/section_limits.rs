@@ -29,10 +29,7 @@ pub const TINY: f64 = 5e-324;
 /// Linear tolerances the thresholds are tried at: three exact powers of two, far apart.
 pub const LINEARS: [f64; 3] = [LINEAR, 1.0 / 1_099_511_627_776.0, 0.5];
 
-pub const UNCHANGED: SectionChange = SectionChange {
-    turned: false,
-    start: StartMove::Unchanged,
-};
+pub const UNCHANGED: SectionChange = SectionChange::new(false, StartMove::Unchanged);
 
 // ---- floating point ---------------------------------------------------------------------
 
@@ -93,7 +90,7 @@ pub fn run_as_given(
 ) -> Result<LinedUp, ConstructError> {
     line_up_sections(
         sections,
-        LineUpOptions { as_given: true },
+        LineUpOptions::default().with_as_given(true),
         tol(linear, angular),
     )
 }

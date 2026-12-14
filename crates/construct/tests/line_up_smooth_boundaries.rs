@@ -37,10 +37,7 @@ fn parameter_of(lined: &LinedUp) -> f64 {
 }
 
 fn moved_to(t: f64) -> SectionChange {
-    SectionChange {
-        turned: false,
-        start: StartMove::Parameter(t),
-    }
+    SectionChange::new(false, StartMove::Parameter(t))
 }
 
 // ---------------------------------------------------------------- the start move: `>= linear`

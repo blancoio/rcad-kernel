@@ -8,10 +8,7 @@
 use crate::common::sections::*;
 use construct::{LineUpOptions, SectionChange, StartMove, line_up_sections};
 
-const KEEP: SectionChange = SectionChange {
-    turned: false,
-    start: StartMove::Unchanged,
-};
+const KEEP: SectionChange = SectionChange::new(false, StartMove::Unchanged);
 
 fn run(sections: &[Section]) -> construct::LinedUp {
     line_up_sections(sections, LineUpOptions::default(), tol(1e-5, 1e-11)).unwrap()
@@ -81,10 +78,7 @@ fn the_integer_pentagon_is_started_at_the_exact_best_corner() {
     let out = run(&pentagons());
     assert_eq!(
         out.changes[1],
-        SectionChange {
-            turned: false,
-            start: StartMove::Segment(3)
-        }
+        SectionChange::new(false, StartMove::Segment(3))
     );
 }
 
@@ -136,7 +130,7 @@ fn as_given_is_the_input_bit_for_bit() {
     for (name, sections) in inputs() {
         let out = line_up_sections(
             &sections,
-            LineUpOptions { as_given: true },
+            LineUpOptions::default().with_as_given(true),
             tol(1e-5, 1e-11),
         )
         .unwrap();
@@ -158,7 +152,7 @@ fn swapping_the_two_sections_inverts_the_shift() {
         let shift = |m: StartMove| match m {
             StartMove::Unchanged => 0,
             StartMove::Segment(s) => s,
-            StartMove::Parameter(_) => unreachable!(),
+            _ => unreachable!(),
         };
         assert_eq!((shift(ab) + shift(ba)) % 4, 0, "k = {k}: {ab:?} and {ba:?}");
         assert_eq!(shift(ba), k, "k = {k}");

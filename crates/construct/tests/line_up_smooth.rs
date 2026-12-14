@@ -97,10 +97,7 @@ fn the_first_section_is_left_alone() {
     assert_eq!(out.sections[0], sections[0]);
     assert_eq!(
         out.changes[0],
-        SectionChange {
-            turned: false,
-            start: StartMove::Unchanged
-        }
+        SectionChange::new(false, StartMove::Unchanged)
     );
 }
 
@@ -148,10 +145,7 @@ fn a_section_already_started_at_the_nearest_point_is_unchanged_bit_for_bit() {
     let out = run(&sections).unwrap();
     assert_eq!(
         out.changes[1],
-        SectionChange {
-            turned: false,
-            start: StartMove::Unchanged
-        }
+        SectionChange::new(false, StartMove::Unchanged)
     );
     assert_eq!(out.sections[1], sections[1]);
 }
@@ -168,10 +162,7 @@ fn an_oblique_cylinder_is_not_moved() {
     let out = run(&sections).unwrap();
     assert_eq!(
         out.changes[1],
-        SectionChange {
-            turned: false,
-            start: StartMove::Unchanged
-        }
+        SectionChange::new(false, StartMove::Unchanged)
     );
     assert_eq!(out.sections[1], sections[1], "bit for bit");
 }
@@ -278,10 +269,7 @@ fn a_closed_segment_with_a_corner_at_its_start_is_not_moved() {
     let out = run(&sections).unwrap();
     assert_eq!(
         out.changes[1],
-        SectionChange {
-            turned: false,
-            start: StartMove::Unchanged
-        }
+        SectionChange::new(false, StartMove::Unchanged)
     );
     assert_eq!(out.sections[1], sections[1]);
 }
@@ -330,17 +318,12 @@ fn a_target_on_the_axis_of_an_ellipse_has_two_nearest_points() {
 #[test]
 fn as_given_does_not_look_for_a_start() {
     let sections = small_circle_and_ellipse(0.0);
-    let out = line_up_sections(&sections, LineUpOptions { as_given: true }, t()).unwrap();
+    let out =
+        line_up_sections(&sections, LineUpOptions::default().with_as_given(true), t()).unwrap();
     assert_eq!(out.sections, sections);
     assert_eq!(
         out.changes,
-        vec![
-            SectionChange {
-                turned: false,
-                start: StartMove::Unchanged
-            };
-            2
-        ]
+        vec![SectionChange::new(false, StartMove::Unchanged); 2]
     );
 }
 
@@ -425,13 +408,7 @@ fn lining_up_again_changes_nothing() {
     assert_eq!(twice.sections, once.sections, "bit for bit");
     assert_eq!(
         twice.changes,
-        vec![
-            SectionChange {
-                turned: false,
-                start: StartMove::Unchanged
-            };
-            2
-        ]
+        vec![SectionChange::new(false, StartMove::Unchanged); 2]
     );
 }
 

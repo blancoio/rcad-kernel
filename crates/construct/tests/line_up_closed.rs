@@ -19,13 +19,10 @@ fn lined(sections: &[Section]) -> construct::LinedUp {
 }
 
 fn change(turned: bool, start: StartMove) -> SectionChange {
-    SectionChange { turned, start }
+    SectionChange::new(turned, start)
 }
 
-const KEEP: SectionChange = SectionChange {
-    turned: false,
-    start: StartMove::Unchanged,
-};
+const KEEP: SectionChange = SectionChange::new(false, StartMove::Unchanged);
 
 fn xy(j: &[Xyz]) -> Vec<[f64; 2]> {
     j.iter().map(|q| [q[0], q[1]]).collect()
@@ -295,7 +292,11 @@ fn a_loft_that_bends_by_more_than_ninety_degrees_in_steps_is_not_turned() {
 
 #[test]
 fn as_given_ignores_the_band() {
-    let ok = line_up_sections(&tilted(FRAC_PI_2), LineUpOptions { as_given: true }, t());
+    let ok = line_up_sections(
+        &tilted(FRAC_PI_2),
+        LineUpOptions::default().with_as_given(true),
+        t(),
+    );
     assert!(ok.is_ok());
 }
 

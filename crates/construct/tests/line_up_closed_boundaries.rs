@@ -250,10 +250,7 @@ fn shifted_by(k: usize, given: &Section) -> (SectionChange, Section) {
         (UNCHANGED, given.clone())
     } else {
         (
-            SectionChange {
-                turned: false,
-                start: StartMove::Segment(k),
-            },
+            SectionChange::new(false, StartMove::Segment(k)),
             rotate_list(given, k),
         )
     }

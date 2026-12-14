@@ -1583,10 +1583,10 @@ Before a surface is built through several sections, they must pair up: the same
 number of segments, the same way round, and, for closed ones, starting at
 matching places. `line_up_sections(&sections, options, tolerance)` takes the
 sections, each a `Vec<NurbsCurve>` of segments one after the next, and returns
-`LinedUp { sections, changes }`. Section 0 is the reference and is never changed.
+`LinedUp` (fields `sections`, `changes`; marked `#[non_exhaustive]`, so read only). Section 0 is the reference and is never changed.
 Each later section is lined up with the one before it *as already lined up*, so
 a loft can bend by more than a right angle in all. The input is not changed;
-`changes[i]` is a `SectionChange { turned, start }` that says what was done to
+`changes[i]` is a `SectionChange` (fields `turned`, `start`) that says what was done to
 section `i`.
 
 Words used here. A section's *joint* `j` is the first control point of segment
@@ -1618,7 +1618,7 @@ order, each reversed with `reversed()`, once per call.
   closing joint is a crease (`with_start`'s `Crease`): the section stays as it is.
   Two different points that are equally near, to within the linear tolerance, are
   refused as `AmbiguousStart`, not broken by rounding.
-- `LineUpOptions { as_given: true }` skips all of that: the checks below still
+- `LineUpOptions::default().with_as_given(true)` skips all of that: the checks below still
   run, and the sections come back as they are.
 
 Checked, in this order: for each section in index order, `EmptySection`,
@@ -1671,7 +1671,7 @@ assert_eq!(lined.changes[1].start, StartMove::Segment(2));
 assert_eq!(lined.sections[1][0].control_points()[0], Point3::new(1.0, 1.0, 1.0));
 
 // Used as given, nothing moves.
-let same = line_up_sections(&sections, LineUpOptions { as_given: true }, tolerance)?;
+let same = line_up_sections(&sections, LineUpOptions::default().with_as_given(true), tolerance)?;
 assert_eq!(same.sections, sections);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
