@@ -599,8 +599,10 @@ or lens. Straight loops keep the exact rule and are not affected.
 derivative limits to each shape, but the normal check still uses the fixed
 `ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
 accepted" branch. For a small shape far from the origin, rounding of the
-position dominates the derivative limit, so the check is only about 1e-6
-relative there.
+position dominates the derivative limit, so the check is only about 8e-5
+relative there, not the 1e-6 this entry first gave. A stress run of bbe02d5
+measured it: on a 0.01 mm block about 2291 mm from the origin, the checks did
+not catch faults of 1e-6 mm or 1e-5 mm.
 
 The derivative limit can also be too tight, and report a fault on a right
 shape. It allows for rounding by the size of the point, not of the terms that
@@ -622,7 +624,7 @@ origin, or thin rotated faces that pass near it, in shape tests.
    origin as well, as the wrong-derivative tests already do, and thin planes
    with their frame's origin at the origin.
 
-**Source.** PR #85. Stress test of 88de55b.
+**Source.** PR #85. Stress tests of 88de55b and bbe02d5.
 
 ### An exact extent predicate
 
