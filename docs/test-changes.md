@@ -673,3 +673,17 @@ keyword is `LENGTH_UNIT NAMED_UNIT SI_UNIT`, at instance 10. Only the input
 changed, from `SI_UNIT($,.METRE.)` to `SI_UNIT(.FOO.,.METRE.)`, a unit that is
 still not known. The metre file is now covered by `a_metre_is_a_thousand_millimetres_exactly`
 in `crates/step/tests/import_units.rs`. No other test changed.
+
+## Loops of arcs and lines are judged (S8a)
+
+In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`
+and `a_loop_of_half_an_ellipse_and_a_line_is_not_judged` asserted that a half
+disc passes `validate()` with every combination of its two faces' senses,
+because a loop of an arc and a line was skipped. `validate()` now judges it by
+signed area, so they are renamed `..._is_judged` and share
+`assert_half_disk_is_judged`. It expects `Ok(())` only where each face's sense
+says how its loop winds (the face of the arc's halfedge winds as the arc turns,
+the other face the other way), and `WrongLoopWinding` at the first face in the
+arena that has the wrong one. The same four sense combinations and both turns
+are checked. The assertion is stricter, not weaker: of each four sense
+combinations, three used to pass and now fail.
