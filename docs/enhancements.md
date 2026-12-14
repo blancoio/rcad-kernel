@@ -65,7 +65,7 @@ halfedge. What remains is a solid with a free halfedge, which is not valid and
 is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
 1. leave it, documented on `export_body` (recommended; no breaking change);
 2. refuse it with a new `ExportError` variant, which is breaking, since the
-enum is exhaustive. Source: PR #176 (B2), PR #N (B6).
+enum is exhaustive. Source: PR #176 (B2), PR #245 (B6).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
