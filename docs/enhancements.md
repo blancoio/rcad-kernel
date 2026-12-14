@@ -53,12 +53,16 @@ add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
-`remove_face` makes one, and "a solid with a free edge is a fault" waits for
-B4. The rest is not done.
+`remove_face` makes one. B4 is done: a body has a kind, and `validate()`
+reports a solid with a free edge, naming the edge of the first one in storage
+order. A solid with a gap is no longer silent. B5 is done: STEP import reads
+an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
+the model. The rest is not done.
 
-**Status of STEP export (B2).** Until B6, `export_body` writes an open body
-loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
-unless all its faces lie on one plane or cylinder. Options: 1. leave it,
+**Status of STEP export (B2).** Until B6, `export_body` writes an open body,
+loaded from a record or imported from an `OPEN_SHELL` (B5), as a closed
+`MANIFOLD_SOLID_BREP`, without an error, unless all its faces lie on one plane
+or cylinder. Options: 1. leave it,
 documented on `export_body`, until B6 goes by free edges (recommended; no
 breaking change); 2. refuse an open body now with a new `ExportError` variant,
 which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
@@ -172,19 +176,120 @@ when two open shells are to be sewn into one.
 that would leave two: two holes that meet at a corner, or a boundary that
 passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
 an edge already free on its other side, or the only face of a shell, where
-`remove_faces` with the same face succeeds.
+`remove_faces` with the same face succeeds. STEP import refuses it too, as
+`ImportError::Invalid` with `PinchedBoundary` on the vertex (B5): a sheet whose
+open shell touches itself at a corner, such as two squares meeting at one
+point, cannot be read.
 
 **When it matters.** In phase 5, when a boolean removes faces whose boundary
-meets another at a single vertex.
+meets another at a single vertex; and when a STEP file has a sheet whose
+boundary touches itself.
 
 **Options**
 
 1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
-   free halfedges link there, in B2's check and in the relinking of
-   `remove_faces`. Recommended when a boolean needs it.
+   free halfedges link there, in B2's check, in the relinking of
+   `remove_faces`, and in the linking of free halfedges in
+   `import/model.rs`. Recommended when a boolean or a real file needs it.
 2. **Keep the refusal**, and have the caller split the faces first.
 
-**Source.** B3 part 3.
+**Source.** B3 part 3; B5 for the import.
+
+### A sheet's front is not checked across faces
+
+**Limit.** `validate()` has no check of its own that the faces of a sheet
+agree on which side is the front. It follows from twins running opposite ways
+and from each loop winding about the side its face's sense gives, so a loop
+whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
+its face unjudged, as it does for a solid.
+
+**When it matters.** Now: B5 reads open shells from STEP, whose faces may
+have mixed senses, and the import does not compare them across an edge.
+
+**Options**
+
+1. Keep it so, and close the gap where the winding check grows (S8)
+   (recommended).
+2. Compare normals across each edge. That is geometry, needs a tolerance, and
+   fails at a crease.
+
+**Source.** B4.
+
+### A once-used edge in a closed shell is refused
+
+**The limit.** STEP import accepts an edge used once only in an `OPEN_SHELL`.
+In a `CLOSED_SHELL`, whether of a `MANIFOLD_SOLID_BREP` or of a
+`SHELL_BASED_SURFACE_MODEL`, it is `ImportError::EdgeNotPaired`, as is an edge
+used three times or twice the same way. A file from another system that
+writes an open sheet as a `CLOSED_SHELL`, or a solid with a gap, is refused
+whole, with no way to read it as a sheet.
+
+**When it matters.** When real files from other systems are read.
+
+**Options**
+
+1. **Keep the refusal** (design.md: rejection, not repair). Recommended until
+   such files are seen.
+2. **An import option to read a `CLOSED_SHELL` with once-used edges as an open
+   sheet.** `pair_twins` in `crates/step/src/import/model.rs` already takes
+   whether once-used edges are allowed; the option would set it, a new public
+   field on `ImportOptions`.
+
+**Source.** B5.
+
+### Which free edge a solid's fault names
+
+**Limit.** `Fault::FreeEdgeOnSolid` names one edge: that of the first free
+halfedge in storage order. A solid with several gaps names one of them, and
+after a save and load of a body whose slots were reused it can name another
+edge than before.
+
+**When it matters.** For a repair tool that wants every gap, or a caller that
+compares the edge named before and after a reload.
+
+**Options**
+
+1. Keep it: a `ValidationError` is one fault at one entity, as for every other
+   check, and the free halfedges are a walk away for whoever wants all of them
+   (recommended).
+2. Name the lowest stable ID: one `min_by_key` in `check_kind` in
+   `crates/topology/src/validate.rs`. Stable across a reload, cheap.
+3. A fault that lists every free edge: a larger error type, breaking.
+
+**Source.** B4.
+
+### An open solid loads, and stays a solid when opened
+
+**Limit.** `from_record` loads the kind without checking it against the free
+halfedges, and no operator reads or changes the kind, so `remove_face` on a
+solid leaves a solid that fails `validate()` until the caller sets it to a
+sheet.
+
+**When it matters.** When import repair lands, or when an operation opens a
+body on purpose and should hand back a sheet.
+
+**Options**
+
+1. Keep it: the kind is stated by the caller, never inferred (recommended).
+2. Check the kind in `from_record` (`crates/topology/src/record.rs`). Cheap,
+   but it refuses half-built and broken solids that repair needs to load.
+3. Let an operator that opens a body set the kind it returns. A change to each
+   operator's contract.
+
+**Source.** B4.
+
+### `BodyKind` has no wire or compound
+
+**Limit.** A body is a solid or a sheet. design.md has no wire body and no
+compound, so `BodyKind` has neither.
+
+**When it matters.** When a task needs a body of edges only, or a body that is
+part solid and part sheet.
+
+**Option.** Add a variant. `BodyKind` is non-exhaustive, so that is not
+breaking.
+
+**Source.** B4.
 
 ### Winding of mixed line and arc loops
 

@@ -644,7 +644,7 @@ with boundaries, where `B` is the number of boundary cycles.
     the count checked in the test rather than by `validate()`.
   _Depends on: B2._
 
-- [ ] **B4. Body kind.** _Decisions._
+- [x] **B4. Body kind.** _Decisions._
   - `BodyKind { Solid, Sheet }`, non-exhaustive, on `Body`. A new body is a
     solid; `Body::set_kind` changes it. In records, left out for a solid, so
     existing JSON is unchanged and old bodies load as solids.
@@ -659,7 +659,7 @@ with boundaries, where `B` is the number of boundary cycles.
     of B2. One free edge is the boundary case: a solid fails with exactly one.
   _Depends on: B3._
 
-- [ ] **B5. STEP: read open shells with boundary edges.** _Decision._
+- [x] **B5. STEP: read open shells with boundary edges.** _Decision._
   - An edge used once in an `OPEN_SHELL` gets a free twin. `pair_twins` in
     `crates/step/src/import/model.rs` refuses it today (`EdgeNotPaired`).
   - An edge used once in a `CLOSED_SHELL` is still refused, naming it.

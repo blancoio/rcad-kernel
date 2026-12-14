@@ -6,6 +6,8 @@
 
 mod arena;
 mod body;
+mod body_kind;
+mod body_kind_boundaries;
 mod r#box;
 mod cap_boundary;
 mod cap_boundary_boundaries;

@@ -7,9 +7,9 @@ use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
 use std::sync::Arc;
 use topology::{
-    Body, BodyRecord, BoundaryRecord, Corner, EdgeGeometry, EdgeRecord, Entity, FaceRecord, Fault,
-    HalfEdgeRecord, IdSource, LoadError, LoopRecord, ShellRecord, StableId, TopologyError,
-    ValidationError, VertexRecord,
+    Body, BodyKind, BodyRecord, BoundaryRecord, Corner, EdgeGeometry, EdgeRecord, Entity,
+    FaceRecord, Fault, HalfEdgeRecord, IdSource, LoadError, LoopRecord, ShellRecord, StableId,
+    TopologyError, ValidationError, VertexRecord,
 };
 
 fn tolerance() -> Tolerance {
@@ -104,6 +104,7 @@ impl Table {
         };
         let mut record = BodyRecord {
             last_id: None,
+            kind: BodyKind::Solid,
             vertices: (0..self.vertices)
                 .map(|i| VertexRecord {
                     id: v(i),

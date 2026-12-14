@@ -10,3 +10,5 @@ mod dot_sums;
 mod dot_sums_range;
 mod orientation;
 mod tolerance;
+mod tolerance_at_least;
+mod tolerance_at_least_boundaries;

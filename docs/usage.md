@@ -1804,10 +1804,11 @@ or every face of a shell. A shell that falls apart becomes one shell for each
 part: the part with the shell's first remaining face keeps the shell, and the
 others get new shells, one ID each.
 
-The open body passes `validate_structure()` and, if its geometry is right,
-`validate()`. Nothing checks geometry in the operators: the new face's surface
-and p-curves are the caller's. The new face's sense is `true`, as MVFS gives;
-`set_face_sense` changes it.
+The open body passes `validate_structure()`. Once it is a sheet (`set_kind`, see
+[Body kind](#body-kind)) it passes `validate()` too if its geometry is right; as
+a solid, `validate()` reports a free edge. Nothing checks geometry in the
+operators: the new face's surface and p-curves are the caller's. The new face's
+sense is `true`, as MVFS gives; `set_face_sense` changes it.
 
 A face is refused, with the body as it was, if it has a hole
 (`FaceHasOtherLoops`), is a lone vertex (`LoopHasNoEdges`), is the only face of
@@ -2011,6 +2012,95 @@ assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Body kind
+
+A body is a solid or a sheet. `BodyKind::Solid` encloses a volume;
+`BodyKind::Sheet` is a surface with no inside, with or without a boundary.
+`Body::new` makes a solid, `body.kind()` reads the kind, and
+`body.set_kind(kind)` changes it. `set_kind` checks nothing and cannot fail, so
+a solid can be built face by face with its kind set first. No operator reads or
+changes the kind. The kind is stated and the free halfedges are computed;
+neither is worked out from the other.
+
+`validate()` fails with `Fault::FreeEdgeOnSolid` on a solid with a free
+halfedge. It names the edge of the first free halfedge in storage order, and
+reports it before any winding fault. A sheet may have free halfedges or none.
+`validate_structure()` never reads the kind. For a sheet, `Face::same_sense()`
+says whether the surface normal points toward the front.
+
+A record keeps the kind, and `from_record` loads it without checking it against
+the free halfedges, so an open solid loads. In JSON a solid has no `"kind"` key,
+and a record without one is a solid; a sheet has `"kind":"Sheet"`. Any other
+string, a number or `null` is a `serde` error.
+
+```rust
+use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+use numeric::Tolerance;
+use std::sync::Arc;
+use topology::{Body, BodyKind, Corner, EdgeGeometry, Entity, Fault, IdSource};
+
+let t = Tolerance::default();
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+let plane = Arc::new(Plane::new(frame, side, side, t)?);
+let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+    let length = (b - a).length();
+    let pcurve = Arc::new(Line2::new(
+        Point2::new(a.x, a.y),
+        Vector2::new((b.x - a.x) / length, (b.y - a.y) / length),
+        geometry::ParameterRange::new(0.0, length)?,
+    )?);
+    Ok(EdgeGeometry {
+        curve: Arc::new(Line::between(a, b, t)?),
+        along: pcurve.clone(),
+        against: pcurve,
+    })
+};
+
+// The square sheet of "Building a body": two faces, four edges.
+let corners = [
+    Point3::new(0.0, 0.0, 0.0),
+    Point3::new(1.0, 0.0, 0.0),
+    Point3::new(1.0, 1.0, 0.0),
+    Point3::new(0.0, 1.0, 0.0),
+];
+let mut body = Body::new(IdSource::new());
+assert_eq!(body.kind(), BodyKind::Solid);
+let outer = body.make_vertex_face_shell(corners[0], plane)?;
+let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+let mut last = first;
+for i in 1..3 {
+    let twin = body.halfedges().get(last)?.twin();
+    last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+}
+let twin = body.halfedges().get(last)?.twin();
+let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
+body.set_face_sense(back, false)?;
+
+// Closed, so it is valid as either kind.
+assert!(body.validate(t).is_ok());
+body.set_kind(BodyKind::Sheet);
+assert!(body.validate(t).is_ok());
+
+// Open it. As a sheet that is fine; as a solid it is a fault, on an edge of
+// the boundary.
+body.remove_face(back)?;
+assert!(body.validate(t).is_ok());
+body.set_kind(BodyKind::Solid);
+assert!(body.validate_structure(t).is_ok());
+let fault = body.validate(t).unwrap_err();
+assert_eq!(fault.fault, Fault::FreeEdgeOnSolid);
+assert!(matches!(fault.entity, Entity::Edge(_)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Saving and loading
 
 `body.record()` gives a `BodyRecord`: plain data, sorted by ID, with each
@@ -2127,7 +2217,10 @@ the time stamp and the uncertainty, so the same body always gives the same
 file. A shell whose faces all lie on one plane or one cylinder, such as the
 two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
 shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
-kernel entity is named `rcad:<n>` after its stable ID.
+kernel entity is named `rcad:<n>` after its stable ID. Export does not yet go by
+free edges (task B6 in [plan.md](plan.md)): an open body whose faces do not all
+lie on one plane or cylinder is written as a closed solid, which `import_body`
+refuses.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
@@ -2150,10 +2243,17 @@ What it accepts, today:
 - `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
   `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
   `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
-- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. So
-  an open shell with a boundary edge is refused for now (task B5 in
-  [plan.md](plan.md));
+- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. In
+  an `OPEN_SHELL` an edge may also be used once: it is a boundary edge, and its
+  other side is a free halfedge with no loop and no p-curve. In a
+  `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
+  refused as a pinched boundary (`Invalid` with `Fault::PinchedBoundary`);
 - lengths in millimetres.
+
+The model gives the body's kind: a `SHELL_BASED_SURFACE_MODEL` is a sheet, with
+or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided
+sheet written earlier reads as before, with both faces and no free edge, as a
+sheet.
 
 Anything else that the body uses, such as B-spline curves and surfaces, cones or
 spheres or tori, fails with an `ImportError`. So does a file with several bodies or with
@@ -2174,13 +2274,17 @@ A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
 tolerance, to pass to `validate()` later. P-curves and surface domains are
 worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity has one and `ids` has given none of them
-out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+`rcad:<n>` names when every entity in the file has one and `ids` has given none
+of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+Free halfedges have no entity, so no name: they get the numbers just above the
+highest name, in the order their edges are first met (or, with fresh IDs, the
+next from `ids` after every entity of the file). If no number is left above the
+highest name, the IDs are fresh.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
-this example is marked as text here and runs as a doctest of the `step`
-crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that the two
-copies match.
+the examples of this section are marked as text here and run as doctests of
+the `step` crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that
+each matches its copy there.
 
 ```text
 use step::{IdOrigin, ImportOptions, import_body, read};
@@ -2193,6 +2297,27 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+A face with its other side left out gives a sheet with a boundary. This keeps
+one of the two faces of the two-sided square, so its four edges are used once
+and each gets a free halfedge:
+
+```text
+use step::{ImportOptions, import_body, read};
+use topology::{BodyKind, IdSource};
+
+let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/square_sheet.stp");
+// Keep one of the two faces: its four edges are now used once.
+let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
+let file = read(text.as_bytes())?;
+let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+let body = &imported.body;
+assert_eq!(body.kind(), BodyKind::Sheet);
+assert_eq!(body.faces().len(), 1);
+let free = body.halfedges().iter().filter(|(_, h)| h.parent_loop().is_none());
+assert_eq!(free.count(), 4);
+assert!(body.validate(imported.tolerance).is_ok());
 ```
 
 ## Change reports

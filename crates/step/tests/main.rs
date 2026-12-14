@@ -18,6 +18,8 @@ mod header;
 mod import;
 mod import_gaps;
 mod import_holes;
+mod import_open;
+mod import_open_boundaries;
 mod import_placement;
 mod import_seam;
 mod instances;
