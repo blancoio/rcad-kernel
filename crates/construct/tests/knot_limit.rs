@@ -24,10 +24,10 @@
 //! acceptance. The tests assert the bound, assert that the library's evaluation
 //! agrees with the oracle `g`, and print `g(p)` (run with `--nocapture`).
 
-mod common;
+use crate::common;
 
 use common::*;
-use construct::{CompatibleCurve, KNOT_MERGE, make_compatible};
+use construct::{CompatibleCurve, KNOT_MERGE_FRACTION, make_compatible};
 use nurbs::{KnotVector, NurbsCurve};
 
 const INTERIOR: usize = 3;
@@ -116,7 +116,7 @@ fn largest_change(a: &NurbsCurve, b: &NurbsCurve) -> f64 {
 /// The change of moving the middle knot by exactly `length * 2^-44`.
 fn change_by_limit(degree: usize, length: f64, size: f64, fixture: Fixture) -> f64 {
     let points = fixture(degree + 1 + INTERIOR, size);
-    let shift = length * KNOT_MERGE;
+    let shift = length * KNOT_MERGE_FRACTION;
     let base = with_middle_knot_moved(degree, 0.0, length, points.clone(), 0.0);
     let moved = with_middle_knot_moved(degree, 0.0, length, points, shift);
     largest_change(&base, &moved)
@@ -129,7 +129,7 @@ fn rounding(size: f64) -> f64 {
 
 #[test]
 fn the_limit_used_is_two_to_the_minus_forty_four() {
-    assert_eq!(KNOT_MERGE, 2f64.powi(-44));
+    assert_eq!(KNOT_MERGE_FRACTION, 2f64.powi(-44));
 }
 
 #[test]
@@ -144,7 +144,7 @@ fn the_largest_change_over_1001_samples_is_under_a_tenth_of_the_tolerance_at_2_t
         for degree in DEGREES {
             for length in [1.0, 2f64.powi(-20)] {
                 let change = change_by_limit(degree, length, SIZE, fixture);
-                let g = change / (SIZE * KNOT_MERGE);
+                let g = change / (SIZE * KNOT_MERGE_FRACTION);
                 eprintln!(
                     "knot_limit: {name} p={degree} L={length:e}: g = {g:.6}, change {change:e} mm"
                 );
@@ -179,7 +179,7 @@ fn the_measured_change_agrees_with_the_exact_rational_oracle() {
             for length in [1.0, 2f64.powi(-20)] {
                 for size in [1.0, 1024.0, SIZE] {
                     let change = change_by_limit(degree, length, size, fixture);
-                    let want = size * KNOT_MERGE * g;
+                    let want = size * KNOT_MERGE_FRACTION * g;
                     let allowed = 0.02 * want + rounding(size);
                     assert!(
                         (change - want).abs() <= allowed,
@@ -198,11 +198,11 @@ fn the_change_scales_with_the_shift() {
     let base = with_middle_knot_moved(3, 0.0, 1.0, points.clone(), 0.0);
     let full = largest_change(
         &base,
-        &with_middle_knot_moved(3, 0.0, 1.0, points.clone(), KNOT_MERGE),
+        &with_middle_knot_moved(3, 0.0, 1.0, points.clone(), KNOT_MERGE_FRACTION),
     );
     let half = largest_change(
         &base,
-        &with_middle_knot_moved(3, 0.0, 1.0, points, KNOT_MERGE / 2.0),
+        &with_middle_knot_moved(3, 0.0, 1.0, points, KNOT_MERGE_FRACTION / 2.0),
     );
     assert!(
         (half - full / 2.0).abs() <= 0.02 * full + rounding(SIZE),
@@ -215,7 +215,7 @@ fn the_change_scales_with_the_shift() {
 fn merge_pair(degree: usize, size: f64, fixture: Fixture) -> (NurbsCurve, Vec<CompatibleCurve>) {
     let (c, length) = (0.0, 1.0);
     let s = c + length / 2.0;
-    let k = next_down(s + length * KNOT_MERGE);
+    let k = next_down(s + length * KNOT_MERGE_FRACTION);
     let points = fixture(degree + 1 + INTERIOR, size);
     let a = with_middle_knot_moved(degree, c, length, points.clone(), 0.0);
     let b = with_middle_knot_moved(degree, c, length, points, k - s);
@@ -251,7 +251,7 @@ fn make_compatible_with_a_merge_changes_the_curve_by_no_more_than_the_measured_a
             for size in [1e-3, 1.0, 1024.0, SIZE] {
                 let (b, out) = merge_pair(degree, size, fixture);
                 let gap = shape_gap(&b, &out[1]);
-                let allowed = 1.02 * size * KNOT_MERGE * g + rounding(size);
+                let allowed = 1.02 * size * KNOT_MERGE_FRACTION * g + rounding(size);
                 assert!(
                     gap <= allowed,
                     "p {degree} size {size}: {gap:e} > {allowed:e}"

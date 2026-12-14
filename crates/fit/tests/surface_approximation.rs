@@ -6,7 +6,7 @@
 //! from this crate. Where residuals are equal in exact arithmetic, rounding
 //! decides which row is first, and the cases here end the same either way.
 
-mod support;
+use crate::support;
 
 use fit::{
     Direction, FitError, FitTolerance, ParameterFault, RANK_RATIO_MIN, StopReason, SurfaceLimits,

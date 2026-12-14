@@ -5,7 +5,7 @@
 //! step the lowest curve index is reported. Every threshold is tested at, just
 //! under and just over it, with its operator stated.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, make_compatible};

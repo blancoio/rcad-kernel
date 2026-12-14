@@ -9,10 +9,10 @@
 //! Where a test asserts bit-for-bit equality it says why: the two sides run
 //! the same operations on the same values, or one side is a copy of the other.
 
-mod common;
+use crate::common;
 
 use common::*;
-use construct::{CompatibleCurve, Loft, LoftOptions, loft, make_compatible, ruled};
+use construct::{CompatibleCurve, Loft, LoftOptions, loft, make_compatible, ruled_surface};
 use fit::Parameterization;
 use geometry::Point3;
 use nurbs::{NurbsCurve, NurbsSurface};
@@ -816,7 +816,7 @@ fn two_sections_at_degree_one_are_the_ruled_surface_bit_for_bit() {
         vec![1.0, 0.6, 1.0],
     );
     let b = line_curve(p(0.0, 1.0, 3.0), p(5.0, 2.0, 3.5), 10.0, 18.0);
-    let want = ruled(&a, &b, tolerance()).unwrap();
+    let want = ruled_surface(&a, &b, tolerance()).unwrap();
     let l = loft(
         &[vec![a], vec![b]],
         options(Some(1), Parameterization::default()),
@@ -834,7 +834,7 @@ fn two_sections_at_the_default_degree_are_the_ruled_surface_too() {
     // The default degree for two sections is min(3, 1) = 1.
     let a = line_curve(p(0.0, 0.0, 0.0), p(4.0, 0.0, 0.0), 1.0, 3.0);
     let b = line_curve(p(0.0, 3.0, 1.0), p(4.0, 1.0, 2.0), 10.0, 18.0);
-    let want = ruled(&a, &b, tolerance()).unwrap();
+    let want = ruled_surface(&a, &b, tolerance()).unwrap();
     let l = loft(&[vec![a], vec![b]], LoftOptions::default(), tolerance()).unwrap();
     assert_same_surface(&l.surfaces[0], &want.surface, "loft vs ruled");
 }

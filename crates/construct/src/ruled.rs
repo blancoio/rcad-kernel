@@ -5,6 +5,7 @@ use nurbs::{KnotVector, NurbsCurve, NurbsSurface};
 
 /// A surface linear in `v` between two curves.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RuledSurface {
     /// `u` is the common parameter of the two curves (the first curve's
     /// domain); `v` runs over `[0, 1]` in degree 1: `v = 0` is `first` and
@@ -22,7 +23,7 @@ pub struct RuledSurface {
 /// Every ruling `v -> S(u, v)` is straight; for non-rational input `v` is the
 /// fraction along it. Fails as [`make_compatible`] does on the pair, in the same
 /// order. Two curves that coincide are not refused.
-pub fn ruled(
+pub fn ruled_surface(
     first: &NurbsCurve,
     second: &NurbsCurve,
     tolerance: Tolerance,

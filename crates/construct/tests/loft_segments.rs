@@ -12,7 +12,7 @@
 //! snapped point is the earlier segment's point) or where both columns are
 //! interpolated from identical rows, parameters and knots.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{CompatibleCurve, Loft, LoftOptions, loft, make_compatible};
