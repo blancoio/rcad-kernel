@@ -2814,13 +2814,14 @@ crate's `//!` docs shows a complete call.
 must have exactly one shell, and every edge and face must be a line, circle,
 plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
-file. A shell whose faces all lie on one plane or one cylinder, such as the
-two-sided sheet, is written as an `OPEN_SHELL` in a surface model; any other
-shell as a `CLOSED_SHELL` in a `MANIFOLD_SOLID_BREP`. Each entity made from a
-kernel entity is named `rcad:<n>` after its stable ID. Export does not yet go by
-free edges (task B6 in [plan.md](plan.md)): an open body whose faces do not all
-lie on one plane or cylinder is written as a closed solid, which `import_body`
-refuses.
+file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
+`CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
+body has a free halfedge and on a `CLOSED_SHELL` if it has none. Until B7, a
+solid whose faces all lie on one plane or one cylinder, such as the two-sided
+sheet, is still written as a sheet on an `OPEN_SHELL`. A solid with a free
+halfedge is not valid (`validate` says so) and has no mapping onto an open
+shell, so it is written as a closed solid, which `import_body` refuses. Each
+entity made from a kernel entity is named `rcad:<n>` after its stable ID.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate

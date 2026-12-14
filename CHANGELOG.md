@@ -9,6 +9,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 
 ## Unreleased
 
+- #245 — B6: `export_body` picks the model by the body's kind (solid: `MANIFOLD_SOLID_BREP`, sheet: `SHELL_BASED_SURFACE_MODEL`) and the shell by free halfedges (`OPEN_SHELL` with, `CLOSED_SHELL` without); an open box is no longer written as a closed solid; two new golden files, `one_sided_square.stp` and `open_box.stp`. No public name changes.
 - #244 — P4-15 part a: `loft_with_ends` with `LoftEnd`, `EndDerivatives`, `LoftEnds` (derivatives at a loft's outer ends); new `ConstructError` variants `EndOnPoint`, `TooManyEndDerivatives` (task P4-15 stays open for part b).
 - #243 — P4-12: splitting sections at matching points: `split_sections_at`, `MatchPoint`, `MatchPoints` (`#[non_exhaustive]`) and new `ConstructError` variants.
 - #241 — P4-20: the genus operator: `kill_face_make_handle`, `make_face_kill_handle` and four new `TopologyError` variants.

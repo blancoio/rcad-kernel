@@ -675,7 +675,7 @@ with boundaries, where `B` is the number of boundary cycles.
     counts by hand.
   _Depends on: B2, B4._
 
-- [ ] **B6. STEP: write by kind and boundary.**
+- [x] **B6. STEP: write by kind and boundary.**
   - Kind picks the model: a solid is a `MANIFOLD_SOLID_BREP`, a sheet a
     `SHELL_BASED_SURFACE_MODEL`.
   - Free edges pick the shell: `CLOSED_SHELL` without any, `OPEN_SHELL` with.

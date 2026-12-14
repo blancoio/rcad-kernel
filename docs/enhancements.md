@@ -59,13 +59,13 @@ order. A solid with a gap is no longer silent. B5 is done: STEP import reads
 an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
 the model. The rest is not done.
 
-**Status of STEP export (B2).** Until B6, `export_body` writes an open body,
-loaded from a record or imported from an `OPEN_SHELL` (B5), as a closed
-`MANIFOLD_SOLID_BREP`, without an error, unless all its faces lie on one plane
-or cylinder. Options: 1. leave it,
-documented on `export_body`, until B6 goes by free edges (recommended; no
-breaking change); 2. refuse an open body now with a new `ExportError` variant,
-which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
+**Status of STEP export (B2, B6).** B6 made export go by kind and free edges:
+a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
+halfedge. What remains is a solid with a free halfedge, which is not valid and
+is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
+1. leave it, documented on `export_body` (recommended; no breaking change);
+2. refuse it with a new `ExportError` variant, which is breaking, since the
+enum is exhaustive. Source: PR #176 (B2), PR #245 (B6).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
