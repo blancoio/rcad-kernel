@@ -508,7 +508,7 @@ judged, and could be wrong for the true curves.
 **Cost.** Option 1 is one term where the loop's area is summed (S8a-3), and a
 constant per curve type.
 
-**Source.** PR #N (S8a-1).
+**Source.** PR #201 (S8a-1).
 
 ### A signed area refuses some real thin loops
 
@@ -530,7 +530,7 @@ or lens. Straight loops keep the exact rule and are not affected.
 **Cost.** Option 1 replaces `SignedArea::polygon` in
 `crates/geometry/src/signed_area.rs` and opens up the expansion type.
 
-**Source.** PR #N (S8a-1).
+**Source.** PR #201 (S8a-1).
 
 ## Numerics
 
