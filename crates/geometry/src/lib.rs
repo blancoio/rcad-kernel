@@ -2,8 +2,8 @@
 //! topology connects them.
 //!
 //! [`Curve`] and [`Surface`] are the boundary other crates program against.
-//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`], [`Cone`] and
-//! [`Torus`] implement them; the rest are value types. [`Curve2`], with [`Line2`],
+//! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`], [`Cone`],
+//! [`Sphere`] and [`Torus`] implement them; the rest are value types. [`Curve2`], with [`Line2`],
 //! [`Circle2`] and [`Ellipse2`], describes curves in a surface's parameter
 //! space. The saved form of a shape is in the `records` crate, above this one.
 //!
@@ -34,6 +34,7 @@ mod plane;
 mod rigid;
 mod side;
 mod signed_area;
+mod sphere;
 mod surface;
 mod tangent_mismatch;
 mod torus;
@@ -64,6 +65,7 @@ pub use plane::Plane;
 pub use rigid::RigidTransform;
 pub use side::Side;
 pub use signed_area::SignedArea;
+pub use sphere::Sphere;
 pub use surface::Surface;
 pub use tangent_mismatch::{TangentMismatch, tangent_mismatch};
 pub use torus::Torus;
