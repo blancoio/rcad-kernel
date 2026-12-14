@@ -13,6 +13,7 @@ pub mod corpus;
 mod context;
 mod export;
 mod export_unsupported;
+mod export_unsupported_torus;
 mod header;
 mod import;
 mod import_gaps;

@@ -611,7 +611,7 @@ with boundaries, where `B` is the number of boundary cycles.
     pass, two fail.
   _Depends on: B1._
 
-- [ ] **B3. Operators that remove and add a face at a boundary.** _Decision._
+- [x] **B3. Operators that remove and add a face at a boundary.** _Decision._
   - `remove_face`: the face goes, and its outer loop becomes a boundary cycle.
     `F−1, L−1, B+1`.
   - `cap_boundary`: the inverse. It takes the new face's geometry and one
@@ -794,7 +794,7 @@ The code has one `Tolerance` passed in by the caller, and
     return one. Adding it later would reopen every operation.
   _Depends on: S0._
 
-- [ ] **S1. Invert a body.** _Decision._
+- [x] **S1. Invert a body.** _Decision._
   - Turn a solid inside out in one step: flip every face's sense and reverse
     every loop. Flipping the sense alone fails `validate()` with
     `WrongLoopWinding`.
@@ -1014,7 +1014,7 @@ Rules for every shape in this track:
     each pole (`V=2, E=1, F=1`). It needs the marker (P4-18, P4-19).
   _Depends on: G5 (its decision)._
 
-- [ ] **G7. `Torus`.** _Decision._
+- [x] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
   - Where the domain reaches the inner part, the minor radius is below the major

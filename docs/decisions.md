@@ -1667,3 +1667,46 @@ Revisit: if a caller needs a `Plane` or `Cone` from a ruled surface; detect it i
 Two curves that coincide are not refused. Rejected: a new error in `ruled_surface`, since P4-13 and P4-28 hold the tolerance and context to check that sections are apart (enhancements.md).
 Prior art: ruled surfaces as in Piegl and Tiller, The NURBS Book (the chapter on construction of common surfaces, recalled, not opened). Nothing taken from another kernel.
 The function is `ruled_surface`. Rejected: `ruled`, a bare adjective beside `extrude_line` and `revolve_spline`.
+
+## PR #216 — 2026-12-13
+
+Task G7 part 4, the torus record and STEP. `SurfaceRecord::Torus` holds the constructor inputs and no tolerance; `build` re-runs `Torus::new` with the caller's tolerance. STEP export refuses a torus with the existing `ExportError::Unsupported`, tested in a new file so G6 and G7 do not both edit `export_unsupported.rs`. Rejected: a tolerance in the record (the shape stores none); a torus-specific export error.
+Revisit: when G10 writes `TOROIDAL_SURFACE`; remove the refusal arm in crates/step/src/shapes.rs and its test file. Cheap.
+
+## PR #217 — 2026-12-13
+
+Task B3, part 2, `Body::cap_boundary`, and both new operators in the random chains of `tests/euler.rs`.
+- `cap_boundary` takes the free halfedge and a `FaceGeometry` (the surface and one p-curve per halfedge, in `next` order from that halfedge), the plan's inputs in an existing type. Rejected: a new argument type, which would repeat `FaceGeometry`.
+- A cap's `same_sense` starts `true`, and `set_face_sense` changes it, as for MVFS. Rejected: a field on `FaceGeometry` (public fields, so a breaking change for every `make_edge_face` caller); a `same_sense` argument; copying the neighbour's sense, which says nothing about the cap's own surface.
+  Revisit: if callers forget to set the sense; add a `same_sense` argument, a breaking change to `cap_boundary` and its callers.
+- The cap joins the shell of the face beside the halfedge given, at the end of its face list. Rejected: a shell argument, which could disagree with the body.
+- The loop is inserted before the face, and if the face cannot be made the loop is removed again; one path for any error, so the `IdsExhausted` tests also cover `ArenaFull`, which the public API cannot reach. An ID used by a refused cap is not given back, as for the other operators. Rejected: reserving both IDs first, which `IdSource` has no call for.
+- The chains in `tests/euler.rs` predict `remove_face` from the rules in the test, scanning all halfedges for a free start rather than walking the fan as the code does, so that the prediction does not share the code under test. Seeds go from 40 to 60 so that each new operator succeeds more than 50 times.
+
+## PR #218 — 2026-12-13
+
+Task S1, `Body::invert`: turns the whole body inside out in one step. The whole-body rule is already recorded, in the 2026-12-12 Edit of PR #72's entry. Sources: design.md's DCEL and inversion sections, and Mäntylä (1988) for the operator structure.
+- A halfedge takes its twin's old origin and swaps `next` and `prev`, and an edge's own halfedge and a vertex's outgoing halfedge become their twins. Rejected: leaving `Edge::halfedge` as it was, because design.md says it runs along the curve and `validate()` would read every p-curve from the wrong end. Also rejected: picking the edge's halfedge by comparing the curve's start with vertex positions, which uses geometry for a question of structure. The plan's bullet does not mention the edge and vertex links.
+  Revisit: if the owner wants the plan's bullet reworded to match (protected file). Cheap to reverse: one file, crates/topology/src/invert.rs.
+- A `Body` method in its own file, `src/invert.rs`, returning `Result<(), TopologyError>`, and every read happens before any write. Rejected: putting it in `euler.rs` (already long); a free function (operators are `Body` methods); returning an inverted copy (new handles and IDs); an infallible method using `expect` (a panic in library code); validating first (no operator does a full pass); snapshot and rollback (it would undo writes that cannot have started).
+- Three read places: each twin, each vertex's outgoing halfedge and each edge's halfedge. Faces come from the face list, so a dangling `Loop::face` is not an error. Rejected: following `loop.face` to find faces, which adds a failure place for a link `invert` does not need.
+- No "inverted" flag on `Body` and no change report. Rejected: a flag, because the senses already say it and a flag would need a record field. Also rejected: returning P6-1's report, because `Report` is in `kernel`, which depends on `topology`.
+  Revisit: if a feature step exposes inversion on its own; wrap it in `kernel`, with no change to `invert`.
+- Whole body only, so one shell cannot be turned over on its own.
+  Revisit: if import repair needs one shell turned over; add `invert_shell(shell)` beside `invert` in crates/topology/src/invert.rs, which is additive. The entry is in docs/enhancements.md.
+
+## PR #219 — 2026-12-13
+
+Task B3, part 3, `Body::remove_faces`.
+- `remove_faces` returns `()`. Rejected: returning the new shells or cycles, which no task needs yet.
+  Revisit: when phase 5 needs the new cycles; a return value is a breaking signature change to `remove_faces` and every caller.
+- A shell that falls apart keeps its handle and ID for the part with its first remaining face; each other part gets a new shell, in the order of its first face. Rejected: making every part new, which renames a shell that kept faces; refusing, which the plan rules out.
+- Every surviving free halfedge is relinked to the free halfedge that starts where it ends: B2's rule of one free halfedge per vertex taken as the definition, after a `PinchedBoundary` check that makes it well defined. Rejected: splicing cycles edge by edge, which needs a case for each way two boundaries meet.
+- The whole result is planned first, the new shells (the only step that can fail) are made next, and only then is anything removed, in storage order. Rejected: removing as it goes and undoing a half-done removal on failure.
+- A vertex goes only if a removed halfedge started at it or a removed face's lone-vertex loop named it, and nothing left starts there. Rejected: removing every vertex that nothing left uses, which would also remove a vertex the call never touched.
+- `remove_faces(&[f])` and `remove_face(f)` agree wherever the latter succeeds (same handles, same record); a test checks every accepted face of six bodies. They stay separate code (decided in part 1).
+
+## PR #220 — 2026-12-13
+
+`tests/invert_free.rs` keeps its own copy of B2's `Table` helper. Rejected: moving it into `tests/support/mod.rs` now, which would edit B2's test file while B3 plans that module.
+Revisit: when B3's `tests/support` lands, switch to it; test-only and cheap.

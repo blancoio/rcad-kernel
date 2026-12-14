@@ -459,3 +459,39 @@ Under plain `cargo test` the tests of a crate now share one process.
 `topology/tests/coincidence.rs` measure wall time, so they now run beside
 more tests at once; under nextest, which CI uses, each test still runs in its
 own process.
+
+## Task G7, the torus record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes, cylinders and cones also takes `Torus`:
+the test has only cylinders. No assertion or expected value changed.
+
+## Operators at a boundary (B3) — 2026-12-13
+
+In `crates/topology/tests/euler.rs`, the helper `check` and the test
+`random_sequences_of_all_operators_keep_every_invariant` change:
+
+- **`check`** counted `V - E + F - (L - F) - 2S = 0` and expected every
+  halfedge to be reached from a loop. It now finds the cycles of free
+  halfedges by walking `next`, asserting that each is closed, free throughout,
+  beside faces, and has at most one free halfedge at a vertex. It checks
+  `V - E + F + B - (L - F) - 2S = 0`, and counts the free halfedges with the
+  ones it reaches. A body with no free halfedge has `B = 0` and gets the same
+  checks as before.
+- **The chains** gain operator 6, `remove_face` on a random face, with its
+  result predicted from the rules in the test, and operator 7, `cap_boundary`
+  on a random halfedge, with one call in four on a free halfedge given the
+  wrong number of p-curves. The operator is now drawn from 8, not 6, so every
+  seed runs a different sequence than before. There are 60 seeds, up from 40,
+  so that each new operator succeeds more than 50 times. The existing
+  assertion that every operator succeeds more than 50 times now covers all 8.
+- **The existing operators** now expect `FreeHalfEdge` where the corner or
+  halfedge they name is free. Before B3 no halfedge could be free, so the case
+  did not arise. MEV from a free corner is now expected to be refused; before,
+  every MEV succeeded.
+- **Added:** after every refusal the body is compared with a snapshot taken
+  before the call. Before teardown, every free cycle is capped, so the
+  teardown runs as before.
+
+No assertion was removed or weakened.

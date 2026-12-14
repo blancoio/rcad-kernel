@@ -88,6 +88,104 @@ refused.
 
 **Source.** PR #176 (B2 review).
 
+### `cap_boundary` does not check its geometry
+
+**Limit.** `cap_boundary` takes any surface and any p-curves, as long as there
+is one for each halfedge of the cycle. Only `validate()` finds p-curves that
+do not fit the boundary or a surface that does not hold it.
+
+**When it matters.** When phase 5 builds caps from computed curves, and a
+mistake would only show up later.
+
+**Options**
+
+1. **Keep it structural**, like the other operators, and call `validate()`
+   after building. Recommended while every caller is a test.
+2. **Check the p-curve ends against the vertices** in `cap_boundary`, with a
+   new error.
+
+**Source.** B3 part 2.
+
+### A cap with holes, or a face added outward from a boundary
+
+**Limit.** `cap_boundary` closes one boundary cycle with a face that has no
+holes. No operator closes several cycles with one face, or adds a face beside
+a free edge that leaves part of the boundary open.
+
+**When it matters.** If a task needs to fill a boundary with an island in it,
+or to grow a sheet edge by edge, as sewing or mesh import might.
+
+**Options**
+
+1. **A cap that also takes inner cycles**, when a feature needs one.
+   Recommended.
+2. **MEF-like operators on free corners**, which add one face at a time
+   outward from a boundary.
+
+**Source.** B3 part 2. The plan says no task needs faces added outward yet.
+
+### Inverting one shell
+
+**Limit.** `Body::invert` turns the whole body inside out. It cannot turn one
+shell over, so a body with one wrongly oriented void shell, or one of two
+solids that must be inverted alone, cannot be repaired by it.
+
+**When it matters.** When import repair finds one shell of a body wound the
+wrong way round, for example a hollow solid whose inner void shell comes in
+facing outward.
+
+**Options**
+
+1. **`invert_shell(shell)` beside `invert`.** Recommended. It applies the same
+   rule to the faces, loops, halfedges, edges and vertices of that shell. An
+   edge or vertex touching two shells needs a decision of its own, so the
+   method refuses a shell that shares one.
+2. **Split the shell into its own body, invert that, and put it back.** No new
+   topology method, but it needs a split and a merge that do not exist and
+   would give the entities new handles and IDs.
+
+**Cost.** Option 1 is one method in `crates/topology/src/invert.rs` and is
+additive. Option 2 needs two operators that are not planned.
+
+**Source.** S1, part 1 (`Body::invert`).
+
+### `remove_faces` has no inverse that joins shells again
+
+**Limit.** `remove_faces` can split a shell into several. `cap_boundary` closes
+one boundary cycle within one shell, so no operator joins the parts again.
+
+**When it matters.** When an operation that removed faces must be undone, or
+when two open shells are to be sewn into one.
+
+**Options**
+
+1. **Undo through history**, keeping the body from before the removal.
+   Recommended: it needs no new operator.
+2. **A `join_shells` operator**, or a cap that may span cycles of two shells.
+
+**Source.** B3 part 3.
+
+### A boundary cannot touch itself at a vertex
+
+**Limit.** B2 allows at most one free halfedge to start at a vertex, so
+`remove_face` and `remove_faces` refuse, with `PinchedBoundary`, a removal
+that would leave two: two holes that meet at a corner, or a boundary that
+passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
+an edge already free on its other side, or the only face of a shell, where
+`remove_faces` with the same face succeeds.
+
+**When it matters.** In phase 5, when a boolean removes faces whose boundary
+meets another at a single vertex.
+
+**Options**
+
+1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
+   free halfedges link there, in B2's check and in the relinking of
+   `remove_faces`. Recommended when a boolean needs it.
+2. **Keep the refusal**, and have the caller split the faces first.
+
+**Source.** B3 part 3.
+
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight
@@ -329,7 +427,13 @@ by `check_normal` as a failure.
 
 **Cost.** Small for option 1; G6 owns option 3.
 
-**Source.** PR #167, task G5.
+**Torus.** `Torus::bounding_box` (G7) did not need a signed radius: it calls
+`arc_bounding_box` once for each of the two rims of its `v` domain, and once for
+each meridian at an end of `u` or at a `u` where an axis peaks. The distance from
+the axis on an accepted torus is always above the tolerance, so each arc has one
+positive multiple, as the routine needs.
+
+**Source.** PR #167, task G5; the torus note, task G7 part 3.
 
 ### Revolutions: a control polygon past the axis
 
@@ -464,12 +568,14 @@ axis) or STEP import meets such a surface.
    a total `normal`. Recommended.
 2. A spline for those surfaces, which loses the exact torus.
 3. Loosen the rule in `Torus::new`: cheap in code, but `normal` becomes
-   fallible at the axis.
+   fallible at the axis. It would store the linear tolerance in `Torus`, as
+   `Cone` does, which adds a field and changes `PartialEq`, and the record
+   would store it too.
 
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187.
+**Source.** PR #187; task G7, part 4 (the record and STEP).
 
 ### Mirroring and scaling of shapes
 
@@ -599,8 +705,10 @@ or lens. Straight loops keep the exact rule and are not affected.
 derivative limits to each shape, but the normal check still uses the fixed
 `ROUNDING` (1e-12). Below about 1e-6 mm it falls into its "either answer is
 accepted" branch. For a small shape far from the origin, rounding of the
-position dominates the derivative limit, so the check is only about 1e-6
-relative there.
+position dominates the derivative limit, so the check is only about 8e-5
+relative there, not the 1e-6 this entry first gave. A stress run of bbe02d5
+measured it: on a 0.01 mm block about 2291 mm from the origin, the checks did
+not catch faults of 1e-6 mm or 1e-5 mm.
 
 The derivative limit can also be too tight, and report a fault on a right
 shape. It allows for rounding by the size of the point, not of the terms that
@@ -622,7 +730,7 @@ origin, or thin rotated faces that pass near it, in shape tests.
    origin as well, as the wrong-derivative tests already do, and thin planes
    with their frame's origin at the origin.
 
-**Source.** PR #85. Stress test of 88de55b.
+**Source.** PR #85. Stress tests of 88de55b and bbe02d5.
 
 ### An exact extent predicate
 

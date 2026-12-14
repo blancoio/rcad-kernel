@@ -8,3 +8,4 @@ mod cone;
 mod nurbs;
 mod records;
 mod surface;
+mod torus;
