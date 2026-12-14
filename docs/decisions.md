@@ -1731,3 +1731,8 @@ The kind is checked after `validate_structure` and before winding. Rejected: win
 There is no separate check that a sheet's faces agree on the front. It follows from twins running opposite ways (`InconsistentWinding`) and from each loop winding about the side its sense gives (`WrongLoopWinding`). Loops whose winding that check skips are left unjudged, as for a solid. Rejected: comparing normals across edges, which is geometry and fails at creases. The limit is listed in docs/enhancements.md.
 B3's `remove_face.rs` asserts that open bodies validate change here: as a solid they fail with `FreeEdgeOnSolid`, as a sheet they pass. Rejected: amending B3 before it merges. That is still an owner question, and it is cheap either way.
 Prior art: none consulted.
+
+## PR #231 — 2026-12-14
+
+CI runs rustdoc with warnings as errors in the `check` job, and the suite in release mode in one Linux job. Rejected: release runs on every platform, which adds several jobs for the same case counts; a separate rustdoc job, which would not be covered by a required check.
+Revisit: if a release-only fault shows up on another platform; add `--release` entries in .github/workflows/ci.yml. Cheap.
