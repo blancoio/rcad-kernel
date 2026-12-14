@@ -19,7 +19,7 @@ mod store;
 mod validate;
 
 pub use arena::Arena;
-pub use body::Body;
+pub use body::{Body, BodyKind};
 pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
 pub use euler::{Corner, EdgeGeometry, FaceGeometry};

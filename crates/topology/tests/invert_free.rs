@@ -20,8 +20,8 @@ use geometry::{Point2, Point3, Vector2, Vector3};
 use numeric::Tolerance;
 use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, SurfaceRecord};
 use topology::{
-    Body, BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, IdSource, LoopRecord,
-    ShellRecord, StableId, VertexRecord,
+    Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, IdSource,
+    LoopRecord, ShellRecord, StableId, VertexRecord,
 };
 
 fn tolerance() -> Tolerance {
@@ -116,6 +116,7 @@ impl Table {
         };
         let mut record = BodyRecord {
             last_id: None,
+            kind: BodyKind::Solid,
             vertices: (0..self.vertices)
                 .map(|i| VertexRecord {
                     id: v(i),
