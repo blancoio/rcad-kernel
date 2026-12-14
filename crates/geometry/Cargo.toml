@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 numeric.workspace = true
@@ -17,3 +18,8 @@ serde = ["dep:serde"]
 
 [dev-dependencies]
 shape-checks.workspace = true
+
+[[test]]
+name = "geometry_tests"
+path = "tests/main.rs"
+harness = true

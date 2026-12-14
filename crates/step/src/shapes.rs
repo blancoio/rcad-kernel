@@ -96,6 +96,20 @@ pub(crate) fn surface_shape(
             placement: frame.into(),
             radius,
         },
+        SurfaceRecord::Cone { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Surface,
+                shape: "Cone",
+                id,
+            });
+        }
+        SurfaceRecord::Torus { .. } => {
+            return Err(ExportError::Unsupported {
+                kind: ShapeKind::Surface,
+                shape: "Torus",
+                id,
+            });
+        }
         SurfaceRecord::NurbsSurface { .. } => {
             return Err(ExportError::Unsupported {
                 kind: ShapeKind::Surface,

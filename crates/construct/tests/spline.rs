@@ -3,7 +3,7 @@
 //! parameters, which is exact for a surface linear in `v`; the arc's point set;
 //! and hand-made nets.
 
-mod common;
+use crate::common;
 
 use common::*;
 use construct::{ConstructError, extrude_spline};
