@@ -1875,3 +1875,7 @@ Revisit: when sewing or P5-1's counting must join shells through a face; a secon
 - The `Display` of `NotInnerLoop` says "inner loop", not "hole", to agree with the variant. The codebase uses both words, "hole" in `FaceHasOtherLoops`, `NotAnotherHole` and `kill_edge_make_hole`, and "inner loop" in the face's field; the variant follows the field.
 Revisit (names): `SameFace`, `DifferentShells`, `NotInnerLoop` and `ShellWouldSplit` are provisional until the owner confirms them; renaming touches error.rs, genus.rs, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
 - The S2 entry's "Revisit: when P4-20 adds the genus operator" is now met. The through hole is not built here: enhancements.md moves it to P4-23.
+
+## PR #242 — 2026-12-14
+A root CHANGELOG.md, one line per PR, links docs/decisions.md; chosen at GP's request. Rejected: renaming decisions.md to CHANGELOG.md, since the guard and scripts name it and its entries record rejected alternatives and Revisit lines, which a changelog line does not.
+Revisit: if the two files drift into repeating each other; merge them by one rename plus script changes (guard.sh, openpr.sh, CLAUDE.md).
