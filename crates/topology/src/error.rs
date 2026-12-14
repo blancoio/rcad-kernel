@@ -101,7 +101,10 @@ impl fmt::Display for TopologyError {
             Self::SameFace => write!(f, "the two faces are the same face"),
             Self::DifferentShells => write!(f, "faces are in different shells"),
             Self::NotInnerLoop => {
-                write!(f, "loop is the outer loop of its face, expected a hole")
+                write!(
+                    f,
+                    "loop is the outer loop of its face, expected an inner loop"
+                )
             }
             Self::ShellWouldSplit => write!(f, "the shell would fall apart"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
