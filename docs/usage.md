@@ -5,22 +5,23 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API. The STEP example is marked `text`
-here and runs as a doctest of `step` instead.
+fails if this guide stops matching the API. The examples for reading STEP and
+for change reports are marked `text` here, and run as doctests of `step` and
+`kernel` instead.
 
 ## The crates
 
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. See [Extruding a curve](#extruding-a-curve). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, and `ruled_surface` joins two of them with straight lines. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles) and [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
-| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker. |
+| `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
 | `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
 
@@ -233,6 +234,135 @@ assert_eq!((found.compared, found.skipped), (16, 0));
 
 `NormalCurvatures` gives the curvatures of one surface at one point, along a
 direction, across it, and the twist.
+
+### Position and tangent across a boundary
+
+`tangent_mismatch` takes the same two `BoundarySide`s and samples them the same
+way, but measures G0 and G1: the largest distance between the two surfaces'
+points at one parameter, in mm, and the largest angle between their normals, in
+radians. One call gives both, so they come from the same samples.
+
+```rust
+use geometry::{
+    BoundarySide, Cylinder, Frame, Line2, NormalScale, ParameterRange, PathSide, Plane, Point2,
+    Point3, Vector2, Vector3, tangent_mismatch,
+};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let x = Vector3::new(1.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+let length = ParameterRange::new(0.0, 10.0)?;
+let width = ParameterRange::new(-1.0, 1.0)?;
+
+// A cylinder of radius 4, and a plane through its line (4, 0, z), turned
+// about that line by 0.3 radian from the plane that touches it.
+let turn: f64 = 0.3;
+let cylinder = Cylinder::new(Frame::new(Point3::new(0.0, 0.0, 0.0), z, x, t)?, 4.0, width, length, t)?;
+let turned = Vector3::new(turn.cos(), turn.sin(), 0.0);
+let plane = Plane::new(Frame::new(Point3::new(4.0, 0.0, 0.0), turned, z, t)?, length, width, t)?;
+
+let on_cylinder = Line2::new(Point2::new(0.0, 0.0), Vector2::new(0.0, 1.0), length)?;
+let on_plane = Line2::new(Point2::new(0.0, 0.0), Vector2::new(1.0, 0.0), length)?;
+let a = BoundarySide {
+    surface: &cylinder,
+    path: &on_cylinder,
+    interior: PathSide::Right,
+    scale: NormalScale::new(4.0, 4.0, 1.0)?,
+};
+let b = BoundarySide {
+    surface: &plane,
+    path: &on_plane,
+    interior: PathSide::Left,
+    scale: NormalScale::new(4.0, 1.0, 1.0)?,
+};
+let found = tangent_mismatch(&a, &b, length, 16, t)?;
+
+// The line is on the axis of the turn, so the surfaces meet all along it.
+assert!(found.gap.value < 1e-12);
+let angle = found.angle.expect("both normals exist all along this line");
+assert!((angle.value - turn).abs() < 1e-12);
+assert_eq!((found.compared, found.skipped), (16, 0));
+# Ok::<(), geometry::GeometryError>(())
+```
+
+- **It is a sampled maximum,** like `curvature_mismatch`, so both numbers can be
+  too small.
+- **A gap is measured, never an error.** Surfaces that do not meet give the
+  distance between them, so that is the answer, not a failure. Paths that run
+  opposite ways give a large gap.
+- **`angle` is `None`** where no sample had both normals, as at a pole all
+  along a collapsed side. That is not a match. A sample where a normal is
+  undefined is counted in `skipped` and left out of the angle, but its gap
+  still counts.
+- **The angle is in `[0, pi]`.** The normals are taken from the sides of the
+  paths that the surfaces are used on, so a fold gives pi and not 0.
+- **Zero gap with zero angle is G1.** Check the curvature as well for G2.
+
+### Moving things
+
+A `RigidTransform` is a rotation followed by a translation, never a mirror or a
+scaling. `RigidTransform::new(frame)` is the map that takes the world frame onto
+`frame`; `IDENTITY` leaves everything where it is. `apply_point` rotates and
+translates, `apply_vector` only rotates, and `apply_frame` moves a frame and keeps
+its axes orthonormal. `a.compose(&b)` gives the transform that applies `b` first and then
+`a`, and `inverse` the one that undoes it. The only error is `GeometryError::Overflow`,
+for a result too large for an `f64`. Positions pick up rounding along a long
+chain of `compose` calls.
+
+```rust
+use geometry::{Frame, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+// A frame at (1, 2, 3) whose x axis points along the world y axis.
+let frame = Frame::new(
+    Point3::new(1.0, 2.0, 3.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?;
+let go = RigidTransform::new(frame);
+let p = go.apply_point(Point3::new(1.0, 0.0, 0.0))?;
+assert!((p.x - 1.0).abs() < 1e-12 && (p.y - 3.0).abs() < 1e-12 && (p.z - 3.0).abs() < 1e-12);
+// A vector is only rotated.
+let v = go.apply_vector(Vector3::new(1.0, 0.0, 0.0))?;
+assert!((v.y - 1.0).abs() < 1e-12 && v.x.abs() < 1e-12);
+// The inverse undoes it, up to rounding.
+let back = go.inverse()?.apply_point(p)?;
+assert!((back.x - 1.0).abs() < 1e-12 && back.y.abs() < 1e-12 && back.z.abs() < 1e-12);
+# Ok::<(), geometry::GeometryError>(())
+```
+
+### Signed areas
+
+A `SignedArea` is an area in a surface's `(u, v)` space and a `bound` on how far
+rounding can have moved it from the exact area. Positive is anticlockwise, with
+`u` to the right and `v` up. The bound covers the arithmetic only, not inputs
+that were already a few ulps off. `SignedArea::polygon(&corners)` is the area of
+the closed polygon through the corners, `plus` adds two areas and widens the
+bound, and `reversed` flips the sign.
+
+`winding()` judges the sign only when the value is larger than the bound, as the
+`orient2d` filter does. A value equal to its bound, a NaN or an infinite value
+gives `None`: too thin to judge, never a guess.
+
+```rust
+use geometry::{Point2, SignedArea, Winding};
+
+let square = [
+    Point2::new(0.0, 0.0),
+    Point2::new(1.0, 0.0),
+    Point2::new(1.0, 1.0),
+    Point2::new(0.0, 1.0),
+];
+let area = SignedArea::polygon(&square);
+assert_eq!(area.value(), 1.0);
+assert_eq!(area.winding(), Some(Winding::CounterClockwise));
+assert_eq!(area.reversed().winding(), Some(Winding::Clockwise));
+// A bound as large as the value refuses.
+assert_eq!(SignedArea::new(1.0, 1.0).winding(), None);
+```
 
 ## NURBS curves and p-curves
 
@@ -1045,6 +1175,340 @@ assert!(matches!(tilted.surface, ExtrudedSurface::Spline(_)));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Planar profiles
+
+`Profile::new(outer, holes, crease_angle, tolerance)` takes one outer loop and
+any number of holes. Each loop is a `Vec<ProfileCurve>`, a ring in order: a
+`Line`, a `Circle` (or an arc of one) or a `NurbsCurve`, each ending where the
+next starts and the last at the first. A curve is a `Line` or a `Circle` because
+the caller made it one: a straight or circular spline stays a spline.
+
+What it does, in order:
+
+- The crease angle must satisfy `0 < angle <= pi`; use `tolerance.angular()`
+  unless the data's joins are rounded more than that (see
+  [Creases](#creases)).
+- No loop is empty. Zero holes is fine.
+- Each curve's end must be strictly under the linear tolerance from the start of
+  the next (`Point3::coincides_with`). A one-curve loop compares its own end with
+  its start. Nothing is snapped and smooth neighbours are not merged.
+- Each spline is cut at its creases. A piece is an edge of its own, and
+  `ProfileLoop::sources()` gives, for each edge, the index of the caller's curve
+  it came from.
+- The plane comes from the outer loop alone: the normal is Newell's vector of
+  the control polygon, with the sign chosen so that its component of largest
+  magnitude is positive (so a profile in the xy plane always has +z, whichever
+  way it runs), and the origin is the mean of the polygon's vertices. The frame's
+  x axis follows the world axis the normal is least along. A loop whose polygon
+  is collinear or goes out and back has no plane: `ConstructError::NoPlane`.
+- Every control point of every loop must be strictly less than
+  `PLANARITY_FRACTION * tolerance.linear()` from the plane, a tenth of the linear
+  tolerance. A distance equal to it is refused with `ConstructError::NotPlanar`,
+  which names the loop, the caller's curve and the distance. Control points bound
+  a curve, so every point of it is under the limit. A tilted arc can be refused
+  though its own points are within the limit, by up to `sqrt(2)`; a spline's
+  control points can be further out than the spline.
+- Each edge gets its p-curve on the plane, with the same parameter: a `Line2`, a
+  `Circle2` (counterclockwise when the circle's axis points along the plane's
+  normal, clockwise when against it) or, for a spline, a `NurbsCurve2` with the
+  control points in the plane's axes and the knots and weights unchanged.
+- The area each loop encloses is found from its p-curves, in the frame's axes:
+  `ProfileLoop::area()` is signed, positive counterclockwise seen from the
+  normal. A line's and a circle's are closed forms, a spline's is Gauss-Legendre
+  over each knot span (at least 16 points), exact for a polynomial spline and
+  close to rounding for a smooth rational one. A loop whose area, ignoring sign,
+  is under its perimeter times the linear tolerance has no reliable sign:
+  `ConstructError::AreaTooSmall`. A loop whose area equals it is accepted.
+- The outer loop must have a positive area and each hole a negative one. A loop
+  the wrong way is reversed and `ProfileLoop::reversed()` says so: edges and
+  sources in the opposite order, each curve run the other way, the p-curves made
+  again. A line keeps its origin and has its direction negated, a circle takes the
+  frame `(centre, -z, x)`, and both take the negated domain, so the point at `-t`
+  is the original's at `t`. A full-turn circle on `[s, e]` whose negated span is
+  a rounding longer than `Circle::new` accepts ends at `-e + TAU` instead, a
+  rounding short of `-s`: there `-s` is outside the domain, and the end point is
+  the original's at `s` within the linear tolerance. A spline is reversed by
+  `NurbsCurve::reversed`, on its own domain. `Profile::area()` is the outer loop's area plus the holes'
+  (which are negative): the net area.
+
+The errors are reported stage by stage over all loops (the outer loop, then the
+holes in order, lowest curve first): `InvalidCreaseAngle`, `EmptyLoop`, `Gap`,
+`Crease`, `NoPlane`, `NotPlanar`, `AreaTooSmall`, then what reversing a spline
+refuses. Whether a loop crosses itself, and whether a hole lies inside the outer
+loop, is not checked.
+
+```rust
+use construct::{Profile, ProfileCurve};
+use geometry::{Line, Point3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let corners = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)];
+let outer: Vec<ProfileCurve> = (0..4)
+    .map(|i| {
+        let (a, b) = (corners[i], corners[(i + 1) % 4]);
+        let line = Line::between(
+            Point3::new(a.0, a.1, 0.0),
+            Point3::new(b.0, b.1, 0.0),
+            tolerance,
+        )?;
+        Ok(ProfileCurve::Line(line))
+    })
+    .collect::<Result<_, geometry::GeometryError>>()?;
+let profile = Profile::new(outer, vec![], tolerance.angular(), tolerance)?;
+assert_eq!(profile.outer().edges().len(), 4);
+assert_eq!(profile.outer().sources(), &[0, 1, 2, 3]);
+assert_eq!(profile.area(), 12.0);
+assert!(!profile.outer().reversed());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Revolving a curve
+
+`revolve_line`, `revolve_circle` and `revolve_spline` take the profile, a point
+on the axis, the axis's direction (its own length is ignored), an `angle` in
+radians and the tolerance. Each gives a `Revolution`: the surface, a
+`RevolutionMap`, the `collapsed` sides and a `deviation`. The profile must be in
+a plane that holds the axis and on one side of it. The turn is counter-clockwise
+about the direction, from the profile (angle 0) to `angle`, which is positive
+and at most a full turn, `std::f64::consts::TAU` (a full turn is accepted). A
+clockwise turn is a turn about the reversed direction.
+
+A line whose angle to the axis is within the angular tolerance of 0 or pi
+(`<`) gives a `Cylinder`, where `u` is the angle and `v` runs along the axis
+from the foot of the line's start on the axis. A line within the angular tolerance of a
+right angle (`<`) gives a `Plane`, whose domain holds the swept sector widened
+by the linear tolerance, as import widens one, and whose map is polar: the
+`(u, v)` of a point are its coordinates in the plane's axes. Any other line, a
+circle and a spline give a `NurbsSurface` of degree 2 in `u`, where `u` goes
+round the axis and `v` along the profile, and `u` is the parameter of the spline
+`NurbsCurve::from_circle` makes of a circle over `[0, angle]`, not the angle (see
+`AngleMap`), and `v` is the profile's own parameter. For a circle that is the
+parameter of its spline, and `AngleMap::from_circle` gives it from the angle.
+The row of the net at `u = 0` is the profile's control points, bit for bit. A
+full turn closes to rounding.
+
+`RevolutionMap::apply(t, angle)` gives the surface's `(u, v)` for the profile's
+point at `t`, turned by `angle`. It fails with `Geometry(ParameterOutOfDomain)`
+for an angle outside `[0, turn]` (both ends are inside), and for a circle, whose
+`t` is its angle, for a `t` off the arc. For a line or a spline `t` is not
+checked: the surface refuses a `v` outside its domain when it is evaluated.
+`collapsed` says which ends of the profile, less than the linear tolerance from
+the axis, make a side of the surface a single point: a cone's apex, or the poles
+of a sphere. A cylinder and a plane have none. The surface is not moved onto the axis. For a line within the
+angular tolerance of parallel or perpendicular, `deviation` is the most a point
+can be off the true revolution.
+
+The checks run in this order. The axis direction must not be zero or non-finite
+(`Geometry(InvalidDirection)`) and the origin must be finite
+(`Geometry(NonFinitePoint)`). An `angle` that is NaN, infinite, zero or negative
+is `ConstructError::InvalidAngle`, and one over `TAU` is
+`Geometry(ExceedsFullTurn)`. A profile with every control point less than the
+linear tolerance from the axis is `ProfileOnAxis`. One with a control point at
+least the linear tolerance out of the plane through the axis and its farthest
+control point is `ProfileNotInAxisPlane`. One whose signed distance from the
+axis reaches minus the linear tolerance (`<=` crosses) is `ProfileCrossesAxis`.
+A farthest sweep under the linear tolerance is `Geometry(ExtentBelowTolerance)`.
+A line is tested at its ends, which is exact. A circle is tested on the arc,
+against the side of its point farthest from the axis; its control polygon is not
+used, as its corners reach further than the arc. A spline is tested by its
+control points, so a curve whose control polygon reaches past the axis is
+refused.
+
+```rust
+use construct::{RevolvedSurface, revolve_circle, revolve_line};
+use geometry::{Circle, Frame, Line, ParameterRange, Point3, Surface, Vector3};
+use numeric::Tolerance;
+use std::f64::consts::{FRAC_PI_2, PI};
+
+let tolerance = Tolerance::default();
+let origin = Point3::new(0.0, 0.0, 0.0);
+let z = Vector3::new(0.0, 0.0, 1.0);
+
+// A line parallel to the z axis, 2 mm out, turned a quarter: a cylinder.
+let wall = Line::between(Point3::new(2.0, 0.0, 0.0), Point3::new(2.0, 0.0, 5.0), tolerance)?;
+let tube = revolve_line(&wall, origin, z, FRAC_PI_2, tolerance)?;
+assert!(matches!(tube.surface, RevolvedSurface::Cylinder(_)));
+let (u, v) = tube.map.apply(2.5, FRAC_PI_2)?;
+let point = tube.surface.as_surface().evaluate(u, v)?;
+assert!((point - Point3::new(0.0, 2.0, 2.5)).length() < 1e-12);
+
+// A slanted line from the axis is a cone, and its apex side is collapsed.
+let slant = Line::between(origin, Point3::new(3.0, 0.0, 4.0), tolerance)?;
+let cone = revolve_line(&slant, origin, z, PI, tolerance)?;
+assert!(matches!(cone.surface, RevolvedSurface::Spline(_)));
+assert!(cone.collapsed.v_start && !cone.collapsed.v_end);
+
+// A half circle about a centre on the axis is a sphere, collapsed at both
+// poles. Its radius is 2 at every point of the surface.
+let frame = Frame::new(origin, Vector3::new(0.0, 1.0, 0.0), z, tolerance)?;
+let arc = Circle::new(frame, 2.0, ParameterRange::new(0.0, PI)?, tolerance)?;
+let sphere = revolve_circle(&arc, origin, z, PI, tolerance)?;
+assert!(sphere.collapsed.v_start && sphere.collapsed.v_end);
+let (u, v) = sphere.map.apply(FRAC_PI_2, FRAC_PI_2)?;
+let point = sphere.surface.as_surface().evaluate(u, v)?;
+assert!((point - Point3::new(0.0, 2.0, 0.0)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Frames along a path
+
+`PathFrames::new(path, rule, tolerance)` gives the frame a sweep places its
+profile in at each parameter of a smooth path, by one of three `FrameRule`s:
+`RotationMinimising { start }` (the default: the frame turns as little as it
+can, by the double reflection of Wang, Juttler, Zheng and Liu, 2008),
+`FixedDirection(d)` (as an extrusion does) and `Frenet`. A frame is a `Frame`
+at `path.evaluate(u)` with `z` the unit tangent, `x` the rule's normal and `y`
+their cross product; at a break the tangent is `Curve::tangent`'s (`After`, but
+`Before` at the end of the domain). `frame_at(u)` gives it.
+
+The rotation-minimising frames are carried from the start by steps between
+samples that depend on the path and the tolerance only: each smooth piece starts
+as 4 equal steps (`INITIAL_STEPS_PER_PIECE`), and a step is halved while one
+step differs by more than `STEP_ERROR` (1e-12 rad) from two steps through its
+midpoint, or from two through a point 0.382 of the way along it (a difference of
+exactly `STEP_ERROR` is accepted), unless its chord is at most the linear
+tolerance. The second point keeps a step that holds
+whole turns of a helix from reading as no twist. A frame at a parameter between two
+samples is one step from the sample before it, so a frame never depends on which
+other parameters were asked, or in what order, and a second `PathFrames` on the
+same input gives the same frames bit for bit. `samples()` lists the parameters.
+More than `MAX_STEPS` (2^18) steps is `FrameError::TooManySteps`.
+
+Failures are `FrameError`s. `new` checks, in order: the rule's vector (zero or
+not finite is `Geometry(InvalidDirection)`), then creases of the path at the
+angular tolerance (`Crease`: an angle of `tol.angular()` or more, a reversal
+included; the lowest break decides), then, for the rotation-minimising rule,
+that `start` is not along the start tangent, within `tol.angular()` of parallel
+or antiparallel (`<`; `DirectionAlongTangent`). Fixed direction and Frenet are checked only where
+asked: `frame_at` gives `DirectionAlongTangent` or `NoCurvature` at that
+parameter, and `Geometry(ParameterOutOfDomain)` for a parameter off the path.
+The Frenet frame is refused where the size of the part of the second derivative
+square to the tangent, times the domain's length squared over two, is at most
+the linear tolerance. `frenet_frame`, `fixed_direction_frame` and `double_reflection`
+(one step) are also public.
+
+```rust
+use construct::{FrameRule, PathFrames};
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+
+let tolerance = Tolerance::default();
+let plane = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    tolerance,
+)?;
+let arc = Circle::new(plane, 2.0, ParameterRange::new(0.0, 3.0)?, tolerance)?;
+
+// Start with x along the plane's normal. On a plane path the frame turns with
+// the tangent and no more, so x stays along it.
+let rule = FrameRule::RotationMinimising { start: Vector3::new(0.0, 0.0, 1.0) };
+let frames = PathFrames::new(&arc, rule, tolerance)?;
+let end = frames.frame_at(3.0)?;
+assert!((end.origin() - arc.evaluate(3.0)?).length() == 0.0);
+assert!((end.x_axis() - Vector3::new(0.0, 0.0, 1.0)).length() < 1e-9);
+assert_eq!(frames.samples().first(), Some(&0.0));
+
+// Frenet on a circle: x is the principal normal, towards the centre.
+let frenet = PathFrames::new(&arc, FrameRule::Frenet, tolerance)?;
+let at_start = frenet.frame_at(0.0)?;
+assert!((at_start.x_axis() - Vector3::new(-1.0, 0.0, 0.0)).length() < 1e-9);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Compatible curves and ruled surfaces
+
+`make_compatible(&curves, tolerance)` gives the curves what a surface through
+them needs in common, and returns new curves in input order, as
+`CompatibleCurve`s. Nothing stored is changed, and no p-curve is written; a
+caller that has p-curves follows each curve's `map`. Each result has:
+
+- the first curve's domain, as `ruled_surface`'s `u`; the first curve's map is the
+  identity, and `DomainMap::apply(u)` gives `c + (u - a) * ((d - c) / (b - a))`
+  from a curve's domain `[a, b]` onto `[c, d]`, with the ends mapped to the ends
+  exactly;
+- the highest degree of the input, each lower curve raised with
+  `elevate_degree`; `bound` is the sum of the bounds of those elevations, 0.0
+  if there were none;
+- one knot vector: every interior knot of any curve, at the largest
+  multiplicity any curve has there, so knots are inserted where a curve lacked
+  them (the shape is kept, to within rounding and `bound`);
+- first and last weights of exactly 1.
+
+Knots count as one if they are closer than `KNOT_MERGE_FRACTION * (d - c)`, with
+`KNOT_MERGE_FRACTION` 2^-44 (about 5.7e-14) and `[c, d]` the common domain; at that
+distance they stay two (`<`). A group is measured from its lowest knot, not from
+neighbour to neighbour, so grouping is not transitive, and it takes the value of
+that lowest knot. `knot_shift` is the largest distance a knot of the curve was
+moved, in the common parameter. Moving a knot changes the curve by about its
+derivative times that, and neither `bound` nor `knot_shift` bounds it. Measured for
+degrees 1 to 8 on two control polygons with knots a quarter of the domain apart,
+the change stayed under a tenth of the default linear tolerance at a model size of
+2^20 mm. It is larger where the curve's own knots are closer together. Merged
+knots must still fit the degree, and no knot may be that close to an end of the
+domain.
+
+It checks, in this order, and within a check the lowest index first:
+
+1. `NoCurves`, for an empty slice;
+2. `UnequalEndWeights`, if a curve's first and last weights differ (compared
+   exactly, so that neighbouring faces can share a boundary bit for bit);
+3. `MixedClosure`, if one curve is open and another closed (closed: the first
+   and last control points are strictly closer than the linear tolerance);
+4. `Nurbs(WeightsTooFarApart)`, if dividing a curve's weights by its first
+   leaves one non-finite or below `f64::MIN_POSITIVE`;
+5. the errors of `elevate_degree`;
+6. `KnotAtEnd`, for an interior knot that, mapped, is closer than the limit to
+   an end of the domain;
+7. `Nurbs(InteriorMultiplicityTooHigh)`, when merged knots of one curve would
+   be repeated more than the degree;
+8. the errors of `insert_knot`.
+
+`ruled_surface(&first, &second, tolerance)` makes the two compatible, and gives a
+`RuledSurface`: a `NurbsSurface` with the curves' knots in `u` and degree 1 in
+`v` over `[0, 1]`, `v = 0` the first curve and `v = 1` the second, and the two
+`CompatibleCurve`s. The net row `[2i]` is the first curve's control point `i`
+and `[2i + 1]` the second's, copied bit for bit. It is always a spline: two
+coplanar lines give a flat strip that is not a `Plane`, and two circles a
+cylinder or cone that is not a `Cylinder` or `Cone`, so compare such a
+surface as a point set. Every ruling `v -> S(u, v)` is straight, and `v` is the
+fraction along it unless the weights of the two curves differ at `u`. Two
+curves that coincide are not refused: the surface has no area. It fails as
+`make_compatible` does.
+
+```rust
+use construct::{make_compatible, ruled_surface};
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve, NurbsError};
+
+fn line(p: Point3, q: Point3, start: f64, end: f64) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(1, vec![start, start, end, end])?,
+        vec![p, q],
+        vec![1.0, 1.0],
+    )
+}
+
+let tolerance = Tolerance::default();
+let a = line(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), 1.0, 3.0)?;
+let b = line(Point3::new(0.0, 3.0, 1.0), Point3::new(4.0, 1.0, 2.0), 10.0, 18.0)?;
+
+// Both end up on [1, 3]: the second's parameter 14 is the middle, so 2.
+let pair = make_compatible(&[a.clone(), b.clone()], tolerance)?;
+assert_eq!(pair[1].curve.domain(), a.domain());
+assert_eq!(pair[1].map.apply(14.0), 2.0);
+
+// The ruled surface between two skew lines: at u = 2 (halfway along both) and
+// v = 0.5, the middle of the segment from (2, 0, 0) to (2, 2, 1.5).
+let surface = ruled_surface(&a, &b, tolerance)?;
+let point = surface.surface.point_at(2.0, 0.5)?;
+assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Building a body
 
 A body changes only through its Euler operators. Each one checks its input
@@ -1507,6 +1971,58 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+```
+
+## Change reports
+
+An operation returns its body with a `Report<R>`, where `R` is the operation's
+own enum of roles. The report has one entry for each face, edge and vertex of
+the result (`Kept`, `Moved`, `Piece`, `Merged` or `Made`), and lists the operand
+entities that are gone. `Report::check` proves it complete against `Inventory`
+lists of the operands and the result, and `Report::join` makes one report of
+two steps.
+
+The `topology` crate this guide is tested from does not depend on `kernel`, so
+this example is marked as text here and runs as a doctest of the `kernel`
+crate, in its `//!` docs. `crates/kernel/tests/usage.rs` checks that the two
+copies match.
+
+```text
+use kernel::{EntityRef, Entry, Fate, Inventory, Report};
+use topology::StableId;
+
+let face = |n| EntityRef::face(StableId::new(n).unwrap());
+let inventory = |ids: &[u64]| {
+    let mut inventory = Inventory::new();
+    for &n in ids {
+        inventory.insert(face(n));
+    }
+    inventory
+};
+
+// Step 1 cuts face 1 in two, and keeps face 2.
+let mut first: Report<&str> = Report::new();
+first.set(face(2), Entry::Kept);
+first.set(face(3), Entry::Piece(face(1)));
+first.set(face(4), Entry::Piece(face(1)));
+first.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 4]), 0)?;
+
+// Step 2 drops face 4 and adds a cap.
+let mut second: Report<&str> = Report::new();
+second.set(face(2), Entry::Kept);
+second.set(face(3), Entry::Kept);
+second.set(
+    face(5),
+    Entry::Made { role: "cap", from: Default::default(), request: Default::default() },
+);
+second.mark_removed(face(4));
+second.check(&[inventory(&[2, 3, 4])], &inventory(&[2, 3, 5]), 0)?;
+
+// One report from the original operand to the last result.
+let both = Report::join(&first, &second)?;
+both.check(&[inventory(&[1, 2])], &inventory(&[2, 3, 5]), 0)?;
+assert_eq!(both.entry(face(3)), Some(&Entry::Piece(face(1))));
+assert_eq!(both.fates()[&face(1)], [Fate::InPieces].into());
 ```
 
 ## Examples

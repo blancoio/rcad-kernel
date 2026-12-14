@@ -4,7 +4,7 @@
 //! system at once in exact rationals, or come from surfaces evaluated by the
 //! textbook basis in `support`.
 
-mod support;
+use crate::support;
 
 use fit::{
     Direction, FitError, ParameterFault, RANK_RATIO_MIN, least_squares_surface,
