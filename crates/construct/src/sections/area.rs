@@ -24,6 +24,8 @@ pub(super) struct Moments {
     pub(super) area: Vector3,
     /// The integral of `|p'| dt`: the length.
     pub(super) length: f64,
+    /// The integral of `(p - o) |p'| dt`.
+    pub(super) first: Vector3,
 }
 
 /// The sums of `curve`. A degree-1 curve is made of straight legs between its control points,
@@ -37,6 +39,7 @@ pub(super) fn moments(curve: &NurbsCurve, o: Point3) -> Result<Moments, Construc
     let mut sums = Moments {
         area: zero,
         length: 0.0,
+        first: zero,
     };
     if curve.degree() == 1 {
         for pair in curve.control_points().windows(2) {
@@ -44,6 +47,7 @@ pub(super) fn moments(curve: &NurbsCurve, o: Point3) -> Result<Moments, Construc
             let length = (b - a).length();
             sums.area = sums.area + a.cross(b) * 0.5;
             sums.length += length;
+            sums.first = sums.first + (a + b) * (0.5 * length);
         }
         return Ok(sums);
     }
@@ -71,6 +75,7 @@ pub(super) fn moments(curve: &NurbsCurve, o: Point3) -> Result<Moments, Construc
             let speed = weight * velocity.length();
             sums.area = sums.area + p.cross(velocity) * (0.5 * weight);
             sums.length += speed;
+            sums.first = sums.first + p * speed;
         }
     }
     Ok(sums)

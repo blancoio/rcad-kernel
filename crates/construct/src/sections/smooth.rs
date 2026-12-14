@@ -1,0 +1,256 @@
+//! The start of a closed section of one smooth segment.
+//!
+//! Such a section has no joint to choose between, so its start moves along the curve: to the
+//! point nearest to the previous section's start, after moving the two sections' centres
+//! together. Without that move, a circle that is the previous one slid sideways, as in an
+//! oblique cylinder, would be started half a turn away.
+
+use super::area::moments;
+use super::{distance, first_point};
+use crate::ConstructError;
+use geometry::{Curve, GeometryError, Point3, Side};
+use numeric::Tolerance;
+use nurbs::{NurbsCurve, NurbsError};
+
+/// How many equal parts of each knot span are looked at for a nearest point before it is
+/// refined by Newton's method.
+const SAMPLES_PER_SPAN: usize = 8;
+
+/// A point of a curve that is a local minimum of the distance to the target.
+#[derive(Debug, Clone, Copy)]
+struct Foot {
+    parameter: f64,
+    point: Point3,
+    distance: f64,
+}
+
+/// The arc-length centroid of a curve: the integral of `p |p'|` over the integral of `|p'|`.
+fn centre(curve: &NurbsCurve) -> Result<Point3, ConstructError> {
+    let origin = first_point(curve);
+    let sums = moments(curve, origin)?;
+    Ok(origin + sums.first * (1.0 / sums.length))
+}
+
+/// `(g, g')` for `g(t) = (B(t) - target) . B'(t)`, half the slope of the squared distance, with
+/// the derivatives from `side`. `None` where the curve's derivatives are too large for an `f64`,
+/// as at the end of a span whose weights are very far apart: the search goes on without them.
+fn slope(
+    curve: &NurbsCurve,
+    t: f64,
+    side: Side,
+    target: Point3,
+) -> Result<Option<(f64, f64)>, ConstructError> {
+    let derivatives = match curve.derivatives_from(t, 2, side) {
+        Ok(derivatives) => derivatives,
+        Err(GeometryError::Overflow) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let missing = ConstructError::Geometry(GeometryError::Overflow);
+    let velocity = derivatives.get(1).ok_or(missing)?;
+    let acceleration = derivatives.get(2).ok_or(missing)?;
+    let offset = derivatives.point() - target;
+    Ok(Some((
+        offset.dot(velocity),
+        velocity.dot(velocity) + offset.dot(acceleration),
+    )))
+}
+
+/// The root of `g` in `[low, high]` given `g(low) < 0 <= g(high)`: Newton's method kept inside
+/// a bracket that bisection narrows. `end` is the end of the span, where the derivatives are
+/// those from the left.
+fn refine(
+    curve: &NurbsCurve,
+    (mut low, mut high): (f64, f64),
+    end: f64,
+    target: Point3,
+) -> Result<f64, ConstructError> {
+    let mut x = 0.5 * (low + high);
+    for _ in 0..200 {
+        let side = if x >= end { Side::Before } else { Side::After };
+        let Some((g, slope)) = slope(curve, x, side, target)? else {
+            return Ok(x);
+        };
+        if g == 0.0 {
+            return Ok(x);
+        }
+        if g < 0.0 {
+            low = x;
+        } else {
+            high = x;
+        }
+        let newton = x - g / slope;
+        let next = if newton > low && newton < high {
+            newton
+        } else {
+            0.5 * (low + high)
+        };
+        if (next - x).abs() <= 4.0 * f64::EPSILON * x.abs().max(1.0) {
+            return Ok(next);
+        }
+        x = next;
+    }
+    Ok(x)
+}
+
+/// Every local minimum of the distance from `target` to the closed curve, found per knot span
+/// (the curve is smooth in each) and at the knots and the seam, nearest first and, among equals,
+/// the lowest parameter first.
+fn feet(curve: &NurbsCurve, target: Point3) -> Result<Vec<Foot>, ConstructError> {
+    let domain = curve.domain();
+    let mut knots: Vec<f64> = curve
+        .knots()
+        .as_slice()
+        .iter()
+        .copied()
+        .filter(|&k| k >= domain.start() && k <= domain.end())
+        .collect();
+    knots.dedup();
+    let mut parameters = Vec::new();
+    let mut unavailable = false;
+    // `g` from the right at the start of each span and from the left at its end.
+    let mut ends = Vec::with_capacity(knots.len());
+    for span in knots.windows(2) {
+        let (low, high) = (span[0], span[1]);
+        let mut before: Option<(f64, f64)> = None;
+        let (mut right, mut left) = (0.0, 0.0);
+        for s in 0..=SAMPLES_PER_SPAN {
+            let t = match s {
+                0 => low,
+                SAMPLES_PER_SPAN => high,
+                _ => low + (high - low) * (s as f64 / SAMPLES_PER_SPAN as f64),
+            };
+            let side = if s == SAMPLES_PER_SPAN {
+                Side::Before
+            } else {
+                Side::After
+            };
+            // Where there is no slope, NaN: no comparison with it is true.
+            let g = match slope(curve, t, side, target)? {
+                Some((g, _)) => g,
+                None => {
+                    unavailable = true;
+                    f64::NAN
+                }
+            };
+            if let Some((t_before, g_before)) = before
+                && g_before < 0.0
+                && g >= 0.0
+            {
+                parameters.push(refine(curve, (t_before, t), high, target)?);
+            }
+            match s {
+                0 => right = g,
+                SAMPLES_PER_SPAN => left = g,
+                _ => {}
+            }
+            before = Some((t, g));
+        }
+        ends.push((right, left));
+    }
+    // At a knot, and across the seam, the distance has a minimum if it falls to the knot and
+    // then rises from it.
+    for (m, pair) in ends.windows(2).enumerate() {
+        if pair[0].1 <= 0.0 && pair[1].0 >= 0.0 {
+            parameters.push(knots[m + 1]);
+        }
+    }
+    if let (Some(first), Some(last)) = (ends.first(), ends.last())
+        && last.1 <= 0.0
+        && first.0 >= 0.0
+    {
+        parameters.push(domain.start());
+    }
+
+    if parameters.is_empty() && unavailable {
+        return Err(ConstructError::Geometry(GeometryError::Overflow));
+    }
+    parameters.sort_by(f64::total_cmp);
+    let same = 1e-12 * domain.length();
+    let mut feet: Vec<Foot> = Vec::new();
+    for parameter in parameters {
+        let point = curve.evaluate(parameter)?;
+        let foot = Foot {
+            parameter,
+            point,
+            distance: (point - target).length(),
+        };
+        match feet.last_mut() {
+            Some(last) if parameter - last.parameter <= same => {
+                if foot.distance < last.distance {
+                    *last = foot;
+                }
+            }
+            _ => feet.push(foot),
+        }
+    }
+    feet.sort_by(|a, b| {
+        a.distance
+            .total_cmp(&b.distance)
+            .then(a.parameter.total_cmp(&b.parameter))
+    });
+    Ok(feet)
+}
+
+/// Starts `curve` at the point nearest to where `previous` starts, with both sections' centres
+/// moved together. `Some((curve, parameter))` if it moved, `None` if the start stays: it is
+/// within the linear tolerance of that point, or the closing joint is a crease.
+///
+/// `AmbiguousStart` if a second point is nearer than the tolerance's worth of the first and
+/// at least as far from it.
+pub(super) fn line_up_start(
+    section: usize,
+    previous: &NurbsCurve,
+    curve: &NurbsCurve,
+    tolerance: Tolerance,
+) -> Result<Option<(NurbsCurve, f64)>, ConstructError> {
+    let linear = tolerance.linear();
+    let (a, b) = (centre(previous)?, centre(curve)?);
+    let start = first_point(previous);
+    let target = Point3::new(
+        start.x + (b.x - a.x),
+        start.y + (b.y - a.y),
+        start.z + (b.z - a.z),
+    );
+    let feet = feet(curve, target)?;
+    let Some(nearest) = feet.first().copied() else {
+        return Ok(None);
+    };
+    let second = feet[1..]
+        .iter()
+        .filter(|f| {
+            (f.distance - nearest.distance).abs() < linear
+                && distance(f.point, nearest.point) >= linear
+        })
+        .min_by(|x, y| {
+            (x.distance - nearest.distance)
+                .abs()
+                .total_cmp(&(y.distance - nearest.distance).abs())
+        })
+        .copied();
+    let moves = distance(nearest.point, first_point(curve)) >= linear;
+    if !moves && second.is_none() {
+        return Ok(None);
+    }
+
+    let domain = curve.domain();
+    let inside = nearest.parameter > domain.start() && nearest.parameter < domain.end();
+    let at = match second {
+        Some(second) if !inside => second.parameter,
+        _ => nearest.parameter,
+    };
+    match curve.with_start(at, tolerance) {
+        // A crease at the closing joint fixes the start.
+        Err(NurbsError::Crease { .. }) => Ok(None),
+        moved => {
+            if let Some(second) = second {
+                return Err(ConstructError::AmbiguousStart {
+                    section,
+                    first: nearest.parameter,
+                    second: second.parameter,
+                    difference: (second.distance - nearest.distance).abs(),
+                });
+            }
+            Ok(Some((moved?, nearest.parameter)))
+        }
+    }
+}

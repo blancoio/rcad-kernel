@@ -58,7 +58,7 @@ stands is in [usage.md](usage.md).
   until G9. G3 adds `Ellipse2`, its p-curve, and `validate()` now judges the
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking
-- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 8 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -80,6 +80,13 @@ stands is in [usage.md](usage.md).
   two of them. Knots closer than 2^-44 of the domain count as one. Curves whose
   end weights differ, an open curve with a closed one, and an interior knot
   that close to an end are refused. A ruled surface is always a spline
+  P4-11 is done: sections can be lined up before a surface is built through
+  them. The segment counts are checked. An open section is turned if its joints
+  are then nearer the previous section's, and a closed one if its vector area
+  points away from it, and its start is moved to the least twist. A closed
+  section of one segment starts at the nearest point of the curve, and a tie
+  there is refused. Each section is compared with the one before it as lined up,
+  every comparison of twists is exact, and `as_given` leaves the sections alone
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -100,6 +107,11 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `line_up_sections`, `LineUpOptions`, `LinedUp`, `SectionChange`
+  and `StartMove` are new. Breaking for a `match` that lists every variant:
+  `ConstructError` gains `EmptySection`, `SectionGap`, `SegmentCount`,
+  `MixedSectionClosure`, `NoOrientation`, `OrientationsAtRightAngles` and
+  `AmbiguousStart`. `numeric`: `compare_dot_sums` is new. Nothing else changed.
 - `construct`: `make_compatible`, `CompatibleCurve`, `DomainMap`, `KNOT_MERGE`,
   `ruled` and `RuledSurface` are new. Breaking for a `match` that lists every
   variant: `ConstructError` gains `NoCurves`, `UnequalEndWeights`,

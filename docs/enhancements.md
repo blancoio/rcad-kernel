@@ -1188,6 +1188,11 @@ instead of reversing back.
 
 **Source.** PR 161, from the pre-freeze stress run.
 
+Edit (2026-12-13): P4-11 (`line_up_sections`) turns a section at most once per
+call, from the input as given, and never reverses a section back, so it does not
+meet the second reversal. It can still meet the first: a curve that cannot be
+reversed makes the call fail with `Nurbs(KnotsCollide)`, unchanged.
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
@@ -1296,3 +1301,76 @@ meant to be apart.
 check.
 
 **Source.** Task P4-10, part c (ruled surfaces).
+
+### Near-ties along one smooth segment are refused
+
+**Limit.** A closed section of one smooth segment is started at the nearest point
+of the curve to the previous section's start (after moving the centres together).
+Two such points that are equally near, to within the linear tolerance, and apart
+by at least the linear tolerance, are refused as `AmbiguousStart`. On a segment
+there is no exact tie to take the smaller of, as there is between the joints of
+a polygon, because the nearest points come from Newton's method and are not known
+to the bit.
+
+**When it matters.** A section whose start is on the axis of symmetry of the
+previous one's shape, such as a circle against an ellipse whose start is on its
+axis.
+
+**Options**
+
+1. **Refuse**, as now. The caller chooses with `as_given`, or by moving the start
+   first. Recommended until a case turns up.
+2. **Prefer the point nearer to the given start**, a rule that depends on the
+   caller's input and not on rounding.
+3. **Find the closest point exactly for polynomial curves**, so that a tie is
+   exact and the smaller parameter can win.
+
+**Cost.** Option 2 is a comparison in `smooth.rs`. Option 3 needs a root finder
+for polynomials in exact arithmetic.
+
+**Source.** Task P4-11, part 4.
+
+### Lining up sections compares joints in exact arithmetic, quadratically
+
+**Limit.** A closed section of `n` segments is compared at each of `n` shifts, and
+each comparison sums `n` dot products in exact integers, so a section costs about
+`n^2` exact products. A section of a few hundred segments is fast; coordinates
+whose exponents are far apart (a very large and a very small one) make the
+integers long.
+
+**When it matters.** Sections of thousands of segments.
+
+**Options**
+
+1. **A float filter first**, as `coincident` has: the sums in `f64` with an error
+   bound decide most shifts, and the exact sums only the close ones. Recommended.
+2. **A correlation by FFT**, which finds all `n` sums in `n log n` but loses the
+   exact tie.
+
+**Cost.** Option 1 is a filter in `numeric::compare_dot_sums` and its error
+analysis. Option 2 is a new algorithm and gives up the exact tie rule.
+
+**Source.** Task P4-11, part 1.
+
+### The area and centre of a rational segment are by quadrature
+
+**Limit.** The vector area, the perimeter and the arc-length centre that line up
+the sections are exact up to rounding for degree-1 segments (summed leg by leg),
+and by Gauss-Legendre with 16 points per knot span, or the degree if higher, for
+the rest. For a rational curve that is the accuracy of a smooth integrand, not a
+bound. So the edge of the area test (`area < perimeter * linear`) and the centring
+of a section of one segment depend on rounding, and on the quadrature.
+
+**When it matters.** A closed section whose area is within the quadrature error of
+`perimeter * linear`, or whose weights vary very much within a span.
+
+**Options**
+
+1. **Leave it.** The edge is arbitrary anyway, and the error of the rule is far
+   under the tolerances in use. Recommended.
+2. **Integrate the area of a rational span in closed form**, or with a rule whose
+   order follows the weights.
+
+**Cost.** Option 2 is a derivation per degree.
+
+**Source.** Task P4-11, part 3.

@@ -30,6 +30,7 @@
 //! they are.
 
 mod area;
+mod smooth;
 
 use crate::ConstructError;
 use geometry::GeometryError;
@@ -305,6 +306,11 @@ fn line_up_closed(
             section.rotate_left(shift);
             start = StartMove::Segment(shift);
         }
+    } else if let Some((moved, parameter)) =
+        smooth::line_up_start(index, &previous[0], &section[0], tolerance)?
+    {
+        section[0] = moved;
+        start = StartMove::Parameter(parameter);
     }
     // The measure of what is returned, which a turn or a move changes in the last bits.
     let measure = if turned || start != StartMove::Unchanged {

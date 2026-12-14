@@ -1112,6 +1112,105 @@ assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Lining up sections
+
+Before a surface is built through several sections, they must pair up: the same
+number of segments, the same way round, and, for closed ones, starting at
+matching places. `line_up_sections(&sections, options, tolerance)` takes the
+sections, each a `Vec<NurbsCurve>` of segments one after the next, and returns
+`LinedUp { sections, changes }`. Section 0 is the reference and is never changed.
+Each later section is lined up with the one before it *as already lined up*, so
+a loft can bend by more than a right angle in all. The input is not changed;
+`changes[i]` is a `SectionChange { turned, start }` that says what was done to
+section `i`.
+
+Words used here. A section's *joint* `j` is the first control point of segment
+`j`, as stored. An open section of `n` segments has `n + 1` joints (the last is
+the last control point of the last segment), a closed one has `n`. A section is
+closed when the end of its last segment is strictly closer than the linear
+tolerance to the start of its first. *Turned* means the segments in the other
+order, each reversed with `reversed()`, once per call.
+
+- **Open sections** are turned if that brings their joints nearer to the
+  previous section's. The *twist* is the sum of the squared distances between
+  corresponding joints, and it is compared exactly, as the greatest
+  `sum a_j . b_j`, with `numeric::compare_dot_sums`. A tie keeps the section as
+  given. The start of an open section is never moved.
+- **Closed sections of two or more segments** are turned if their vector area
+  (half the integral of `p x dp`, by Gauss-Legendre) points away from the
+  previous section's: an angle of more than a right angle. Then the list of
+  segments is rotated to the shift with the least twist. `StartMove::Segment(k)`
+  says that new segment `j` is segment `(j + k) % n` of the section as turned;
+  the segments themselves are not touched. A tie takes the smallest shift, so a
+  section that already starts at one of two equally good places is kept, and the
+  answer is the same every time.
+- **A closed section of one segment** has no joint to choose, so it starts at
+  the point of the curve nearest to the previous section's start after the two
+  sections' arc-length centres are moved together (so that a circle moved
+  sideways is not started half a turn away). `StartMove::Parameter(t)` says it
+  was moved with `with_start` to parameter `t` of the section as turned. A start
+  within the linear tolerance of that point is kept, and so is a start where the
+  closing joint is a crease (`with_start`'s `Crease`): the section stays as it is.
+  Two different points that are equally near, to within the linear tolerance, are
+  refused as `AmbiguousStart`, not broken by rounding.
+- `LineUpOptions { as_given: true }` skips all of that: the checks below still
+  run, and the sections come back as they are.
+
+Checked, in this order: for each section in index order, `EmptySection`,
+`SectionGap` (the end of a segment is not strictly closer than the linear
+tolerance to the start of the next; a section may be open, so the last segment
+is not compared with the first) and `SegmentCount` (against section 0's);
+then `MixedSectionClosure`, which names the lowest open and the lowest closed
+section. Then, for closed sections, in index order: `NoOrientation` (the length
+of the vector area is under the perimeter times the linear tolerance, equal is
+accepted), `OrientationsAtRightAngles` (the angle between two vector areas is
+less than the angular tolerance from a right angle, equal is accepted; give
+`as_given` to go on) and `AmbiguousStart`. The first error wins, and an error of
+the first group in any section comes before all of the second. Errors of
+`reversed` and `with_start` come back as `Nurbs(_)`, and of evaluation as
+`Geometry(_)`.
+
+Line sections up before `make_compatible`: moving a start moves the knots.
+
+```rust
+use construct::{LineUpOptions, StartMove, line_up_sections};
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve, NurbsError};
+
+fn line(p: [f64; 3], q: [f64; 3]) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?,
+        vec![Point3::new(p[0], p[1], p[2]), Point3::new(q[0], q[1], q[2])],
+        vec![1.0, 1.0],
+    )
+}
+
+let tolerance = Tolerance::default();
+let corners = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
+// A square at height `z` whose first segment starts at corner `first`.
+let square = |z: f64, first: usize| -> Result<Vec<NurbsCurve>, NurbsError> {
+    (0..4)
+        .map(|i| {
+            let (p, q) = (corners[(first + i) % 4], corners[(first + i + 1) % 4]);
+            line([p[0], p[1], z], [q[0], q[1], z])
+        })
+        .collect()
+};
+
+// The second square starts at the opposite corner.
+let sections = [square(0.0, 0)?, square(1.0, 2)?];
+let lined = line_up_sections(&sections, LineUpOptions::default(), tolerance)?;
+assert!(!lined.changes[1].turned);
+assert_eq!(lined.changes[1].start, StartMove::Segment(2));
+assert_eq!(lined.sections[1][0].control_points()[0], Point3::new(1.0, 1.0, 1.0));
+
+// Used as given, nothing moves.
+let same = line_up_sections(&sections, LineUpOptions { as_given: true }, tolerance)?;
+assert_eq!(same.sections, sections);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Building a body
 
 A body changes only through its Euler operators. Each one checks its input
