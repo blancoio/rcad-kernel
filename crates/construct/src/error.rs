@@ -1,3 +1,5 @@
+use crate::FrameError;
+use crate::SweepStop;
 use crate::{LoftEnd, LoopIndex};
 use fit::FitError;
 use geometry::GeometryError;
@@ -259,6 +261,17 @@ pub enum ConstructError {
         piece: usize,
         length: f64,
     },
+    /// A frame along a path could not be made.
+    Frame(FrameError),
+    /// A sweep stopped for `reason` with its largest sampled error `achieved`
+    /// still above `tolerance`, at `sections` sections. A sweep that misses its
+    /// tolerance is an error, not a result with a flag.
+    SweepToleranceNotMet {
+        reason: SweepStop,
+        achieved: f64,
+        tolerance: f64,
+        sections: usize,
+    },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -276,6 +289,12 @@ impl From<NurbsError> for ConstructError {
 impl From<FitError> for ConstructError {
     fn from(error: FitError) -> Self {
         Self::Fit(error)
+    }
+}
+
+impl From<FrameError> for ConstructError {
+    fn from(error: FrameError) -> Self {
+        Self::Frame(error)
     }
 }
 
@@ -510,6 +529,17 @@ impl fmt::Display for ConstructError {
                  parameter {parameter}, not under the linear tolerance"
             ),
             Self::Fit(error) => error.fmt(f),
+            Self::Frame(error) => error.fmt(f),
+            Self::SweepToleranceNotMet {
+                reason,
+                achieved,
+                tolerance,
+                sections,
+            } => write!(
+                f,
+                "the sweep stopped ({reason}) at {sections} sections with a sampled error of \
+                 {achieved}, above the tolerance {tolerance}"
+            ),
             Self::MatchPointListCount { sections, lists } => write!(
                 f,
                 "{lists} lists of matching points were given for {sections} sections"

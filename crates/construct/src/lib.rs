@@ -177,6 +177,7 @@ mod revolution;
 mod revolve;
 mod ruled;
 mod sections;
+mod sweep;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE_FRACTION, make_compatible};
 pub use error::ConstructError;
@@ -195,3 +196,4 @@ pub use sections::{
     LineUpOptions, LinedUp, MatchPoint, MatchPoints, SectionChange, StartMove, line_up_sections,
     split_sections_at,
 };
+pub use sweep::{Sweep, SweepLimits, SweepStop, sweep};
