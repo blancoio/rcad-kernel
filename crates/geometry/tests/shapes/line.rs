@@ -1,4 +1,4 @@
-use crate::{custom_tolerance_cases, non_finite_points, range};
+use super::{custom_tolerance_cases, non_finite_points, range};
 use geometry::{Curve, GeometryError, Line, Point3, Vector3};
 use numeric::Tolerance;
 use shape_checks::{assert_points_near, check_curve};

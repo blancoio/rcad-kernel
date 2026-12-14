@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 geometry.workspace = true
@@ -18,3 +19,8 @@ serde = ["dep:serde", "geometry/serde"]
 
 [dev-dependencies]
 serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[[test]]
+name = "records_tests"
+path = "tests/main.rs"
+harness = true
