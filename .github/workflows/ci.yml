@@ -39,14 +39,25 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
-      # Every workspace crate must be in one of test-windows's groups.
-      - name: Windows groups cover every crate
+      # Every split platform's groups must cover every workspace crate.
+      - name: Test groups cover every crate
         shell: bash
         run: |
-          groups="nurbs shape-checks test-bodies construct geometry kernel topology fit step records numeric"
-          for c in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
-            case " $groups " in *" $c "*) ;; *) echo "::error::crate $c is in no Windows test group"; exit 1;; esac
-          done
+          python3 -c "import yaml" 2>/dev/null || pip install --quiet pyyaml
+          cargo metadata --no-deps --format-version 1 | python3 -c '
+          import json, sys, yaml, collections
+          crates = {p["name"] for p in json.load(sys.stdin)["packages"]}
+          jobs = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]
+          bad = 0
+          for job in ("test-split", "test-i686"):
+              seen = collections.defaultdict(set)
+              for e in jobs[job]["strategy"]["matrix"]["include"]:
+                  seen[e.get("os", job)].update(e["crates"].replace("-p ", "").split())
+              for os_, got in seen.items():
+                  for c in sorted(crates - got):
+                      print(f"::error::crate {c} is in no {job} group for {os_}"); bad = 1
+          sys.exit(bad)
+          '
 
   # The full suite on Linux x86_64 and the other platforms the kernel is meant
   # for, split into 3 shards per platform with nextest. Each test lands in
@@ -56,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -71,25 +82,29 @@ jobs:
       - name: Doctests
         run: cargo test --doc --workspace --all-features
 
-  # Windows builds test binaries much more slowly than the other runners, and
-  # building, not running, is its cost. So it is split by crate: each job
-  # builds only its own crates' test binaries. The check job below fails if a
-  # workspace crate is in no group.
-  test-windows:
-    name: test (windows-latest, ${{ matrix.group.name }})
+  # Building the ~130 test binaries, not running them, is what makes the
+  # macOS and Windows jobs slow, so these are split by crate group: each job
+  # builds only its own crates' test binaries. The check job fails if a
+  # workspace crate is in no group of some platform.
+  test-split:
+    name: test (${{ matrix.os }}, ${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
-        group:
-          - { name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
-          - { name: construct, crates: "-p construct -p geometry -p kernel" }
-          - { name: topology, crates: "-p topology -p fit" }
-          - { name: step, crates: "-p step -p records -p numeric" }
-    runs-on: windows-latest
+        include:
+          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
+          - { os: windows-latest, name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
+          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel" }
+          - { os: windows-latest, name: topology, crates: "-p topology" }
+          - { os: windows-latest, name: fit, crates: "-p fit" }
+          - { os: windows-latest, name: step, crates: "-p step -p records -p numeric" }
+    runs-on: ${{ matrix.os }}
     steps:
       # The runner is thrown away after the job, so stopping Defender from
       # scanning every file the build writes costs nothing and saves time.
       - name: Exclude the workspace from Defender
+        if: runner.os == 'Windows'
         shell: pwsh
         run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:USERPROFILE\.cargo, $env:USERPROFILE\.rustup
       - uses: actions/checkout@v4
@@ -99,14 +114,21 @@ jobs:
           tool: cargo-nextest
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.group.name }}
+          key: ${{ matrix.name }}
       - name: Test
-        run: cargo nextest run --all-features --profile ci ${{ matrix.group.crates }}
+        run: cargo nextest run --all-features --profile ci ${{ matrix.crates }}
       - name: Doctests
-        run: cargo test --doc --all-features ${{ matrix.group.crates }}
+        run: cargo test --doc --all-features ${{ matrix.crates }}
 
-  # 32-bit: catches code that assumes a 64-bit usize.
+  # 32-bit: catches code that assumes a 64-bit usize. Split as macOS is.
   test-i686:
+    name: test-i686 (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -119,10 +141,12 @@ jobs:
         with:
           tool: cargo-nextest
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: i686-${{ matrix.name }}
       - name: Test
-        run: cargo nextest run --workspace --all-features --profile ci --target i686-unknown-linux-gnu
+        run: cargo nextest run --all-features --profile ci --target i686-unknown-linux-gnu ${{ matrix.crates }}
       - name: Doctests
-        run: cargo test --doc --workspace --all-features --target i686-unknown-linux-gnu
+        run: cargo test --doc --all-features --target i686-unknown-linux-gnu ${{ matrix.crates }}
 
   # Targets that build but whose tests cannot run on a hosted runner.
   build:
