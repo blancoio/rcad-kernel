@@ -51,14 +51,17 @@ stands is in [usage.md](usage.md).
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
-  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. In progress: `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area in (u,v) with a rounding bound, not yet used to check a loop's winding. Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 10 of 34 tasks done. Curves: lines and
+  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. In progress: `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area in (u,v) with a rounding bound, not yet used to check a loop's winding. In progress: B3, part 1: `remove_face` opens a body at a face; adding a face at a boundary is still to come. Task by task in [Progress](#progress)
+- [ ] Phase 4, construction operations: 11 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
   (P4-5). Surfaces: extrusion (P4-7), revolution of a line, a circle or a
   spline about an axis, up to a full turn, with which ends of the profile are
   on the axis (P4-8), and the gap and normal angle along a
-  shared boundary or a seam (P4-6). Paths: the frame at each parameter, by
+  shared boundary or a seam (P4-6). Sections: several spline curves given one
+  domain, degree and knot vector, where knots closer than 2^-44 of the domain's
+  length count as one, and the ruled surface between two curves, always a spline
+  (P4-10). Paths: the frame at each parameter, by
   rotation-minimising double reflection, fixed direction or Frenet, from
   samples fixed by the path and the tolerance alone, so a sweep repeats bit
   for bit (P4-16). Profiles: an outer loop and holes of lines, circles and
@@ -76,7 +79,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 10 of 34 done
+### Phase 4, task by task: 11 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -89,10 +92,10 @@ stands is in [usage.md](usage.md).
 | P4-7 | The crate, and extruded surfaces | ✅ done |
 | P4-8 | Surfaces of revolution | ✅ done |
 | P4-9 | Planar profiles | ✅ done |
-| P4-10 | Compatible sections, and ruled surfaces | 🔜 ready |
-| P4-11 | Lining up sections | ⏳ waits on P4-10 |
+| P4-10 | Compatible sections, and ruled surfaces | ✅ done |
+| P4-11 | Lining up sections | 🔜 ready |
 | P4-12 | Splitting sections at matching points | ⏳ waits on P4-11 |
-| P4-13 | Lofted surfaces | ⏳ waits on P4-10 |
+| P4-13 | Lofted surfaces | 🔜 ready |
 | P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
 | P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
 | P4-16 | Frames along a path | ✅ done |
@@ -108,7 +111,7 @@ stands is in [usage.md](usage.md).
 | P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
 | P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
 | P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, G7, P4-19, P4-25, P4-26 |
-| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-10, P4-11, P4-13, P4-21 |
+| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-11, P4-13, P4-21 |
 | P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-14, P4-19, P4-28 |
 | P4-30 | Swept bodies | ⏳ waits on P4-17, P4-23 |
 | P4-31 | Markers in STEP | ⏳ waits on S4, S5, S6, P4-19 |
@@ -160,10 +163,16 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2418 tests pass with `cargo test --all-features --workspace` (counted with
+- 2576 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2367 tests) plus the doctests (50).
+  (2524 tests) plus the doctests (52).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
+- Freeze stress test on 7b5ec28 (P4-10 and B3 part 1; the freeze commit 45b819d
+  differs from it only in docs and one doc comment): about 8.5 million cases in 5
+  shards. Confirmed and documented in #212: merging near knots can change a curve
+  by more than the docs said when its own knots are close together (2.2e-10 mm at
+  size 20). Mutation checks, run before the freeze on the same logic: 18 mutants,
+  17 killed, 1 equivalent. The full suite passed in release and debug.
 - Freeze stress test on 1a180ef (P4-8, P4-9, P4-16 and G7 parts 1 to 3): about
   1,363,000 cases in 12 shards, each with a verify stage. Confirmed and fixed or
   documented: RB-1, `revolve_circle` refused an arc clear of the axis (fixed in
@@ -192,6 +201,14 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `construct`: `make_compatible` and `ruled_surface` are new, with
+  `CompatibleCurve`, `DomainMap`, `RuledSurface` and `KNOT_MERGE_FRACTION` (P4-10).
+  Breaking: `ConstructError` is now `#[non_exhaustive]`, so a `match` on it
+  outside the crate needs a `_` arm. It gains `NoCurves`, `UnequalEndWeights`,
+  `MixedClosure` and `KnotAtEnd`. Nothing else changed.
+- `topology`: `Body::remove_face` is new (B3, part 1). `TopologyError`
+  (non-exhaustive) gains `LoopHasNoEdges`, `OnlyFaceOfShell`, `EdgeWouldBeWire`
+  and `PinchedBoundary`. Nothing else changed.
 - `geometry`: `RigidTransform` is new (G1, part 1), with `IDENTITY`, `new`,
   `frame`, `apply_point`, `apply_vector`, `apply_frame`, `compose` and `inverse`.
   It is not yet applied to shapes or bodies. Nothing else changed.
