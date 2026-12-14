@@ -9,6 +9,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 
 ## Unreleased
 
+- #N — G6 part 1: `Sphere` in `geometry`, a surface with an exact bounding box and the pole rule for its normal; new `GeometryError::LatitudeOutOfRange` (records, STEP refusal and the whole-sphere body come later; task G6 stays open).
 - #244 — P4-15 part a: `loft_with_ends` with `LoftEnd`, `EndDerivatives`, `LoftEnds` (derivatives at a loft's outer ends); new `ConstructError` variants `EndOnPoint`, `TooManyEndDerivatives` (task P4-15 stays open for part b).
 - #241 — P4-20: the genus operator: `kill_face_make_handle`, `make_face_kill_handle` and four new `TopologyError` variants.
 - #242 — `CHANGELOG.md` added, linking `docs/decisions.md` for the reasons.
