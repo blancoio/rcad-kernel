@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 geometry.workspace = true
@@ -29,3 +30,8 @@ required-features = ["serde"]
 [[example]]
 name = "modify"
 required-features = ["serde"]
+
+[[test]]
+name = "topology_tests"
+path = "tests/main.rs"
+harness = true
