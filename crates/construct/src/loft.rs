@@ -4,7 +4,10 @@
 //! weighted coordinates `(w x, w y, w z, w)`, with one set of parameters and
 //! one knot vector across `v` for the whole loft (*The NURBS Book*, section
 //! 9.2). The sections are made compatible first, once per segment.
-use crate::{CollapsedSides, CompatibleCurve, ConstructError, DomainMap, make_compatible};
+use crate::loft_ends::{self, EndRows};
+use crate::{
+    CollapsedSides, CompatibleCurve, ConstructError, DomainMap, LoftEnds, make_compatible,
+};
 use fit::{Parameterization, interpolate_control_points, interpolation_knots};
 use geometry::Point3;
 use numeric::Tolerance;
@@ -17,7 +20,9 @@ use std::ops::RangeInclusive;
 pub struct LoftOptions {
     /// The degree across the sections. `None`: `min(3, sections - 1)`. A
     /// degree given must satisfy `1 <= degree <= sections - 1` and be at most
-    /// `nurbs::MAX_DEGREE`.
+    /// `nurbs::MAX_DEGREE`. With end derivatives (see
+    /// [`loft_with_ends`](crate::loft_with_ends)) each one is a condition too,
+    /// in the piece it touches.
     pub degree: Option<usize>,
     /// How the sections are given their `v`. Default: centripetal.
     pub parameterization: Parameterization,
@@ -221,6 +226,21 @@ pub fn loft_sections(
     options: LoftOptions,
     tolerance: Tolerance,
 ) -> Result<Loft, ConstructError> {
+    fit_loft(sections, &LoftEnds::default(), options, tolerance)
+}
+
+/// The fit behind [`loft_sections`] and [`loft_with_ends`](crate::loft_with_ends):
+/// with `ends` free it is `loft_sections`, bit for bit.
+///
+/// The checks of the end derivatives sit after the segment counts (their
+/// shapes and values), before the degrees (which they change), and after the
+/// joints and closure (their joints).
+pub(crate) fn fit_loft(
+    sections: &[LoftSection],
+    ends: &LoftEnds,
+    options: LoftOptions,
+    tolerance: Tolerance,
+) -> Result<Loft, ConstructError> {
     let n = sections.len();
     if n < 2 {
         return Err(ConstructError::TooFewSections { count: n });
@@ -258,6 +278,9 @@ pub fn loft_sections(
         });
     }
 
+    let end_curves = [curves_of(&sections[0]), curves_of(&sections[n - 1])];
+    let (s, e) = loft_ends::check_vectors(end_curves, ends, tolerance)?;
+
     // The pieces as `(first, last)` section indices, both inclusive.
     let mut ranges = Vec::new();
     let mut first = 0;
@@ -268,16 +291,28 @@ pub fn loft_sections(
         }
     }
     ranges.push((first, n - 1));
+    // The derivatives at an end count as conditions of the piece it touches:
+    // `(at the start, at the end)` of each piece.
+    let counts: Vec<(usize, usize)> = (0..ranges.len())
+        .map(|piece| {
+            (
+                if piece == 0 { s } else { 0 },
+                if piece == ranges.len() - 1 { e } else { 0 },
+            )
+        })
+        .collect();
     let mut degrees = Vec::with_capacity(ranges.len());
-    for &(first, last) in &ranges {
+    for (&(first, last), &(at_start, at_end)) in ranges.iter().zip(&counts) {
         let m = last - first + 1;
-        let degree = options.degree.unwrap_or_else(|| 3.min(m - 1));
-        if degree == 0 || degree > m - 1 || degree > MAX_DEGREE {
+        let conditions = m + at_start + at_end;
+        let degree = options.degree.unwrap_or_else(|| 3.min(conditions - 1));
+        if degree == 0 || degree > conditions - 1 || degree > MAX_DEGREE {
             return Err(ConstructError::InvalidDegree {
                 degree,
                 sections: m,
             });
         }
+        loft_ends::check_derivative_counts(at_start, at_end, degree)?;
         degrees.push(degree);
     }
 
@@ -288,6 +323,8 @@ pub fn loft_sections(
         made.push(make_compatible(&column, tolerance)?);
     }
     join_segments(&mut made, &curve_sections, tolerance)?;
+    loft_ends::check_vectors_joined(&made, ends, tolerance)?;
+    let closed = loft_ends::is_closed(&made, tolerance);
 
     // `compatible[s][k]`: segment `s` of section `k`. A point is first or last,
     // so its neighbour is the first or the last curve section.
@@ -322,10 +359,12 @@ pub fn loft_sections(
         return Err(ConstructError::SectionsTooClose { first, distance });
     }
 
+    let end_rows = loft_ends::end_rows(&compatible, end_curves, ends, n, closed)?;
     let pieces = ranges
         .iter()
         .zip(&degrees)
-        .map(|(&(first, last), &degree)| {
+        .enumerate()
+        .map(|(piece, (&(first, last), &degree))| {
             let collapsed = CollapsedSides {
                 v_start: matches!(sections[first].shape, Shape::Point(_)),
                 v_end: matches!(sections[last].shape, Shape::Point(_)),
@@ -336,6 +375,7 @@ pub fn loft_sections(
                 &distances[first..last],
                 degree,
                 collapsed,
+                &end_rows.for_piece(piece == 0, piece == ranges.len() - 1),
                 options,
             )
         })
@@ -351,20 +391,23 @@ fn fit_piece(
     distances: &[f64],
     degree: usize,
     collapsed: CollapsedSides,
+    end_rows: &EndRows,
     options: LoftOptions,
 ) -> Result<LoftPiece, ConstructError> {
     let m = distances.len() + 1;
+    let (at_start, at_end) = end_rows.counts();
+    let conditions = m + at_start + at_end;
     let parameters = options
         .parameterization
         .parameters_from_distances(distances)?;
-    let v_knots = interpolation_knots(degree, &parameters, 0, 0)?;
+    let v_knots = interpolation_knots(degree, &parameters, at_start, at_end)?;
 
     let mut surfaces = Vec::with_capacity(compatible.len());
     for (segment, column) in compatible.iter().enumerate() {
         let curves = &column[rows.clone()];
         let count = curves[0].curve.control_points().len();
-        let mut points = Vec::with_capacity(count * m);
-        let mut weights = Vec::with_capacity(count * m);
+        let mut points = Vec::with_capacity(count * conditions);
+        let mut weights = Vec::with_capacity(count * conditions);
         for i in 0..count {
             let section_rows: Vec<[f64; 4]> = curves
                 .iter()
@@ -373,14 +416,20 @@ fn fit_piece(
                     [w * p.x, w * p.y, w * p.z, w]
                 })
                 .collect();
-            let fitted =
-                interpolate_control_points::<4>(&v_knots, &parameters, &section_rows, &[], &[])?;
+            let (from_start, from_end) = end_rows.columns(segment, i);
+            let fitted = interpolate_control_points::<4>(
+                &v_knots,
+                &parameters,
+                &section_rows,
+                &from_start,
+                &from_end,
+            )?;
             for (j, row) in fitted.iter().enumerate() {
                 // The ends are the sections' own points and weights, not
                 // `(w x) / w`, which need not give `x` back.
                 let end = if j == 0 {
                     Some(&curves[0].curve)
-                } else if j == m - 1 {
+                } else if j == conditions - 1 {
                     Some(&curves[m - 1].curve)
                 } else {
                     None
@@ -417,6 +466,14 @@ fn fit_piece(
         sections: by_section,
         collapsed,
     })
+}
+
+/// The curves of a section, `None` for a point.
+fn curves_of(section: &LoftSection) -> Option<&[NurbsCurve]> {
+    match &section.shape {
+        Shape::Curves(segments) => Some(segments),
+        Shape::Point(_) => None,
+    }
 }
 
 /// The row of a point section next to `neighbour`: its knots, its weights bit

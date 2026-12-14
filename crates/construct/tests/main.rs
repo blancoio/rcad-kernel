@@ -6,6 +6,8 @@
 
 // Helpers shared by several test modules, included once.
 pub mod common;
+#[path = "ends_common/mod.rs"]
+pub mod ends_common;
 #[path = "profile_support/mod.rs"]
 pub mod profile_support;
 
@@ -29,6 +31,9 @@ mod line_up_smooth;
 mod line_up_smooth_boundaries;
 mod loft;
 mod loft_boundaries;
+mod loft_ends;
+mod loft_ends_boundaries;
+mod loft_ends_sharp;
 mod loft_errors;
 mod loft_joints;
 mod loft_pieces;
