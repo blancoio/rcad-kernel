@@ -1,4 +1,4 @@
-use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, is_sheet, surface_shape};
+use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, surface_shape};
 use crate::{
     ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
     write_ap242_header_and_context,
@@ -31,9 +31,9 @@ pub struct ExportOptions {
 /// The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`. The shell of a sheet
 /// is an `OPEN_SHELL` if the body has a free halfedge and a `CLOSED_SHELL` if
-/// it has none. A solid whose faces all lie on a single plane or cylinder, and
-/// so enclose nothing, is still written as a sheet on an `OPEN_SHELL`, until
-/// two-sided sheets go. See docs/design.md for the rest of the mapping.
+/// it has none. The faces do not choose: a solid whose faces all lie on one
+/// plane is written as a solid, whatever it encloses. See docs/design.md for
+/// the rest of the mapping.
 ///
 /// Every entity that comes from a kernel entity is named `rcad:` and the
 /// entity's stable ID, so that a file can be matched back to the body.
@@ -72,21 +72,19 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         return Err(ExportError::EmptyShell);
     }
 
-    // Every surface is checked before anything is written, and the whole set
-    // decides whether the shell is closed.
+    // Every surface is checked before anything is written.
     let mut surfaces = Vec::new();
     for &(id, face) in &faces {
         let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
         surfaces.push(shape);
     }
-    let two_sided = is_sheet(&surfaces);
-    let model = if body.kind() == BodyKind::Sheet || two_sided {
+    let model = if body.kind() == BodyKind::Sheet {
         Model::Surface
     } else {
         Model::Solid
     };
     let open = match model {
-        Model::Surface => two_sided || has_free_halfedge(body),
+        Model::Surface => has_free_halfedge(body),
         Model::Solid => false,
     };
 

@@ -662,3 +662,58 @@ literal. The `collapsed` helpers in `crates/construct/tests/loft_point.rs` and
 `loft_point_boundaries.rs` now call `CollapsedSides::new(v_start, v_end)`. They
 build the same value as before; no assertion or expected value changed. New
 tests: `crates/construct/tests/collapsed_sides.rs`.
+
+## B7: the sheet has one side
+
+`square_sheet` is now a one-sided sheet (one face, four free halfedges, kind
+`Sheet`). The two-sided body keeps its builder as `two_sided_square`, and its
+JSON fixtures and STEP file are kept under that name, unchanged byte for byte
+(`two_sided_square.json`, `two_sided_square_split.json`,
+`golden/two_sided_square.stp`), so that earlier files are still tested as
+loading. `is_sheet` and `can_enclose_alone` are gone: the model follows the
+body's kind, and the shell follows the free halfedges. No assertion was
+weakened; each change is a body repointed, or an expected value that the
+design changes.
+
+- `crates/topology/tests/examples.rs`: `COUNTS` gains the two kept fixtures and
+  the sheet's counts become (4, 4, 1) and (4, 5, 2) (the new fixtures). The
+  tests that edit or split the old fixture now read `two_sided_square`
+  (`sheet_value`); splitting the old fixture is kept as its own test. New:
+  `the_sheet_has_one_face_and_four_free_halfedges` and others.
+- `crates/topology/tests/body_kind.rs`
+  (`every_fixture_loads_with_its_kind_and_is_written_back_byte_for_byte`):
+  was "every fixture loads as a solid". The two sheet fixtures now load as
+  sheets with a kind key; every other fixture is checked as before. The
+  fixture count is 6.
+- `crates/topology/tests/entity_tolerance.rs`: the fixture count is 6, and
+  `a_fixture_with_values_added_writes_them_last_in_each_object` reads
+  `two_sided_square`, whose ids it names.
+- `crates/step/tests/import*.rs`: `SHEET` and `corpus("square_sheet")` are the
+  two-sided file and `corpus("two_sided_square")`. The assertions are the same.
+- `crates/step/tests/export.rs`: `the_sheet_has_four_corners_four_edges_and_two_faces`
+  becomes `..._and_one_face` with the one-sided counts (4 oriented edges, one
+  loop, one face, one plane, an open shell with one face), and a new test keeps
+  the old two-face counts for the two-sided square as a sheet (a closed shell).
+  `the_sheet_has_one_face_each_way` is split into the one-sided sheet's single
+  upward face and the two-sided square's one face each way. In
+  `an_open_shell_is_a_shell_based_surface_model_...` the shell holds one face
+  and not two. `corpus_bodies()` leaves out the one-sided sheet (its free
+  halfedges are not written, so the "each edge used twice" tests do not apply)
+  and adds the two-sided square as a sheet, so what those tests covered before
+  is still covered. `the_sheet_matches_its_golden_file` reads the regenerated
+  one-sided `golden/square_sheet.stp`.
+- `crates/step/tests/export.rs`, `a_loop_of_one_vertex_is_a_vertex_loop` and
+  `a_hole_is_a_face_bound_after_the_outer_bound`: their bodies are flat solids
+  with no free halfedge, which `is_sheet` wrote as an `OPEN_SHELL`. They are set
+  to kind `Sheet`, and expect `CLOSED_SHELL` 1 and `OPEN_SHELL` 0, which is what
+  no free halfedge gives.
+- `crates/step/tests/export_by_kind.rs`:
+  `a_two_sided_sheet_stays_a_surface_model_on_an_open_shell` (it held "until
+  B7", and compared with the old golden for kinds Solid and Sheet) becomes
+  `a_two_sided_sheet_is_a_surface_model_on_a_closed_shell`, for kind `Sheet`
+  only. The same two-sided body as a `Solid` is a solid brep, and is refused
+  by the next step.
+- `docs/usage.md` and the `step` crate doc point at `two_sided_square.stp`.
+
+New golden: `crates/step/tests/golden/square_sheet.stp` is the one-sided
+square.

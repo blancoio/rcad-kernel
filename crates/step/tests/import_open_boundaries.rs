@@ -18,7 +18,7 @@ use topology::{Body, BodyKind, Fault, IdSource};
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 const MAX: u64 = u64::MAX; // 18446744073709551615
 

@@ -2869,9 +2869,9 @@ plane or cylinder. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
 file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
-body has a free halfedge and on a `CLOSED_SHELL` if it has none. Until B7, a
-solid whose faces all lie on one plane or one cylinder, such as the two-sided
-sheet, is still written as a sheet on an `OPEN_SHELL`. A solid with a free
+body has a free halfedge and on a `CLOSED_SHELL` if it has none. The faces do
+not choose: a two-sided square of kind `Solid` is written as a solid, and of
+kind `Sheet` as a surface model on a closed shell. A solid with a free
 halfedge is not valid (`validate` says so) and has no mapping onto an open
 shell, so it is written as a closed solid, which `import_body` refuses. Each
 entity made from a kernel entity is named `rcad:<n>` after its stable ID.
@@ -2961,7 +2961,7 @@ and each gets a free halfedge:
 use step::{ImportOptions, import_body, read};
 use topology::{BodyKind, IdSource};
 
-let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/square_sheet.stp");
+let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/two_sided_square.stp");
 // Keep one of the two faces: its four edges are now used once.
 let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
 let file = read(text.as_bytes())?;
@@ -3032,8 +3032,8 @@ Two of the three runnable examples, in
 [`crates/topology/examples/`](../crates/topology/examples), save and load
 bodies as JSON. Both need the `serde` feature.
 
-`make_bodies` builds a square sheet, a unit box and a cylinder with the Euler
-operators, and writes each as pretty JSON into a directory:
+`make_bodies` builds a one-sided square sheet, a unit box and a cylinder with
+the Euler operators (and the older two-sided square, for files that still load), and writes each as pretty JSON into a directory:
 
 ```bash
 cargo run -p topology --features serde --example make_bodies -- out

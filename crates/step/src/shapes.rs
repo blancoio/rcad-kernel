@@ -119,25 +119,3 @@ pub(crate) fn surface_shape(
         }
     })
 }
-
-impl SurfaceShape {
-    /// Whether faces on this surface alone can bound a volume.
-    ///
-    /// Written as a match with no catch-all arm so that adding a surface to
-    /// the records fails to compile here, until someone decides: a plane or a
-    /// cylinder never closes on itself, but a sphere or a torus does.
-    fn can_enclose_alone(&self) -> bool {
-        match self {
-            Self::Plane(_) | Self::Cylinder { .. } => false,
-        }
-    }
-}
-
-/// Whether faces on these surfaces make a sheet and not a solid: all on one
-/// surface, which cannot enclose a volume by itself.
-pub(crate) fn is_sheet(surfaces: &[SurfaceShape]) -> bool {
-    match surfaces.split_first() {
-        Some((first, rest)) => !first.can_enclose_alone() && rest.iter().all(|s| s == first),
-        None => false,
-    }
-}

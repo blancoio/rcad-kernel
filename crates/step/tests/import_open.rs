@@ -2,7 +2,7 @@
 //!
 //! Every file here is written by hand, as a `SHELL_BASED_SURFACE_MODEL` on an
 //! `OPEN_SHELL` (or, where a test says so, a `CLOSED_SHELL`), with the header
-//! of `golden/square_sheet.stp`. An edge used once in an open shell gets a
+//! of `golden/two_sided_square.stp`. An edge used once in an open shell gets a
 //! free twin. The counts of each body are worked out by hand in the comment
 //! above its builder, and the Euler-Poincare sum is checked on them with the
 //! number of free cycles `B` counted here by walking `next`, not taken from
@@ -16,7 +16,7 @@ use step::{IdOrigin, ImportError, ImportOptions, ImportedBody, import_body};
 use topology::{Body, BodyKind, BodyRecord, BoundaryRecord, Fault, IdSource, StableId};
 
 const BOX: &str = include_str!("golden/box.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 fn import_with(text: &str, ids: IdSource) -> Result<ImportedBody, ImportError> {
     let file = step::read(text.as_bytes()).expect("the test file reads");
@@ -39,6 +39,7 @@ fn edit(text: &str, from: &str, to: &str) -> String {
 fn corpus(name: &str) -> Body {
     let (_, build) = bodies::ALL
         .iter()
+        .chain(&bodies::TWO_SIDED)
         .find(|(n, _)| *n == name)
         .expect("a corpus body");
     build().expect("the corpus body builds")
@@ -303,7 +304,7 @@ fn assert_pcurves_inside_surfaces(body: &Body) {
 
 // Writing the files.
 
-/// The header and context of `golden/square_sheet.stp`: entities #1 to #14.
+/// The header and context of `golden/two_sided_square.stp`: entities #1 to #14.
 fn header() -> String {
     let end = SHEET.find("#15=").expect("the golden file has a #15");
     SHEET[..end].to_string()
@@ -1022,7 +1023,7 @@ fn a_two_sided_sheet_is_a_sheet_with_both_faces_and_no_free_edge() {
     assert_eq!(count_cycles(&record), 0);
     assert_eq!(import.body.validate(import.tolerance), Ok(()));
     // Equal to the corpus body in everything but its kind.
-    let original = corpus("square_sheet");
+    let original = corpus("two_sided_square");
     assert_same_body(&original, &import.body);
     assert_ne!(original.kind(), import.body.kind());
 }
