@@ -398,6 +398,75 @@ expects no fault. The comments "Inline because the public API cannot make a
 free halfedge" in `entities.rs` and `record.rs` now say that the
 tests free a halfedge by hand. No other assertion was removed or weakened.
 
+## The `axis_distance` tests of `Torus` (G7 part 1) — 2026-12-13
+
+PRs #181 to #189 (P4-16, P4-8, P4-9 and G7 parts 1 to 3) changed no test that
+was on `main`: the only edit to an existing test file is three added `mod` lines
+in `crates/geometry/tests/shapes/main.rs`. One test changed inside its own PR
+(#187), after it was first committed and before it was merged:
+`axis_distance_answers_at_both_ends_of_the_v_domain` and
+`axis_distance_is_refused_just_outside_the_v_domain` in
+`crates/geometry/tests/shapes/torus_new.rs` built a torus with major radius 1,
+minor radius 2 and `v` in `[1.5, 2.5]`. That patch passes through the axis
+(the distance from it is `1 + 2 cos v`, about -0.6 at `v = 2.5`), so
+`Torus::new` rightly refused it and the tests' `unwrap()` failed. The domain is
+now `[-1.0, 1.0]` and the middle value `0.0`, an outer patch that stays off the
+axis. The assertions are the same, and the refusal of a torus that reaches its
+axis is pinned by its own tests.
+
+## Path frames at the step limit — 2026-12-13
+
+In `crates/construct/tests/path_frames_boundaries.rs`, the comment in
+`a_path_that_needs_more_steps_than_the_limit_is_refused` said that no path can
+be built to land exactly on `MAX_STEPS` steps, so only the refusal was tested.
+That was wrong: a line cut by breaks into `MAX_STEPS / INITIAL_STEPS_PER_PIECE`
+pieces takes exactly the initial steps on each, so exactly `MAX_STEPS`. The
+comment now points to the new test
+`exactly_max_steps_is_accepted_and_one_piece_more_is_refused`, which does that.
+Only the comment changed; no assertion was removed or weakened.
+
+## One test binary per crate — 2026-12-13
+
+Every crate's integration tests now build as one test binary: the crate's
+`Cargo.toml` sets `autotests = false` and names `tests/main.rs` as its only
+`[[test]]`, and `tests/main.rs` declares each former test file as a module
+(`mod circle;`, `#[path = "shapes/main.rs"] mod shapes;` for a former
+directory binary, `mod r#box;` for `topology/tests/box.rs`). No test body,
+assertion, expected value or test name changed; the full path of each test is
+now its former binary's name followed by its former path, for example
+`construct_tests` `circle::a_circle_seen_as_a_line_is_refused_as_its_spline_is`
+instead of `circle` `a_circle_seen_as_a_line_is_refused_as_its_spline_is`.
+Under nextest the topology `box` tests show as `r#box::...`.
+
+Only wiring lines changed in the existing files:
+
+- Helpers that several files included are declared once in `tests/main.rs`,
+  and each file's `mod common;` / `mod support;` / `mod arcs;` /
+  `mod measure;` / `#[path = ...] mod bodies;` / `#[path = ...] mod corpus;`
+  became `use crate::common;` and so on (construct, fit, nurbs, test-bodies,
+  step). The two `#[path = "profile_support/mod.rs"] mod support;` lines in
+  construct became `use crate::profile_support as support;`.
+- In the former directory binaries (`geometry/tests/shapes`,
+  `nurbs/tests/remove_knot`, `nurbs/tests/surface`), `use crate::...` became
+  `use super::...`, since their `main.rs` is no longer the crate root.
+- `nurbs/tests/remove_knot/extremes.rs` names `crate::fixtures::change` in a
+  test body. Rather than edit the body, `remove_knot/main.rs` makes
+  `fixtures` `pub` and `nurbs/tests/main.rs` re-exports it as
+  `use remove_knot::fixtures;`.
+
+Under plain `cargo test` the tests of a crate now share one process.
+`many_vertices_at_one_point_validate_quickly` and the other timing tests in
+`topology/tests/coincidence.rs` measure wall time, so they now run beside
+more tests at once; under nextest, which CI uses, each test still runs in its
+own process.
+
+## Task G7, the torus record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes, cylinders and cones also takes `Torus`:
+the test has only cylinders. No assertion or expected value changed.
+
 ## Operators at a boundary (B3) — 2026-12-13
 
 In `crates/topology/tests/euler.rs`, the helper `check` and the test
@@ -459,3 +528,128 @@ change:
   unchanged.
 
 No assertion was removed or weakened.
+
+## Body kind (B4) — 2026-12-13
+
+- **`crates/topology/tests/free_halfedges.rs`**: `Table::record` gains
+  `kind: BodyKind::Solid` in its `BodyRecord`, because the record has a new
+  field. No assertion changed.
+- **`crates/topology/tests/invert_free.rs`** (from dev, met in the merge of
+  dev into this branch): `Table::record` gains `kind: BodyKind::Solid` in its
+  `BodyRecord` for the same reason. No assertion changed.
+- **`crates/topology/tests/remove_face.rs`**: three asserts said that an open
+  box or an open cylinder passes `validate()` (the size sweep in
+  `size_does_not_matter_and_neither_does_the_length_of_a_loop`, and the two in
+  `an_open_box_and_an_open_cylinder_still_validate`). A body made by
+  `remove_face` is a solid, and `validate()` now fails on a solid with a free
+  edge. Each now goes through a helper that asserts the body is a solid, that
+  `validate()` fails with `Fault::FreeEdgeOnSolid` on an edge of the free
+  cycle, and that after `set_kind(Sheet)` `validate()` is `Ok`. The old `Ok` is
+  still asserted, for a sheet, so nothing is weakened. The comment above the
+  second test says so too.
+
+## Tolerance on vertices and edges (T1) — 2026-12-13
+
+- **`crates/topology/tests/free_halfedges.rs`, `body_kind.rs` and
+  `body_kind_boundaries.rs`, `invert_free.rs`**: each `VertexRecord` and `EdgeRecord` literal
+  gains `tolerance: None`, because the records have a new field. No assertion
+  changed.
+
+## Open shells in STEP (B5) — 2026-12-13
+
+Both changes are in `crates/step/tests/import.rs`.
+
+- **`every_imported_body_is_a_solid`** is renamed `the_model_gives_the_kind`.
+  It said that until B5 every import is a solid, the sheet and a closed shell
+  in a surface model included. The kind now comes from the model: the box and
+  the cylinder (`MANIFOLD_SOLID_BREP`) are solids, and the square sheet and the
+  box in a `SHELL_BASED_SURFACE_MODEL` are sheets. The solids' assertion is
+  unchanged; the other two expected `Solid` and now expect `Sheet`.
+- **`an_edge_not_used_once_each_way_fails`**, second case: one face on an
+  `OPEN_SHELL` now imports, as a one-sided sheet with four free halfedges, so
+  it is no longer an error. The same edit on a `CLOSED_SHELL` still gives
+  `EdgeNotPaired { instance: 23 }`, and the test now asserts that, and that the
+  `OPEN_SHELL` form imports as a sheet with four free halfedges. The first
+  case (both faces on one loop) is unchanged.
+
+## P4-11, lining up sections — 2026-12-14
+
+`line_up_counts::square_closing_at`, the fixture of the closing-distance
+boundary tests, now has side 4, not 2. The test
+`a_closing_distance_one_ulp_under_the_linear_tolerance_is_closed` failed at
+`linear = 0.5`: the section's area (3.5) is below `perimeter * linear` (about
+4.28), so the pair was refused with `NoOrientation`, as the documented rule
+says, before the closure was ever compared. The code is right and the fixture
+was wrong: it had enough area only for the smaller tolerances. With side 4 the
+area (15) is above `perimeter * linear` (about 8.27) at every tolerance in
+`LINEARS`. No assertion was changed or weakened; the closing distances, the
+tolerances and the expected errors are the same.
+
+`LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are now
+`#[non_exhaustive]` (owner's decision, 2026-12-14), so the tests, which are an
+external crate, can no longer build them with struct literals or match
+`StartMove` without a wildcard arm. Touched, with no assertion weakened and no
+expected value changed:
+
+- `LineUpOptions { as_given: true }` is now
+  `LineUpOptions::default().with_as_given(true)` in `common/section_limits.rs`,
+  `line_up_closed.rs`, `line_up_smooth.rs` and `line_up_properties.rs`.
+- Every `SectionChange { turned, start }` literal used as an expected value is
+  now `SectionChange::new(turned, start)`, with the same two values, in
+  `common/section_limits.rs`, `line_up_closed.rs`, `line_up_closed_boundaries.rs`,
+  `line_up_counts.rs`, `line_up_open.rs`, `line_up_properties.rs`,
+  `line_up_smooth.rs` and `line_up_smooth_boundaries.rs`.
+- `line_up_properties.rs`: the `StartMove::Parameter(_) => unreachable!()` arm
+  of `shift` is now `_ => unreachable!()`; it still fails on any `Parameter`.
+- New: `line_up_api.rs` pins the public shape (default, setter, `new`, wildcard
+  match).
+
+## Loft types marked non-exhaustive
+
+`LoftOptions` and `Loft` are `#[non_exhaustive]`, so the tests, an external
+crate, cannot build `LoftOptions` with a struct literal. The option helpers now
+use `LoftOptions::default()` with `with_degree` and `with_parameterization`: in
+`crates/construct/tests/loft.rs` (`options`), `loft_errors.rs` (`with`),
+`loft_boundaries.rs` (`with_degree`, `uniform`) and `loft_properties.rs`
+(`scaling_leaves_the_parameters_alone_for_every_parameterization`). They build
+the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_sharp.rs` (`degree1` and three inline options) and
+`loft_sharp_boundaries.rs` (`with_degree`, `uniform2`) get the same rewrite.
+They build the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_point.rs` (the parameterization loop in the
+point-section test) and `loft_point_boundaries.rs` (`run_degree` and the
+uniform degree-2 helper) get the same rewrite. They build the same options as
+before; no assertion or expected value changed.
+
+## A loft is one `Loft` made of pieces
+
+`loft_sections` returns one `Loft`, and `Loft::pieces()` gives its `LoftPiece`s.
+The four fields that were on `Loft` (`surfaces`, `parameters`, `sections`,
+`collapsed`) are now on `LoftPiece`, with the same meaning for each piece. A
+loft with no sharp section is one piece. The tests are rewritten to the new
+shape; no assertion was weakened and no expected value changed. Every piece's
+surfaces, parameters, sections and collapsed sides are still checked exactly as
+before.
+
+- `crates/construct/tests/loft.rs`, `loft_boundaries.rs`, `loft_joints.rs`,
+  `loft_properties.rs`, `loft_segments.rs`: a result of `loft` is read through
+  `pieces()[0]` (`l.surfaces` becomes `l.pieces()[0].surfaces`, and likewise for
+  the other three fields). In `loft.rs` (`the_result_has_one_surface_per_segment_and_the_sections_as_given`) and
+  `loft_segments.rs` (`a_loft_of_joined_sections_is_unchanged_by_the_snapping`) the piece is bound to a local so
+  that clippy's `needless_range_loop` stays quiet; the loops are unchanged.
+- `crates/construct/tests/loft_sharp.rs`, `loft_sharp_boundaries.rs`:
+  `loft_sections` gives a `Loft` where it gave a `Vec<Loft>`. The helpers
+  (`run`, `run_degree`) return `loft.pieces().to_vec()`, and the helpers that
+  took `&[Loft]` or `&Loft` take `&[LoftPiece]` or `&LoftPiece`. The tests that
+  asserted `got.len() == 1` (`assert_is_the_plain_loft`) now assert
+  `got.pieces().len() == 1`. The tests that compare two results piece by piece
+  (reversal, translation, scaling) iterate `pieces()`.
+- `crates/construct/tests/loft_point.rs`, `loft_point_boundaries.rs`: the same
+  rewrite, including `assert_eq!(l.len(), 1)` becoming `l.pieces().len()`, and
+  the helpers `assert_cone`, `assert_row_is_point` and `section_distances`
+  taking `&LoftPiece`.
+- `docs/usage.md`: the `loft` and `loft_sections` doctests read the pieces.
+
+New tests: `crates/construct/tests/loft_pieces.rs`.

@@ -1,7 +1,6 @@
 //! Export refuses a spline by name, and does not read p-curves at all.
 
-#[path = "../examples/shared/corpus.rs"]
-mod corpus;
+use crate::corpus;
 
 use geometry::{
     Curve, Curve2, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2,

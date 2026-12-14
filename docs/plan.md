@@ -644,7 +644,7 @@ with boundaries, where `B` is the number of boundary cycles.
     the count checked in the test rather than by `validate()`.
   _Depends on: B2._
 
-- [ ] **B4. Body kind.** _Decisions._
+- [x] **B4. Body kind.** _Decisions._
   - `BodyKind { Solid, Sheet }`, non-exhaustive, on `Body`. A new body is a
     solid; `Body::set_kind` changes it. In records, left out for a solid, so
     existing JSON is unchanged and old bodies load as solids.
@@ -659,7 +659,7 @@ with boundaries, where `B` is the number of boundary cycles.
     of B2. One free edge is the boundary case: a solid fails with exactly one.
   _Depends on: B3._
 
-- [ ] **B5. STEP: read open shells with boundary edges.** _Decision._
+- [x] **B5. STEP: read open shells with boundary edges.** _Decision._
   - An edge used once in an `OPEN_SHELL` gets a free twin. `pair_twins` in
     `crates/step/src/import/model.rs` refuses it today (`EdgeNotPaired`).
   - An edge used once in a `CLOSED_SHELL` is still refused, naming it.
@@ -704,7 +704,7 @@ with boundaries, where `B` is the number of boundary cycles.
 The code has one `Tolerance` passed in by the caller, and
 `ImportedBody::tolerance` for a whole imported body.
 
-- [ ] **T1. Storage, setters and records.** _Decisions._
+- [x] **T1. Storage, setters and records.** _Decisions._
   - `Vertex` and `Edge` each hold an optional linear tolerance in mm. None
     means the session's. The value used is the larger of the two.
   - `Body::set_vertex_tolerance` and `set_edge_tolerance` take a positive
@@ -774,7 +774,7 @@ The code has one `Tolerance` passed in by the caller, and
   - **Tests:** it builds on every CI target.
   _Depends on: nothing._
 
-- [ ] **P6-1. One change report for every operation.** _Decision._
+- [x] **P6-1. One change report for every operation.** _Decision._
   - The type design.md describes ("One change report"), in `kernel`. The drafts call
     it the account. Each entry for the result is one of:
     - **kept:** the operand's entity, with the same ID;
@@ -794,7 +794,7 @@ The code has one `Tolerance` passed in by the caller, and
     return one. Adding it later would reopen every operation.
   _Depends on: S0._
 
-- [ ] **S1. Invert a body.** _Decision._
+- [x] **S1. Invert a body.** _Decision._
   - Turn a solid inside out in one step: flip every face's sense and reverse
     every loop. Flipping the sense alone fails `validate()` with
     `WrongLoopWinding`.
@@ -1014,7 +1014,7 @@ Rules for every shape in this track:
     each pole (`V=2, E=1, F=1`). It needs the marker (P4-18, P4-19).
   _Depends on: G5 (its decision)._
 
-- [ ] **G7. `Torus`.** _Decision._
+- [x] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
   - Where the domain reaches the inner part, the minor radius is below the major
@@ -1353,7 +1353,7 @@ holds.
   - Import repair will also use this.
   _Depends on: 26, 27, 28 for the surface part._
 
-- [ ] **P4-6. Position and tangent match across a boundary.**
+- [x] **P4-6. Position and tangent match across a boundary.**
   - The largest gap, and the largest angle between normals, along a shared
     boundary of two surfaces, or the seam of one. It sits beside task 29's
     curvature measure and samples the same way.
@@ -1384,7 +1384,7 @@ holds.
     own plane is an error.
   _Depends on: 23a, 27, P4-1._
 
-- [ ] **P4-8. Surfaces of revolution.** _Decision._
+- [x] **P4-8. Surfaces of revolution.** _Decision._
   - For a curve in a plane through the axis, up to a full turn. A line parallel
     to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
     an exact rational surface. Spline parameters round the axis are P4-1's.
@@ -1401,7 +1401,7 @@ holds.
     error; a curve that crosses the axis is an error.
   _Depends on: 27, P4-1, P4-7._
 
-- [ ] **P4-9. Planar profiles.** _Decision._
+- [x] **P4-9. Planar profiles.** _Decision._
   - A type for one outer loop and any number of holes, each a closed ring of
     curves in one plane. It finds the plane, splits at creases (P4-5), joins the
     ends, turns loops the right way round, and gives each curve's p-curve on the
@@ -1422,7 +1422,7 @@ holds.
     clockwise input is reversed.
   _Depends on: P4-1, P4-2, P4-5, P4-7._
 
-- [ ] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
+- [x] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
   - Give several curves one domain, one degree (P4-4) and one knot vector. The
     parameters change, so the *stored* edge curves are the changed ones and
     their p-curves follow them. No existing body is touched.
@@ -1438,7 +1438,7 @@ holds.
     knots stay within `MAX_KNOT`; an open section with a closed one is an error.
   _Depends on: 27, P4-4, P4-7._
 
-- [ ] **P4-11. Lining up sections.** _Decision._
+- [x] **P4-11. Lining up sections.** _Decision._
   - Check that all sections have the same number of segments. Turn them the same
     way round. For closed sections, choose the start that gives the least twist:
     among the segment starts, or along the curve when the section is one smooth
@@ -1472,7 +1472,7 @@ holds.
     order are an error.
   _Depends on: P4-2, P4-5, P4-11._
 
-- [ ] **P4-13. Lofted surfaces.** _Decision._
+- [x] **P4-13. Lofted surfaces.** _Decision._
   - Interpolate compatible sections across `v`, in weighted coordinates, with
     the degree `min(3, sections - 1)` unless the caller chooses. Every section
     is a curve of the result, to rounding. The first and last rows of control
@@ -1515,7 +1515,7 @@ holds.
   - The measured bounds go to the owner before design.md states one.
   _Depends on: 29, 31, P4-6, P4-13._
 
-- [ ] **P4-16. Frames along a path.** _Decision._
+- [x] **P4-16. Frames along a path.** _Decision._
   - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
     2008), fixed direction, and Frenet.
   - The samples are fixed by the path alone: per smooth piece, by a stated rule.
