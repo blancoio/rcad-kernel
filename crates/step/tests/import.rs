@@ -5,8 +5,7 @@
 //! Other tests edit a golden file's text to make one thing wrong, or
 //! different, at a time.
 
-#[path = "../../topology/examples/shared/bodies.rs"]
-mod bodies;
+use crate::bodies;
 
 use geometry::{Point2, Point3, Vector2, Vector3, Winding};
 use numeric::Tolerance;

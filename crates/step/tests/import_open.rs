@@ -8,9 +8,7 @@
 //! number of free cycles `B` counted here by walking `next`, not taken from
 //! `validate()`.
 
-#[path = "../../topology/examples/shared/bodies.rs"]
-mod bodies;
-
+use crate::bodies;
 use geometry::{Point2, Point3, Vector2, Vector3};
 use records::{Curve2Record, CurveRecord, SurfaceRecord};
 use std::collections::{BTreeMap, BTreeSet};
