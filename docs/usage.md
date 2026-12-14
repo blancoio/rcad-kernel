@@ -14,7 +14,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -298,6 +298,71 @@ assert_eq!((found.compared, found.skipped), (16, 0));
 - **The angle is in `[0, pi]`.** The normals are taken from the sides of the
   paths that the surfaces are used on, so a fold gives pi and not 0.
 - **Zero gap with zero angle is G1.** Check the curvature as well for G2.
+
+### Moving things
+
+A `RigidTransform` is a rotation followed by a translation, never a mirror or a
+scaling. `RigidTransform::new(frame)` is the map that takes the world frame onto
+`frame`; `IDENTITY` leaves everything where it is. `apply_point` rotates and
+translates, `apply_vector` only rotates, and `apply_frame` moves a frame and keeps
+its axes orthonormal. `a.compose(&b)` gives the transform that applies `b` first and then
+`a`, and `inverse` the one that undoes it. The only error is `GeometryError::Overflow`,
+for a result too large for an `f64`. Positions pick up rounding along a long
+chain of `compose` calls.
+
+```rust
+use geometry::{Frame, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+// A frame at (1, 2, 3) whose x axis points along the world y axis.
+let frame = Frame::new(
+    Point3::new(1.0, 2.0, 3.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?;
+let go = RigidTransform::new(frame);
+let p = go.apply_point(Point3::new(1.0, 0.0, 0.0))?;
+assert!((p.x - 1.0).abs() < 1e-12 && (p.y - 3.0).abs() < 1e-12 && (p.z - 3.0).abs() < 1e-12);
+// A vector is only rotated.
+let v = go.apply_vector(Vector3::new(1.0, 0.0, 0.0))?;
+assert!((v.y - 1.0).abs() < 1e-12 && v.x.abs() < 1e-12);
+// The inverse undoes it, up to rounding.
+let back = go.inverse()?.apply_point(p)?;
+assert!((back.x - 1.0).abs() < 1e-12 && back.y.abs() < 1e-12 && back.z.abs() < 1e-12);
+# Ok::<(), geometry::GeometryError>(())
+```
+
+### Signed areas
+
+A `SignedArea` is an area in a surface's `(u, v)` space and a `bound` on how far
+rounding can have moved it from the exact area. Positive is anticlockwise, with
+`u` to the right and `v` up. The bound covers the arithmetic only, not inputs
+that were already a few ulps off. `SignedArea::polygon(&corners)` is the area of
+the closed polygon through the corners, `plus` adds two areas and widens the
+bound, and `reversed` flips the sign.
+
+`winding()` judges the sign only when the value is larger than the bound, as the
+`orient2d` filter does. A value equal to its bound, a NaN or an infinite value
+gives `None`: too thin to judge, never a guess.
+
+```rust
+use geometry::{Point2, SignedArea, Winding};
+
+let square = [
+    Point2::new(0.0, 0.0),
+    Point2::new(1.0, 0.0),
+    Point2::new(1.0, 1.0),
+    Point2::new(0.0, 1.0),
+];
+let area = SignedArea::polygon(&square);
+assert_eq!(area.value(), 1.0);
+assert_eq!(area.winding(), Some(Winding::CounterClockwise));
+assert_eq!(area.reversed().winding(), Some(Winding::Clockwise));
+// A bound as large as the value refuses.
+assert_eq!(SignedArea::new(1.0, 1.0).winding(), None);
+```
 
 ## NURBS curves and p-curves
 

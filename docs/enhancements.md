@@ -485,6 +485,126 @@ through the dispatch, as the sphere and cone were.
 
 **Source.** PR #187.
 
+### Mirroring and scaling of shapes
+
+**Limit.** `RigidTransform` is a rotation and a translation stored as a
+`Frame`, so it cannot mirror or scale a shape. A mirror would turn every
+right-handed frame left-handed. plan.md calls both a later task; none exists
+yet.
+
+**When it matters.** Mirrored parts (a left hand from a right hand) and unit
+changes of a whole model.
+
+**Options**
+
+1. **A separate mirror operation** that flips the handedness of every frame
+   and reverses every loop, so that normals keep pointing away from the
+   solid. Recommended: it is the reason design.md gives for keeping
+   transforms rigid.
+2. **A general affine type,** with the tolerance rescaled for a scale. Needs
+   every shape to say what a shear does to it, which most cannot.
+3. **Convert to NURBS first.** Rejected: loses the exact shapes.
+
+**Cost.** Option 1 is a new type next to `RigidTransform`, not a wider one,
+plus a method on `Curve` and `Surface` that every implementor and mock must
+gain again.
+
+**Source.** PR #202 (G1-1).
+
+### Positional error of long chains of moves
+
+**Limit.** `RigidTransform::compose` and `inverse` rebuild the axes, so the
+rotation stays orthonormal to a few ulps over any number of compositions. The
+translation does not get the same treatment: each composition adds rounding
+to the origin, so its error grows with the length of the chain.
+
+**When it matters.** Thousands of incremental moves of one body, each
+composed with the one before.
+
+**Options**
+
+1. **Compose each move from a fixed reference** (the shape as first placed)
+   instead of from the previous result. Recommended; the caller's change
+   only.
+2. **A compensated sum for the origin** inside `compose`, which keeps the
+   error at one rounding instead of one per step.
+
+**Cost.** Option 1 is nothing in the kernel. Option 2 is a few lines in
+`crates/geometry/src/rigid.rs`.
+
+**Source.** PR #202 (G1-1).
+
+### Rotation and translation constructors for RigidTransform
+
+**Limit.** `RigidTransform::new` takes a `Frame`, so a caller who wants "turn
+30 degrees about this axis" or "move by this vector" builds the frame first.
+The plan names no convenience constructor, so G1 adds none.
+
+**When it matters.** G2 (`Body::transform`) and the first callers that move
+shapes by an angle or a distance. usage.md spells out a `Frame::new` for a
+quarter turn.
+
+**Options**
+
+1. **A translation constructor taking a `Vector3`, and a rotation
+   constructor taking a point on the axis, the axis and an angle,** each
+   built through `Frame::new`. Recommended: small. The names are for the
+   owner to choose.
+2. **Leave it to callers.** No cost now; each caller repeats the frame
+   construction.
+
+**Cost.** A few lines in `crates/geometry/src/rigid.rs` and their tests; no
+change to `moved` or to any implementor.
+
+**Source.** PR #202 (G1-1).
+
+### A signed area's bound does not cover `evaluate`
+
+**Limit.** `SignedArea` bounds the rounding in the arithmetic that makes an
+area from its inputs as given. A loop's area will be taken through the
+evaluated ends of its pieces, and the bound leaves out the error of
+`evaluate` itself, a few ulps in each corner. The sign is certified for the
+loop through those corners, not for the true curves.
+
+**When it matters.** A loop whose area is smaller than the corners' own
+evaluation error but larger than the arithmetic bound: such a sliver is
+judged, and could be wrong for the true curves.
+
+**Options**
+
+1. **Add each corner's evaluation error** to the bound, about
+   `sum delta_i * |x_(i+1) - x_(i-1)| / 2`, with an error constant for each
+   curve type's `evaluate`. None publishes one yet. Recommended once a
+   consumer needs a sign certified for the true curves (S3 or phase 5).
+2. **Leave it.** The exact straight rule judges evaluated corners too.
+
+**Cost.** Option 1 is one term where the loop's area is summed (S8a-3), and a
+constant per curve type.
+
+**Source.** PR #201 (S8a-1).
+
+### A signed area refuses some real thin loops
+
+**Limit.** `SignedArea::polygon` rounds, with a bound of about
+`n u M / 2` for `n` corners and a permanent `M` of the products. A loop
+thinner than that is refused, though the exact `orient2d` rule could judge a
+straight one of the same shape.
+
+**When it matters.** A mixed loop that really is a sliver, such as a thin cap
+or lens. Straight loops keep the exact rule and are not affected.
+
+**Options**
+
+1. **Exact expansions for the polygon part.** `numeric::expansion` is
+   private, so making it public is an API decision. Recommended first.
+2. **Interval arithmetic for the arcs** as well, if the arcs' bound is what
+   refuses.
+
+**Cost.** Option 1 replaces `SignedArea::polygon` in
+`crates/geometry/src/signed_area.rs` and opens up the expansion type.
+
+**Source.** PR #201 (S8a-1).
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

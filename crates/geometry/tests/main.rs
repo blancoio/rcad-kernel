@@ -8,8 +8,13 @@ mod breaks;
 mod curvature_boundary;
 mod normal_curvatures;
 mod range_ends;
+mod rigid;
+mod rigid_boundaries;
 #[path = "shapes/main.rs"]
 mod shapes;
+mod signed_area;
+mod signed_area_boundaries;
+mod signed_area_edges;
 mod support_types;
 mod tangent;
 mod tangent_mismatch;

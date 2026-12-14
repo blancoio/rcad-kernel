@@ -51,7 +51,7 @@ stands is in [usage.md](usage.md).
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
-  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. Task by task in [Progress](#progress)
+  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. In progress: `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area in (u,v) with a rounding bound, not yet used to check a loop's winding. Task by task in [Progress](#progress)
 - [ ] Phase 4, construction operations: 10 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
@@ -160,9 +160,9 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2276 tests pass with `cargo test --all-features --workspace` (counted with
+- 2418 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2228 tests) plus the doctests (48).
+  (2367 tests) plus the doctests (50).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
 - Freeze stress test on 1a180ef (P4-8, P4-9, P4-16 and G7 parts 1 to 3): about
   1,363,000 cases in 12 shards, each with a verify stage. Confirmed and fixed or
@@ -192,6 +192,12 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: `RigidTransform` is new (G1, part 1), with `IDENTITY`, `new`,
+  `frame`, `apply_point`, `apply_vector`, `apply_frame`, `compose` and `inverse`.
+  It is not yet applied to shapes or bodies. Nothing else changed.
+- `geometry`: `SignedArea` is new (S8, part 1): a signed area in (u,v) with a
+  rounding bound, with `ZERO`, `new`, `value`, `bound`, `winding`, `reversed`,
+  `plus` and `polygon`. Nothing else uses it yet. Nothing else changed.
 - `geometry`: `Torus` is new, with `new`, `frame`, `major_radius`, `minor_radius`
   and `axis_distance`, and it is a `Surface` with an exact bounding box.
   Breaking for a `match` that lists every variant: `GeometryError` gains
