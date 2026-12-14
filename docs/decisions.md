@@ -1796,6 +1796,13 @@ P4-11, lining up sections.
 - Lining up comes before `make_compatible`, since moving a start moves knots; P4-13 calls it first.
 - `LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are `#[non_exhaustive]`, with `Default` and `with_as_given` for the options and `SectionChange::new`, so they can grow without breaking callers. Rejected: leaving them open, because public types that may grow should be non-exhaustive; it cost the tests' struct literals, which moved to the constructors (test-changes.md).
 
+## PR #237 — 2026-12-14
+
+P4-13 part 1: `Parameterization::parameters_from_distances` in `fit`. No alternative was recorded at the time.
+- P4-13 computes the parameters across sections once for all segments, from distances it measures itself between sections (rows of weighted points), so `fit` takes the distances. `Parameterization::parameters` (points) now measures the steps and calls it, so there is one weighing, summing and normalising routine, and the two cannot differ in the last bit.
+- A distance that is NaN or negative is the new `FitError::InvalidDistance { index }`; zero or `-0.0` is `RepeatedPoint` at the point after it; infinite is `Overflow`; no distances is `TooFewPoints { count: 1 }`. Existing variants are reused where the point-based call gave them.
+Revisit (names): `parameters_from_distances` and `InvalidDistance` are provisional until the owner confirms them; renaming touches crates/fit/src/parameters.rs and error.rs, the tests, usage.md and construct's loft.rs. Cheap before a release, breaking after.
+
 ## PR #238 — 2026-12-14
 
 P4-13, lofted surfaces. Each column of control points is interpolated in
@@ -1858,6 +1865,16 @@ Revisit: if collapsed sides stay two numbers for good; the type could go back to
 ## PR #240 — 2026-12-14
 The sharp-section oracle "without the flag, the surface is smooth at that section" is checked with `geometry::tangent_mismatch` (P4-6) along the shared section, as the plan names it; with the flag the gap is exactly zero and the angle is the polyline bend, at scales 1e-3, 1 and 1e3. Rejected: keeping `nurbs::find_surface_creases` with the one-sided `S_v` as the only check, which was a stand-in while P4-6 was not in the branch and does not measure the angle the plan asks for.
 Revisit: if `tangent_mismatch` changes its measure; the five tests in `crates/construct/tests/loft_sharp_mismatch.rs` follow it, no code change.
+
+## PR #241 — 2026-12-14
+
+P4-20, the genus operator: `kill_face_make_handle` and `make_face_kill_handle`.
+- Decision: the operators work within one shell. Rejected: also joining two shells through a face, as Mäntylä's KFMRH does, which no task needs (plan.md P4-20). Two faces in different shells are `DifferentShells`, and a hole whose removal would leave the shell in two parts is `ShellWouldSplit`.
+Revisit: when sewing or P5-1's counting must join shells through a face; a second pair of operators in crates/topology/src/genus.rs, leaving the first pair as it is (enhancements.md, "The genus operator works within one shell"). Cheap, since it adds API. Rejected there: a flag on the existing pair, which would widen operators named for handles.
+- The four new `TopologyError` variants are `SameFace`, `DifferentShells`, `NotInnerLoop` and `ShellWouldSplit`, decided by the team: the enum is `#[non_exhaustive]`, so adding them breaks no caller (names panel, 2026-12-14). Each names a state of the inputs, as `CornersInDifferentLoops` does, except `ShellWouldSplit`, which names the outcome the caller avoids, as `EdgeWouldBeWire` does. Rejected: `FaceIntoItself` (names an outcome, not the inputs), `ShellMismatch` and `FaceNotInShell` (neither says which shells are compared), `NotAHole` and `LoopIsOuter` (`NotInnerLoop` pairs with `NotOuterLoop`, and the face field is `inner`), `ShellDisconnected` and `ShellNotConnected` (suit a check after the change, and this one runs before), and reusing `NotAnotherHole`, which means something else.
+- The `Display` of `NotInnerLoop` says "inner loop", not "hole", to agree with the variant. The codebase uses both words, "hole" in `FaceHasOtherLoops`, `NotAnotherHole` and `kill_edge_make_hole`, and "inner loop" in the face's field; the variant follows the field.
+Revisit (names): `SameFace`, `DifferentShells`, `NotInnerLoop` and `ShellWouldSplit` are provisional until the owner confirms them; renaming touches error.rs, genus.rs, the tests, usage.md and STATUS.md. Cheap before a release, breaking after.
+- The S2 entry's "Revisit: when P4-20 adds the genus operator" is now met. The through hole is not built here: enhancements.md moves it to P4-23.
 
 ## PR #242 — 2026-12-14
 A root CHANGELOG.md, one line per PR, links docs/decisions.md; chosen at GP's request. Rejected: renaming decisions.md to CHANGELOG.md, since the guard and scripts name it and its entries record rejected alternatives and Revisit lines, which a changelog line does not.

@@ -1934,6 +1934,7 @@ and either succeeds or leaves the body as it was. The operators are:
 | MEV / KEV | `make_edge_vertex` / `kill_edge_vertex` | Adds or removes an edge to a new vertex. |
 | MEF / KEF | `make_edge_face` / `kill_edge_face` | Splits a face in two with a new edge, or joins two. |
 | KEMH / MEKH | `kill_edge_make_hole` / `make_edge_kill_hole` | Turns a bridge edge into a hole in a face, or joins a hole to the face's outer loop. |
+| KFMRH / MFKRH | `kill_face_make_handle` / `make_face_kill_handle` | Turns a face into a hole in another face of its shell, adding a handle (a hole through the solid), or makes a hole a face again. See [Adding a handle](#adding-a-handle). |
 | — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
 | — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. No operator joins them again. |
 
@@ -2036,6 +2037,70 @@ assert!(body.validate(t).is_ok());
 box this way, and
 [`crates/topology/tests/cylinder.rs`](../crates/topology/tests/cylinder.rs) a
 cylinder with a seam.
+
+### Adding a handle
+
+`kill_face_make_handle` is Mäntylä's KFMRH. It takes a face that has one loop
+away and makes that loop a hole of another face of the same shell. The faces
+count falls by one and the genus rises by one: a hole through the solid.
+"Handle" here means genus + 1, not the arena `Handle`. Nothing is relinked, so
+the rotation round each vertex does not change. The argument is a halfedge of
+the loop, which fixes where the list of p-curves starts; with `None` the
+halfedges keep their p-curves, which is right only if the two faces share a
+surface. `make_face_kill_handle` is the inverse: it makes a hole of a face a
+face of its own again, in the same shell. It refuses a loop that is not a hole
+(`NotInnerLoop`), and a hole whose removal would leave the shell in two parts
+(`ShellWouldSplit`). Neither operator joins or splits shells; faces of two
+shells are `DifferentShells`.
+
+On the square sheet above, the front face becomes a hole in the back:
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, Corner, EdgeGeometry, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(Point3::new(0.0, 0.0, 0.0), Vector3::new(0.0, 0.0, 1.0), Vector3::new(1.0, 0.0, 0.0), t)?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let line = Line::between(a, b, t)?;
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, geometry::ParameterRange::new(0.0, length)?)?);
+#     Ok(EdgeGeometry { curve: Arc::new(line), along: pcurve.clone(), against: pcurve })
+# };
+# let corners = [Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0), Point3::new(0.0, 1.0, 0.0)];
+# let mut body = Body::new(IdSource::new());
+# let outer = body.make_vertex_face_shell(corners[0], plane)?;
+# let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+# let mut last = first;
+# for i in 1..3 {
+#     let twin = body.halfedges().get(last)?.twin();
+#     last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+# }
+# let twin = body.halfedges().get(last)?.twin();
+# let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+// `front` is a halfedge of the new face; the back is on its twin's side.
+let twin = body.halfedges().get(front)?.twin();
+let back_loop = body.halfedges().get(twin)?.parent_loop().ok_or("free")?;
+let back = body.loops().get(back_loop)?.face();
+body.set_face_sense(back, false)?;
+
+let hole = body.kill_face_make_handle(front, back, None)?;
+assert_eq!(body.faces().len(), 1);
+assert_eq!(body.loops().get(hole)?.face(), back);
+
+// And back again: the hole becomes a face, in the same shell.
+// The new face copies the sense of the face it leaves, the back, so the
+// front's sense is set again.
+let front_face = body.make_face_kill_handle(front, None)?;
+body.set_face_sense(front_face, true)?;
+assert_eq!(body.faces().len(), 2);
+assert!(body.validate(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ### Opening and closing a boundary
 

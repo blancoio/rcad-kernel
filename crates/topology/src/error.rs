@@ -55,6 +55,16 @@ pub enum TopologyError {
     /// The number of p-curves is not the number of halfedges that would move
     /// to another face.
     WrongPcurveCount,
+    /// The operation needs two different faces, and these are the same face.
+    SameFace,
+    /// The operation needs two faces of one shell, and these are in different
+    /// shells.
+    DifferentShells,
+    /// The operation needs a hole, and this loop is the outer loop of its
+    /// face.
+    NotInnerLoop,
+    /// The operation would leave a shell in more than one part.
+    ShellWouldSplit,
     /// A position has a NaN or infinite coordinate.
     NonFinitePosition,
     /// Saving needs a record of every curve and surface, and this one has
@@ -88,6 +98,15 @@ impl fmt::Display for TopologyError {
             Self::PinchedBoundary => write!(f, "two free halfedges would start at one vertex"),
             Self::NotFreeHalfEdge => write!(f, "halfedge is on a face, expected a free one"),
             Self::WrongPcurveCount => write!(f, "expected one p-curve per moved halfedge"),
+            Self::SameFace => write!(f, "the two faces are the same face"),
+            Self::DifferentShells => write!(f, "faces are in different shells"),
+            Self::NotInnerLoop => {
+                write!(
+                    f,
+                    "loop is the outer loop of its face, expected an inner loop"
+                )
+            }
+            Self::ShellWouldSplit => write!(f, "the shell would fall apart"),
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
             Self::InvalidTolerance => write!(f, "tolerance must be positive and finite"),

@@ -19,6 +19,8 @@ mod entity_tolerance_boundaries;
 mod euler;
 mod examples;
 mod free_halfedges;
+mod genus;
+mod genus_boundaries;
 mod invert;
 mod invert_free;
 mod invert_operators;
