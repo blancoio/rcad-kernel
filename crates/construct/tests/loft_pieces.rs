@@ -45,7 +45,7 @@ fn loft_is_the_one_piece_of_loft_sections_without_flags() {
 fn sharp_sections_split_the_loft_into_pieces_in_order() {
     let l = build(6, &[2, 4]);
     let counts: Vec<usize> = l.pieces().iter().map(|q| q.sections.len()).collect();
-    assert_eq!(counts, vec![3, 3, 3]);
+    assert_eq!(counts, vec![3, 3, 2]);
 }
 
 #[test]

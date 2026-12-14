@@ -86,11 +86,13 @@ fn bits(p: Point3) -> [u64; 3] {
 }
 
 fn first_point(l: &Loft, section: usize, segment: usize) -> Point3 {
-    l.sections[section][segment].curve.control_points()[0]
+    l.pieces()[0].sections[section][segment]
+        .curve
+        .control_points()[0]
 }
 
 fn last_point(l: &Loft, section: usize, segment: usize) -> Point3 {
-    *l.sections[section][segment]
+    *l.pieces()[0].sections[section][segment]
         .curve
         .control_points()
         .last()
@@ -110,7 +112,7 @@ fn a_joint_gap_of_next_down_of_linear_is_joined() {
     let g = next_down(linear());
     assert!(g < linear());
     let l = run(&stack2([g, g, g], [1.0; 3])).unwrap();
-    assert_eq!(l.surfaces.len(), 2);
+    assert_eq!(l.pieces()[0].surfaces.len(), 2);
 }
 
 #[test]
@@ -238,7 +240,7 @@ fn of_two_sections_with_the_same_bad_joint_the_lower_is_named() {
 fn three_segments_joined_just_under_the_limit_are_accepted() {
     let g = next_down(linear());
     let l = run(&three_stack([[g, g]; 3])).unwrap();
-    assert_eq!(l.surfaces.len(), 3);
+    assert_eq!(l.pieces()[0].surfaces.len(), 3);
 }
 
 // ---- snapping: the joint's first point becomes the earlier segment's last ----------------
@@ -282,7 +284,7 @@ fn neighbouring_surfaces_share_the_snapped_boundary_bit_for_bit() {
     // i * n_v + j, with n_u = 2 for these degree-1 segments.
     let g = next_down(linear());
     let l = run(&stack2([g, -g, g], [1.0; 3])).unwrap();
-    let (a, b) = (&l.surfaces[0], &l.surfaces[1]);
+    let (a, b) = (&l.pieces()[0].surfaces[0], &l.pieces()[0].surfaces[1]);
     let n_v = a.v_knots().control_point_count();
     assert_eq!(a.v_knots(), b.v_knots());
     for j in 0..n_v {
@@ -366,7 +368,10 @@ fn a_closed_loft_shares_its_last_boundary_with_its_first() {
     // The last surface's last u column equals the first surface's first.
     let g = next_down(linear());
     let l = run(&stack2([0.0; 3], [g; 3])).unwrap();
-    let (first, last) = (&l.surfaces[0], l.surfaces.last().unwrap());
+    let (first, last) = (
+        &l.pieces()[0].surfaces[0],
+        l.pieces()[0].surfaces.last().unwrap(),
+    );
     let n_v = first.v_knots().control_point_count();
     let n_u = last.u_knots().control_point_count();
     for j in 0..n_v {

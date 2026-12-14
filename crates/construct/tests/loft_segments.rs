@@ -85,10 +85,10 @@ fn assert_close_to(
     allowed: impl Fn(usize, &CompatibleCurve) -> f64,
     what: &str,
 ) {
-    let surface = &l.surfaces[segment];
+    let surface = &l.pieces()[0].surfaces[segment];
     let dom = surface.u_domain();
-    for (k, t) in l.parameters.iter().enumerate() {
-        let cc = &l.sections[k][segment];
+    for (k, t) in l.pieces()[0].parameters.iter().enumerate() {
+        let cc = &l.pieces()[0].sections[k][segment];
         for u in spaced(dom.start(), dom.end(), 32) {
             let gap = (surface.point_at(u, *t).unwrap() - reference(k, cc, u)).length();
             assert!(
@@ -103,12 +103,12 @@ fn assert_close_to(
 /// The largest control-point distance per pair, as the loft takes it, from
 /// the curves the loft holds.
 fn section_distances(l: &Loft) -> Vec<f64> {
-    (0..l.sections.len() - 1)
+    (0..l.pieces()[0].sections.len() - 1)
         .map(|k| {
             let mut largest = 0.0f64;
-            for s in 0..l.sections[0].len() {
-                let a = l.sections[k][s].curve.control_points();
-                let b = l.sections[k + 1][s].curve.control_points();
+            for s in 0..l.pieces()[0].sections[0].len() {
+                let a = l.pieces()[0].sections[k][s].curve.control_points();
+                let b = l.pieces()[0].sections[k + 1][s].curve.control_points();
                 for (x, y) in a.iter().zip(b) {
                     largest = largest.max(distance(*x, *y));
                 }
@@ -170,13 +170,16 @@ fn the_inputs_are_under_the_tolerance_and_not_all_joined() {
 #[test]
 fn a_joint_under_the_tolerance_is_snapped_so_neighbours_share_their_boundary_bit_for_bit() {
     let l = run(&open_sections());
-    assert_eq!(l.surfaces.len(), 2);
+    assert_eq!(l.pieces()[0].surfaces.len(), 2);
     // Both columns are interpolated from identical rows once the first point
     // of segment 1 is the last of segment 0 (weights are 1 at both ends).
-    assert_eq!(last_column(&l.surfaces[0]), column(&l.surfaces[1], 0));
+    assert_eq!(
+        last_column(&l.pieces()[0].surfaces[0]),
+        column(&l.pieces()[0].surfaces[1], 0)
+    );
     assert_bits_eq(
-        l.surfaces[0].v_knots().as_slice(),
-        l.surfaces[1].v_knots().as_slice(),
+        l.pieces()[0].surfaces[0].v_knots().as_slice(),
+        l.pieces()[0].surfaces[1].v_knots().as_slice(),
         "v knots",
     );
 }
@@ -192,7 +195,7 @@ fn the_sections_hold_the_snapped_curves() {
     let before0 = make_compatible(&first_col, tol).unwrap();
     let before1 = make_compatible(&second_col, tol).unwrap();
     for k in 0..4 {
-        let (a, b) = (&l.sections[k][0], &l.sections[k][1]);
+        let (a, b) = (&l.pieces()[0].sections[k][0], &l.pieces()[0].sections[k][1]);
         // The earlier segment is untouched, in every field.
         assert_eq!(a, &before0[k], "section {k}, segment 0");
         // The later one starts where the earlier ends, bit for bit...
@@ -269,7 +272,7 @@ fn the_parameters_come_from_the_snapped_sections() {
     let want = Parameterization::CENTRIPETAL
         .parameters_from_distances(&section_distances(&l))
         .unwrap();
-    assert_bits_eq(&l.parameters, &want, "parameters");
+    assert_bits_eq(&l.pieces()[0].parameters, &want, "parameters");
 }
 
 #[test]
@@ -287,14 +290,18 @@ fn a_loft_of_joined_sections_is_unchanged_by_the_snapping() {
         })
         .collect();
     let l = run(&joined);
+    let piece = &l.pieces()[0];
     for s in 0..2 {
         let col: Vec<NurbsCurve> = joined.iter().map(|r| r[s].clone()).collect();
         let want = make_compatible(&col, tolerance()).unwrap();
         for k in 0..3 {
-            assert_eq!(l.sections[k][s], want[k], "section {k}, segment {s}");
+            assert_eq!(piece.sections[k][s], want[k], "section {k}, segment {s}");
         }
     }
-    assert_eq!(last_column(&l.surfaces[0]), column(&l.surfaces[1], 0));
+    assert_eq!(
+        last_column(&l.pieces()[0].surfaces[0]),
+        column(&l.pieces()[0].surfaces[1], 0)
+    );
 }
 
 // ---- a closed section of three segments ----
@@ -346,26 +353,26 @@ fn the_triangle_inputs_are_under_the_tolerance_and_not_all_joined() {
 #[test]
 fn a_closed_loft_shares_its_seam_bit_for_bit() {
     let l = run(&triangles());
-    assert_eq!(l.surfaces.len(), 3);
+    assert_eq!(l.pieces()[0].surfaces.len(), 3);
     assert_eq!(
-        last_column(&l.surfaces[0]),
-        column(&l.surfaces[1], 0),
+        last_column(&l.pieces()[0].surfaces[0]),
+        column(&l.pieces()[0].surfaces[1], 0),
         "joint 0"
     );
     assert_eq!(
-        last_column(&l.surfaces[1]),
-        column(&l.surfaces[2], 0),
+        last_column(&l.pieces()[0].surfaces[1]),
+        column(&l.pieces()[0].surfaces[2], 0),
         "joint 1"
     );
     assert_eq!(
-        last_column(&l.surfaces[2]),
-        column(&l.surfaces[0], 0),
+        last_column(&l.pieces()[0].surfaces[2]),
+        column(&l.pieces()[0].surfaces[0], 0),
         "seam"
     );
-    for s in &l.surfaces {
+    for s in &l.pieces()[0].surfaces {
         assert_bits_eq(
             s.v_knots().as_slice(),
-            l.surfaces[0].v_knots().as_slice(),
+            l.pieces()[0].surfaces[0].v_knots().as_slice(),
             "v knots",
         );
     }
@@ -383,7 +390,7 @@ fn a_closed_lofts_sections_hold_the_snapped_curves_including_the_seam() {
         })
         .collect();
     for k in 0..3 {
-        let row = &l.sections[k];
+        let row = &l.pieces()[0].sections[k];
         // Segment 0 keeps its start and end.
         assert_eq!(row[0], cols[0][k], "section {k}, segment 0");
         // Each later segment starts at the end of the one before...
@@ -450,5 +457,5 @@ fn a_closed_lofts_parameters_come_from_the_snapped_sections() {
     let want = Parameterization::CENTRIPETAL
         .parameters_from_distances(&section_distances(&l))
         .unwrap();
-    assert_bits_eq(&l.parameters, &want, "parameters");
+    assert_bits_eq(&l.pieces()[0].parameters, &want, "parameters");
 }

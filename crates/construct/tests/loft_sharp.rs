@@ -16,7 +16,7 @@ use crate::common;
 
 use common::*;
 use construct::{
-    CompatibleCurve, Loft, LoftOptions, LoftSection, loft, loft_sections, ruled_surface,
+    CompatibleCurve, LoftOptions, LoftPiece, LoftSection, loft, loft_sections, ruled_surface,
 };
 use fit::Parameterization;
 use geometry::{NormalScale, Point3, Side, Surface, Vector3};
@@ -198,7 +198,7 @@ fn input_point(input: &NurbsCurve, cc: &CompatibleCurve, u: f64) -> Point3 {
 /// Oracle 4: every section of this piece is met at its own `v`, 33 `u` per
 /// segment, within `1e-12 * size` plus the elevation bound of its curve.
 #[track_caller]
-fn assert_piece_met(piece: &Loft, inputs: &[Vec<NurbsCurve>], size: f64, what: &str) {
+fn assert_piece_met(piece: &LoftPiece, inputs: &[Vec<NurbsCurve>], size: f64, what: &str) {
     assert_eq!(piece.sections.len(), inputs.len(), "{what}: sections");
     assert_eq!(piece.parameters.len(), inputs.len(), "{what}: parameters");
     for (s, surface) in piece.surfaces.iter().enumerate() {
@@ -219,7 +219,7 @@ fn assert_piece_met(piece: &Loft, inputs: &[Vec<NurbsCurve>], size: f64, what: &
 }
 
 #[track_caller]
-fn assert_parameters_span_zero_to_one(piece: &Loft, what: &str) {
+fn assert_parameters_span_zero_to_one(piece: &LoftPiece, what: &str) {
     let t = &piece.parameters;
     assert_eq!(t[0].to_bits(), 0.0f64.to_bits(), "{what}: first is +0.0");
     assert_eq!(
@@ -236,7 +236,7 @@ fn assert_parameters_span_zero_to_one(piece: &Loft, what: &str) {
 /// Bit for bit: the end rows of a loft are copies of its end sections'
 /// compatible curves, and both pieces copy the same one.
 #[track_caller]
-fn assert_shared_rows(pieces: &[Loft], what: &str) {
+fn assert_shared_rows(pieces: &[LoftPiece], what: &str) {
     for (k, pair) in pieces.windows(2).enumerate() {
         let (a, b) = (&pair[0], &pair[1]);
         assert_eq!(
@@ -304,7 +304,10 @@ fn all_subsets(inner: std::ops::RangeInclusive<usize>) -> Vec<Vec<usize>> {
 fn assert_every_piece_is_ruled(curves: &[NurbsCurve], size: f64, what: &str) {
     let n = curves.len();
     let flags: Vec<usize> = (1..n - 1).collect();
-    let pieces = loft_sections(&flagged(curves, &flags), opts(), tolerance()).unwrap();
+    let pieces = loft_sections(&flagged(curves, &flags), opts(), tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     assert_eq!(pieces.len(), n - 1, "{what}: one piece per pair");
     for (k, piece) in pieces.iter().enumerate() {
         let want = ruled_surface(&curves[k], &curves[k + 1], tolerance()).unwrap();
@@ -344,7 +347,10 @@ fn the_number_of_pieces_is_the_number_of_flags_plus_one() {
     // Every subset of the inner sections 1..=4 of six sections.
     let curves = lines_on_path(6, 1.0);
     for flags in all_subsets(1..=4) {
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_eq!(pieces.len(), flags.len() + 1, "flags {flags:?}");
         let ranges = piece_ranges(6, &flags);
         for (piece, (a, b)) in pieces.iter().zip(ranges) {
@@ -365,7 +371,10 @@ fn an_explicit_degree_applies_to_every_piece() {
     // Flag at 2 of 5: two pieces of three sections; degree 2 is the most.
     let curves = lines_on_path(5, 1.0);
     let options = LoftOptions::default().with_degree(2);
-    let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance()).unwrap();
+    let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     assert_eq!(pieces.len(), 2);
     for piece in &pieces {
         assert_eq!(piece.surfaces[0].v_degree(), 2);
@@ -381,16 +390,22 @@ fn a_piece_is_the_plain_loft_of_its_own_sections() {
     let curves = lines_on_path(5, 1.0);
     let size = 16.0;
     for flags in [vec![2], vec![1], vec![3], vec![1, 3], vec![1, 2, 3]] {
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         for (k, (a, b)) in piece_ranges(5, &flags).into_iter().enumerate() {
             let own = loft(&one_segment(&curves[a..=b]), opts(), tolerance()).unwrap();
             assert_bits_eq(
                 &pieces[k].parameters,
-                &own.parameters,
+                &own.pieces()[0].parameters,
                 &format!("flags {flags:?}, piece {k}: parameters"),
             );
-            assert_eq!(pieces[k].surfaces[0].v_degree(), own.surfaces[0].v_degree());
-            let gap = grid_gap(&pieces[k].surfaces[0], &own.surfaces[0], 8);
+            assert_eq!(
+                pieces[k].surfaces[0].v_degree(),
+                own.pieces()[0].surfaces[0].v_degree()
+            );
+            let gap = grid_gap(&pieces[k].surfaces[0], &own.pieces()[0].surfaces[0], 8);
             assert!(gap <= 1e-12 * size, "flags {flags:?}, piece {k}: {gap:e}");
         }
     }
@@ -405,7 +420,10 @@ fn the_shared_section_is_the_same_net_in_both_pieces() {
         if flags.is_empty() {
             continue;
         }
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_shared_rows(&pieces, &format!("lines, flags {flags:?}"));
     }
 }
@@ -421,7 +439,10 @@ fn rational_circles_share_their_points_and_weights_exactly() {
             .any(|&w| w != 1.0 && w.is_finite())
     );
     for flags in [vec![1], vec![2], vec![1, 2], vec![1, 3], vec![1, 2, 3, 4]] {
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_shared_rows(&pieces, &format!("circles, flags {flags:?}"));
     }
 }
@@ -433,7 +454,10 @@ fn sections_of_different_degree_weights_and_domain_still_share_exactly() {
     // vector for the shared section.
     let curves = mixed_open(5, 1.0);
     for flags in [vec![1], vec![2], vec![3], vec![1, 3], vec![1, 2, 3]] {
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_eq!(pieces.len(), flags.len() + 1);
         assert_shared_rows(&pieces, &format!("mixed, flags {flags:?}"));
         // Every piece's surfaces have the same `u` knots: one per segment.
@@ -460,7 +484,10 @@ fn a_shared_section_of_two_segments_is_shared_in_both_segments() {
             if i == 2 { s.sharp() } else { s }
         })
         .collect();
-    let pieces = loft_sections(&l, opts(), tolerance()).unwrap();
+    let pieces = loft_sections(&l, opts(), tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     assert_eq!(pieces.len(), 2);
     assert_eq!(pieces[0].surfaces.len(), 2);
     assert_shared_rows(&pieces, "two segments");
@@ -480,7 +507,10 @@ fn two_halves(h: f64) -> Vec<NurbsCurve> {
 fn bit_for_bit_sharing_holds_at_every_scale() {
     for k in [1e-3, 1.0, 1e3] {
         for curves in [circles_on_path(5, k), lines_on_path(5, k)] {
-            let pieces = loft_sections(&flagged(&curves, &[1, 3]), opts(), tolerance()).unwrap();
+            let pieces = loft_sections(&flagged(&curves, &[1, 3]), opts(), tolerance())
+                .unwrap()
+                .pieces()
+                .to_vec();
             assert_shared_rows(&pieces, &format!("scale {k:e}"));
         }
     }
@@ -492,13 +522,19 @@ fn bit_for_bit_sharing_holds_at_every_scale() {
 fn assert_is_the_plain_loft(sections: &[Vec<NurbsCurve>], options: LoftOptions, what: &str) {
     let want = loft(sections, options, tolerance()).unwrap();
     let got = loft_sections(&plain(sections), options, tolerance()).unwrap();
-    assert_eq!(got.len(), 1, "{what}: one loft");
+    assert_eq!(got.pieces().len(), 1, "{what}: one piece");
+    let got = &got.pieces()[0];
     // Equal as values (this includes the sections and the parameters)...
-    assert_eq!(got[0].sections, want.sections, "{what}: sections");
-    assert_eq!(got[0].surfaces.len(), want.surfaces.len());
+    assert_eq!(got.sections, want.pieces()[0].sections, "{what}: sections");
+    assert_eq!(got.surfaces.len(), want.pieces()[0].surfaces.len());
     // ...and bit for bit: same operations on the same values.
-    assert_bits_eq(&got[0].parameters, &want.parameters, what);
-    for (s, (a, b)) in got[0].surfaces.iter().zip(&want.surfaces).enumerate() {
+    assert_bits_eq(&got.parameters, &want.pieces()[0].parameters, what);
+    for (s, (a, b)) in got
+        .surfaces
+        .iter()
+        .zip(&want.pieces()[0].surfaces)
+        .enumerate()
+    {
         assert_same_surface(a, b, &format!("{what}: segment {s}"));
     }
 }
@@ -569,7 +605,10 @@ fn every_section_is_met_in_every_piece() {
             vec![2, 3],
             vec![1, 2, 3, 4],
         ] {
-            let pieces = loft_sections(&flagged(curves, &flags), opts(), tolerance()).unwrap();
+            let pieces = loft_sections(&flagged(curves, &flags), opts(), tolerance())
+                .unwrap()
+                .pieces()
+                .to_vec();
             for (k, (a, b)) in piece_ranges(6, &flags).into_iter().enumerate() {
                 let what = format!("{name}, flags {flags:?}, piece {k}");
                 assert_piece_met(&pieces[k], &sections[a..=b], *size, &what);
@@ -590,7 +629,10 @@ fn every_section_of_a_two_segment_loft_is_met_in_every_piece() {
             if i == 1 || i == 3 { s.sharp() } else { s }
         })
         .collect();
-    let pieces = loft_sections(&l, opts(), tolerance()).unwrap();
+    let pieces = loft_sections(&l, opts(), tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     assert_eq!(pieces.len(), 3);
     for (k, (a, b)) in piece_ranges(5, &[1, 3]).into_iter().enumerate() {
         assert_piece_met(&pieces[k], &sections[a..=b], 6.0, &format!("piece {k}"));
@@ -602,7 +644,10 @@ fn each_pieces_parameters_start_at_exactly_zero_and_end_at_exactly_one() {
     for k in [1e-3, 1.0, 1e3] {
         let curves = lines_on_path(6, k);
         for flags in all_subsets(1..=4) {
-            let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+            let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+                .unwrap()
+                .pieces()
+                .to_vec();
             for (i, piece) in pieces.iter().enumerate() {
                 assert_parameters_span_zero_to_one(piece, &format!("{k:e}, {flags:?}, piece {i}"));
                 for surface in &piece.surfaces {
@@ -622,11 +667,17 @@ fn a_pieces_parameters_come_from_its_own_distances_only() {
     // the second piece is: 3 / (3 + 5) = 0.375 is exact in binary.
     let curves = lines_on_path(5, 1.0);
     let options = LoftOptions::default().with_parameterization(Parameterization::CHORD_LENGTH);
-    let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance()).unwrap();
+    let pieces = loft_sections(&flagged(&curves, &[2]), options, tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     assert_eq!(pieces[0].parameters, vec![0.0, 0.375, 1.0]);
     // Steps d3 = 3 and d4 = 5: the second piece is [0, 3/8, 1] too.
     assert_eq!(pieces[1].parameters, vec![0.0, 0.375, 1.0]);
-    let pieces = loft_sections(&flagged(&curves, &[1]), options, tolerance()).unwrap();
+    let pieces = loft_sections(&flagged(&curves, &[1]), options, tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     // First piece: one step of 3, [0, 1]. Second: steps 5, 3, 5.
     assert_eq!(pieces[0].parameters, vec![0.0, 1.0]);
     let want = [0.0, 5.0 / 13.0, 8.0 / 13.0, 1.0];
@@ -645,13 +696,19 @@ fn scale_of(size: f64) -> NormalScale {
 #[test]
 fn without_the_flag_the_surface_has_no_crease_at_an_inner_section() {
     let curves = lines_on_path(6, 1.0);
-    let l = &loft_sections(&flagged(&curves, &[]), opts(), tolerance()).unwrap()[0];
-    let creases = find_surface_creases(&l.surfaces[0], 1e-6, &scale_of(20.0), tolerance()).unwrap();
+    let l = &loft_sections(&flagged(&curves, &[]), opts(), tolerance()).unwrap();
+    let creases = find_surface_creases(
+        &l.pieces()[0].surfaces[0],
+        1e-6,
+        &scale_of(20.0),
+        tolerance(),
+    )
+    .unwrap();
     assert!(creases.creases.is_empty(), "{:?}", creases.creases);
     // The one-sided S_v from below and above agree in direction at every inner
     // section's v: the interpolant has a continuous tangent.
-    let s = &l.surfaces[0];
-    for (k, t) in l.parameters.iter().enumerate().take(5).skip(1) {
+    let s = &l.pieces()[0].surfaces[0];
+    for (k, t) in l.pieces()[0].parameters.iter().enumerate().take(5).skip(1) {
         for u in [0.25, 0.5, 0.75] {
             let sv = |side| {
                 s.derivatives_from(u, *t, 1, Side::After, side)
@@ -677,8 +734,14 @@ fn a_degree_one_loft_without_the_flag_is_creased_by_the_bend_which_the_flag_spli
     // each piece is flat across its width and the bend is the angle between
     // the pieces (next test).
     let curves = lines_on_path(5, 1.0);
-    let one = &loft_sections(&flagged(&curves, &[]), degree1(), tolerance()).unwrap()[0];
-    let found = find_surface_creases(&one.surfaces[0], 1e-6, &scale_of(20.0), tolerance()).unwrap();
+    let one = &loft_sections(&flagged(&curves, &[]), degree1(), tolerance()).unwrap();
+    let found = find_surface_creases(
+        &one.pieces()[0].surfaces[0],
+        1e-6,
+        &scale_of(20.0),
+        tolerance(),
+    )
+    .unwrap();
     let v_lines: Vec<_> = found
         .creases
         .iter()
@@ -688,7 +751,7 @@ fn a_degree_one_loft_without_the_flag_is_creased_by_the_bend_which_the_flag_spli
     for (crease, want) in v_lines.iter().zip(bends()) {
         assert_near(crease.angle, want, 1e-12, "crease angle is the bend");
     }
-    for (crease, t) in v_lines.iter().zip(&one.parameters[1..4]) {
+    for (crease, t) in v_lines.iter().zip(&one.pieces()[0].parameters[1..4]) {
         assert_near(
             crease.parameter,
             *t,
@@ -706,7 +769,10 @@ fn with_the_flag_the_normals_of_neighbouring_pieces_meet_at_the_bend_angle() {
     for k in [1e-3, 1.0, 1e3] {
         let curves = lines_on_path(6, k);
         let flags = [1, 2, 3, 4];
-        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&flagged(&curves, &flags), opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         for (i, want) in bends().into_iter().enumerate() {
             let before = pieces[i].surfaces[0].normal(0.5, 1.0).unwrap();
             let after = pieces[i + 1].surfaces[0].normal(0.5, 0.0).unwrap();
@@ -729,7 +795,10 @@ fn the_flag_changes_nothing_on_a_straight_path_but_the_split() {
             line_curve(p(0.0, 0.0, z), p(2.0, 0.0, z), 0.0, 1.0)
         })
         .collect();
-    let pieces = loft_sections(&flagged(&curves, &[1, 2]), opts(), tolerance()).unwrap();
+    let pieces = loft_sections(&flagged(&curves, &[1, 2]), opts(), tolerance())
+        .unwrap()
+        .pieces()
+        .to_vec();
     for pair in pieces.windows(2) {
         let a = pair[0].surfaces[0].normal(0.5, 1.0).unwrap();
         let b = pair[1].surfaces[0].normal(0.5, 0.0).unwrap();
@@ -761,6 +830,7 @@ fn reversing_the_sections_gives_the_pieces_in_reverse_with_v_flipped() {
                 tolerance(),
             )
             .unwrap();
+            let (forward, backward) = (forward.pieces(), backward.pieces());
             assert_eq!(forward.len(), backward.len(), "flags {flags:?}");
             for (i, f) in forward.iter().enumerate() {
                 let b = &backward[forward.len() - 1 - i];
@@ -805,8 +875,8 @@ fn translating_every_section_translates_every_surface_point() {
         for flags in [vec![], vec![2], vec![1, 3], vec![1, 2, 3]] {
             let a = loft_sections(&flagged(&curves, &flags), opts(), tolerance()).unwrap();
             let b = loft_sections(&flagged(&moved, &flags), opts(), tolerance()).unwrap();
-            assert_eq!(a.len(), b.len());
-            for (pa, pb) in a.iter().zip(&b) {
+            assert_eq!(a.pieces().len(), b.pieces().len());
+            for (pa, pb) in a.pieces().iter().zip(b.pieces()) {
                 // Distances are differences of shifted values: equal only up to rounding.
                 for (x, y) in pa.parameters.iter().zip(&pb.parameters) {
                     assert_near(*x, *y, 1e-13, "parameters");
@@ -845,8 +915,8 @@ fn scaling_every_section_by_1e_minus_3_and_1e3_keeps_the_shape() {
                 tolerance(),
             )
             .unwrap();
-            assert_eq!(unit.len(), scaled.len());
-            for (a, b) in unit.iter().zip(&scaled) {
+            assert_eq!(unit.pieces().len(), scaled.pieces().len());
+            for (a, b) in unit.pieces().iter().zip(scaled.pieces()) {
                 for (x, y) in a.parameters.iter().zip(&b.parameters) {
                     assert_near(*x, *y, 1e-12, "parameters are scale free");
                 }

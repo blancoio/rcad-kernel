@@ -147,12 +147,19 @@ fn scaling_sections_and_tolerance_by_a_power_of_two_scales_the_surfaces_exactly(
             let got = run(&scaled, t);
             let what = format!("{name}, 2^{k}");
             assert_bits_eq(
-                &got.parameters,
-                &base.parameters,
+                &got.pieces()[0].parameters,
+                &base.pieces()[0].parameters,
                 &format!("{what}: parameters"),
             );
-            assert_eq!(got.surfaces.len(), base.surfaces.len());
-            for (g, b) in got.surfaces.iter().zip(&base.surfaces) {
+            assert_eq!(
+                got.pieces()[0].surfaces.len(),
+                base.pieces()[0].surfaces.len()
+            );
+            for (g, b) in got.pieces()[0]
+                .surfaces
+                .iter()
+                .zip(&base.pieces()[0].surfaces)
+            {
                 assert_bits_eq(g.weights(), b.weights(), &format!("{what}: weights"));
                 assert_bits_eq(g.u_knots().as_slice(), b.u_knots().as_slice(), &what);
                 assert_bits_eq(g.v_knots().as_slice(), b.v_knots().as_slice(), &what);
@@ -181,7 +188,11 @@ fn scaling_leaves_the_parameters_alone_for_every_parameterization() {
             let f = 2f64.powi(k);
             let t = Tolerance::new(tolerance().linear() * f, tolerance().angular()).unwrap();
             let got = loft(&map_sections(&sections, |c| scaled_curve(c, f)), options, t).unwrap();
-            assert_bits_eq(&got.parameters, &base.parameters, &format!("{name}, 2^{k}"));
+            assert_bits_eq(
+                &got.pieces()[0].parameters,
+                &base.pieces()[0].parameters,
+                &format!("{name}, 2^{k}"),
+            );
         }
     }
 }
@@ -195,7 +206,10 @@ fn reversed_sections_give_the_surface_with_v_turned_around() {
     let forward = run(&sections, tolerance());
     let reversed: Vec<Vec<NurbsCurve>> = sections.iter().rev().cloned().collect();
     let backward = run(&reversed, tolerance());
-    let (f, b) = (&forward.surfaces[0], &backward.surfaces[0]);
+    let (f, b) = (
+        &forward.pieces()[0].surfaces[0],
+        &backward.pieces()[0].surfaces[0],
+    );
     assert_eq!(f.u_domain(), b.u_domain());
     for u in spaced(0.0, 1.0, 10) {
         for v in spaced(0.0, 1.0, 10) {
@@ -209,11 +223,11 @@ fn reversed_sections_give_the_surface_with_v_turned_around() {
         }
     }
     // The parameters are mirrored too, to rounding.
-    let n = forward.parameters.len();
+    let n = forward.pieces()[0].parameters.len();
     for k in 0..n {
         assert_near(
-            backward.parameters[k],
-            1.0 - forward.parameters[n - 1 - k],
+            backward.pieces()[0].parameters[k],
+            1.0 - forward.pieces()[0].parameters[n - 1 - k],
             4.0 * EPS,
             &format!("parameter {k}"),
         );
@@ -229,14 +243,18 @@ fn translating_every_section_translates_the_surface() {
     let moved = map_sections(&sections, |c| moved_curve(c, by));
     let size = size_of_sections(&moved);
     let (a, b) = (run(&sections, tolerance()), run(&moved, tolerance()));
-    assert_eq!(a.surfaces.len(), b.surfaces.len());
-    for (x, y) in a.parameters.iter().zip(&b.parameters) {
+    assert_eq!(a.pieces()[0].surfaces.len(), b.pieces()[0].surfaces.len());
+    for (x, y) in a.pieces()[0]
+        .parameters
+        .iter()
+        .zip(&b.pieces()[0].parameters)
+    {
         assert_near(*y, *x, 1e-12, "parameter");
     }
     for u in spaced(0.0, 1.0, 10) {
         for v in spaced(0.0, 1.0, 10) {
-            let before = a.surfaces[0].point_at(u, v).unwrap();
-            let after = b.surfaces[0].point_at(u, v).unwrap();
+            let before = a.pieces()[0].surfaces[0].point_at(u, v).unwrap();
+            let after = b.pieces()[0].surfaces[0].point_at(u, v).unwrap();
             assert_point(
                 after,
                 [before.x + by.x, before.y + by.y, before.z + by.z],
@@ -254,7 +272,7 @@ fn translating_a_two_segment_loft_keeps_its_net_shape() {
     let moved = map_sections(&sections, |c| moved_curve(c, by));
     let size = size_of_sections(&moved);
     let (a, b) = (run(&sections, tolerance()), run(&moved, tolerance()));
-    for (s, t) in a.surfaces.iter().zip(&b.surfaces) {
+    for (s, t) in a.pieces()[0].surfaces.iter().zip(&b.pieces()[0].surfaces) {
         // Weights depend on the sections' weights only, so they are the same
         // to rounding of the interpolation.
         for (x, y) in s.weights().iter().zip(t.weights()) {
@@ -278,8 +296,12 @@ fn the_same_input_gives_the_same_loft_bit_for_bit() {
     let cases: [Vec<Vec<NurbsCurve>>; 3] = [arcs(), (0..4).map(joined).collect(), lopsided()];
     for sections in cases {
         let (a, b) = (run(&sections, tolerance()), run(&sections, tolerance()));
-        assert_bits_eq(&a.parameters, &b.parameters, "parameters");
-        for (s, t) in a.surfaces.iter().zip(&b.surfaces) {
+        assert_bits_eq(
+            &a.pieces()[0].parameters,
+            &b.pieces()[0].parameters,
+            "parameters",
+        );
+        for (s, t) in a.pieces()[0].surfaces.iter().zip(&b.pieces()[0].surfaces) {
             assert_bits_eq(s.weights(), t.weights(), "weights");
             assert_bits_eq(
                 &coords(s.control_points()),
@@ -314,12 +336,12 @@ fn tiny_and_huge(k: usize) -> Vec<NurbsCurve> {
 
 /// The largest control-point distance per neighbouring pair, over `segments`.
 fn distances(l: &Loft, segments: std::ops::Range<usize>) -> Vec<f64> {
-    (0..l.sections.len() - 1)
+    (0..l.pieces()[0].sections.len() - 1)
         .map(|k| {
             let mut largest = 0.0f64;
             for s in segments.clone() {
-                let a = l.sections[k][s].curve.control_points();
-                let b = l.sections[k + 1][s].curve.control_points();
+                let a = l.pieces()[0].sections[k][s].curve.control_points();
+                let b = l.pieces()[0].sections[k + 1][s].curve.control_points();
                 for (x, y) in a.iter().zip(b) {
                     largest = largest.max((y.x - x.x).hypot(y.y - x.y).hypot(y.z - x.z));
                 }
@@ -346,10 +368,10 @@ fn point_of(input: &NurbsCurve, cc: &CompatibleCurve, u: f64) -> Point3 {
 }
 
 fn met(l: &Loft, sections: &[Vec<NurbsCurve>], segment: usize, size: f64) {
-    let surface: &NurbsSurface = &l.surfaces[segment];
+    let surface: &NurbsSurface = &l.pieces()[0].surfaces[segment];
     let dom = surface.u_domain();
-    for (k, t) in l.parameters.iter().enumerate() {
-        let cc = &l.sections[k][segment];
+    for (k, t) in l.pieces()[0].parameters.iter().enumerate() {
+        let cc = &l.pieces()[0].sections[k][segment];
         for u in spaced(dom.start(), dom.end(), 32) {
             let got = surface.point_at(u, *t).unwrap();
             let want = point_of(&sections[k][segment], cc, u);
@@ -366,7 +388,7 @@ fn met(l: &Loft, sections: &[Vec<NurbsCurve>], segment: usize, size: f64) {
 fn segments_of_very_different_size_share_one_set_of_parameters_and_knots() {
     let sections: Vec<Vec<NurbsCurve>> = (0..4).map(tiny_and_huge).collect();
     let l = run(&sections, tolerance());
-    assert_eq!(l.surfaces.len(), 2);
+    assert_eq!(l.pieces()[0].surfaces.len(), 2);
 
     // The parameters follow the largest distance, the huge segment's.
     let all = distances(&l, 0..2);
@@ -376,17 +398,17 @@ fn segments_of_very_different_size_share_one_set_of_parameters_and_knots() {
     let want = Parameterization::CENTRIPETAL
         .parameters_from_distances(&all)
         .unwrap();
-    assert_bits_eq(&l.parameters, &want, "parameters");
+    assert_bits_eq(&l.pieces()[0].parameters, &want, "parameters");
     // The tiny segment alone would have given others: it moves evenly.
     let alone = Parameterization::CENTRIPETAL
         .parameters_from_distances(&tiny)
         .unwrap();
-    assert_ne!(l.parameters, alone);
+    assert_ne!(l.pieces()[0].parameters, alone);
 
     // One knot vector for both.
     assert_bits_eq(
-        l.surfaces[0].v_knots().as_slice(),
-        l.surfaces[1].v_knots().as_slice(),
+        l.pieces()[0].surfaces[0].v_knots().as_slice(),
+        l.pieces()[0].surfaces[1].v_knots().as_slice(),
         "v knots",
     );
 
@@ -402,19 +424,19 @@ fn segments_of_very_different_size_share_one_set_of_parameters_and_knots() {
 fn the_shared_corner_of_segments_of_different_size_stays_one_point() {
     let sections: Vec<Vec<NurbsCurve>> = (0..4).map(tiny_and_huge).collect();
     let l = run(&sections, tolerance());
-    let n = l.parameters.len();
-    let last = l.surfaces[0].u_knots().control_point_count() - 1;
+    let n = l.pieces()[0].parameters.len();
+    let last = l.pieces()[0].surfaces[0].u_knots().control_point_count() - 1;
     for j in 0..n {
-        let end = l.surfaces[0].control_points()[last * n + j];
-        let start = l.surfaces[1].control_points()[j];
+        let end = l.pieces()[0].surfaces[0].control_points()[last * n + j];
+        let start = l.pieces()[0].surfaces[1].control_points()[j];
         assert_eq!(
             [end.x.to_bits(), end.y.to_bits(), end.z.to_bits()],
             [start.x.to_bits(), start.y.to_bits(), start.z.to_bits()],
             "row {j}"
         );
         assert_eq!(
-            l.surfaces[0].weights()[last * n + j].to_bits(),
-            l.surfaces[1].weights()[j].to_bits()
+            l.pieces()[0].surfaces[0].weights()[last * n + j].to_bits(),
+            l.pieces()[0].surfaces[1].weights()[j].to_bits()
         );
     }
 }

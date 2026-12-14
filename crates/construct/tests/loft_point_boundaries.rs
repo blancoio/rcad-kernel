@@ -20,7 +20,9 @@
 //! `CollapsedSides`, `Loft::collapsed` and `ConstructError::InnerPointSection`).
 //! The names are provisional. Helpers are local to this file.
 
-use construct::{CollapsedSides, ConstructError, Loft, LoftOptions, LoftSection, loft_sections};
+use construct::{
+    CollapsedSides, ConstructError, LoftOptions, LoftPiece, LoftSection, loft_sections,
+};
 use geometry::Point3;
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve};
@@ -113,12 +115,13 @@ fn two(z: f64, joint: f64, seam: f64) -> LoftSection {
     ])
 }
 
-fn run(sections: &[LoftSection]) -> Result<Vec<Loft>, ConstructError> {
-    loft_sections(sections, LoftOptions::default(), tol())
+fn run(sections: &[LoftSection]) -> Result<Vec<LoftPiece>, ConstructError> {
+    loft_sections(sections, LoftOptions::default(), tol()).map(|l| l.pieces().to_vec())
 }
 
-fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<Loft>, ConstructError> {
+fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<LoftPiece>, ConstructError> {
     loft_sections(sections, LoftOptions::default().with_degree(degree), tol())
+        .map(|l| l.pieces().to_vec())
 }
 
 fn collapsed(v_start: bool, v_end: bool) -> CollapsedSides {
@@ -809,7 +812,10 @@ fn a_weight_just_above_zero_is_accepted_with_a_point_end() {
     // 1.0 / 3.0 is about 2e-17, far inside the 1e-12 allowed.)
     let e = 1.0 / 3.0 + 2.0f64.powi(-30);
     for first in [true, false] {
-        let pieces = loft_sections(&weighted_with_point(first, e), uniform2(), tol()).unwrap();
+        let pieces = loft_sections(&weighted_with_point(first, e), uniform2(), tol())
+            .unwrap()
+            .pieces()
+            .to_vec();
         let w = pieces[0].surfaces[0].weights()[3 + 1];
         assert!(
             (w - 3.0 * 2.0f64.powi(-31)).abs() <= 1e-12,

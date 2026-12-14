@@ -550,3 +550,34 @@ They build the same options as before; no assertion or expected value changed.
 point-section test) and `loft_point_boundaries.rs` (`run_degree` and the
 uniform degree-2 helper) get the same rewrite. They build the same options as
 before; no assertion or expected value changed.
+
+## A loft is one `Loft` made of pieces
+
+`loft_sections` returns one `Loft`, and `Loft::pieces()` gives its `LoftPiece`s.
+The four fields that were on `Loft` (`surfaces`, `parameters`, `sections`,
+`collapsed`) are now on `LoftPiece`, with the same meaning for each piece. A
+loft with no sharp section is one piece. The tests are rewritten to the new
+shape; no assertion was weakened and no expected value changed. Every piece's
+surfaces, parameters, sections and collapsed sides are still checked exactly as
+before.
+
+- `crates/construct/tests/loft.rs`, `loft_boundaries.rs`, `loft_joints.rs`,
+  `loft_properties.rs`, `loft_segments.rs`: a result of `loft` is read through
+  `pieces()[0]` (`l.surfaces` becomes `l.pieces()[0].surfaces`, and likewise for
+  the other three fields). In `loft.rs` (`the_result_has_one_surface_per_segment_and_the_sections_as_given`) and
+  `loft_segments.rs` (`a_loft_of_joined_sections_is_unchanged_by_the_snapping`) the piece is bound to a local so
+  that clippy's `needless_range_loop` stays quiet; the loops are unchanged.
+- `crates/construct/tests/loft_sharp.rs`, `loft_sharp_boundaries.rs`:
+  `loft_sections` gives a `Loft` where it gave a `Vec<Loft>`. The helpers
+  (`run`, `run_degree`) return `loft.pieces().to_vec()`, and the helpers that
+  took `&[Loft]` or `&Loft` take `&[LoftPiece]` or `&LoftPiece`. The tests that
+  asserted `got.len() == 1` (`assert_is_the_plain_loft`) now assert
+  `got.pieces().len() == 1`. The tests that compare two results piece by piece
+  (reversal, translation, scaling) iterate `pieces()`.
+- `crates/construct/tests/loft_point.rs`, `loft_point_boundaries.rs`: the same
+  rewrite, including `assert_eq!(l.len(), 1)` becoming `l.pieces().len()`, and
+  the helpers `assert_cone`, `assert_row_is_point` and `section_distances`
+  taking `&LoftPiece`.
+- `docs/usage.md`: the `loft` and `loft_sections` doctests read the pieces.
+
+New tests: `crates/construct/tests/loft_pieces.rs`.

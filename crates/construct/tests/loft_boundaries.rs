@@ -107,9 +107,9 @@ fn one_section_is_too_few_with_count_one() {
 #[test]
 fn two_sections_are_accepted() {
     let l = loft(&unit_stack(2), LoftOptions::default(), tol()).unwrap();
-    assert_eq!(l.surfaces.len(), 1);
-    assert_eq!(l.sections.len(), 2);
-    assert_eq!(l.parameters.len(), 2);
+    assert_eq!(l.pieces()[0].surfaces.len(), 1);
+    assert_eq!(l.pieces()[0].sections.len(), 2);
+    assert_eq!(l.pieces()[0].parameters.len(), 2);
 }
 
 #[test]
@@ -127,7 +127,7 @@ fn the_default_degree_is_n_minus_one_up_to_three() {
     // n = 2, 3, 4 give 1, 2, 3; n = 5 gives 3 (min(3, 4)), and so do more.
     for (n, q) in [(2, 1), (3, 2), (4, 3), (5, 3), (6, 3), (9, 3)] {
         let l = loft(&unit_stack(n), LoftOptions::default(), tol()).unwrap();
-        assert_eq!(l.surfaces[0].v_degree(), q, "{n} sections");
+        assert_eq!(l.pieces()[0].surfaces[0].v_degree(), q, "{n} sections");
     }
 }
 
@@ -138,15 +138,21 @@ fn the_default_degree_gives_bezier_knots_up_to_four_sections() {
         let l = loft(&unit_stack(n), LoftOptions::default(), tol()).unwrap();
         let mut expected = vec![0.0; q + 1];
         expected.extend(vec![1.0; q + 1]);
-        assert_eq!(l.surfaces[0].v_knots().as_slice(), expected.as_slice());
+        assert_eq!(
+            l.pieces()[0].surfaces[0].v_knots().as_slice(),
+            expected.as_slice()
+        );
     }
 }
 
 #[test]
 fn five_sections_at_default_degree_have_one_interior_knot() {
     let l = loft(&unit_stack(5), LoftOptions::default(), tol()).unwrap();
-    assert_eq!(l.surfaces[0].v_degree(), 3);
-    assert_eq!(l.surfaces[0].v_knots().as_slice().len(), 4 + 4 + 1);
+    assert_eq!(l.pieces()[0].surfaces[0].v_degree(), 3);
+    assert_eq!(
+        l.pieces()[0].surfaces[0].v_knots().as_slice().len(),
+        4 + 4 + 1
+    );
 }
 
 #[test]
@@ -154,7 +160,7 @@ fn a_caller_degree_replaces_the_default() {
     // 5 sections: default 3; ask for 2 and for 4.
     for q in [1, 2, 4] {
         let l = loft(&unit_stack(5), with_degree(q), tol()).unwrap();
-        assert_eq!(l.surfaces[0].v_degree(), q);
+        assert_eq!(l.pieces()[0].surfaces[0].v_degree(), q);
     }
 }
 
@@ -182,7 +188,7 @@ fn degree_n_minus_one_is_accepted_and_n_is_refused() {
     // `q <= n - 1`: at the limit accepted, one over refused, for several n.
     for n in 2..=7 {
         let l = loft(&unit_stack(n), with_degree(n - 1), tol()).unwrap();
-        assert_eq!(l.surfaces[0].v_degree(), n - 1, "{n} sections");
+        assert_eq!(l.pieces()[0].surfaces[0].v_degree(), n - 1, "{n} sections");
         assert_eq!(
             loft(&unit_stack(n), with_degree(n), tol()).unwrap_err(),
             ConstructError::InvalidDegree {
@@ -214,8 +220,8 @@ fn degree_25_with_26_sections_is_accepted() {
     // PR body: this test is not to be loosened.
     match loft(&unit_stack(26), with_degree(25), tol()) {
         Ok(l) => {
-            assert_eq!(l.surfaces[0].v_degree(), 25);
-            assert_eq!(l.parameters.len(), 26);
+            assert_eq!(l.pieces()[0].surfaces[0].v_degree(), 25);
+            assert_eq!(l.pieces()[0].parameters.len(), 26);
         }
         Err(e) => panic!("FINDING: degree 25 with 26 sections was refused: {e:?}"),
     }
@@ -603,9 +609,9 @@ fn equal_counts_give_one_surface_per_segment() {
     for m in 1..=4 {
         let sections = vec![chain(m, 0.0), chain(m, 1.0), chain(m, 2.0)];
         let l = loft(&sections, LoftOptions::default(), tol()).unwrap();
-        assert_eq!(l.surfaces.len(), m, "m = {m}");
-        assert_eq!(l.sections.len(), 3);
-        assert!(l.sections.iter().all(|s| s.len() == m));
+        assert_eq!(l.pieces()[0].surfaces.len(), m, "m = {m}");
+        assert_eq!(l.pieces()[0].sections.len(), 3);
+        assert!(l.pieces()[0].sections.iter().all(|s| s.len() == m));
     }
 }
 
@@ -630,8 +636,8 @@ fn a_control_weight_just_above_zero_is_accepted() {
     // e = 0.5 + 2^-30, weight 2e - 1 = 2^-29 > 0.0.
     let e = 0.5 + 2.0f64.powi(-30);
     let l = loft(&weighted_stack(e), uniform(2), tol()).unwrap();
-    assert_eq!(l.parameters, vec![0.0, 0.5, 1.0]);
-    let s = &l.surfaces[0];
+    assert_eq!(l.pieces()[0].parameters, vec![0.0, 0.5, 1.0]);
+    let s = &l.pieces()[0].surfaces[0];
     assert_eq!(s.weights().len(), 9);
     // Net index i * n_v + j: column 1, row 1.
     let w = s.weights()[3 + 1];
@@ -678,7 +684,7 @@ fn a_section_weight_of_one_half_gives_a_zero_or_tiny_weight_that_is_refused_or_k
             index: 4,
             ..
         }) => {}
-        Ok(l) => assert!(l.surfaces[0].weights()[4].abs() <= 1e-12),
+        Ok(l) => assert!(l.pieces()[0].surfaces[0].weights()[4].abs() <= 1e-12),
         Err(other) => panic!("{other:?}"),
     }
 }
@@ -703,7 +709,7 @@ fn the_refused_weight_is_named_in_the_second_segment() {
     let good = 0.5 + 2.0f64.powi(-30);
     let bad = 0.5 - 2.0f64.powi(-30);
     let l = loft(&make(good), uniform(2), tol()).unwrap();
-    assert_eq!(l.surfaces.len(), 2);
+    assert_eq!(l.pieces()[0].surfaces.len(), 2);
     match loft(&make(bad), uniform(2), tol()).unwrap_err() {
         ConstructError::NonPositiveWeight { segment, index, .. } => {
             assert_eq!(segment, 1);

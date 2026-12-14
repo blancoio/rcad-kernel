@@ -21,7 +21,7 @@
 //! `loft_sections` and `ConstructError::SharpEndSection`). The names are
 //! provisional. Helpers are local to this file.
 
-use construct::{ConstructError, Loft, LoftOptions, LoftSection, loft_sections};
+use construct::{ConstructError, LoftOptions, LoftPiece, LoftSection, loft_sections};
 use geometry::Point3;
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve};
@@ -88,21 +88,21 @@ fn with_degree(degree: usize) -> LoftOptions {
     LoftOptions::default().with_degree(degree)
 }
 
-fn run(sections: &[LoftSection]) -> Result<Vec<Loft>, ConstructError> {
-    loft_sections(sections, LoftOptions::default(), tol())
+fn run(sections: &[LoftSection]) -> Result<Vec<LoftPiece>, ConstructError> {
+    loft_sections(sections, LoftOptions::default(), tol()).map(|l| l.pieces().to_vec())
 }
 
-fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<Loft>, ConstructError> {
-    loft_sections(sections, with_degree(degree), tol())
+fn run_degree(sections: &[LoftSection], degree: usize) -> Result<Vec<LoftPiece>, ConstructError> {
+    loft_sections(sections, with_degree(degree), tol()).map(|l| l.pieces().to_vec())
 }
 
 /// Section counts of the pieces.
-fn counts(pieces: &[Loft]) -> Vec<usize> {
+fn counts(pieces: &[LoftPiece]) -> Vec<usize> {
     pieces.iter().map(|l| l.sections.len()).collect()
 }
 
 /// The `v` degrees of the first surface of each piece.
-fn degrees(pieces: &[Loft]) -> Vec<usize> {
+fn degrees(pieces: &[LoftPiece]) -> Vec<usize> {
     pieces.iter().map(|l| l.surfaces[0].v_degree()).collect()
 }
 
@@ -113,7 +113,7 @@ fn bits(p: Point3) -> [u64; 3] {
 /// The last section of piece `k` equals the first of piece `k + 1`, points
 /// and weights bit for bit, every segment.
 #[track_caller]
-fn assert_shared(pieces: &[Loft]) {
+fn assert_shared(pieces: &[LoftPiece]) {
     for pair in pieces.windows(2) {
         let last = pair[0].sections.last().unwrap();
         let first = pair[1].sections.first().unwrap();
@@ -691,7 +691,10 @@ fn a_weight_just_above_zero_is_accepted_in_either_piece() {
     // `w > 0.0`: 2^-29 passes.
     let e = 0.5 + 2.0f64.powi(-30);
     for bad in [1, 3] {
-        let pieces = loft_sections(&weighted(bad, e), uniform2(), tol()).unwrap();
+        let pieces = loft_sections(&weighted(bad, e), uniform2(), tol())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_eq!(pieces.len(), 2);
         let piece = usize::from(bad == 3);
         let w = pieces[piece].surfaces[0].weights()[3 + 1];

@@ -39,23 +39,44 @@ impl LoftOptions {
     }
 }
 
-/// A surface through sections, one spline surface per segment.
+/// A surface through sections: one or more [`LoftPiece`]s, in order.
+///
+/// The sections flagged sharp are the creases between pieces; a loft with none
+/// is one piece.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct Loft {
+    pieces: Vec<LoftPiece>,
+}
+
+impl Loft {
+    /// The pieces, in order, from the first section to the last. Neighbouring
+    /// pieces share their boundary: the last section of one is the first of the
+    /// next. Never empty.
+    pub fn pieces(&self) -> &[LoftPiece] {
+        &self.pieces
+    }
+}
+
+/// The part of a loft between two sharp sections, or between an end and a
+/// sharp section.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct LoftPiece {
     /// One surface per segment, in segment order. `u` is the compatible
     /// curves' parameter (section 0's domain for that segment); `v` runs over
-    /// `[0, 1]` across the sections. Net index `i * n_v + j`; the first and last
-    /// `j` are the first and last sections' points and weights, copied.
+    /// `[0, 1]` across the piece's sections. Net index `i * n_v + j`; the first
+    /// and last `j` are the first and last sections' points and weights,
+    /// copied.
     pub surfaces: Vec<NurbsSurface>,
-    /// The `v` of each section, shared by every surface: first exactly 0.0,
-    /// last exactly 1.0, strictly increasing.
+    /// The `v` of each of the piece's sections, shared by every surface: first
+    /// exactly 0.0, last exactly 1.0, strictly increasing.
     pub parameters: Vec<f64>,
-    /// `[section][segment]`: the curves the loft passes through, as
+    /// `[section][segment]`: the curves the piece passes through, as
     /// [`make_compatible`] returned them, with the joints between segments (and
     /// the seam of a closed section) made exact.
     pub sections: Vec<Vec<CompatibleCurve>>,
-    /// Which sides of the surface are a single point: the first section (`v =
+    /// Which sides of the piece are a single point: the first section (`v =
     /// 0`) when it was given as a point, the last (`v = 1`) likewise. Every row
     /// of control points of such a side is that one point.
     pub collapsed: CollapsedSides,
@@ -117,7 +138,7 @@ impl LoftSection {
 /// column of the loft.
 ///
 /// This is [`loft_sections`] with no section sharp, and gives the same loft,
-/// bit for bit; see it for how the surface is fitted and for the errors.
+/// bit for bit, which is one piece; see it for how the surface is fitted and for the errors.
 pub fn loft(
     sections: &[Vec<NurbsCurve>],
     options: LoftOptions,
@@ -127,16 +148,11 @@ pub fn loft(
         .iter()
         .map(|segments| LoftSection::curves(segments.clone()))
         .collect();
-    let mut pieces = loft_sections(&sections, options, tolerance)?;
-    // With no sharp section there is exactly one piece.
-    match pieces.pop() {
-        Some(piece) => Ok(piece),
-        None => Err(ConstructError::TooFewSections { count: 0 }),
-    }
+    loft_sections(&sections, options, tolerance)
 }
 
-/// Surfaces through `sections`: one [`Loft`] for each piece between sharp
-/// sections, in order, and one when no section is sharp.
+/// A [`Loft`] through `sections`, with one [`LoftPiece`] for each piece between
+/// sharp sections, in order, and one piece when no section is sharp.
 ///
 /// Sharp sections at inner indices `k1 < k2 < ...` of `n` sections split the row
 /// into the pieces `[0, k1]`, `[k1, k2]`, ..., `[km, n - 1]`. A sharp section is
@@ -156,7 +172,7 @@ pub fn loft(
 /// the other pieces are. Every column of control points is interpolated through
 /// the sections in weighted coordinates `(w x, w y, w z, w)` (*The NURBS Book*,
 /// section 9.2), so a circle is met as a circle even when the sections' weights
-/// differ. Each [`Loft::sections`] holds the piece's own sections, `[section]
+/// differ. Each [`LoftPiece::sections`] holds the piece's own sections, `[section]
 /// [segment]`, with the shared one in both neighbours.
 ///
 /// A section of several segments must be joined: each segment starts within the
@@ -175,7 +191,7 @@ pub fn loft(
 /// [`CompatibleCurve`] has `map.from == map.to`, the segment's common domain,
 /// and `bound` and `knot_shift` of 0.0. The row counts in the distances like any
 /// other, so a loft of a circle and a point has degree 1 and is the cone through
-/// the circle with the point as its apex. [`Loft::collapsed`] says which sides
+/// the circle with the point as its apex. [`LoftPiece::collapsed`] says which sides
 /// are points. A point section that is a curve in disguise (a curve whose
 /// control points are all within tolerance of one point) is not detected.
 ///
@@ -204,7 +220,7 @@ pub fn loft_sections(
     sections: &[LoftSection],
     options: LoftOptions,
     tolerance: Tolerance,
-) -> Result<Vec<Loft>, ConstructError> {
+) -> Result<Loft, ConstructError> {
     let n = sections.len();
     if n < 2 {
         return Err(ConstructError::TooFewSections { count: n });
@@ -306,7 +322,7 @@ pub fn loft_sections(
         return Err(ConstructError::SectionsTooClose { first, distance });
     }
 
-    ranges
+    let pieces = ranges
         .iter()
         .zip(&degrees)
         .map(|(&(first, last), &degree)| {
@@ -323,10 +339,11 @@ pub fn loft_sections(
                 options,
             )
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Loft { pieces })
 }
 
-/// The loft through sections `rows` of `compatible` (`[segment][section]`), with
+/// The piece through sections `rows` of `compatible` (`[segment][section]`), with
 /// `distances` between neighbouring ones.
 fn fit_piece(
     compatible: &[Vec<CompatibleCurve>],
@@ -335,7 +352,7 @@ fn fit_piece(
     degree: usize,
     collapsed: CollapsedSides,
     options: LoftOptions,
-) -> Result<Loft, ConstructError> {
+) -> Result<LoftPiece, ConstructError> {
     let m = distances.len() + 1;
     let parameters = options
         .parameterization
@@ -394,7 +411,7 @@ fn fit_piece(
     let by_section: Vec<Vec<CompatibleCurve>> = rows
         .map(|k| compatible.iter().map(|column| column[k].clone()).collect())
         .collect();
-    Ok(Loft {
+    Ok(LoftPiece {
         surfaces,
         parameters,
         sections: by_section,

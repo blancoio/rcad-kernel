@@ -1562,7 +1562,10 @@ assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
 sections. `sections` is `[section][segment]`: each section is a list of curves
 that run end to start, every section has the same number of them, and segment
 `s` of every section is one column of the loft. A section of one curve is the
-usual case. The result is a `Loft`:
+usual case. The result is a `Loft`, which is a list of pieces:
+`loft.pieces()` is a slice of `LoftPiece`, and a loft with no sharp section (see
+[Sharp sections](#sharp-sections)) is exactly one piece, `loft.pieces()[0]`. A
+`LoftPiece` has the fields:
 
 - `surfaces`: one `NurbsSurface` per segment. `u` is the compatible curves'
   parameter (the first section's domain for that segment) and `v` runs over
@@ -1591,10 +1594,10 @@ more give 3; a degree you give must satisfy `1 <= degree <= sections - 1`
 (equal is accepted) and be at most `nurbs::MAX_DEGREE`.
 `parameterization` is `fit::Parameterization`, centripetal by default.
 
-Both `LoftOptions` and `Loft` are `#[non_exhaustive]`: build options from
+`LoftOptions`, `Loft` and `LoftPiece` are `#[non_exhaustive]`: build options from
 `LoftOptions::default()` with `with_degree(degree)` and
-`with_parameterization(parameterization)` (no struct literal), and read a `Loft`
-through its fields.
+`with_parameterization(parameterization)` (no struct literal), read a `Loft`
+through `pieces()` and a `LoftPiece` through its fields.
 
 The distance between two neighbouring sections, for the parameters and for the
 check below, is the largest distance between corresponding control points of
@@ -1652,7 +1655,10 @@ let arc = |r: f64, h: f64| -> Result<NurbsCurve, Box<dyn std::error::Error>> {
 let sections = vec![vec![arc(1.0, 0.0)?], vec![arc(2.0, 1.0)?], vec![arc(3.0, 2.0)?]];
 let bowl = loft(&sections, LoftOptions::default(), tolerance)?;
 
-// One surface, degree 2 across three sections, `v` from 0 to 1.
+// No sharp section: one piece. One surface, degree 2 across three sections,
+// `v` from 0 to 1.
+assert_eq!(bowl.pieces().len(), 1);
+let bowl = &bowl.pieces()[0];
 assert_eq!(bowl.surfaces.len(), 1);
 assert_eq!(bowl.surfaces[0].v_degree(), 2);
 assert_eq!(bowl.parameters.len(), 3);
@@ -1668,10 +1674,11 @@ assert!((point - Point3::new(2.0, 0.0, 1.0)).length() < 1e-12);
 
 A loft is smooth across its inner sections. To make a crease at one, give the
 sections as `LoftSection`s and mark that one `sharp()`:
-`loft_sections(&sections, options, tolerance)` then returns one `Loft` for each
-piece between sharp sections. Sharp sections at inner indices `k1 < k2 < ...`
-of `n` sections give the pieces `[0, k1]`, `[k1, k2]`, ..., `[km, n - 1]`; with
-none it returns one `Loft`, equal bit for bit to what `loft` returns.
+`loft_sections(&sections, options, tolerance)` then returns one `Loft` whose
+`pieces()` are the parts between sharp sections, in order, with a crease between
+neighbours. Sharp sections at inner indices `k1 < k2 < ...` of `n` sections give
+the pieces `[0, k1]`, `[k1, k2]`, ..., `[km, n - 1]`; with none the `Loft` is one
+piece, equal bit for bit to what `loft` returns.
 `LoftSection::curves(segments)` is a section of curves, as `loft` takes them.
 
 A sharp section is the last section of one piece and the first of the next, and
@@ -1715,7 +1722,8 @@ let sections = vec![
     LoftSection::curves(vec![arc(2.0, 1.0)?]).sharp(),
     LoftSection::curves(vec![arc(1.0, 2.0)?]),
 ];
-let pieces = loft_sections(&sections, LoftOptions::default(), tolerance)?;
+let sharp = loft_sections(&sections, LoftOptions::default(), tolerance)?;
+let pieces = sharp.pieces();
 
 // Two pieces of two sections: each is a ruled surface, degree 1 across `v`.
 assert_eq!(pieces.len(), 2);
@@ -1734,7 +1742,7 @@ assert!((above - below).length() < 1e-12);
 
 The first or the last section of `loft_sections` may be `LoftSection::point(p)`
 with a `Point3`: the surface closes to `p` the way a cone closes to its apex.
-`Loft::collapsed` says which ends are points, and the net row at such an end is
+`LoftPiece::collapsed` says which ends are points, and the net row at such an end is
 that point in every control point, bit for bit.
 
 A point is left out of making the curves compatible and out of the joint and
@@ -1779,7 +1787,7 @@ let sections = vec![
     LoftSection::point(Point3::new(0.0, 0.0, 3.0)),
 ];
 let cones = loft_sections(&sections, LoftOptions::default(), tolerance)?;
-let cone = &cones[0];
+let cone = &cones.pieces()[0];
 assert!(cone.collapsed.v_end && !cone.collapsed.v_start);
 
 // A point of the surface at height `3 v` is at radius `2 (1 - v)`.

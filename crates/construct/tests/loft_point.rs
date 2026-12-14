@@ -14,7 +14,7 @@
 use crate::common;
 
 use common::*;
-use construct::{CollapsedSides, Loft, LoftOptions, LoftSection, loft, loft_sections};
+use construct::{CollapsedSides, LoftOptions, LoftPiece, LoftSection, loft, loft_sections};
 use fit::Parameterization;
 use geometry::Point3;
 use nurbs::{NurbsCurve, NurbsSurface};
@@ -71,7 +71,7 @@ fn net_row(s: &NurbsSurface, n_v: usize, j: usize) -> Vec<(Point3, f64)> {
 
 /// The largest violation of the cone's equation over a 33 x 33 grid:
 /// `|p_xy - c_xy| = R (1 - (p_z - c_z) / h)`.
-fn cone_violation(l: &Loft, r: f64, c: [f64; 3], h: f64) -> f64 {
+fn cone_violation(l: &LoftPiece, r: f64, c: [f64; 3], h: f64) -> f64 {
     let s = &l.surfaces[0];
     let (ud, vd) = (s.u_domain(), s.v_domain());
     let mut worst = 0.0f64;
@@ -87,7 +87,7 @@ fn cone_violation(l: &Loft, r: f64, c: [f64; 3], h: f64) -> f64 {
 }
 
 #[track_caller]
-fn assert_cone(l: &Loft, r: f64, c: [f64; 3], h: f64, what: &str) {
+fn assert_cone(l: &LoftPiece, r: f64, c: [f64; 3], h: f64, what: &str) {
     let gap = cone_violation(l, r, c, h);
     assert!(
         gap <= 1e-12 * r,
@@ -97,7 +97,7 @@ fn assert_cone(l: &Loft, r: f64, c: [f64; 3], h: f64, what: &str) {
 
 /// The largest control-point distance per neighbouring pair of sections, over
 /// all segments, point rows included.
-fn section_distances(l: &Loft) -> Vec<f64> {
+fn section_distances(l: &LoftPiece) -> Vec<f64> {
     (0..l.sections.len() - 1)
         .map(|k| {
             let mut largest = 0.0f64;
@@ -116,7 +116,7 @@ fn section_distances(l: &Loft) -> Vec<f64> {
 
 /// A row of the net is the point `q`, bit for bit, with the weights `w`.
 #[track_caller]
-fn assert_row_is_point(l: &Loft, segment: usize, j: usize, q: Point3, w: &[f64], what: &str) {
+fn assert_row_is_point(l: &LoftPiece, segment: usize, j: usize, q: Point3, w: &[f64], what: &str) {
     let row = net_row(&l.surfaces[segment], l.parameters.len(), j);
     assert_eq!(row.len(), w.len(), "{what}: width");
     for (i, (point, weight)) in row.iter().enumerate() {
@@ -184,8 +184,8 @@ fn a_circle_and_a_point_are_a_cone_with_the_point_as_apex() {
             tolerance(),
         )
         .unwrap();
-        assert_eq!(l.len(), 1);
-        let l = &l[0];
+        assert_eq!(l.pieces().len(), 1);
+        let l = &l.pieces()[0];
         assert_eq!(l.surfaces.len(), 1);
         assert_eq!(l.surfaces[0].v_degree(), 1);
         assert_eq!(l.parameters, vec![0.0, 1.0]);
@@ -212,12 +212,18 @@ fn a_point_first_gives_the_same_cone_with_the_start_collapsed() {
             opts(),
             tolerance(),
         )
-        .unwrap()[0];
-        assert_cone(l, r, c, h, &format!("point first, R {r}, h {h}"));
-        assert_eq!(l.collapsed, collapsed(true, false));
-        let w = l.sections[1][0].curve.weights().to_vec();
-        assert_row_is_point(l, 0, 0, top, &w, "apex row");
-        assert_eq!(l.parameters, vec![0.0, 1.0]);
+        .unwrap();
+        assert_cone(
+            &l.pieces()[0],
+            r,
+            c,
+            h,
+            &format!("point first, R {r}, h {h}"),
+        );
+        assert_eq!(l.pieces()[0].collapsed, collapsed(true, false));
+        let w = l.pieces()[0].sections[1][0].curve.weights().to_vec();
+        assert_row_is_point(&l.pieces()[0], 0, 0, top, &w, "apex row");
+        assert_eq!(l.pieces()[0].parameters, vec![0.0, 1.0]);
     }
 }
 
@@ -233,11 +239,11 @@ fn the_cone_holds_at_scales_1e_minus_3_and_1e3() {
                 opts(),
                 tolerance(),
             )
-            .unwrap()[0];
-            assert_cone(l, r, c, h, &format!("scale {k:e}, R {r:e}"));
-            let w = l.sections[0][0].curve.weights().to_vec();
-            assert_row_is_point(l, 0, 1, top, &w, &format!("scale {k:e}: apex"));
-            assert_eq!(l.collapsed, collapsed(false, true));
+            .unwrap();
+            assert_cone(&l.pieces()[0], r, c, h, &format!("scale {k:e}, R {r:e}"));
+            let w = l.pieces()[0].sections[0][0].curve.weights().to_vec();
+            assert_row_is_point(&l.pieces()[0], 0, 1, top, &w, &format!("scale {k:e}: apex"));
+            assert_eq!(l.pieces()[0].collapsed, collapsed(false, true));
         }
     }
 }
@@ -262,7 +268,7 @@ fn a_line_and_a_point_are_the_triangle_between_them() {
         )
         .unwrap(),
     ] {
-        let l = &l[0];
+        let l = &l.pieces()[0];
         let first_is_point = l.collapsed.v_start;
         let s = &l.surfaces[0];
         assert_eq!((s.u_domain().start(), s.u_domain().end()), (2.0, 6.0));
@@ -301,8 +307,8 @@ fn a_point_at_the_first_and_at_the_last_section_collapses_both_sides() {
         tolerance(),
     )
     .unwrap();
-    assert_eq!(l.len(), 1);
-    let l = &l[0];
+    assert_eq!(l.pieces().len(), 1);
+    let l = &l.pieces()[0];
     assert_eq!(l.collapsed, collapsed(true, true));
     assert_eq!(l.surfaces[0].v_degree(), 2);
     let w = l.sections[1][0].curve.weights().to_vec();
@@ -319,14 +325,28 @@ fn a_point_at_the_first_and_at_the_last_section_collapses_both_sides() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    assert_eq!(l.collapsed, collapsed(true, true));
-    assert_eq!(l.surfaces[0].v_degree(), 3);
-    let w1 = l.sections[1][0].curve.weights().to_vec();
-    let w2 = l.sections[2][0].curve.weights().to_vec();
-    assert_row_is_point(l, 0, 0, bottom, &w1, "first row (neighbour is section 1)");
-    assert_row_is_point(l, 0, 3, top, &w2, "last row (neighbour is section 2)");
-    assert_eq!(l.parameters.len(), 4);
+    .unwrap();
+    assert_eq!(l.pieces()[0].collapsed, collapsed(true, true));
+    assert_eq!(l.pieces()[0].surfaces[0].v_degree(), 3);
+    let w1 = l.pieces()[0].sections[1][0].curve.weights().to_vec();
+    let w2 = l.pieces()[0].sections[2][0].curve.weights().to_vec();
+    assert_row_is_point(
+        &l.pieces()[0],
+        0,
+        0,
+        bottom,
+        &w1,
+        "first row (neighbour is section 1)",
+    );
+    assert_row_is_point(
+        &l.pieces()[0],
+        0,
+        3,
+        top,
+        &w2,
+        "last row (neighbour is section 2)",
+    );
+    assert_eq!(l.pieces()[0].parameters.len(), 4);
 }
 
 #[test]
@@ -341,7 +361,7 @@ fn lofts_without_points_have_no_collapsed_side() {
         tolerance(),
     )
     .unwrap();
-    assert_eq!(plain.collapsed, none);
+    assert_eq!(plain.pieces()[0].collapsed, none);
     for pieces in [
         loft_sections(&[curves(a.clone()), curves(b.clone())], opts(), tolerance()).unwrap(),
         loft_sections(
@@ -355,7 +375,7 @@ fn lofts_without_points_have_no_collapsed_side() {
         )
         .unwrap(),
     ] {
-        for piece in &pieces {
+        for piece in pieces.pieces() {
             assert_eq!(piece.collapsed, none);
         }
     }
@@ -374,12 +394,17 @@ fn the_point_row_has_the_neighbours_weights_bit_for_bit_interior_ones_too() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    let neighbour = &l.sections[0][0];
+    .unwrap();
+    let neighbour = &l.pieces()[0].sections[0][0];
     assert!(neighbour.curve.weights().iter().any(|&w| w != 1.0));
-    assert_point_section(&l.sections[1][0], neighbour, top, "point section");
+    assert_point_section(
+        &l.pieces()[0].sections[1][0],
+        neighbour,
+        top,
+        "point section",
+    );
     let w = neighbour.curve.weights().to_vec();
-    assert_row_is_point(l, 0, 1, top, &w, "surface row");
+    assert_row_is_point(&l.pieces()[0], 0, 1, top, &w, "surface row");
 }
 
 #[test]
@@ -394,8 +419,13 @@ fn a_first_point_takes_its_weights_from_section_one() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    assert_point_section(&l.sections[0][0], &l.sections[1][0], top, "first point");
+    .unwrap();
+    assert_point_section(
+        &l.pieces()[0].sections[0][0],
+        &l.pieces()[0].sections[1][0],
+        top,
+        "first point",
+    );
 }
 
 #[test]
@@ -410,21 +440,21 @@ fn the_neighbour_not_the_first_curve_decides_the_last_points_weights() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    let point = &l.sections[2][0];
+    .unwrap();
+    let point = &l.pieces()[0].sections[2][0];
     assert_eq!(
         point.curve.weights()[1],
         0.9,
         "interior weight of the neighbour"
     );
-    assert_point_section(point, &l.sections[1][0], top, "last point");
+    assert_point_section(point, &l.pieces()[0].sections[1][0], top, "last point");
     assert_ne!(
-        l.sections[0][0].curve.weights()[1].to_bits(),
+        l.pieces()[0].sections[0][0].curve.weights()[1].to_bits(),
         point.curve.weights()[1].to_bits()
     );
     // The surface's last row carries them.
-    let w = l.sections[1][0].curve.weights().to_vec();
-    assert_row_is_point(l, 0, 2, top, &w, "last row");
+    let w = l.pieces()[0].sections[1][0].curve.weights().to_vec();
+    assert_row_is_point(&l.pieces()[0], 0, 2, top, &w, "last row");
 }
 
 #[test]
@@ -446,11 +476,15 @@ fn the_common_domain_is_the_first_curve_sections_not_the_points() {
             LoftSection::point(top),
         ],
     ] {
-        let l = &loft_sections(&sections, opts(), tolerance()).unwrap()[0];
-        let s = &l.surfaces[0];
+        let l = &loft_sections(&sections, opts(), tolerance()).unwrap();
+        let s = &l.pieces()[0].surfaces[0];
         assert_eq!((s.u_domain().start(), s.u_domain().end()), (3.0, 5.0));
-        let k = if l.collapsed.v_start { 0 } else { 2 };
-        let cc = &l.sections[k][0];
+        let k = if l.pieces()[0].collapsed.v_start {
+            0
+        } else {
+            2
+        };
+        let cc = &l.pieces()[0].sections[k][0];
         assert_eq!((cc.map.from.start(), cc.map.from.end()), (3.0, 5.0));
         assert_eq!(cc.map.from, cc.map.to);
         assert_eq!(cc.bound.to_bits(), 0);
@@ -473,9 +507,12 @@ fn a_curve_section_in_another_domain_is_mapped_but_the_point_is_not() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    assert_ne!(l.sections[1][0].map.from, l.sections[1][0].map.to);
-    let point = &l.sections[2][0];
+    .unwrap();
+    assert_ne!(
+        l.pieces()[0].sections[1][0].map.from,
+        l.pieces()[0].sections[1][0].map.to
+    );
+    let point = &l.pieces()[0].sections[2][0];
     assert_eq!(point.map.from, point.map.to);
     assert_eq!(
         (point.map.to.start(), point.map.to.end()),
@@ -500,21 +537,21 @@ fn a_closed_section_of_two_segments_and_a_point_are_a_cone_in_both_segments() {
     for first in [false, true] {
         let mut sections = vec![LoftSection::curves(two_halves(0.0, 1.5))];
         sections.insert(if first { 0 } else { 1 }, LoftSection::point(top));
-        let l = &loft_sections(&sections, opts(), tolerance()).unwrap()[0];
-        assert_eq!(l.surfaces.len(), 2);
-        assert_eq!(l.collapsed, collapsed(first, !first));
+        let l = &loft_sections(&sections, opts(), tolerance()).unwrap();
+        assert_eq!(l.pieces()[0].surfaces.len(), 2);
+        assert_eq!(l.pieces()[0].collapsed, collapsed(first, !first));
         let (curve_k, point_k, j) = if first { (1, 0, 0) } else { (0, 1, 1) };
         for s in 0..2 {
-            let w = l.sections[curve_k][s].curve.weights().to_vec();
-            assert_row_is_point(l, s, j, top, &w, &format!("segment {s}"));
+            let w = l.pieces()[0].sections[curve_k][s].curve.weights().to_vec();
+            assert_row_is_point(&l.pieces()[0], s, j, top, &w, &format!("segment {s}"));
             assert_point_section(
-                &l.sections[point_k][s],
-                &l.sections[curve_k][s],
+                &l.pieces()[0].sections[point_k][s],
+                &l.pieces()[0].sections[curve_k][s],
                 top,
                 &format!("segment {s}"),
             );
             // Cone equation on this segment.
-            let surface = &l.surfaces[s];
+            let surface = &l.pieces()[0].surfaces[s];
             let (ud, vd) = (surface.u_domain(), surface.v_domain());
             for u in spaced(ud.start(), ud.end(), 16) {
                 for t in spaced(vd.start(), vd.end(), 16) {
@@ -541,8 +578,8 @@ fn the_parameters_use_the_distances_to_the_point_row_too() {
         Parameterization::CHORD_LENGTH,
     ] {
         let options = LoftOptions::default().with_parameterization(parameterization);
-        let l = &loft_sections(&sections, options, tolerance()).unwrap()[0];
-        let d = section_distances(l);
+        let l = &loft_sections(&sections, options, tolerance()).unwrap();
+        let d = section_distances(&l.pieces()[0]);
         assert_eq!(d.len(), 3);
         // The first and last distances are from the apex to the farthest
         // control point of the neighbour.
@@ -555,19 +592,19 @@ fn the_parameters_use_the_distances_to_the_point_row_too() {
         };
         assert_near(
             d[0],
-            far(p(0.0, 0.0, -1.0), &l.sections[1][0].curve),
+            far(p(0.0, 0.0, -1.0), &l.pieces()[0].sections[1][0].curve),
             4.0 * EPS * 8.0,
             "d0",
         );
         assert_near(
             d[2],
-            far(p(0.0, 0.0, 4.0), &l.sections[2][0].curve),
+            far(p(0.0, 0.0, 4.0), &l.pieces()[0].sections[2][0].curve),
             4.0 * EPS * 8.0,
             "d2",
         );
         let want = parameterization.parameters_from_distances(&d).unwrap();
-        assert_eq!(l.parameters.len(), want.len());
-        for (a, b) in l.parameters.iter().zip(&want) {
+        assert_eq!(l.pieces()[0].parameters.len(), want.len());
+        for (a, b) in l.pieces()[0].parameters.iter().zip(&want) {
             assert_near(*a, *b, 4.0 * EPS, "parameters from the distances");
         }
     }
@@ -583,11 +620,11 @@ fn the_curve_sections_and_the_apexes_are_met_in_a_longer_loft() {
         .chain((0..4).map(|i| curves(circle_at([0.0, 0.0, 1.0 + i as f64], radii[i]))))
         .chain(std::iter::once(LoftSection::point(top)))
         .collect();
-    let l = &loft_sections(&sections, opts(), tolerance()).unwrap()[0];
-    assert_eq!(l.collapsed, collapsed(true, true));
-    let s = &l.surfaces[0];
+    let l = &loft_sections(&sections, opts(), tolerance()).unwrap();
+    assert_eq!(l.pieces()[0].collapsed, collapsed(true, true));
+    let s = &l.pieces()[0].surfaces[0];
     let size = 6.0;
-    for (k, t) in l.parameters.iter().enumerate() {
+    for (k, t) in l.pieces()[0].parameters.iter().enumerate() {
         for u in spaced(s.u_domain().start(), s.u_domain().end(), 16) {
             let q = s.point_at(u, *t).unwrap();
             if k == 0 {
@@ -621,7 +658,10 @@ fn a_sharp_section_and_points_at_both_ends_split_into_a_cone_and_a_cone_like_pie
             circle(4.0, 1.0),
             LoftSection::point(scale(top)),
         ];
-        let pieces = loft_sections(&sections, opts(), tolerance()).unwrap();
+        let pieces = loft_sections(&sections, opts(), tolerance())
+            .unwrap()
+            .pieces()
+            .to_vec();
         assert_eq!(pieces.len(), 2, "scale {k:e}");
         assert_eq!(pieces[0].collapsed, collapsed(true, false));
         assert_eq!(pieces[1].collapsed, collapsed(false, true));
@@ -668,18 +708,25 @@ fn reversing_a_loft_with_a_point_swaps_the_collapsed_sides_and_flips_v() {
     ];
     let mut backward_sections = forward_sections.clone();
     backward_sections.reverse();
-    let f = &loft_sections(&forward_sections, opts(), tolerance()).unwrap()[0];
-    let b = &loft_sections(&backward_sections, opts(), tolerance()).unwrap()[0];
-    assert_eq!(f.collapsed, collapsed(false, true));
-    assert_eq!(b.collapsed, collapsed(true, false));
-    for (x, y) in f.parameters.iter().zip(b.parameters.iter().rev()) {
+    let f = &loft_sections(&forward_sections, opts(), tolerance()).unwrap();
+    let b = &loft_sections(&backward_sections, opts(), tolerance()).unwrap();
+    assert_eq!(f.pieces()[0].collapsed, collapsed(false, true));
+    assert_eq!(b.pieces()[0].collapsed, collapsed(true, false));
+    for (x, y) in f.pieces()[0]
+        .parameters
+        .iter()
+        .zip(b.pieces()[0].parameters.iter().rev())
+    {
         assert_near(*x, 1.0 - y, 1e-13, "parameters mirrored");
     }
-    let (ud, vd) = (f.surfaces[0].u_domain(), f.surfaces[0].v_domain());
+    let (ud, vd) = (
+        f.pieces()[0].surfaces[0].u_domain(),
+        f.pieces()[0].surfaces[0].v_domain(),
+    );
     for u in spaced(ud.start(), ud.end(), 16) {
         for t in spaced(vd.start(), vd.end(), 16) {
-            let x = f.surfaces[0].point_at(u, t).unwrap();
-            let y = b.surfaces[0].point_at(u, 1.0 - t).unwrap();
+            let x = f.pieces()[0].surfaces[0].point_at(u, t).unwrap();
+            let y = b.pieces()[0].surfaces[0].point_at(u, 1.0 - t).unwrap();
             assert!(
                 (x - y).length() <= 1e-11 * 3.0,
                 "({u}, {t}): {:e}",
@@ -699,7 +746,7 @@ fn translating_a_cone_translates_every_point_and_keeps_the_collapsed_side() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
+    .unwrap();
     let b = &loft_sections(
         &[
             curves(circle_at(moved_c, r)),
@@ -708,16 +755,16 @@ fn translating_a_cone_translates_every_point_and_keeps_the_collapsed_side() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
-    assert_eq!(a.collapsed, b.collapsed);
+    .unwrap();
+    assert_eq!(a.pieces()[0].collapsed, b.pieces()[0].collapsed);
     for u in spaced(
-        a.surfaces[0].u_domain().start(),
-        a.surfaces[0].u_domain().end(),
+        a.pieces()[0].surfaces[0].u_domain().start(),
+        a.pieces()[0].surfaces[0].u_domain().end(),
         16,
     ) {
         for t in spaced(0.0, 1.0, 16) {
-            let x = a.surfaces[0].point_at(u, t).unwrap();
-            let y = b.surfaces[0].point_at(u, t).unwrap();
+            let x = a.pieces()[0].surfaces[0].point_at(u, t).unwrap();
+            let y = b.pieces()[0].surfaces[0].point_at(u, t).unwrap();
             assert_point(
                 y,
                 [x.x + shift[0], x.y + shift[1], x.z + shift[2]],
@@ -726,7 +773,7 @@ fn translating_a_cone_translates_every_point_and_keeps_the_collapsed_side() {
             );
         }
     }
-    assert_cone(b, r, moved_c, h, "translated cone");
+    assert_cone(&b.pieces()[0], r, moved_c, h, "translated cone");
 }
 
 #[test]
@@ -737,7 +784,7 @@ fn scaling_a_cone_by_1e_minus_3_and_1e3_scales_its_points() {
         opts(),
         tolerance(),
     )
-    .unwrap()[0];
+    .unwrap();
     for k in [1e-3, 1e3] {
         let ck = [c[0] * k, c[1] * k, c[2] * k];
         let scaled = &loft_sections(
@@ -748,15 +795,15 @@ fn scaling_a_cone_by_1e_minus_3_and_1e3_scales_its_points() {
             opts(),
             tolerance(),
         )
-        .unwrap()[0];
+        .unwrap();
         for u in spaced(
-            unit.surfaces[0].u_domain().start(),
-            unit.surfaces[0].u_domain().end(),
+            unit.pieces()[0].surfaces[0].u_domain().start(),
+            unit.pieces()[0].surfaces[0].u_domain().end(),
             16,
         ) {
             for t in spaced(0.0, 1.0, 16) {
-                let x = unit.surfaces[0].point_at(u, t).unwrap();
-                let y = scaled.surfaces[0].point_at(u, t).unwrap();
+                let x = unit.pieces()[0].surfaces[0].point_at(u, t).unwrap();
+                let y = scaled.pieces()[0].surfaces[0].point_at(u, t).unwrap();
                 assert_point(
                     y,
                     [x.x * k, x.y * k, x.z * k],
