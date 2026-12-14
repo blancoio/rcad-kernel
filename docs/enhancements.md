@@ -310,7 +310,7 @@ its pieces' absolute areas, such as a lens of two very large arcs.
    bound for the arcs only (recommended).
 2. Interval arithmetic for the arcs, as the bound there is the loose part.
 
-**Source.** S8a.
+**Source.** PR #247 (S8a).
 
 ### Self-intersecting loops
 
