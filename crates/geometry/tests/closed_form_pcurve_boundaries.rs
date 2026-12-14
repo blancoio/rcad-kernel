@@ -174,3 +174,17 @@ fn a_ruling_s_angle_is_in_minus_pi_to_pi() {
     assert_eq!(at(0.0, 1.0), PI / 2.0);
     assert_eq!(at(0.0, -1.0), -PI / 2.0);
 }
+
+/// The tolerance reaches `Ellipse2::new`: an ellipse whose vectors in
+/// `(u, v)` are about 1e-9 rad from parallel has a p-curve at an angular
+/// tolerance below that and none at one above it.
+#[test]
+fn an_ellipse_seen_nearly_edge_on_is_judged_at_the_given_tolerance() {
+    let f = frame(Vector3::new(1.0, 0.0, 1e-9), Vector3::new(0.0, 1.0, 1.0));
+    let ellipse = Ellipse::new(f, 2.0, 1.0, range(0.0, 1.0), Tolerance::default()).unwrap();
+    let linear = Tolerance::default().linear();
+    let fine = Tolerance::new(linear, 1e-11).unwrap();
+    let coarse = Tolerance::new(linear, 1e-6).unwrap();
+    assert!(closed_form_pcurve(&ellipse, &plane(), fine).is_some());
+    assert!(closed_form_pcurve(&ellipse, &plane(), coarse).is_none());
+}
