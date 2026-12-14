@@ -1490,7 +1490,7 @@ holds.
     under the linear tolerance apart are an error.
   _Size uncertain: depends on 31._ _Depends on: 31, P4-10._
 
-- [ ] **P4-14. Sharp sections, and ends at a point.**
+- [x] **P4-14. Sharp sections, and ends at a point.**
   - A sharp flag on an inner section makes two lofts that share that section.
     On the first or last section the flag is an error, not ignored.
   - The first or last section may be a point. It becomes a row of equal control
