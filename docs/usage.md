@@ -12,7 +12,7 @@ here and runs as a doctest of `step` instead.
 
 | Crate | What it holds |
 |---|---|
-| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`. |
+| `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`, and `compare_dot_sums`, which orders two sums of dot products exactly. |
 | `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder` and `Cone` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary. See [Curvature across a boundary](#curvature-across-a-boundary). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
@@ -81,6 +81,30 @@ The decision is exact for the coordinates given, but those coordinates are
 already rounded. Far from the origin, where neighbouring `f64` values are
 farther apart than the tolerance, a gap of one tolerance cannot be stored at
 all; see the dynamic range in the docs of `Tolerance`.
+
+### Comparing sums of dot products
+
+`compare_dot_sums(a, b, c)` gives the order of `sum a[j] . b[j]` against
+`sum a[j] . c[j]` for lists of 3D vectors, exactly: nothing rounds, overflows
+or underflows, so two sums that are equal as real numbers compare `Equal`.
+It returns `None` if a value is NaN or infinite, or if the lists differ in
+length. `line_up_sections` uses it to compare how far apart two sections
+would be, where the sums are the same up to a term that does not depend on
+the choice.
+
+```rust
+use numeric::compare_dot_sums;
+use std::cmp::Ordering;
+
+let a = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
+let b = [[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]]; // sum 3
+let c = [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]; // sum 0
+assert_eq!(compare_dot_sums(&a, &b, &c), Some(Ordering::Greater));
+// 1e300 * 1e300 overflows `f64`; the comparison does not.
+let big = [[1e300, 0.0, 0.0]];
+assert_eq!(compare_dot_sums(&big, &big, &big), Some(Ordering::Equal));
+assert_eq!(compare_dot_sums(&a, &b, &[]), None);
+```
 
 ## Geometry
 
