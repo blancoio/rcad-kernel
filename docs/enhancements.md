@@ -674,7 +674,7 @@ a tight bend, that the three samples step over.
 2. A bound from the derivatives of the placement. It needs a bound on the frames'
    own derivatives, which P4-16 does not give.
 
-**Source.** PR #N, task P4-17 part 1.
+**Source.** PR #248, task P4-17 part 1.
 
 ### A sweep refits every section on every pass
 
@@ -689,7 +689,7 @@ loft, so a long path that needs many sections costs time quadratic in them.
    the budget then counts in batches.
 2. Fit each smooth piece on its own and keep the pieces of a sharp path.
 
-**Source.** PR #N, task P4-17 part 1.
+**Source.** PR #248, task P4-17 part 1.
 
 ### A path whose parameter speed jumps converges slowly
 
@@ -705,7 +705,7 @@ in `v` across the break, so the error falls slowly there.
    caller can do it today.
 2. One loft per smooth piece, joined by a sharp section.
 
-**Source.** PR #N, task P4-17 part 1.
+**Source.** PR #248, task P4-17 part 1.
 
 ### Rounding-level kinks need a larger crease angle
 
