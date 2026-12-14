@@ -1,6 +1,6 @@
 //! Partial derivatives of every order, against closed forms and exact values.
 
-use crate::fixtures::*;
+use super::fixtures::*;
 use geometry::{
     GeometryError, MAX_DERIVATIVE_ORDER, Point3, Side, Surface, SurfaceDerivatives, Vector3,
 };
