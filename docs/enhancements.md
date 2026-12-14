@@ -1605,7 +1605,7 @@ coordinate the kernel is meant to carry.
 and it can change the last bit of a frame for chords near 1e154, so the
 bit-for-bit tests would need a case at that size, not a changed value.
 
-**Source.** Freeze stress test on 1a180ef (finding FB-1), PR #PRNUM.
+**Source.** Freeze stress test on 1a180ef (finding FB-1), PR #193.
 
 ### A full-turn circle of a very large radius is refused as a gap
 
@@ -1630,7 +1630,7 @@ refuses the loop with `ConstructError::Gap`, though the circle is closed.
 
 **Cost.** Option 2 is a few lines and a test at the radius.
 
-**Source.** Freeze stress test on 1a180ef (finding profile-rules-2), PR #PRNUM.
+**Source.** Freeze stress test on 1a180ef (finding profile-rules-2), PR #193.
 
 ## Operations
 
