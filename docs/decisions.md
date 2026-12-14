@@ -1668,6 +1668,11 @@ Two curves that coincide are not refused. Rejected: a new error in `ruled_surfac
 Prior art: ruled surfaces as in Piegl and Tiller, The NURBS Book (the chapter on construction of common surfaces, recalled, not opened). Nothing taken from another kernel.
 The function is `ruled_surface`. Rejected: `ruled`, a bare adjective beside `extrude_line` and `revolve_spline`.
 
+## PR #216 — 2026-12-13
+
+Task G7 part 4, the torus record and STEP. `SurfaceRecord::Torus` holds the constructor inputs and no tolerance; `build` re-runs `Torus::new` with the caller's tolerance. STEP export refuses a torus with the existing `ExportError::Unsupported`, tested in a new file so G6 and G7 do not both edit `export_unsupported.rs`. Rejected: a tolerance in the record (the shape stores none); a torus-specific export error.
+Revisit: when G10 writes `TOROIDAL_SURFACE`; remove the refusal arm in crates/step/src/shapes.rs and its test file. Cheap.
+
 ## PR #217 — 2026-12-13
 
 Task B3, part 2, `Body::cap_boundary`, and both new operators in the random chains of `tests/euler.rs`.

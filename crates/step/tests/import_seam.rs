@@ -384,7 +384,8 @@ fn moved_cylinders_import_and_round_trip() {
             let frame = |s: &SurfaceRecord| match *s {
                 SurfaceRecord::Plane { frame, .. }
                 | SurfaceRecord::Cylinder { frame, .. }
-                | SurfaceRecord::Cone { frame, .. } => frame,
+                | SurfaceRecord::Cone { frame, .. }
+                | SurfaceRecord::Torus { frame, .. } => frame,
                 SurfaceRecord::NurbsSurface { .. } => panic!("no spline surface on a cylinder"),
             };
             let (f, g) = (frame(&x.surface), frame(&y.surface));

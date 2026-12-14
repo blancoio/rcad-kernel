@@ -1014,7 +1014,7 @@ Rules for every shape in this track:
     each pole (`V=2, E=1, F=1`). It needs the marker (P4-18, P4-19).
   _Depends on: G5 (its decision)._
 
-- [ ] **G7. `Torus`.** _Decision._
+- [x] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
   - Where the domain reaches the inner part, the minor radius is below the major
