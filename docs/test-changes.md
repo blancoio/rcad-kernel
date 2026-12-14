@@ -547,6 +547,6 @@ the same options as before; no assertion or expected value changed.
 They build the same options as before; no assertion or expected value changed.
 
 `crates/construct/tests/loft_point.rs` (the parameterization loop in the
-point-section test) and `loft_point_boundaries.rs` (`run_degree` and the uniform degree-2 helper) get the same
-rewrite. They build the same options as before; no assertion or expected value
-changed.
+point-section test) and `loft_point_boundaries.rs` (`run_degree` and the
+uniform degree-2 helper) get the same rewrite. They build the same options as
+before; no assertion or expected value changed.
