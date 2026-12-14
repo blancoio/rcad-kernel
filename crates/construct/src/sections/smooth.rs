@@ -195,8 +195,8 @@ fn feet(curve: &NurbsCurve, target: Point3) -> Result<Vec<Foot>, ConstructError>
 /// moved together. `Some((curve, parameter))` if it moved, `None` if the start stays: it is
 /// within the linear tolerance of that point, or the closing joint is a crease.
 ///
-/// `AmbiguousStart` if a second point is nearer than the tolerance's worth of the first and
-/// at least as far from it.
+/// `AmbiguousStart` if a second point is within the tolerance of the first's distance and at
+/// least the linear tolerance away from it.
 pub(super) fn line_up_start(
     section: usize,
     previous: &NurbsCurve,
