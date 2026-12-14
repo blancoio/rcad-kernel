@@ -149,6 +149,43 @@ additive. Option 2 needs two operators that are not planned.
 
 **Source.** S1, part 1 (`Body::invert`).
 
+### `remove_faces` has no inverse that joins shells again
+
+**Limit.** `remove_faces` can split a shell into several. `cap_boundary` closes
+one boundary cycle within one shell, so no operator joins the parts again.
+
+**When it matters.** When an operation that removed faces must be undone, or
+when two open shells are to be sewn into one.
+
+**Options**
+
+1. **Undo through history**, keeping the body from before the removal.
+   Recommended: it needs no new operator.
+2. **A `join_shells` operator**, or a cap that may span cycles of two shells.
+
+**Source.** B3 part 3.
+
+### A boundary cannot touch itself at a vertex
+
+**Limit.** B2 allows at most one free halfedge to start at a vertex, so
+`remove_face` and `remove_faces` refuse, with `PinchedBoundary`, a removal
+that would leave two: two holes that meet at a corner, or a boundary that
+passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
+an edge already free on its other side, or the only face of a shell, where
+`remove_faces` with the same face succeeds.
+
+**When it matters.** In phase 5, when a boolean removes faces whose boundary
+meets another at a single vertex.
+
+**Options**
+
+1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
+   free halfedges link there, in B2's check and in the relinking of
+   `remove_faces`. Recommended when a boolean needs it.
+2. **Keep the refusal**, and have the caller split the faces first.
+
+**Source.** B3 part 3.
+
 ### Winding of mixed line and arc loops
 
 **Limit.** `validate()` skips the winding check on loops that mix straight

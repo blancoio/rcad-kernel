@@ -1694,3 +1694,14 @@ Task S1, `Body::invert`: turns the whole body inside out in one step. The whole-
   Revisit: if a feature step exposes inversion on its own; wrap it in `kernel`, with no change to `invert`.
 - Whole body only, so one shell cannot be turned over on its own.
   Revisit: if import repair needs one shell turned over; add `invert_shell(shell)` beside `invert` in crates/topology/src/invert.rs, which is additive. The entry is in docs/enhancements.md.
+
+## PR #219 — 2026-12-13
+
+Task B3, part 3, `Body::remove_faces`.
+- `remove_faces` returns `()`. Rejected: returning the new shells or cycles, which no task needs yet.
+  Revisit: when phase 5 needs the new cycles; a return value is a breaking signature change to `remove_faces` and every caller.
+- A shell that falls apart keeps its handle and ID for the part with its first remaining face; each other part gets a new shell, in the order of its first face. Rejected: making every part new, which renames a shell that kept faces; refusing, which the plan rules out.
+- Every surviving free halfedge is relinked to the free halfedge that starts where it ends: B2's rule of one free halfedge per vertex taken as the definition, after a `PinchedBoundary` check that makes it well defined. Rejected: splicing cycles edge by edge, which needs a case for each way two boundaries meet.
+- The whole result is planned first, the new shells (the only step that can fail) are made next, and only then is anything removed, in storage order. Rejected: removing as it goes and undoing a half-done removal on failure.
+- A vertex goes only if a removed halfedge started at it or a removed face's lone-vertex loop named it, and nothing left starts there. Rejected: removing every vertex that nothing left uses, which would also remove a vertex the call never touched.
+- `remove_faces(&[f])` and `remove_face(f)` agree wherever the latter succeeds (same handles, same record); a test checks every accepted face of six bodies. They stay separate code (decided in part 1).
