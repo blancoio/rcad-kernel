@@ -99,6 +99,9 @@ impl SignedArea {
     /// rounding of the two additions and the product that make the bound: each
     /// can shave a relative `u` off, so `(1 - u)^3 (1 + 4u) >= 1`.
     ///
+    /// Both bounds must be zero or more, as [`new`](Self::new) asks: a negative
+    /// bound is not caught here, and can cancel the other's.
+    ///
     /// Sum several areas left to right: the order changes the rounding.
     pub fn plus(self, other: Self) -> Self {
         let value = self.value + other.value;
