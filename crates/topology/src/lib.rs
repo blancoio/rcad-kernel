@@ -11,6 +11,7 @@ mod boundary;
 mod entities;
 mod error;
 mod euler;
+mod genus;
 mod handle;
 mod record;
 mod stable_id;
