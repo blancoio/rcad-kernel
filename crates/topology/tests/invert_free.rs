@@ -121,6 +121,7 @@ impl Table {
                 .map(|i| VertexRecord {
                     id: v(i),
                     position: Point3::new(i as f64, 0.0, 0.0),
+                    tolerance: None,
                     outgoing: self.origins.iter().position(|&o| o == i).map(h),
                 })
                 .collect(),
@@ -141,6 +142,7 @@ impl Table {
                 .map(|i| EdgeRecord {
                     id: e(i),
                     halfedge: h(i),
+                    tolerance: None,
                     curve: CurveRecord::Line {
                         origin: Point3::new(0.0, 0.0, 0.0),
                         direction: Vector3::new(1.0, 0.0, 0.0),
