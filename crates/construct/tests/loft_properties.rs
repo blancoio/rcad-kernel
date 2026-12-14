@@ -175,10 +175,7 @@ fn scaling_leaves_the_parameters_alone_for_every_parameterization() {
         ("centripetal", Parameterization::CENTRIPETAL),
         ("chord length", Parameterization::CHORD_LENGTH),
     ] {
-        let options = LoftOptions {
-            degree: None,
-            parameterization,
-        };
+        let options = LoftOptions::default().with_parameterization(parameterization);
         let base = loft(&sections, options, tolerance()).unwrap();
         for k in [-40, -20, 20, 40] {
             let f = 2f64.powi(k);
