@@ -13,6 +13,7 @@ mod error;
 mod euler;
 mod geometric;
 mod handle;
+mod invert;
 mod record;
 mod stable_id;
 mod store;

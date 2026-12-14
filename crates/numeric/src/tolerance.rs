@@ -5,9 +5,8 @@ use std::fmt;
 ///
 /// Individual edges and vertices may carry a looser linear value than the
 /// session default (Parasolid/ACIS-style tolerant modeling) — see
-/// docs/design.md's Tolerance model, Tier 2. The topology crate stores that
-/// value as a plain `f64` on each vertex and edge, and
-/// [`Tolerance::with_linear_at_least`] combines it with the session's
+/// docs/design.md's Tolerance model, Tier 2. Such a value is a plain `f64`,
+/// and [`Tolerance::with_linear_at_least`] combines it with the session's
 /// `Tolerance`. Keeping this a value rather than a constant means call sites
 /// do not change.
 ///
