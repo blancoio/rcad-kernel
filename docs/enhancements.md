@@ -59,13 +59,13 @@ order. A solid with a gap is no longer silent. B5 is done: STEP import reads
 an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
 the model. The rest is not done.
 
-**Status of STEP export (B2).** Until B6, `export_body` writes an open body,
-loaded from a record or imported from an `OPEN_SHELL` (B5), as a closed
-`MANIFOLD_SOLID_BREP`, without an error, unless all its faces lie on one plane
-or cylinder. Options: 1. leave it,
-documented on `export_body`, until B6 goes by free edges (recommended; no
-breaking change); 2. refuse an open body now with a new `ExportError` variant,
-which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
+**Status of STEP export (B2, B6).** B6 made export go by kind and free edges:
+a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
+halfedge. What remains is a solid with a free halfedge, which is not valid and
+is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
+1. leave it, documented on `export_body` (recommended; no breaking change);
+2. refuse it with a new `ExportError` variant, which is breaking, since the
+enum is exhaustive. Source: PR #176 (B2), PR #245 (B6).
 
 **Source.** PR #81: the STEP export rule calls a shell open when all its faces
 lie on one plane or one cylinder. That is correct for every body the kernel
@@ -2484,6 +2484,34 @@ error: the index names the section before the one at fault.
 changes the number a caller sees after a first point. Option 2 is nothing.
 
 **Source.** Task P4-14, part 2.
+
+### Splitting sections: the length of a piece is a chord sum, and the points are not proposed
+
+**Limit.** `split_sections_at` measures a piece by the sum of the straight
+distances between the ends of its parts (one part per segment it covers, cut
+parts included). That is a lower bound of the arc length. A piece that is a whole
+closed segment, such as a circle cut at one point, has chord 0 and is refused as
+`PieceTooShort`, though it is long. A long arc whose ends are close is judged by
+its chord too. Closed sections also come back starting at the first point, not at
+the old start, and no helper proposes the points (a later task).
+
+**When it matters.** A closed section of one segment cut at one point, which is a
+way to move a start (`with_start` does that); and any piece that bends back on
+itself within the linear tolerance.
+
+**Options**
+
+1. **Measure each part at its middle as well**, two chords per part. Recommended:
+   a whole circle then has length twice its diameter, and straight pieces are
+   unchanged except for a rounding in the middle point.
+2. **Use the arc length** of the part, by quadrature. Exact, but rounds at the
+   boundary the tests pin, and costs an evaluation rule.
+3. **Leave it**, as now.
+
+**Cost.** Option 1 is a few lines in `crates/construct/src/sections/split.rs`
+(`Splitter::split`); it changes which pieces are refused only for closed parts.
+
+**Source.** Task P4-12.
 
 ### A short tangent is checked at the given vectors, not along the field
 

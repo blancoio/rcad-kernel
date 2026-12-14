@@ -675,7 +675,7 @@ with boundaries, where `B` is the number of boundary cycles.
     counts by hand.
   _Depends on: B2, B4._
 
-- [ ] **B6. STEP: write by kind and boundary.**
+- [x] **B6. STEP: write by kind and boundary.**
   - Kind picks the model: a solid is a `MANIFOLD_SOLID_BREP`, a sheet a
     `SHELL_BASED_SURFACE_MODEL`.
   - Free edges pick the shell: `CLOSED_SHELL` without any, `OPEN_SHELL` with.
@@ -1453,7 +1453,7 @@ holds.
   - **Boundaries:** counts of `n` and `n + 1` give the named error.
   _Depends on: P4-2, P4-9 for orientation, P4-10._
 
-- [ ] **P4-12. Splitting sections at matching points.** _Decision._
+- [x] **P4-12. Splitting sections at matching points.** _Decision._
   - The caller gives, for each section, the same number of points in order, each
     a segment and a parameter. The helper cuts every section there, so that the
     counts are equal.
