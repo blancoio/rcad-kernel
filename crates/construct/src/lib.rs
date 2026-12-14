@@ -120,6 +120,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod compatible;
 mod error;
 mod extrude;
 mod extrusion;
@@ -129,6 +130,7 @@ mod profile;
 mod revolution;
 mod revolve;
 
+pub use compatible::{CompatibleCurve, DomainMap, make_compatible};
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};

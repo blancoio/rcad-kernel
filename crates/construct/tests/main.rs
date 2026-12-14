@@ -10,6 +10,8 @@ pub mod common;
 pub mod profile_support;
 
 mod circle;
+mod compatible;
+mod compatible_errors;
 mod errors;
 mod frames_pointwise;
 mod frames_pointwise_boundaries;
