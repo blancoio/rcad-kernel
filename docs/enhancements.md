@@ -920,7 +920,7 @@ parts of G4 add their rows.
 **Cost.** Option 1 is a new function and error type in
 `crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
 
-**Source.** G4 part 1 (PR #N).
+**Source.** G4 part 1 (PR #252).
 
 ## Numerics
 
