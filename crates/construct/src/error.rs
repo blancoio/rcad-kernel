@@ -5,6 +5,7 @@ use std::fmt;
 
 /// Error returned by the operations in the `construct` crate.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ConstructError {
     /// The length was NaN, infinite, zero or negative.
     InvalidLength { length: f64 },
