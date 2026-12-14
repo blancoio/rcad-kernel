@@ -302,3 +302,4 @@ pub fn assert_same_net(a: &nurbs::NurbsCurve, b: &nurbs::NurbsCurve, what: &str)
 }
 
 pub mod sections;
+pub mod section_limits;
