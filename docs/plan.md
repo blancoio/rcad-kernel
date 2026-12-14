@@ -1384,7 +1384,7 @@ holds.
     own plane is an error.
   _Depends on: 23a, 27, P4-1._
 
-- [ ] **P4-8. Surfaces of revolution.** _Decision._
+- [x] **P4-8. Surfaces of revolution.** _Decision._
   - For a curve in a plane through the axis, up to a full turn. A line parallel
     to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
     an exact rational surface. Spline parameters round the axis are P4-1's.
@@ -1401,7 +1401,7 @@ holds.
     error; a curve that crosses the axis is an error.
   _Depends on: 27, P4-1, P4-7._
 
-- [ ] **P4-9. Planar profiles.** _Decision._
+- [x] **P4-9. Planar profiles.** _Decision._
   - A type for one outer loop and any number of holes, each a closed ring of
     curves in one plane. It finds the plane, splits at creases (P4-5), joins the
     ends, turns loops the right way round, and gives each curve's p-curve on the
@@ -1515,7 +1515,7 @@ holds.
   - The measured bounds go to the owner before design.md states one.
   _Depends on: 29, 31, P4-6, P4-13._
 
-- [ ] **P4-16. Frames along a path.** _Decision._
+- [x] **P4-16. Frames along a path.** _Decision._
   - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
     2008), fixed direction, and Frenet.
   - The samples are fixed by the path alone: per smooth piece, by a stated rule.

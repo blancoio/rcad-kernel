@@ -51,12 +51,21 @@ stands is in [usage.md](usage.md).
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
   open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
-  (G3) and `Cone` (G5). Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 7 of 34 tasks done. Curves: lines and
+  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. Task by task in [Progress](#progress)
+- [ ] Phase 4, construction operations: 10 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
-  (P4-5). Surfaces: extrusion (P4-7), and the gap and normal angle along a
-  shared boundary or a seam (P4-6). No operation on bodies yet. Task by task
+  (P4-5). Surfaces: extrusion (P4-7), revolution of a line, a circle or a
+  spline about an axis, up to a full turn, with which ends of the profile are
+  on the axis (P4-8), and the gap and normal angle along a
+  shared boundary or a seam (P4-6). Paths: the frame at each parameter, by
+  rotation-minimising double reflection, fixed direction or Frenet, from
+  samples fixed by the path and the tolerance alone, so a sweep repeats bit
+  for bit (P4-16). Profiles: an outer loop and holes of lines, circles and
+  splines, checked to close and to lie in one plane, cut at their creases, with
+  each curve's p-curve on the plane, each loop's signed area, and the loops
+  turned the right way round (P4-9); whether a loop crosses itself, or a hole
+  lies inside the outer loop, is not checked. No operation on bodies yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
@@ -67,7 +76,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 7 of 34 done
+### Phase 4, task by task: 10 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -78,28 +87,28 @@ stands is in [usage.md](usage.md).
 | P4-5 | Creases | ✅ done |
 | P4-6 | Position and tangent match across a boundary | ✅ done |
 | P4-7 | The crate, and extruded surfaces | ✅ done |
-| P4-8 | Surfaces of revolution | 🔜 ready |
-| P4-9 | Planar profiles | 🔜 ready |
+| P4-8 | Surfaces of revolution | ✅ done |
+| P4-9 | Planar profiles | ✅ done |
 | P4-10 | Compatible sections, and ruled surfaces | 🔜 ready |
-| P4-11 | Lining up sections | ⏳ waits on P4-9, P4-10 |
+| P4-11 | Lining up sections | ⏳ waits on P4-10 |
 | P4-12 | Splitting sections at matching points | ⏳ waits on P4-11 |
 | P4-13 | Lofted surfaces | ⏳ waits on P4-10 |
 | P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
 | P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
-| P4-16 | Frames along a path | 🔜 ready |
-| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13, P4-16, P4-8 |
+| P4-16 | Frames along a path | ✅ done |
+| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13 |
 | P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
 | P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
 | P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S1, S3 |
-| P4-22 | Extruded bodies | ⏳ waits on P4-9, P4-21 |
+| P4-22 | Extruded bodies | ⏳ waits on P4-21 |
 | P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
-| P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-8, P4-9, P4-21 |
+| P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-21 |
 | P4-25 | Rings | ⏳ waits on P4-20, P4-24 |
 | P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
 | P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
 | P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, G7, P4-19, P4-25, P4-26 |
-| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-9, P4-10, P4-11, P4-13, P4-21 |
+| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-10, P4-11, P4-13, P4-21 |
 | P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-14, P4-19, P4-28 |
 | P4-30 | Swept bodies | ⏳ waits on P4-17, P4-23 |
 | P4-31 | Markers in STEP | ⏳ waits on S4, S5, S6, P4-19 |
@@ -151,8 +160,21 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1889 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2276 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
+- Freeze stress test on 1a180ef (P4-8, P4-9, P4-16 and G7 parts 1 to 3): about
+  1,363,000 cases in 12 shards, each with a verify stage. Confirmed and fixed or
+  documented: RB-1, `revolve_circle` refused an arc clear of the axis (fixed in
+  #191); profile-rules-1, a reversed full-turn domain one ulp short of what the
+  doc promised (documented in #190, with an entry in enhancements.md).
+  Confirmed and left as they are: FB-1, `double_reflection` skips a reflection
+  when the chord's squared length overflows (chord above about 1.3e154), and
+  profile-rules-2, a full-turn circle of radius 4e10 mm or more is refused with
+  `Gap`; both are far beyond `MAX_MM` (1e6). Mutation: torus and
+  profile 12 mutants, 11 killed, 1 equivalent (the bounding box's `v_end` rim);
+  revolve, rerun after #191, 15 of 15 killed; frames 12 mutants, 9 killed, M2
+  equivalent, and M4 and M7 killed by the tests #192 added. The full suite passed
+  in release and debug.
 - Freeze stress test on 2827a62: 12 shards, each with a verify stage, found no
   confirmed fault. Mutation reruns: `tangent_mismatch` 12 of 12 killed, the
   report join 14 of 14, B2's rules 13 of 14 plus one equivalent mutant (the
@@ -168,6 +190,22 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `geometry`: `Torus` is new, with `new`, `frame`, `major_radius`, `minor_radius`
+  and `axis_distance`, and it is a `Surface` with an exact bounding box.
+  Breaking for a `match` that lists every variant: `GeometryError` gains
+  `TorusReachesAxis`. Not yet in `records` or STEP. Nothing else changed.
+- `construct`: `revolve_line`, `revolve_circle` and `revolve_spline` are new,
+  with `Revolution`, `RevolvedSurface`, `RevolutionMap` and `CollapsedSides`.
+  Breaking for a `match` that lists every variant: `ConstructError` gains
+  `InvalidAngle`, `ProfileOnAxis`, `ProfileNotInAxisPlane` and
+  `ProfileCrossesAxis`. Nothing else changed.
+- `construct`: `PathFrames`, `FrameRule`, `frenet_frame`, `fixed_direction_frame`
+  and `double_reflection` are new, with `FrameError` and the constants
+  `INITIAL_STEPS_PER_PIECE`, `STEP_ERROR` and `MAX_STEPS`. `Profile`,
+  `ProfileCurve`, `ProfileEdge`, `ProfileLoop`, `LoopIndex` and
+  `PLANARITY_FRACTION` are new, and `ConstructError` gains `InvalidCreaseAngle`,
+  `EmptyLoop`, `Gap`, `Crease`, `NoPlane`, `NotPlanar` and
+  `AreaTooSmall`. Nothing else changed.
 - `topology`: Breaking: `HalfEdgeRecord`'s `parent_loop` and `pcurve` are
   `Option`, and a halfedge on a face writes the same JSON as before.
   `Body::record` saves a free halfedge instead of refusing it. `LoadError` (non-exhaustive) gains

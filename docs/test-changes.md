@@ -397,3 +397,30 @@ expectation. A closed cycle with the count right now passes, so the test
 expects no fault. The comments "Inline because the public API cannot make a
 free halfedge" in `entities.rs` and `record.rs` now say that the
 tests free a halfedge by hand. No other assertion was removed or weakened.
+
+## The `axis_distance` tests of `Torus` (G7 part 1) — 2026-12-13
+
+PRs #181 to #189 (P4-16, P4-8, P4-9 and G7 parts 1 to 3) changed no test that
+was on `main`: the only edit to an existing test file is three added `mod` lines
+in `crates/geometry/tests/shapes/main.rs`. One test changed inside its own PR
+(#187), after it was first committed and before it was merged:
+`axis_distance_answers_at_both_ends_of_the_v_domain` and
+`axis_distance_is_refused_just_outside_the_v_domain` in
+`crates/geometry/tests/shapes/torus_new.rs` built a torus with major radius 1,
+minor radius 2 and `v` in `[1.5, 2.5]`. That patch passes through the axis
+(the distance from it is `1 + 2 cos v`, about -0.6 at `v = 2.5`), so
+`Torus::new` rightly refused it and the tests' `unwrap()` failed. The domain is
+now `[-1.0, 1.0]` and the middle value `0.0`, an outer patch that stays off the
+axis. The assertions are the same, and the refusal of a torus that reaches its
+axis is pinned by its own tests.
+
+## Path frames at the step limit — 2026-12-13
+
+In `crates/construct/tests/path_frames_boundaries.rs`, the comment in
+`a_path_that_needs_more_steps_than_the_limit_is_refused` said that no path can
+be built to land exactly on `MAX_STEPS` steps, so only the refusal was tested.
+That was wrong: a line cut by breaks into `MAX_STEPS / INITIAL_STEPS_PER_PIECE`
+pieces takes exactly the initial steps on each, so exactly `MAX_STEPS`. The
+comment now points to the new test
+`exactly_max_steps_is_accepted_and_one_piece_more_is_refused`, which does that.
+Only the comment changed; no assertion was removed or weakened.
