@@ -10,7 +10,7 @@
 //! in its own errors.
 
 use construct::{
-    line_up_sections, ConstructError, LineUpOptions, LinedUp, SectionChange, StartMove,
+    ConstructError, LineUpOptions, LinedUp, SectionChange, StartMove, line_up_sections,
 };
 use geometry::Point3;
 use numeric::Tolerance;
@@ -178,12 +178,14 @@ pub fn polyline_segment(points: &[Xyz]) -> Section {
 
 /// One segment of any degree, with the knots and weights given.
 pub fn curve_section(degree: usize, knots: Vec<f64>, points: &[Xyz], weights: Vec<f64>) -> Section {
-    vec![NurbsCurve::new(
-        KnotVector::new(degree, knots).unwrap(),
-        points.iter().map(|&q| pt(q)).collect(),
-        weights,
-    )
-    .unwrap()]
+    vec![
+        NurbsCurve::new(
+            KnotVector::new(degree, knots).unwrap(),
+            points.iter().map(|&q| pt(q)).collect(),
+            weights,
+        )
+        .unwrap(),
+    ]
 }
 
 /// The first control point of the first segment.

@@ -213,7 +213,7 @@ fn a_move_far_under_and_far_over_the_tolerance() {
     // A rotation whose nearest point is a chord `2 sin(theta/2)` from the given start: moved if
     // that is `>= linear`. The factors are 1e-3 and 1e3 of the tolerance; the exact edge is in
     // `line_up_smooth_boundaries.rs`.
-    let linear = 1e-3;
+    let linear: f64 = 1e-3;
     for (factor, moved) in [(1e-3, false), (1e3, true)] {
         let theta = 2.0 * (linear * factor / 2.0).asin();
         let sections = vec![
@@ -349,7 +349,7 @@ fn two_nearly_equal_nearest_points_are_ambiguous() {
     // The start sits `delta = 0.1 * linear` off the axis, so the feet differ in distance by about
     // 2 delta = 0.2 linear (oracle/smooth_centred.py: 1.999821738818408e-06 for delta = 1e-6),
     // under the tolerance, and the points are 1 apart: refused.
-    let linear = 1e-5;
+    let linear: f64 = 1e-5;
     let delta = 0.1 * linear;
     let theta = (delta / 0.1).asin();
     match run(&small_circle_and_ellipse(theta)).unwrap_err() {
@@ -377,7 +377,7 @@ fn two_clearly_different_nearest_points_choose_the_nearer() {
     // delta = 10 * linear: the feet differ by about 20 linear (oracle/smooth_centred.py:
     // 0.00019998217391148376 for delta = 1e-4). The nearer, on the side of the start's offset
     // (y > 0), is at parameter 0.2406684716765871.
-    let linear = 1e-5;
+    let linear: f64 = 1e-5;
     let delta = 10.0 * linear;
     let theta = (delta / 0.1).asin();
     let out = run(&small_circle_and_ellipse(theta)).unwrap();

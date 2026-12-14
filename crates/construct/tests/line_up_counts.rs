@@ -368,11 +368,13 @@ fn the_same_closing_distances_name_the_open_one_first_when_section_zero_is_open(
         ConstructError::MixedSectionClosure { open: 0, closed: 1 }
     );
     // Both at the tolerance: both open, no mixing.
-    assert!(run_default(&[
-        square_closing_at(LINEAR, 0.0),
-        square_closing_at(LINEAR, 1.0)
-    ])
-    .is_ok());
+    assert!(
+        run_default(&[
+            square_closing_at(LINEAR, 0.0),
+            square_closing_at(LINEAR, 1.0)
+        ])
+        .is_ok()
+    );
 }
 
 #[test]
