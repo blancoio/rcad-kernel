@@ -446,7 +446,10 @@ fn a_stored_vertex_value_counts_like_an_edge_value() {
     let file = export_body(&body, &export_options(T)).expect("exports");
     assert_eq!(stated(&file), real(T));
     // Both: the larger is the one that counts.
-    for body in [body_with(Some(2e-5), Some(T)), body_with(Some(T), Some(2e-5))] {
+    for body in [
+        body_with(Some(2e-5), Some(T)),
+        body_with(Some(T), Some(2e-5)),
+    ] {
         assert_refused(&body, 5e-5, T);
         let file = export_body(&body, &export_options(T)).expect("exports");
         assert_eq!(stated(&file), real(T));

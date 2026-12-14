@@ -104,6 +104,10 @@ pub enum ExportError {
     /// A handle in the body does not refer to a live entity. Likewise a
     /// malformed body.
     Topology(TopologyError),
+    /// The uncertainty asked for, `requested` (in millimetres), is under
+    /// `largest`, the largest tolerance stored on a vertex or an edge of the
+    /// body. The file would claim to be tighter than its geometry.
+    UncertaintyBelowTolerance { requested: f64, largest: f64 },
 }
 
 impl From<StepError> for ExportError {
@@ -156,6 +160,11 @@ impl fmt::Display for ExportError {
             }
             Self::BrokenLoop { id } => write!(f, "loop {} is not a cycle of halfedges", id.get()),
             Self::Topology(e) => write!(f, "malformed body: {e}"),
+            Self::UncertaintyBelowTolerance { requested, largest } => write!(
+                f,
+                "the uncertainty {requested} mm is under {largest} mm, the largest tolerance \
+                 stored on the body"
+            ),
         }
     }
 }

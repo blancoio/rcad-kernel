@@ -124,6 +124,16 @@ impl<'a> Inst<'a> {
             .ok_or_else(|| self.malformed(format!("parameter {} is not a number", i + 1)))
     }
 
+    /// A measure: a number, bare or inside a typed value such as
+    /// `LENGTH_MEASURE(1.E-5)`.
+    pub fn measure(&self, i: usize) -> Result<f64, ImportError> {
+        let value = match self.param(i)? {
+            Value::Typed { value, .. } => value,
+            other => other,
+        };
+        as_real(value).ok_or_else(|| self.malformed(format!("parameter {} is not a number", i + 1)))
+    }
+
     pub fn boolean(&self, i: usize) -> Result<bool, ImportError> {
         match self.param(i)? {
             Value::Enumeration(e) if e == "T" => Ok(true),

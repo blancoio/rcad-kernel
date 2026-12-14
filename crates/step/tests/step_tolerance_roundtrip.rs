@@ -228,7 +228,10 @@ fn the_largest_of_several_stored_values_is_the_one_named() {
 fn the_caller_is_refused_one_ulp_under_and_written_at_and_over() {
     let body = box_storing(Some(T), None);
     assert_refused(&body, T.next_down(), T);
-    assert_eq!(written(&export_at(&body, T).unwrap()).to_bits(), T.to_bits());
+    assert_eq!(
+        written(&export_at(&body, T).unwrap()).to_bits(),
+        T.to_bits()
+    );
     assert_eq!(
         written(&export_at(&body, T.next_up()).unwrap()).to_bits(),
         T.next_up().to_bits()

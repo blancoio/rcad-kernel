@@ -6,6 +6,7 @@ use super::file::{self, Inst, instance, simple, stable_number};
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use crate::{ImportError, InstanceId, Part21File, Value};
 use geometry::{Point3, Vector3};
+use numeric::Tolerance;
 use std::collections::HashMap;
 
 /// The keywords of a body the importer reads.
@@ -101,6 +102,15 @@ pub(crate) struct Model {
     pub halfedges: Vec<HalfEdge>,
     pub loops: Vec<Loop>,
     pub faces: Vec<Face>,
+    /// The instance of the representation context, and of its length unit.
+    pub context: Context,
+}
+
+/// Where the units and the uncertainty of a file are given.
+#[derive(Clone, Copy)]
+pub(crate) struct Context {
+    pub instance: u32,
+    pub length_unit: u32,
 }
 
 /// One use of an edge, as read from an `ORIENTED_EDGE`.
@@ -153,7 +163,7 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
             });
         }
     };
-    check_length_unit(file, &root)?;
+    let context = check_length_unit(file, &root)?;
     let shell = shell_of(file, root)?;
 
     let mut reader = Reader {
@@ -181,13 +191,66 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
         halfedges: reader.halfedges,
         loops: reader.loops,
         faces: reader.faces,
+        context,
     })
 }
 
+/// The tolerance the file's length uncertainty asks for, if it states one:
+/// the next `f64` above the largest of the `UNCERTAINTY_MEASURE_WITH_UNIT`
+/// instances that the context's `GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT` lists
+/// and that are in its length unit, with `angular` as its angular value, so
+/// that a gap of exactly that length is under it. Others are in some other
+/// unit and are left alone.
+///
+/// A value that is not a positive, finite length, or whose next `f64` up is
+/// not finite, is an error naming its instance: the first in the list, in
+/// the order the list gives them. It is not skipped.
+pub(crate) fn file_uncertainty(
+    file: &Part21File,
+    model: &Model,
+    angular: f64,
+) -> Result<Option<Tolerance>, ImportError> {
+    let Some(context) = file.instance(model.context.instance) else {
+        return Ok(None);
+    };
+    let listed = context
+        .parts
+        .iter()
+        .find(|p| p.keyword == "GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT")
+        .and_then(|p| match p.params.as_slice() {
+            [Value::List(items)] => Some(items),
+            _ => None,
+        });
+    let mut largest: Option<Tolerance> = None;
+    for item in listed.into_iter().flatten() {
+        let Value::Reference(id) = item else {
+            continue;
+        };
+        let uncertainty = instance(file, *id)?
+            .one_of(&["UNCERTAINTY_MEASURE_WITH_UNIT"])?
+            .arity(4)?;
+        if uncertainty.reference(1)?.get() != model.context.length_unit {
+            continue;
+        }
+        let value = uncertainty.measure(0)?;
+        // The next `f64` above a positive value is a valid tolerance unless
+        // it is infinite, which it is above the largest `f64`: that value is
+        // refused with the others.
+        let tolerance = (value.is_finite() && value > 0.0)
+            .then(|| Tolerance::new(value.next_up(), angular).ok())
+            .flatten()
+            .ok_or_else(|| uncertainty.malformed("is not a positive, finite length"))?;
+        if largest.is_none_or(|l| tolerance.linear() > l.linear()) {
+            largest = Some(tolerance);
+        }
+    }
+    Ok(largest)
+}
+
 /// Fails unless the representation holding `root` gives lengths in
-/// millimetres, the kernel's unit. Angles are not checked: no entity the
-/// importer reads holds one.
-fn check_length_unit(file: &Part21File, root: &Inst<'_>) -> Result<(), ImportError> {
+/// millimetres, the kernel's unit, and says where that context is. Angles are
+/// not checked: no entity the importer reads holds one.
+fn check_length_unit(file: &Part21File, root: &Inst<'_>) -> Result<Context, ImportError> {
     let holds_root = |params: &[Value]| match params {
         [_, Value::List(items), Value::Reference(_)] => items
             .iter()
@@ -238,7 +301,10 @@ fn check_length_unit(file: &Part21File, root: &Inst<'_>) -> Result<(), ImportErr
                         if prefix == "MILLI" && name == "METRE")
         });
         return if millimetre {
-            Ok(())
+            Ok(Context {
+                instance: context_id.get(),
+                length_unit: id.get(),
+            })
         } else {
             Err(ImportError::Unsupported {
                 keyword: raw
