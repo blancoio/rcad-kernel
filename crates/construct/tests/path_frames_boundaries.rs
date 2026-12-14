@@ -3,7 +3,7 @@
 //! rule (a chord within the linear tolerance, an interval too small to halve,
 //! the step limit).
 
-use construct::{FrameError, FrameRule, MAX_STEPS, PathFrames};
+use construct::{FrameError, FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames};
 use geometry::{
     BoundingBox, Circle, Curve, CurveDerivatives, Frame, GeometryError, Line, ParameterRange,
     Point3, Side, Vector3,
@@ -563,12 +563,71 @@ fn a_path_that_needs_more_steps_than_the_limit_is_refused() {
     // needs well over the limit, and the sampling stops as soon as the limit is
     // passed. (The half turn keeps whole turns from lining up with the
     // intervals: see the whole-turns test in path_frames.rs.) Exactly MAX_STEPS
-    // steps is accepted, `<=`; no path can be built to land on it, so only the
-    // refusal is tested.
+    // steps is accepted, `<=`: a path cut into pieces that each take exactly
+    // the initial steps lands on it, see the test below.
     assert_eq!(MAX_STEPS, 262_144);
     let long = Helix::turns(1.0, 1.0, 1000.5);
     assert_eq!(
         PathFrames::new(&long, rmf(v(0.0, 0.0, 1.0)), tol()).err(),
+        Some(FrameError::TooManySteps { limit: MAX_STEPS })
+    );
+}
+
+/// A line on `[0, n]` that reports a break at every integer inside, so each of
+/// its `n` pieces is cut into the initial steps and nothing more (it never
+/// twists, so every step is accepted).
+struct Cut {
+    inner: Line,
+    n: usize,
+}
+
+impl Cut {
+    fn new(n: usize) -> Self {
+        Self {
+            inner: x_line(0.0, n as f64),
+            n,
+        }
+    }
+}
+
+impl Curve for Cut {
+    fn domain(&self) -> ParameterRange {
+        self.inner.domain()
+    }
+
+    fn evaluate(&self, u: f64) -> Result<Point3, GeometryError> {
+        self.inner.evaluate(u)
+    }
+
+    fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {
+        self.inner.derivatives(u, order)
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.inner.bounding_box()
+    }
+
+    fn breaks(&self) -> Vec<f64> {
+        (1..self.n).map(|k| k as f64).collect()
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+#[test]
+fn exactly_max_steps_is_accepted_and_one_piece_more_is_refused() {
+    // The limit is `<=`: a path of MAX_STEPS steps has frames, and the next
+    // piece's steps take it over.
+    let n = MAX_STEPS / INITIAL_STEPS_PER_PIECE;
+    assert_eq!(n * INITIAL_STEPS_PER_PIECE, MAX_STEPS);
+    let at = Cut::new(n);
+    let frames = PathFrames::new(&at, rmf(v(0.0, 0.0, 1.0)), tol()).unwrap();
+    assert_eq!(steps(&frames), MAX_STEPS);
+    let over = Cut::new(n + 1);
+    assert_eq!(
+        PathFrames::new(&over, rmf(v(0.0, 0.0, 1.0)), tol()).err(),
         Some(FrameError::TooManySteps { limit: MAX_STEPS })
     );
 }

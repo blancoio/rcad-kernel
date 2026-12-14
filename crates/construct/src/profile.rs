@@ -179,8 +179,13 @@ impl Profile {
     /// and sources in the opposite order, each curve run the other way and the
     /// p-curves made again. A line keeps its origin, with the direction
     /// negated, and an analytic curve takes the negated domain, so its point at
-    /// `-t` is the original's at `t`. A spline is reversed as
-    /// [`NurbsCurve::reversed`] does, on the same domain.
+    /// `-t` is the original's at `t`. One exception: a circle on `[s, e]`
+    /// whose negated span `[-e, -s]` is a rounding longer than a full turn
+    /// ends at `-e + TAU` instead, a rounding short of `-s`, because
+    /// [`Circle::new`] refuses `end > start + TAU`. There `-s` is outside the
+    /// domain, and the point at the end is the original's at `s` within the
+    /// linear tolerance. A spline is reversed as [`NurbsCurve::reversed`] does,
+    /// on the same domain.
     pub fn new(
         outer: Vec<ProfileCurve>,
         holes: Vec<Vec<ProfileCurve>>,
@@ -646,7 +651,8 @@ fn into_curve(edge: ProfileEdge) -> ProfileCurve {
 }
 
 /// The curve run the other way. An analytic curve keeps its place and takes the
-/// negated domain, so that its point at `-t` is the original's at `t`.
+/// negated domain, so that its point at `-t` is the original's at `t`; a full
+/// turn whose negated domain is a rounding too long ends at `start + TAU`.
 fn reverse_curve(
     curve: ProfileCurve,
     tolerance: Tolerance,

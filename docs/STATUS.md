@@ -160,7 +160,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2269 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2276 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`; the count is the same).
 - Freeze stress test on 1a180ef (P4-8, P4-9, P4-16 and G7 parts 1 to 3): about
   1,363,000 cases in 12 shards, each with a verify stage. Confirmed and fixed or
@@ -172,7 +172,8 @@ stands is in [usage.md](usage.md).
   profile-rules-2, a full-turn circle of radius 4e10 mm or more is refused with
   `Gap`; both are far beyond `MAX_MM` (1e6). Mutation: torus and
   profile 12 mutants, 11 killed, 1 equivalent (the bounding box's `v_end` rim);
-  frames and revolve mutation checks are rerun separately. The full suite passed
+  revolve, rerun after #191, 15 of 15 killed; frames 12 mutants, 9 killed, M2
+  equivalent, and M4 and M7 killed by the tests #192 added. The full suite passed
   in release and debug.
 - Freeze stress test on 2827a62: 12 shards, each with a verify stage, found no
   confirmed fault. Mutation reruns: `tangent_mismatch` 12 of 12 killed, the
