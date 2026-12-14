@@ -195,7 +195,7 @@ pub fn loft_with_ends(
     options: LoftOptions,
     tolerance: Tolerance,
 ) -> Result<Loft, ConstructError> {
-    fit_loft(sections, ends, options, tolerance)
+    fit_loft(sections, ends, options, tolerance, None)
 }
 
 /// The shape, finiteness and length of the vectors given at each end. Returns

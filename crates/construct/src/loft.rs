@@ -226,11 +226,34 @@ pub fn loft_sections(
     options: LoftOptions,
     tolerance: Tolerance,
 ) -> Result<Loft, ConstructError> {
-    fit_loft(sections, &LoftEnds::default(), options, tolerance)
+    fit_loft(sections, &LoftEnds::default(), options, tolerance, None)
+}
+
+/// A one-piece loft through `sections` with the sections' `v` given: `parameters`
+/// has one value per section, from exactly 0.0 to exactly 1.0, strictly
+/// increasing. Everything else is [`loft`]'s, with the default degree.
+pub(crate) fn loft_at(
+    sections: &[Vec<NurbsCurve>],
+    parameters: &[f64],
+    tolerance: Tolerance,
+) -> Result<Loft, ConstructError> {
+    let sections: Vec<LoftSection> = sections
+        .iter()
+        .map(|segments| LoftSection::curves(segments.clone()))
+        .collect();
+    fit_loft(
+        &sections,
+        &LoftEnds::default(),
+        LoftOptions::default(),
+        tolerance,
+        Some(parameters),
+    )
 }
 
 /// The fit behind [`loft_sections`] and [`loft_with_ends`](crate::loft_with_ends):
-/// with `ends` free it is `loft_sections`, bit for bit.
+/// with `ends` free it is `loft_sections`, bit for bit. `given` are the `v` of
+/// the sections of a loft of one piece, in place of the ones computed from the
+/// distances.
 ///
 /// The checks of the end derivatives sit after the segment counts (their
 /// shapes and values), before the degrees (which they change), and after the
@@ -240,6 +263,7 @@ pub(crate) fn fit_loft(
     ends: &LoftEnds,
     options: LoftOptions,
     tolerance: Tolerance,
+    given: Option<&[f64]>,
 ) -> Result<Loft, ConstructError> {
     let n = sections.len();
     if n < 2 {
@@ -369,14 +393,19 @@ pub(crate) fn fit_loft(
                 v_start: matches!(sections[first].shape, Shape::Point(_)),
                 v_end: matches!(sections[last].shape, Shape::Point(_)),
             };
+            let parameters = match given {
+                Some(given) => given.to_vec(),
+                None => options
+                    .parameterization
+                    .parameters_from_distances(&distances[first..last])?,
+            };
             fit_piece(
                 &compatible,
                 first..=last,
-                &distances[first..last],
+                parameters,
                 degree,
                 collapsed,
                 &end_rows.for_piece(piece == 0, piece == ranges.len() - 1),
-                options,
             )
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -384,22 +413,18 @@ pub(crate) fn fit_loft(
 }
 
 /// The piece through sections `rows` of `compatible` (`[segment][section]`), with
-/// `distances` between neighbouring ones.
+/// the sections' `parameters` across `v`.
 fn fit_piece(
     compatible: &[Vec<CompatibleCurve>],
     rows: RangeInclusive<usize>,
-    distances: &[f64],
+    parameters: Vec<f64>,
     degree: usize,
     collapsed: CollapsedSides,
     end_rows: &EndRows,
-    options: LoftOptions,
 ) -> Result<LoftPiece, ConstructError> {
-    let m = distances.len() + 1;
+    let m = parameters.len();
     let (at_start, at_end) = end_rows.counts();
     let conditions = m + at_start + at_end;
-    let parameters = options
-        .parameterization
-        .parameters_from_distances(distances)?;
     let v_knots = interpolation_knots(degree, &parameters, at_start, at_end)?;
 
     let mut surfaces = Vec::with_capacity(compatible.len());
