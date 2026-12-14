@@ -9,6 +9,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 
 ## Unreleased
 
+- #N — S8a: `validate()` judges loops of lines, arcs and ellipse arcs by signed area; new `Circle2::chord_area`, `Ellipse2::chord_area`, `Fault::LoopTooThin` (task S8 stays open for splines, S8b); two half-disc tests now expect the judgement.
 - #244 — P4-15 part a: `loft_with_ends` with `LoftEnd`, `EndDerivatives`, `LoftEnds` (derivatives at a loft's outer ends); new `ConstructError` variants `EndOnPoint`, `TooManyEndDerivatives` (task P4-15 stays open for part b).
 - #241 — P4-20: the genus operator: `kill_face_make_handle`, `make_face_kill_handle` and four new `TopologyError` variants.
 - #242 — `CHANGELOG.md` added, linking `docs/decisions.md` for the reasons.

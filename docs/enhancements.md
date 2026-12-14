@@ -200,7 +200,7 @@ boundary touches itself.
 **Limit.** `validate()` has no check of its own that the faces of a sheet
 agree on which side is the front. It follows from twins running opposite ways
 and from each loop winding about the side its face's sense gives, so a loop
-whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
+whose winding is skipped (a NURBS p-curve) leaves
 its face unjudged, as it does for a solid.
 
 **When it matters.** Now: B5 reads open shells from STEP, whose faces may
@@ -208,7 +208,7 @@ have mixed senses, and the import does not compare them across an edge.
 
 **Options**
 
-1. Keep it so, and close the gap where the winding check grows (S8)
+1. Keep it so, and close the gap where the winding check grows (S8b)
    (recommended).
 2. Compare normals across each edge. That is geometry, needs a tolerance, and
    fails at a crease.
@@ -291,22 +291,26 @@ breaking.
 
 **Source.** B4.
 
-### Winding of mixed line and arc loops
+### A signed area refuses some real thin loops
 
-**Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. A loop of one edge whose p-curve is an `Ellipse2` is
-judged; a loop with an ellipse and any other edge is skipped. It also skips loops with a NURBS
-p-curve, even a straight one, loops with a p-curve that has no record, and
-lone vertices.
+**Limit.** `validate()` judges a loop of lines, arcs and ellipse arcs by its
+signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
+than its bound on rounding. A real loop thinner than that bound is refused,
+though its direction is not in doubt. The bound is conservative: it counts the
+rounding of every step, and for an arc it carries the error of `sin`, taken as
+one ulp. A loop of splines is still skipped (S8b), and a collapsed side is not
+followed along its marker (P4-19).
 
-**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+**When it matters.** A mixed loop whose area is within about 1e-15 of the sum of
+its pieces' absolute areas, such as a lens of two very large arcs.
 
-**Option.** Signed area by Green's theorem: exact for line segments, closed
-form for arcs. The sign needs care where arcs nearly cancel.
+**Options**
 
-**Source.** PRs #72 and #73.
+1. Compute the polygon part exactly, with expansion arithmetic, and keep the
+   bound for the arcs only (recommended).
+2. Interval arithmetic for the arcs, as the bound there is the loose part.
 
-**Plan.** Task S8 in plan.md, not done yet.
+**Source.** S8a.
 
 ### Self-intersecting loops
 

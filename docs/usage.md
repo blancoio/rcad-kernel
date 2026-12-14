@@ -415,6 +415,29 @@ bound, and `reversed` flips the sign.
 `orient2d` filter does. A value equal to its bound, a NaN or an infinite value
 gives `None`: too thin to judge, never a guess.
 
+`Circle2::chord_area()` and `Ellipse2::chord_area()` give the area between an
+arc and its chord, positive where the arc bulges to the right of its direction
+of travel. Add one to the polygon of a loop's corners for each arc, and the
+sum is the area the loop encloses:
+
+```rust
+use geometry::{Circle2, ParameterRange, Point2, SignedArea, Vector2, Winding};
+use std::f64::consts::PI;
+
+// A half disc of radius 2: the arc from (2, 0) to (-2, 0), and the line back.
+let arc = Circle2::new(
+    Point2::new(0.0, 0.0),
+    Vector2::new(2.0, 0.0),
+    Winding::CounterClockwise,
+    ParameterRange::new(0.0, PI).unwrap(),
+)
+.unwrap();
+let corners = [Point2::new(2.0, 0.0), Point2::new(-2.0, 0.0)];
+let area = SignedArea::polygon(&corners).plus(arc.chord_area());
+assert!((area.value() - 2.0 * PI).abs() < 1e-12);
+assert_eq!(area.winding(), Some(Winding::CounterClockwise));
+```
+
 ```rust
 use geometry::{Point2, SignedArea, Winding};
 
@@ -2354,11 +2377,15 @@ connected, that every position is finite, and that vertex coincidence is
 transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
-decided exactly, from the p-curves' (u, v) positions. A loop that encloses no
-area, such as a face with a spur, fails with `Fault::DegenerateLoop`. A loop
-with any p-curve other than a `Line2`, `Circle2` or `Ellipse2`, a loop of
-several edges where one is a `Circle2` or `Ellipse2`, and a loop with no edges are
-skipped, not failed. A loop of one `Ellipse2` edge is judged, by the way it turns. It does not check
+decided from the p-curves' (u, v) positions. A loop of straight edges is
+decided exactly; one that encloses no area, such as a face with a spur, fails
+with `Fault::DegenerateLoop`. A loop of one `Circle2` or `Ellipse2` edge is
+judged by the way it turns. Any other loop of `Line2`, `Circle2` and `Ellipse2`
+pieces, such as a slot or a half disc, is judged by its signed area with a bound
+on rounding: an area no larger than its bound fails with `Fault::LoopTooThin`,
+so a loop that cannot be certified is refused, never judged the wrong way. A
+loop with any other p-curve (a spline, or one with no record) and a loop with no
+edges are skipped, not failed. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
