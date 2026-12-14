@@ -5,7 +5,8 @@
 //! [`Line`], [`Circle`], [`Ellipse`], [`Plane`], [`Cylinder`], [`Cone`],
 //! [`Sphere`] and [`Torus`] implement them; the rest are value types. [`Curve2`], with [`Line2`],
 //! [`Circle2`] and [`Ellipse2`], describes curves in a surface's parameter
-//! space. The saved form of a shape is in the `records` crate, above this one.
+//! space, and [`closed_form_pcurve`] finds one for a curve on a surface where
+//! it has a closed form. The saved form of a shape is in the `records` crate, above this one.
 //!
 //! [`NormalCurvatures`] measures how a surface bends at a point, and
 //! [`curvature_mismatch`] compares two surfaces along a shared boundary, and
@@ -30,6 +31,7 @@ mod normal_curvatures;
 mod normal_rule;
 mod parameter_range;
 mod parameter_space;
+mod pcurve;
 mod plane;
 mod rigid;
 mod side;
@@ -61,6 +63,7 @@ pub use normal_curvatures::NormalCurvatures;
 pub use normal_rule::{NormalScale, normal_is_undefined};
 pub use parameter_range::ParameterRange;
 pub use parameter_space::{Point2, Vector2};
+pub use pcurve::closed_form_pcurve;
 pub use plane::Plane;
 pub use rigid::RigidTransform;
 pub use side::Side;
