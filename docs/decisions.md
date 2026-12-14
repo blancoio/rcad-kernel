@@ -612,6 +612,8 @@ Revisit: if another -0.0 or NaN ordering appears, normalise coordinates once whe
 - `.gitattributes` forces LF on checkout. Rejected: normalizing line endings inside the golden-file tests, which would hide a real CRLF in output.
 Revisit: if a platform's runner time becomes a burden, drop it to a nightly schedule; if an FFI crate needs a target that hosted runners can't build, add `cross` there.
 
+Edit (2026-12-13): PR #195 changed how these platforms are run: tests use cargo-nextest at opt-level 1, split by crate group on macOS, i686 and Windows, and a prose-docs-only PR skips the test and build jobs. The platform list here is unchanged; the runner-time concern in the Revisit line was met by splitting, not by a nightly schedule. See PR #195 and PR #196.
+
 ## PR #76 — 2026-12-12
 - The freeze stress test runs as parallel shards, one agent per area or input range, each using every core in release. Rejected: one agent per predicate, which made the coincidence run the slowest part of the phase 2 freeze.
 Revisit: if shards start overlapping or missing ranges, give each a written list of the ranges it owns.

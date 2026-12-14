@@ -234,13 +234,22 @@ cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 ```bash
-cargo test --all-features --workspace
+cargo nextest run --workspace --all-features --profile ci
 ```
 
-Plain `cargo test` skips the tests that need the `serde` feature. CI also runs
-the tests on macOS, Windows and 32-bit Linux (i686), builds for
-`wasm32-unknown-unknown`, `aarch64-unknown-linux-gnu` and `aarch64-apple-ios`,
-and runs `cargo deny` on licences, bans and sources.
+```bash
+cargo test --doc --workspace --all-features
+```
+
+The tests run with [cargo-nextest](https://nexte.st), which does not run
+doctests, so those have their own command. Plain `cargo test` skips the tests
+that need the `serde` feature; `cargo test --all-features --workspace` runs
+the same tests without nextest. CI runs both commands on Linux, and on macOS,
+Windows and 32-bit Linux (i686) split by crate group, so each job builds only
+its crates' tests. A change that only touches prose docs skips the test and
+build jobs. CI also builds for `wasm32-unknown-unknown`,
+`aarch64-unknown-linux-gnu` and `aarch64-apple-ios`, and runs `cargo deny` on
+licences, bans and sources.
 
 ## Contributing and licence
 

@@ -1716,3 +1716,19 @@ indices per entity, which makes the join close to linear.
 with no change to the API.
 
 **Source.** PR #171.
+
+## CI
+
+**Limit.** Two parts of CI rest on lists kept by hand. The docs-only skip in the `changes` job treats every file under `docs/` except `docs/usage.md`, and every top-level `*.md` except `README.md`, as prose that no build or test reads. The crate groups that split the macOS, i686 and Windows jobs are written out in `.github/workflows/ci.yml`. A prose file that a test starts to read, or a crate left out of a group, is not noticed by the skip; the group list is checked by the `check` job.
+
+**When it matters.** When a test or doctest reads a second file under `docs/` or a top-level `.md` file: a PR that changes only that file would skip the tests that depend on it and pass. Adding a crate is caught by the `check` job, which fails until the crate is in a group for each OS.
+
+**Options**
+
+1. **Keep the lists** and update the pattern when a doc starts feeding the build. Recommended while there is one such file (`docs/usage.md`).
+2. **Ask cargo which files the build reads** (for example from the doctest sources and `include_str!` paths) and skip only when none changed.
+3. **Run the tests on every PR** and drop the skip, at the cost of the docs-only PRs' CI time.
+
+**Cost.** Option 1 is a line in the `changes` job of `.github/workflows/ci.yml`, a protected file, so it needs the owner's OK. Option 2 is a small script in the same job.
+
+**Source.** PR #195.
