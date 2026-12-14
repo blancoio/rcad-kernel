@@ -1897,7 +1897,7 @@ B6: STEP export chooses the shape by body kind and boundary. A sheet is a `SHELL
 Rejected, the author's own (no source gives them): a new `ExportError` variant for a solid with free edges (the enum is exhaustive, so a new variant breaks callers); a `MANIFOLD_SOLID_BREP` on an `OPEN_SHELL` (invalid in the schema); making `is_sheet` irrelevant here (that is B7, and it would change the sheet golden); removing the two-sided special case.
 Revisit: refuse a solid with free edges once `ExportError` can grow; one check in `crates/step/src/export.rs` plus the new variant (docs/enhancements.md, option 2).
 
-## PR #N — 2026-12-14
+## PR #246 — 2026-12-14
 G6 part 1: `Sphere::new(frame, radius, u_domain, v_domain, tolerance)` and `impl Surface`, with the exact bounding box. G5's decision applied: the sphere stores the linear tolerance, and `normal` is undefined where `radius * cos(v) <= linear`. Rejected: comparing `v` with the exact pole, since `cos(pi/2)` is not 0 in `f64`.
 - A domain may reach `±pi/2` and not one float past it, no slack. Rejected: the cone's slack past the apex; a pole is a constant, so no division rounds, and past it `cos(v)` is negative and the normal would reverse (the author's own).
 - New `GeometryError::LatitudeOutOfRange { domain }`. Rejected: reusing `AngleOutOfRange`, whose message names the 8192 rad limit of longitude (the author's own). The enum is not `#[non_exhaustive]`, so the variant is breaking for an exhaustive `match`; `PastApex` and `TorusReachesAxis` were added the same way. Provisional name.

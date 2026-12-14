@@ -2596,5 +2596,5 @@ above its section count minus one.
 
 **Cost.** Small for option 1, in crates/shape-checks.
 
-**Source.** G6 part 1 (PR #N).
+**Source.** G6 part 1 (PR #246).
 
