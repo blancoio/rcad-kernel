@@ -34,6 +34,10 @@
 //! the way of the one before it, and for closed sections moves the start to where the twist
 //! is least. It says what it did, and can be told to leave the sections as given.
 //!
+//! [`split_sections_at`] cuts sections at matching points the caller gives ([`MatchPoints`], one
+//! [`MatchPoint`] per place: a segment and a parameter), so that they have the same number of
+//! pieces. Smooth joints not listed are joined up; a crease not listed is an error.
+//!
 //! # Frames along a path
 //!
 //! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
@@ -185,4 +189,7 @@ pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileE
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
 pub use ruled::{RuledSurface, ruled_surface};
-pub use sections::{LineUpOptions, LinedUp, SectionChange, StartMove, line_up_sections};
+pub use sections::{
+    LineUpOptions, LinedUp, MatchPoint, MatchPoints, SectionChange, StartMove, line_up_sections,
+    split_sections_at,
+};
