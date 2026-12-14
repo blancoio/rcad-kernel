@@ -46,12 +46,17 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 7 of 35 tasks done. Done so far:
+- [ ] Shared tracks, for phases 4 and 5: 10 of 35 tasks done. Done so far:
   the `kernel` crate with the change report, its checker and a join of the
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
   free halfedges in records, checked by `validate_structure()` (B2; until B6 an
-  open body is exported to STEP as a closed solid), `Ellipse` and `Ellipse2`
-  (G3) and `Cone` (G5). In progress: `Torus` (G7), parts 1 to 3: the shape, its checks and its bounding box; not yet saved or in STEP. In progress: `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area in (u,v) with a rounding bound, not yet used to check a loop's winding. In progress: B3, part 1: `remove_face` opens a body at a face; adding a face at a boundary is still to come. Task by task in [Progress](#progress)
+  open body is exported to STEP as a closed solid), removing faces to open a
+  body at a boundary and capping a boundary with a face (B3), turning a body
+  inside out (S1), `Ellipse` and `Ellipse2` (G3), `Cone` (G5) and `Torus`
+  (G7; saved in records, refused by STEP export until G10). In progress:
+  `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not
+  yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area
+  in (u,v) with a rounding bound, not yet used to check a loop's winding. Task by task in [Progress](#progress)
 - [ ] Phase 4, construction operations: 11 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
@@ -100,17 +105,17 @@ stands is in [usage.md](usage.md).
 | P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
 | P4-16 | Frames along a path | ✅ done |
 | P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13 |
-| P4-18 | The collapsed-side marker | ⏳ waits on B3, S1 |
+| P4-18 | The collapsed-side marker | 🔜 ready |
 | P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
-| P4-20 | A hole through a solid: the genus operator | ⏳ waits on B3 |
-| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S1, S3 |
+| P4-20 | A hole through a solid: the genus operator | 🔜 ready |
+| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on B4, T1, T2, S3 |
 | P4-22 | Extruded bodies | ⏳ waits on P4-21 |
 | P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
 | P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-21 |
 | P4-25 | Rings | ⏳ waits on P4-20, P4-24 |
 | P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
 | P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
-| P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, G7, P4-19, P4-25, P4-26 |
+| P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, P4-19, P4-25, P4-26 |
 | P4-28 | Lofted and ruled bodies | ⏳ waits on P4-11, P4-13, P4-21 |
 | P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-14, P4-19, P4-28 |
 | P4-30 | Swept bodies | ⏳ waits on P4-17, P4-23 |
@@ -118,14 +123,14 @@ stands is in [usage.md](usage.md).
 | P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S4, S5, S6, B5, B6, G9, G10, G11, P4-22, P4-31 |
 | P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-12, P4-15, P4-29, P4-30 |
 
-### Shared tracks, task by task: 7 of 35 done
+### Shared tracks, task by task: 10 of 35 done
 
 | Task | | State |
 |---|---|---|
 | B1 | A halfedge may have no face | ✅ done |
 | B2 | Free halfedges in records and `validate_structure()` | ✅ done |
-| B3 | Operators that remove and add a face at a boundary | 🔜 ready |
-| B4 | Body kind | ⏳ waits on B3 |
+| B3 | Operators that remove and add a face at a boundary | ✅ done |
+| B4 | Body kind | 🔜 ready |
 | B5 | STEP: read open shells with boundary edges | ⏳ waits on B4 |
 | B6 | STEP: write by kind and boundary | ⏳ waits on B5 |
 | B7 | One-sided sheet fixtures; drop `is_sheet` | ⏳ waits on B6 |
@@ -133,7 +138,7 @@ stands is in [usage.md](usage.md).
 | T2 | Checking with mixed tolerances | ⏳ waits on T1 |
 | S0 | The `kernel` crate, empty | ✅ done |
 | P6-1 | One change report for every operation | ✅ done |
-| S1 | Invert a body | 🔜 ready |
+| S1 | Invert a body | ✅ done |
 | S2 | Bodies for tests | ✅ done |
 | S3 | Geometric validity check | ⏳ waits on T2 |
 | S4 | STEP: write splines | ⏳ waits on B6 |
@@ -144,10 +149,10 @@ stands is in [usage.md](usage.md).
 | G4 | Closed-form p-curves in `geometry` | 🔜 ready |
 | G5 | `Cone` | ✅ done |
 | G6 | `Sphere` | 🔜 ready |
-| G7 | `Torus` | 🔜 ready |
+| G7 | `Torus` | ✅ done |
 | G8 | Seam placement shared by all periodic surfaces | ⏳ waits on G4 |
 | G9 | STEP: cone and ellipse | ⏳ waits on G8, X2, S7 |
-| G10 | STEP: torus | ⏳ waits on G7, G8 |
+| G10 | STEP: torus | ⏳ waits on G8 |
 | G11 | STEP: sphere, and cones to their apex | ⏳ waits on G6, G8, G9, P4-19 |
 | X2 | Units | 🔜 ready |
 | T3 | STEP import and export carry tolerance | ⏳ waits on T2 |
@@ -155,7 +160,7 @@ stands is in [usage.md](usage.md).
 | G2 | Transform a body | ⏳ waits on G1, T1 |
 | M1 | Volume and area | ⏳ waits on B4 |
 | S8 | Winding of every loop | 🔜 ready |
-| S9 | A solid is the right way out | ⏳ waits on M1, S1, S3 |
+| S9 | A solid is the right way out | ⏳ waits on M1, S3 |
 | V2 | STEP: several pieces, both ways | ⏳ waits on B6 |
 
 ✅ done · 🔜 ready: everything it depends on is done · ⏳ waits on the tasks named
@@ -163,10 +168,19 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 2576 tests pass with `cargo test --all-features --workspace` (counted with
+- 2701 tests pass with `cargo test --all-features --workspace` (counted with
   `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2524 tests) plus the doctests (52).
+  (2646 tests) plus the doctests (55).
 - CI end to end takes 1:30, against 3:33 before (#195, #196).
+- Freeze stress test on 2cd10a7 (G7 part 4, B3 parts 2 and 3, S1; the freeze
+  commit 5a03bb5 differs from it only in README.md): about 25.0 million cases in
+  12 shards, each with a verify stage. No new fault. Confirmed and already
+  recorded: merging near knots changes a curve by more than the returned bound
+  (up to 1.3e-10 at size 20; enhancements.md, "Merging knots has no bound on the
+  change of shape"). Confirmed and fixed in #221: two README lines still said the
+  torus is not saved. Mutation of `cap_boundary`, `remove_faces`, `invert` and
+  the torus record: 23 mutants, 21 killed, 2 equivalent. The full suite passed in
+  release and debug.
 - Freeze stress test on 7b5ec28 (P4-10 and B3 part 1; the freeze commit 45b819d
   differs from it only in docs and one doc comment): about 8.5 million cases in 5
   shards. Confirmed and documented in #212: merging near knots can change a curve
@@ -201,6 +215,12 @@ See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
 
 ## Changes to the API
 
+- `records`: Breaking for a `match` that lists every variant: `SurfaceRecord`
+  gains `Torus` (G7). `step`: exporting a body with a torus face gives
+  `ExportError::Unsupported` naming the face. Nothing else changed.
+- `topology`: `Body::cap_boundary`, `Body::remove_faces` (B3, parts 2 and 3)
+  and `Body::invert` (S1) are new. `TopologyError` (non-exhaustive) gains
+  `NotFreeHalfEdge`. Nothing else changed.
 - `construct`: `make_compatible` and `ruled_surface` are new, with
   `CompatibleCurve`, `DomainMap`, `RuledSurface` and `KNOT_MERGE_FRACTION` (P4-10).
   Breaking: `ConstructError` is now `#[non_exhaustive]`, so a `match` on it
