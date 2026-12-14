@@ -2485,6 +2485,34 @@ changes the number a caller sees after a first point. Option 2 is nothing.
 
 **Source.** Task P4-14, part 2.
 
+### Splitting sections: the length of a piece is a chord sum, and the points are not proposed
+
+**Limit.** `split_sections_at` measures a piece by the sum of the straight
+distances between the ends of its parts (one part per segment it covers, cut
+parts included). That is a lower bound of the arc length. A piece that is a whole
+closed segment, such as a circle cut at one point, has chord 0 and is refused as
+`PieceTooShort`, though it is long. A long arc whose ends are close is judged by
+its chord too. Closed sections also come back starting at the first point, not at
+the old start, and no helper proposes the points (a later task).
+
+**When it matters.** A closed section of one segment cut at one point, which is a
+way to move a start (`with_start` does that); and any piece that bends back on
+itself within the linear tolerance.
+
+**Options**
+
+1. **Measure each part at its middle as well**, two chords per part. Recommended:
+   a whole circle then has length twice its diameter, and straight pieces are
+   unchanged except for a rounding in the middle point.
+2. **Use the arc length** of the part, by quadrature. Exact, but rounds at the
+   boundary the tests pin, and costs an evaluation rule.
+3. **Leave it**, as now.
+
+**Cost.** Option 1 is a few lines in `crates/construct/src/sections/split.rs`
+(`Splitter::split`); it changes which pieces are refused only for closed parts.
+
+**Source.** Task P4-12.
+
 ### A short tangent is checked at the given vectors, not along the field
 
 **Limit.** `loft_with_ends` refuses a first-derivative vector shorter than the
