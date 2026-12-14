@@ -1,4 +1,4 @@
-use crate::LoopIndex;
+use crate::{LoftEnd, LoopIndex};
 use fit::FitError;
 use geometry::GeometryError;
 use nurbs::{CreaseError, NurbsError};
@@ -140,9 +140,10 @@ pub enum ConstructError {
         second: f64,
         difference: f64,
     },
-    /// The degree across a loft's `sections` sections was `degree`: it must
-    /// be at least 1, at most `sections - 1`, and at most the largest degree a
-    /// spline may have.
+    /// The degree across a loft piece's `sections` sections was `degree`: it
+    /// must be at least 1, at most `sections - 1` plus the end derivatives
+    /// prescribed at the piece's ends, and at most the largest degree a spline
+    /// may have.
     InvalidDegree { degree: usize, sections: usize },
     /// Sections `first` and `first + 1` of a loft are `distance` apart, under
     /// the linear tolerance; `first` is the lowest such index.
@@ -158,6 +159,61 @@ pub enum ConstructError {
     /// segment `joint + 1` are `gap` apart, not under the linear tolerance.
     SectionNotJoined {
         section: usize,
+        joint: usize,
+        gap: f64,
+    },
+    /// The vectors given for the derivatives of order `order` (1 or 2) at the
+    /// `end` section of a loft were for `found` segments; the section has
+    /// `expected`.
+    EndDerivativeSegments {
+        end: LoftEnd,
+        order: usize,
+        expected: usize,
+        found: usize,
+    },
+    /// Segment `segment` of the `end` section has `expected` control points,
+    /// and `found` vectors were given for its derivatives of order `order`.
+    EndDerivativeCount {
+        end: LoftEnd,
+        order: usize,
+        segment: usize,
+        expected: usize,
+        found: usize,
+    },
+    /// A component of vector `index` of segment `segment`, given for the
+    /// derivatives of order `order` at the `end` section, is NaN or infinite.
+    NonFiniteEndDerivative {
+        end: LoftEnd,
+        order: usize,
+        segment: usize,
+        index: usize,
+    },
+    /// Vector `index` of segment `segment`, given for the first derivative at
+    /// the `end` section, has length `length`, under the linear tolerance.
+    ZeroTangent {
+        end: LoftEnd,
+        segment: usize,
+        index: usize,
+        length: f64,
+    },
+    /// `count` derivatives were prescribed at the `end` of a loft of degree
+    /// `degree`; at most `degree - 1` are allowed.
+    TooManyEndDerivatives {
+        end: LoftEnd,
+        count: usize,
+        degree: usize,
+    },
+    /// Derivatives were given at the `end` of a loft, whose section there is a
+    /// point and has no control points to take the vectors.
+    EndOnPoint { end: LoftEnd },
+    /// In the derivatives of order `order` at the `end` section, the vector at
+    /// the end of segment `joint` and the one at the start of segment
+    /// `joint + 1` are `gap` apart, not under the linear tolerance. For a
+    /// closed section, `joint` equal to the number of segments minus one is
+    /// the seam: the last segment's end against the first segment's start.
+    EndDerivativeNotJoined {
+        end: LoftEnd,
+        order: usize,
         joint: usize,
         gap: f64,
     },
@@ -370,6 +426,65 @@ impl fmt::Display for ConstructError {
                 f,
                 "the surface for segment {segment} has weight {weight} at control point {index}, \
                  which is not positive and finite"
+            ),
+            Self::EndDerivativeSegments {
+                end,
+                order,
+                expected,
+                found,
+            } => write!(
+                f,
+                "derivatives of order {order} at the {end:?} section are given for {found} \
+                 segments; it has {expected}"
+            ),
+            Self::EndDerivativeCount {
+                end,
+                order,
+                segment,
+                expected,
+                found,
+            } => write!(
+                f,
+                "segment {segment} at the {end:?} section has {expected} control points; \
+                 {found} derivatives of order {order} were given"
+            ),
+            Self::NonFiniteEndDerivative {
+                end,
+                order,
+                segment,
+                index,
+            } => write!(
+                f,
+                "vector {index} of segment {segment}, of order {order} at the {end:?} section, \
+                 is not finite"
+            ),
+            Self::ZeroTangent {
+                end,
+                segment,
+                index,
+                length,
+            } => write!(
+                f,
+                "tangent {index} of segment {segment} at the {end:?} section has length \
+                 {length}, under the linear tolerance"
+            ),
+            Self::TooManyEndDerivatives { end, count, degree } => write!(
+                f,
+                "{count} derivatives at the {end:?} end are too many for degree {degree}"
+            ),
+            Self::EndOnPoint { end } => write!(
+                f,
+                "derivatives were given at the {end:?} end, whose section is a point"
+            ),
+            Self::EndDerivativeNotJoined {
+                end,
+                order,
+                joint,
+                gap,
+            } => write!(
+                f,
+                "derivatives of order {order} at the {end:?} section are {gap} apart at joint \
+                 {joint}"
             ),
             Self::Fit(error) => error.fmt(f),
             Self::MatchPointListCount { sections, lists } => write!(
