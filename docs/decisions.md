@@ -1655,3 +1655,12 @@ Revisit: if P4-13 or an import meets near knots that 2^-44 does not merge (see t
 A group of near knots is measured from its lowest knot and takes that knot's value, so the result does not depend on the order of the curves. Rejected: the mean, which rounds and is no input's value; the first curve's knot, which depends on input order.
 An interior knot closer than the limit to an end of the common domain is refused (`KnotAtEnd`) rather than merged into the end. Rejected: merging it into the end, which would raise the end's multiplicity past `degree + 1`.
 The constant is `KNOT_MERGE_FRACTION`. Rejected: `KNOT_MERGE`, which reads as an action or an absolute distance.
+
+## PR #211 — 2026-12-13
+
+Task P4-10, part c: ruled surfaces.
+A ruled surface is always a `NurbsSurface`, degree 1 in `v` over `[0, 1]`, `v = 0` the first curve. Rejected: a `Plane` for two coplanar lines or a `Cylinder` or `Cone` for two circles, which makes the type depend on a planarity test (P4-Q8 in drafts/phase-4.md, a draft recommendation, also says splines always); `v` over a distance, since two curves have no one distance. This follows design.md (about line 520): the input's type picks the surface, and a spline's shape is not recognised afterwards.
+Revisit: if a caller needs a `Plane` or `Cone` from a ruled surface; detect it in a separate function beside `ruled_surface` in `crates/construct/src/ruled.rs`, with no change to `ruled_surface`; cheap.
+Two curves that coincide are not refused. Rejected: a new error in `ruled_surface`, since P4-13 and P4-28 hold the tolerance and context to check that sections are apart (enhancements.md).
+Prior art: ruled surfaces as in Piegl and Tiller, The NURBS Book (the chapter on construction of common surfaces, recalled, not opened). Nothing taken from another kernel.
+The function is `ruled_surface`. Rejected: `ruled`, a bare adjective beside `extrude_line` and `revolve_spline`.

@@ -18,7 +18,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization`, `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
-| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path) and [Planar profiles](#planar-profiles). |
+| `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, and `ruled_surface` joins two of them with straight lines. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles) and [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces). |
 | `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
@@ -1415,6 +1415,96 @@ assert_eq!(frames.samples().first(), Some(&0.0));
 let frenet = PathFrames::new(&arc, FrameRule::Frenet, tolerance)?;
 let at_start = frenet.frame_at(0.0)?;
 assert!((at_start.x_axis() - Vector3::new(-1.0, 0.0, 0.0)).length() < 1e-9);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Compatible curves and ruled surfaces
+
+`make_compatible(&curves, tolerance)` gives the curves what a surface through
+them needs in common, and returns new curves in input order, as
+`CompatibleCurve`s. Nothing stored is changed, and no p-curve is written; a
+caller that has p-curves follows each curve's `map`. Each result has:
+
+- the first curve's domain, as `ruled_surface`'s `u`; the first curve's map is the
+  identity, and `DomainMap::apply(u)` gives `c + (u - a) * ((d - c) / (b - a))`
+  from a curve's domain `[a, b]` onto `[c, d]`, with the ends mapped to the ends
+  exactly;
+- the highest degree of the input, each lower curve raised with
+  `elevate_degree`; `bound` is the sum of the bounds of those elevations, 0.0
+  if there were none;
+- one knot vector: every interior knot of any curve, at the largest
+  multiplicity any curve has there, so knots are inserted where a curve lacked
+  them (the shape is kept, to within rounding and `bound`);
+- first and last weights of exactly 1.
+
+Knots count as one if they are closer than `KNOT_MERGE_FRACTION * (d - c)`, with
+`KNOT_MERGE_FRACTION` 2^-44 (about 5.7e-14) and `[c, d]` the common domain; at that
+distance they stay two (`<`). A group is measured from its lowest knot, not from
+neighbour to neighbour, so grouping is not transitive, and it takes the value of
+that lowest knot. `knot_shift` is the largest distance a knot of the curve was
+moved, in the common parameter. Moving a knot changes the curve by about its
+derivative times that, and `knot_shift` does not bound it. Measured for
+degrees 1 to 8 on two control polygons, the change stayed under a tenth of the
+default linear tolerance at a model size of 2^20 mm. Merged
+knots must still fit the degree, and no knot may be that close to an end of the
+domain.
+
+It checks, in this order, and within a check the lowest index first:
+
+1. `NoCurves`, for an empty slice;
+2. `UnequalEndWeights`, if a curve's first and last weights differ (compared
+   exactly, so that neighbouring faces can share a boundary bit for bit);
+3. `MixedClosure`, if one curve is open and another closed (closed: the first
+   and last control points are strictly closer than the linear tolerance);
+4. `Nurbs(WeightsTooFarApart)`, if dividing a curve's weights by its first
+   leaves one non-finite or below `f64::MIN_POSITIVE`;
+5. the errors of `elevate_degree`;
+6. `KnotAtEnd`, for an interior knot that, mapped, is closer than the limit to
+   an end of the domain;
+7. `Nurbs(InteriorMultiplicityTooHigh)`, when merged knots of one curve would
+   be repeated more than the degree;
+8. the errors of `insert_knot`.
+
+`ruled_surface(&first, &second, tolerance)` makes the two compatible, and gives a
+`RuledSurface`: a `NurbsSurface` with the curves' knots in `u` and degree 1 in
+`v` over `[0, 1]`, `v = 0` the first curve and `v = 1` the second, and the two
+`CompatibleCurve`s. The net row `[2i]` is the first curve's control point `i`
+and `[2i + 1]` the second's, copied bit for bit. It is always a spline: two
+coplanar lines give a flat strip that is not a `Plane`, and two circles a
+cylinder or cone that is not a `Cylinder` or `Cone`, so compare such a
+surface as a point set. Every ruling `v -> S(u, v)` is straight, and `v` is the
+fraction along it unless the weights of the two curves differ at `u`. Two
+curves that coincide are not refused: the surface has no area. It fails as
+`make_compatible` does.
+
+```rust
+use construct::{make_compatible, ruled_surface};
+use geometry::Point3;
+use numeric::Tolerance;
+use nurbs::{KnotVector, NurbsCurve, NurbsError};
+
+fn line(p: Point3, q: Point3, start: f64, end: f64) -> Result<NurbsCurve, NurbsError> {
+    NurbsCurve::new(
+        KnotVector::new(1, vec![start, start, end, end])?,
+        vec![p, q],
+        vec![1.0, 1.0],
+    )
+}
+
+let tolerance = Tolerance::default();
+let a = line(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), 1.0, 3.0)?;
+let b = line(Point3::new(0.0, 3.0, 1.0), Point3::new(4.0, 1.0, 2.0), 10.0, 18.0)?;
+
+// Both end up on [1, 3]: the second's parameter 14 is the middle, so 2.
+let pair = make_compatible(&[a.clone(), b.clone()], tolerance)?;
+assert_eq!(pair[1].curve.domain(), a.domain());
+assert_eq!(pair[1].map.apply(14.0), 2.0);
+
+// The ruled surface between two skew lines: at u = 2 (halfway along both) and
+// v = 0.5, the middle of the segment from (2, 0, 0) to (2, 2, 1.5).
+let surface = ruled_surface(&a, &b, tolerance)?;
+let point = surface.surface.point_at(2.0, 0.5)?;
+assert!((point - Point3::new(2.0, 1.0, 0.75)).length() < 1e-12);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 

@@ -32,4 +32,5 @@ mod revolve_circle;
 mod revolve_line;
 mod revolve_line_boundaries;
 mod revolve_spline;
+mod ruled;
 mod spline;
