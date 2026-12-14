@@ -9,6 +9,7 @@ Every PR into `gpullela/dev` adds its own line here. Earlier history is in
 
 ## Unreleased
 
+- #242 — `CHANGELOG.md` added, linking `docs/decisions.md` for the reasons.
 - #240 — P4-14: the sharp-section smoothness check uses `tangent_mismatch`; task ticked (tests only).
 - #239 — `CollapsedSides` is `#[non_exhaustive]`, built with `CollapsedSides::new` (breaking for struct literals).
 - #236 — P4-11: lining up sections: `LineUpOptions`, `LinedUp`, `SectionChange`, `StartMove`, all `#[non_exhaustive]`.
