@@ -68,7 +68,7 @@ stands is in [usage.md](usage.md).
   winding of a loop of one `Ellipse2` edge, exactly. `Curve2Record::build` now
   takes a `Tolerance`, which is breaking. G5 adds `geometry::Cone`, with its
   record, and STEP export refuses it by name until G9
-- [ ] Phase 4, construction operations: 6 of 34 tasks done. P4-1: lines and circles
+- [ ] Phase 4, construction operations: 7 of 34 tasks done. P4-1: lines and circles
   become splines with their p-curves on a plane, and the map between a
   circle's spline parameter and its angle is public. P4-2 is done: a
   curve or p-curve can be reversed on its own domain, two curves that meet end
@@ -84,7 +84,10 @@ stands is in [usage.md](usage.md).
   the `construct` crate pushes a line, a circle or a spline along a direction.
   A line gives a plane, a circle along its axis a cylinder, anything else a
   spline surface, each with the map from the profile's parameter and the
-  distance to the surface's `(u, v)`
+  distance to the surface's `(u, v)`. P4-20 is done:
+  `kill_face_make_handle` turns a face into a hole of another face of its shell,
+  which adds a handle (a hole through a solid), and `make_face_kill_handle`
+  undoes it. Neither joins or splits shells
 - [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
   started
 - [ ] Later phases (features, feature tree, tessellation): designed in
@@ -93,7 +96,7 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- 1958 tests pass with `cargo test --all-features --workspace`, which CI runs
+- 2007 tests pass with `cargo test --all-features --workspace`, which CI runs
   (counted with `--release`).
 - The coincidence check in `validate_structure()` is no longer cubic in a
   cluster of coincident vertices: 16000 at one point take 4 ms (release), not

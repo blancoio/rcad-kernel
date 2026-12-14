@@ -1604,7 +1604,7 @@ holds.
   _Depends on: S3 (geometric validity check), T1, T2 (vertex tolerance and
   checking with mixed tolerances), P4-18._
 
-- [ ] **P4-20. A hole through a solid: the genus operator.** _Decision._
+- [x] **P4-20. A hole through a solid: the genus operator.** _Decision._
   - Mäntylä's operator that removes a face and makes its loop a hole in another
     face of the same shell, which adds a handle, and its inverse. Given p-curves
     for the loop on its new surface, as `make_edge_face` is.
