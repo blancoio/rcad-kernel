@@ -1611,3 +1611,59 @@ Task G1, part 1, `RigidTransform`.
 - `Overflow` means the rounded result is too large, not that a partial sum was: a sum that comes out non-finite is redone with the input scaled by 1/4 and the result scaled back by 4, which is exact away from the subnormals, and a finite sum is unchanged bit for bit. Rejected: documenting that an intermediate sum can report `Overflow` (a half turn about `(1, 1, 1)` failed on `(0.9 MAX, 0.9 MAX, 0.9 MAX)`, which it maps to itself); summing the largest term last, which still overflows when the origin brings a rotated image past `MAX` back into range.
 - Error bounds in the tests are derived, not fitted: `32 eps M` for a point, `64 eps M` for two computed images of one point, `8 eps` for an axis against the exact rational oracle, `4 eps` for orthonormality at any chain length.
   Revisit: once measured worst cases are recorded; tighten the constants in the tests that state them. Cheap.
+
+## PR #203 — 2026-12-13
+
+Task B3, part 1, `Body::remove_face`, in the new `crates/topology/src/boundary.rs`.
+- A pair of operators that remove and add one face, with a set form to follow. Rejected: creating free edges one at a time, which passes through states that fail `validate_structure()` (an open chain, a wire edge). The plan's decision.
+- The removed face's halfedges are kept and made free, in the same `next` order. Rejected: deleting and rebuilding them, which renumbers halfedges and makes cap-after-remove inexact. Cheap to reverse.
+- `remove_face` returns the halfedge its loop named. Rejected: returning `()`, which makes the caller search for the new cycle.
+- One error, `EdgeWouldBeWire`, for both ways an edge is left with no face (its other side is already free, or on the same face: a seam or a spur). Rejected: `FreeHalfEdge`, which says the given halfedge is free; `EdgeInsideLoop`, which is about one loop; two variants, which have one remedy, removing the faces together.
+- The checks run in a fixed order (hole, lone vertex, only face, wire edge, pinch), all before any change, and the order is part of the contract. Rejected: unordered checks, which make the error for a face with two faults depend on the code.
+- The pinch check walks the fan round each vertex of the loop. Rejected: scanning every halfedge for a free one starting there, which is linear per vertex and quadratic over a chain of operations.
+- The existing operators get no names for boundaries: `FreeHalfEdge` says enough, and `kill_edge_vertex` on the face side of an open edge returns `VertexHasOtherEdges`, which is true. This closes B1's Revisit and removes the enhancement. Rejected: new variants that tell a caller nothing more.
+- `remove_face` has its own code; the set form will not be a wrapper of it, nor it of the set form. Rejected: one path with the single-face refusals in front, which would make this part depend on the set form. A test in the set form's PR will check that they agree.
+- No change report from `topology`, since `kernel` depends on it.
+  Revisit: if P6-1's callers need to know what was removed; `kernel` would diff two `Inventory` values, with no change in `topology`.
+- The code is in a new file, `boundary.rs`. Rejected: `euler.rs`, already long. Cheap to reverse.
+- Prior art: none consulted. The open-shell Euler-Poincaré formula is the one in docs/design.md.
+
+## PR #208 — 2026-12-13
+
+Merge queue on gpullela/dev: CI runs once per queued PR or batch, on the PR merged with the branch as it will land. Rejected: requiring every PR head to contain dev before merging (a catch-up commit and a second CI run each time dev moves); merging when behind if the catch-up would change no file the PR touched (the combination is only tested after it lands); our own batching script (the same thing as the queue, with more moving parts).
+Revisit: if queue runs are slower than PR runs or the queue stalls; turn the queue off in the ruleset and restore the head-contains-dev check in mergepr.sh. Cheap either way.
+
+
+## PR #209 — 2026-12-13
+
+Task P4-10, part a: compatible curves with exact knots.
+The common domain is the first curve's, so that curve keeps its parameter exactly, as `join` and `with_start` do, and every mapped knot stays within `MAX_KNOT`. Rejected: `[0, 1]` for all, which moves the parameter of a curve that is already right; a domain the caller passes.
+Revisit: if a caller needs another common domain; add a `ParameterRange` argument to `make_compatible` in `crates/construct/src/compatible.rs`; cheap, one signature and its callers.
+First and last weights must be equal bit for bit, and every weight is divided by the first. Rejected: equal within a relative tolerance, which breaks the boundary that neighbouring loft faces must share bit for bit (P4-13). Unequal end weights are refused until P4-L2.
+`make_compatible` returns new curves with the map from each old parameter, and writes no p-curve: `construct` never sees a body, so the body that P4-28 builds stores these curves and takes its p-curves from the surface. Rejected: changing stored curves in place.
+Step 9 (dividing the weights by the first again after insertion and elevation) is kept though no input reaches it today: after step 4 no weight is under `f64::MIN_POSITIVE`, and `insert_knot` and `elevate_degree` put each new weight between two old ones, so their 2^52 rescale never fires. No test can reach it through the public API, so a mutant that drops it survives. Rejected: dropping it, which would make the exact end weights rest on how `nurbs` blends weights.
+Revisit: if `nurbs` blends weights outside their neighbours' range; then step 9 runs, and a test that reaches it goes in `crates/construct/tests/compatible.rs`.
+Prior art: knot insertion and degree elevation are the `nurbs` crate's own (Piegl and Tiller, The NURBS Book, ch. 5). Nothing taken from another kernel.
+`ConstructError` and `CompatibleCurve` are `#[non_exhaustive]`; `DomainMap` is not, since it is exactly the affine map between two ranges and callers can usefully build one. Rejected: matching the crate's other types, which are not marked, because adding a variant or a field later would then break callers.
+
+## PR #210 — 2026-12-13
+
+Task P4-10, part b: the knot merge limit (the task's decision).
+Knots of the compatible curves closer than `KNOT_MERGE_FRACTION * (d - c)` count as one, `KNOT_MERGE_FRACTION = 2^-44` (about 5.68e-14), with `<` (at the limit they stay two), measured against the common domain's length and applied in `construct`, so `KnotVector` keeps comparing exactly (design.md 487). Rejected: exact comparison (the plan's reason: knots an ulp apart leave a later fit nearly singular); a limit relative to the knots' magnitude, which on a short domain far from zero moves a knot by more than the tolerance; chaining neighbours, which is not transitive and lets a group grow without bound; `2^-40`, the first candidate.
+How measured: degrees 1, 2, 3, 4, 5 and 8, three interior knots at L/4, L/2 and 3L/4, the middle one moved by exactly `L * 2^-40`, the largest change over 1001 samples, in exact rationals (a Python script, not in the repository; `knot_limit.rs` repeats it in `f64`). The change is `size * shift * g(p)`, with g independent of L and of the size: 0.10 to 0.28 for a smooth polygon, up to 5.34 (p = 1) for one jumping across the whole model. At a 2^20 mm model, `2^-40` gives up to 5.1e-6 mm, over the bar of a tenth of the default linear tolerance (1e-6 mm); `2^-44` gives at most 3.2e-7 mm. The other half of the plan's reason, the conditioning of a later fit, cannot be measured until P4-13.
+Revisit: if P4-13 or an import meets near knots that 2^-44 does not merge (see the enhancement on knots far from zero), or a merge moves a curve by more than a tenth of the tolerance; change `KNOT_MERGE_FRACTION` in `crates/construct/src/compatible.rs` and re-run `knot_limit.rs`; cheap, one constant.
+A group of near knots is measured from its lowest knot and takes that knot's value, so the result does not depend on the order of the curves. Rejected: the mean, which rounds and is no input's value; the first curve's knot, which depends on input order.
+An interior knot closer than the limit to an end of the common domain is refused (`KnotAtEnd`) rather than merged into the end. Rejected: merging it into the end, which would raise the end's multiplicity past `degree + 1`.
+The constant is `KNOT_MERGE_FRACTION`. Rejected: `KNOT_MERGE`, which reads as an action or an absolute distance.
+
+Edit (2026-12-13): the measurement used knots L/4 apart, so `g(p)` also depends on the knot spacing, and 5.34 is not its largest value. At degree 1 the change is about the jump between neighbouring control points times the shift over the spacing. A freeze stress test found 2.2e-10 mm at size 20 with knots 0.0018 of the domain apart. The limit stays 2^-44: a smaller one merges less and only scales the change down. The enhancement "Merging knots has no bound on the change of shape" has the case and the fix, a returned bound.
+
+
+## PR #211 — 2026-12-13
+
+Task P4-10, part c: ruled surfaces.
+A ruled surface is always a `NurbsSurface`, degree 1 in `v` over `[0, 1]`, `v = 0` the first curve. Rejected: a `Plane` for two coplanar lines or a `Cylinder` or `Cone` for two circles, which makes the type depend on a planarity test (P4-Q8 in drafts/phase-4.md, a draft recommendation, also says splines always); `v` over a distance, since two curves have no one distance. This follows design.md (about line 520): the input's type picks the surface, and a spline's shape is not recognised afterwards.
+Revisit: if a caller needs a `Plane` or `Cone` from a ruled surface; detect it in a separate function beside `ruled_surface` in `crates/construct/src/ruled.rs`, with no change to `ruled_surface`; cheap.
+Two curves that coincide are not refused. Rejected: a new error in `ruled_surface`, since P4-13 and P4-28 hold the tolerance and context to check that sections are apart (enhancements.md).
+Prior art: ruled surfaces as in Piegl and Tiller, The NURBS Book (the chapter on construction of common surfaces, recalled, not opened). Nothing taken from another kernel.
+The function is `ruled_surface`. Rejected: `ruled`, a bare adjective beside `extrude_line` and `revolve_spline`.

@@ -26,6 +26,10 @@
 //! profile. A [`RevolutionMap`] says where the turned profile lies, and
 //! [`CollapsedSides`] which ends of the profile are on the axis.
 //!
+//! [`make_compatible`] gives several curves one domain, one degree and one knot
+//! vector, and [`ruled_surface`] joins two of them with straight lines: the result is
+//! always a [`NurbsSurface`](nurbs::NurbsSurface), whatever the curves are.
+//!
 //! # Frames along a path
 //!
 //! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
@@ -119,7 +123,39 @@
 //! }
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! # Example: a ruled surface
+//!
+//! Two lines on different domains are made compatible, and the surface between
+//! them is linear in `v`. Here it is a flat strip: the point at `(u, v)` is
+//! `4t` along x and `2v` along y, with `t` the fraction of the first line's
+//! domain.
+//!
+//! ```
+//! use construct::ruled_surface;
+//! use geometry::Point3;
+//! use nurbs::{KnotVector, NurbsCurve, NurbsError};
+//! use numeric::Tolerance;
+//!
+//! fn line(p: Point3, q: Point3, start: f64, end: f64) -> Result<NurbsCurve, NurbsError> {
+//!     NurbsCurve::new(
+//!         KnotVector::new(1, vec![start, start, end, end])?,
+//!         vec![p, q],
+//!         vec![1.0, 1.0],
+//!     )
+//! }
+//!
+//! let a = line(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 0.0, 0.0), 1.0, 3.0)?;
+//! let b = line(Point3::new(0.0, 2.0, 0.0), Point3::new(4.0, 2.0, 0.0), 0.0, 1.0)?;
+//! let strip = ruled_surface(&a, &b, Tolerance::default())?;
+//!
+//! // `u` is the first line's parameter; `v` runs from the first line to the second.
+//! let point = strip.surface.point_at(2.5, 0.25)?;
+//! assert!((point - Point3::new(3.0, 0.5, 0.0)).length() < 1e-12);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
 
+mod compatible;
 mod error;
 mod extrude;
 mod extrusion;
@@ -128,7 +164,9 @@ mod path_frames;
 mod profile;
 mod revolution;
 mod revolve;
+mod ruled;
 
+pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE_FRACTION, make_compatible};
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
@@ -137,3 +175,4 @@ pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames,
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
+pub use ruled::{RuledSurface, ruled_surface};

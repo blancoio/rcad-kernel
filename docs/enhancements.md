@@ -52,9 +52,9 @@ format.
 add free halfedges, their operators and a body kind, B5 and B6 read and write
 open shells with boundary edges, and B7 replaces the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
-a free halfedge, and `validate_structure()` checks the rules for one. No
-operator makes one yet (B3), and "a solid with a free edge is a fault" waits
-for B4. The rest is not done.
+a free halfedge, and `validate_structure()` checks the rules for one. B3's
+`remove_face` makes one, and "a solid with a free edge is a fault" waits for
+B4. The rest is not done.
 
 **Status of STEP export (B2).** Until B6, `export_body` writes an open body
 loaded from a record as a closed `MANIFOLD_SOLID_BREP`, without an error,
@@ -80,27 +80,13 @@ refused.
 
 **Options**
 
-1. **Leave it.** Recommended while no operator makes free halfedges.
+1. **Leave it.** Recommended: `remove_face` frees the halfedges of one face,
+   so every cycle it makes lies beside faces of one shell, and only a
+   hand-built or imported body can meet this.
 2. **A fault for a cycle that crosses shells**, checked before the count. It
    costs one more pass over the free halfedges.
 
 **Source.** PR #176 (B2 review).
-
-### `kill_edge_vertex` on the face side of an open edge has no name of its own
-
-**Limit.** With a free twin, `kill_edge_vertex` on the face-side halfedge fails
-with `VertexHasOtherEdges` or `ClosedEdge`, which do not say that the edge is on
-an open boundary. `make_edge_vertex` at a face-side corner of such an edge works.
-Neither was designed for open boundaries.
-
-**When it matters.** When B3 adds operators on boundaries.
-
-**Options**
-
-1. **Decide in B3** whether those cases need names of their own. Recommended.
-2. **Keep the current errors.**
-
-**Source.** PR #120.
 
 ### Winding of mixed line and arc loops
 
@@ -921,7 +907,9 @@ measured run, so nothing is silently wrong. Up to degree 5 the change is a few
 ulps.
 
 **When it matters.** When P4-10 (compatible sections) raises curves to a common
-degree above about 8, or with many interior knots.
+degree above about 8, or with many interior knots. P4-10 raises sections with
+`elevate_degree` and reports the sum of the bounds as `CompatibleCurve::bound`;
+it does not use the polar-form route.
 
 **Options**
 
@@ -1751,6 +1739,79 @@ refuses the loop with `ConstructError::Gap`, though the circle is closed.
 **Cost.** Option 2 is a few lines and a test at the radius.
 
 **Source.** Freeze stress test on 1a180ef (finding profile-rules-2), PR #193.
+
+### Knots far from zero are not merged
+
+**Limit.** `make_compatible` merges knots closer than `KNOT_MERGE_FRACTION` (2^-44)
+times the common domain's length. When the domain starts far from zero, with
+`|c|` above about `2^8 (d - c)`, one ulp of a knot is already at least that
+limit, so near knots stay apart, as they would with exact comparison.
+
+**When it matters.** For sections split from a long curve, or a first section
+whose domain is far from zero, with other sections' knots an ulp or two apart.
+`knot_merge.rs` has a case on `[2^19, 2^20]` that still merges; merging stops
+only past the ratio above.
+
+**Options**
+
+1. **A limit of `max(KNOT_MERGE_FRACTION * (d - c), 4 ulp(max(|c|, |d|)))`.**
+   Recommended. At worst it moves a knot by a few ulps of its own size.
+2. **Map the common domain toward zero.** The P4-10 decision on the common
+   domain rejected this, since it changes the first curve's parameter.
+
+**Cost.** Option 1 is one line in `crates/construct/src/compatible.rs` and a
+re-run of the measurement in `knot_limit.rs`.
+
+**Source.** Task P4-10, part b (the knot merge limit).
+
+### Merging knots has no bound on the change of shape
+
+**Limit.** `CompatibleCurve::knot_shift` is a distance in the parameter. The
+change of the curve that the move causes is not returned. It was measured at
+no more than `5.34 * size * 2^-44` for degrees 1 to 8 on two control polygons
+(3.2e-7 mm at a 2^20 mm model), not proved for every curve. Those polygons had
+knots a quarter of the domain apart. The change grows as the curve's own knots
+get closer: at degree 1 it is about the jump between neighbouring control points
+times `knot_shift` over the knot spacing. A stress test found 2.2e-10 mm at size
+20, on a curve of degree 1 with knots 0.0018 of the domain apart.
+
+**When it matters.** A curve with a large jump between control points whose
+knots are close together, a model far larger than 2^20 mm, or a degree above 8.
+By the degree 1 estimate, a jump of 2^20 mm between knots 0.001 of the domain
+apart could move by about 6e-5 mm, over the default linear tolerance.
+
+**Options**
+
+1. **Bound it from the control polygon and the moved span**, as
+   `DegreeElevation::bound` does for elevation. Recommended.
+2. **Measure it by sampling** the curve before and after. Cheap, but not a
+   bound.
+
+**Cost.** Option 1 needs a derivation and a field next to `knot_shift`, which
+breaks no caller since `CompatibleCurve` is `#[non_exhaustive]`. Option 2 is a
+loop in `make_compatible`.
+
+**Source.** Task P4-10, part b (the knot merge limit).
+
+### A ruled surface between coincident curves has no area
+
+**Limit.** `ruled_surface` does not refuse two curves that coincide. It returns a
+surface whose rulings all have length 0, so its normal is undefined everywhere.
+
+**When it matters.** When a loft or a sweep is built from sections the caller
+meant to be apart.
+
+**Options**
+
+1. **Leave it to the checks in P4-13 and P4-28** that sections are apart.
+   Recommended: those tasks hold the tolerance and the context.
+2. **Refuse in `ruled_surface`**, with a new `ConstructError` variant. The variant
+   breaks no caller, since `ConstructError` is `#[non_exhaustive]`.
+
+**Cost.** Option 1 is nothing here. Option 2 is one variant and a distance
+check.
+
+**Source.** Task P4-10, part c (ruled surfaces).
 
 ## Operations
 

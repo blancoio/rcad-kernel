@@ -16,6 +16,8 @@ mod free_halfedges;
 mod nurbs_records;
 mod nurbs_surface_records;
 mod records;
+mod remove_face;
+mod remove_face_boundaries;
 mod stable_ids;
 mod validate;
 mod winding;

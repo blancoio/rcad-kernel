@@ -5,6 +5,7 @@ use std::fmt;
 
 /// Error returned by the operations in the `construct` crate.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ConstructError {
     /// The length was NaN, infinite, zero or negative.
     InvalidLength { length: f64 },
@@ -66,6 +67,17 @@ pub enum ConstructError {
         area: f64,
         perimeter: f64,
     },
+    /// No curves were given.
+    NoCurves,
+    /// Curve `index` has first weight `first` and last weight `last`, and they
+    /// are not equal bit for bit.
+    UnequalEndWeights { index: usize, first: f64, last: f64 },
+    /// Curve `open` is open and curve `closed` is closed; each is the lowest
+    /// such index.
+    MixedClosure { open: usize, closed: usize },
+    /// An interior knot of curve `index`, mapped to the common domain, is
+    /// `knot`, closer than the merge limit to an end of the domain.
+    KnotAtEnd { index: usize, knot: f64 },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -135,6 +147,18 @@ impl fmt::Display for ConstructError {
             } => write!(
                 f,
                 "the {which} encloses {area} mm^2 within a perimeter of {perimeter} mm, too little to have a sign"
+            ),
+            Self::NoCurves => write!(f, "no curves were given"),
+            Self::UnequalEndWeights { index, first, last } => write!(
+                f,
+                "curve {index} has end weights {first} and {last}, which differ"
+            ),
+            Self::MixedClosure { open, closed } => {
+                write!(f, "curve {open} is open and curve {closed} is closed")
+            }
+            Self::KnotAtEnd { index, knot } => write!(
+                f,
+                "a knot of curve {index} is at {knot}, too close to an end of the domain"
             ),
         }
     }
