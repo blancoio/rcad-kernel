@@ -1144,33 +1144,61 @@ allowed licence can run there.
 
 **Source.** PR #81.
 
-### Import tolerance held once per body
+### A refitted p-curve aims at a tenth of the tolerance
 
-**Limit.** design.md says imported entities keep the import tolerance as
-their own (Tier 2). Vertices and edges can store a tolerance since T1, but
-import does not set it yet, so `import_body` returns one tolerance for the
-whole body in `ImportedBody::tolerance`, and the caller must pass it to
-`validate()` and to later operations. A body
-merged with a kernel-built one has no record of which entities are looser.
+**Limit.** Import works out each p-curve in closed form, on lines and circles
+only, and stores on each edge the arc its p-curve was moved round a cylinder
+(T3). When spline import lands, a p-curve is fitted, and its error adds to the
+edge's stored value.
 
-**When it matters.** When imported and kernel-built geometry meet, as in a
-Boolean between them (phase 5).
+**When it matters.** Spline import (phase 5, the STEP track). A fit that uses
+the whole import tolerance leaves an edge with no margin: the surface at its
+p-curve is then at the tolerance from the curve, and a strict check fails.
 
 **Options**
 
-1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
-   and by any operation that loosens geometry; `validate()` then uses each
-   entity's own. Recommended, when phase 5 needs it.
-2. **A tolerance on the body.** Cheap, but a merged body would still need
-   per-entity values.
+1. **Fit to a tenth of the import tolerance** and add the measured error to the
+   edge's stored value, as the arc is added today. Recommended.
+2. **Fit to the whole tolerance**, which leaves no margin and is refused by a
+   strict check at the edge of it.
 
-**Cost.** Option 1 changes the entity types, the records and `validate()`.
+**Source.** T3, part 1 (plan.md).
 
-**Plan.** T1 in plan.md stores it, and is done. T2 checks it against the growth
-limit (done in its first part) and compares at it, and T3 sets it on import.
-T3 is not done yet.
+### An imported edge's value has no room for rounding
 
-**Source.** PR #89 (task 37).
+**Limit.** An imported edge stores the next `f64` above a bound on its
+curve's distance from its faces' surfaces (plus a p-curve's move round a
+cylinder), worked out in `f64`. S3's check of the surface at each p-curve
+against the curve measures the same distance in `f64` another way, strictly.
+The two differ by a few units in the last place of the coordinates. On a plane
+square to an axis they agree, but on a plane square to no axis, or where a
+cylinder's p-curve was moved, the sampled distance comes out up to about
+`1e-14` mm over the stored value (`1e-15` on a unit cylinder at the origin,
+more far from it). So, with both tasks in, such an imported body passes S3's
+check at `ImportedBody::tolerance` but can fail it at the kernel's `1e-5` by
+that much, on an edge that stores a value. `tests/import_tolerance_fit.rs`
+shows it: its check allows `64` units in the last place of the largest
+coordinate, and fails without that allowance.
+
+**When it matters.** When S3 and T3 are both on the development branch, and a
+caller checks an imported body with gaps at the kernel's tolerance, not at the
+tolerance it was imported at, as the docs ask.
+
+**Options**
+
+1. **Allow for rounding in S3's check of the surface at a p-curve**, a few
+   units in the last place of the largest coordinate, as tolerant modelling
+   does elsewhere. Every producer of a tight value gains from it, fitted
+   p-curves too. Recommended.
+2. **Store the bound plus a rounding allowance on each imported edge**, in
+   `crates/step/src/import/gaps.rs`. Local to import, but every exact boundary
+   moves by the allowance: a gap just under `1e-4` mm would store more than
+   `1e-4`, and fail the growth limit at the kernel's tolerance.
+3. **Leave it**, since the docs ask that an imported body be worked on at its
+   import tolerance.
+
+**Source.** T3, part 1 (plan.md), found with S3's `validate_geometry` from its
+branch.
 
 ### What import accepts beyond the exporter's output
 

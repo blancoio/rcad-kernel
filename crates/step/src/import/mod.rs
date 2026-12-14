@@ -49,9 +49,13 @@ pub enum IdOrigin {
 /// A body read from a file, with the tolerance it was built and checked at.
 pub struct ImportedBody {
     pub body: Body,
-    /// The tolerance of every entity of the body. Entities do not carry
-    /// their own tolerance yet, so it is held here, once for the whole body:
+    /// The tolerance the body was imported at, and must be worked on at:
     /// pass it to [`Body::validate`] and to anything that builds on the body.
+    /// The growth limit is ten times it, so a body imported at the default
+    /// has room for a stored value up to `1e-3` mm, and a guard band at
+    /// `1e-2` mm. Each vertex and edge carries its own looseness, as the
+    /// import measured it, in [`Vertex::tolerance`](topology::Vertex::tolerance)
+    /// and [`Edge::tolerance`](topology::Edge::tolerance).
     pub tolerance: Tolerance,
     pub ids: IdOrigin,
 }
@@ -85,6 +89,19 @@ pub struct ImportedBody {
 /// against the surface of each face it bounds. A gap strictly under the
 /// tolerance is accepted and kept as it is; one at or over it is an error.
 /// Lengths must be in millimetres.
+///
+/// What is accepted is stored where it was measured. A vertex stores the
+/// smallest `f64` at which it coincides, as [`Body::validate`] decides it,
+/// with the point where each curve it bounds is trimmed for it, which is the
+/// next `f64` above its largest gap. An edge stores the next `f64` above the
+/// largest, over its halfedges, of the curve's distance from the face's
+/// surface plus the arc its p-curve was moved round a cylinder to meet its
+/// neighbours (net of whole turns), so that the surface at the p-curve is
+/// within the edge's own value of the curve, to within the rounding of
+/// working either out in `f64`. Each stores `None` when that is the kernel's
+/// linear tolerance, `1e-5` mm, or less (for an edge, strictly under it), so
+/// a body we wrote comes back as tight as it left. A vertex's gaps are on the
+/// vertex only, not on its edges.
 ///
 /// Fails on the first entity the kernel cannot represent, or that does not
 /// fit the others, naming its keyword and instance number; on the first

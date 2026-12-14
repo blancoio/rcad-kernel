@@ -1795,10 +1795,23 @@ The body is built and checked at `options.tolerance`, by default
 `IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
 A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
-tolerance, to pass to `validate()` later. P-curves and surface domains are
-worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity has one and `ids` has given none of them
-out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
+tolerance, to pass to `validate()` later: the tolerance the body was imported
+at and must be worked on at. The growth limit is ten times it, so a body
+imported at the default has room for a stored value up to 1e-3 mm. P-curves
+and surface domains are worked out, since the file has none. Stable IDs are
+read back from the `rcad:<n>` names when every entity has one and `ids` has
+given none of them out, and are fresh from `ids` otherwise;
+`ImportedBody::ids` says which.
+
+Each vertex and edge stores what the import measured on it, not the tolerance
+of the whole body. A vertex stores the smallest `f64` at which it coincides,
+exactly, with the point where each of its edges' curves is trimmed for it, and
+an edge stores the next `f64` above the farthest its curve is from the surface
+of a face it bounds, plus the arc its p-curve was moved round a cylinder to
+meet its neighbours. A value of 1e-5 mm, the kernel's tolerance, or less is
+not stored: the vertex or edge has `None`, so a body we wrote comes back as
+tight as it left. A vertex's gaps are on the vertex alone, not on its edges.
+Read them with `Vertex::tolerance` and `Edge::tolerance`.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
 this example is marked as text here and runs as a doctest of the `step`
@@ -1816,6 +1829,8 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+// A file we wrote comes back with nothing stored on its vertices.
+assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
 ```
 
 ## Examples
