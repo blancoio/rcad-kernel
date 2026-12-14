@@ -97,8 +97,8 @@ pub fn import_body(
 ) -> Result<ImportedBody, ImportError> {
     let model = model::read_model(file)?;
     let derived = pcurves::derive(&model, options.tolerance)?;
-    gaps::check(&model, &derived, options.tolerance)?;
-    let (body, origin) = assemble::assemble(&model, &derived, options.tolerance, ids)?;
+    let measured = gaps::check(&model, &derived, options.tolerance)?;
+    let (body, origin) = assemble::assemble(&model, &derived, &measured, options.tolerance, ids)?;
     Ok(ImportedBody {
         body,
         tolerance: options.tolerance,

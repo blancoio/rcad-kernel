@@ -50,6 +50,11 @@ pub(crate) struct Derived {
     pub curves: Vec<Curve>,
     /// For each face, its surface with its frame.
     pub surfaces: Vec<Surface>,
+    /// For each halfedge, the arc in millimetres that its p-curve was moved
+    /// round a cylinder to meet its neighbours, net of whole turns: the
+    /// radius times the remainder, in `(-π, π]`, of the total change in its
+    /// `u`. Zero on a plane, and for a p-curve that was not moved.
+    pub slides: Vec<f64>,
 }
 
 fn frame(placement: &Placement, tolerance: Tolerance) -> Result<Frame, geometry::GeometryError> {
@@ -178,6 +183,9 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         pcurves.push(pcurve(&curves[h.edge], &surfaces[face]).ok_or_else(off)?);
     }
 
+    // Where each p-curve starts in `u` in closed form, before any is moved.
+    let closed_form: Vec<f64> = pcurves.iter().map(start_u).collect();
+
     let mut surface_domains = Vec::new();
     for (index, face) in model.faces.iter().enumerate() {
         let domain = match &surfaces[index] {
@@ -201,13 +209,40 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         });
     }
 
+    let slides = model
+        .halfedges
+        .iter()
+        .zip(pcurves.iter().zip(&closed_form))
+        .map(|(h, (pcurve, &before))| {
+            let face = model.loops[h.parent_loop].face;
+            match &surfaces[face] {
+                Surface::Cylinder { radius, .. } => {
+                    let moved = start_u(pcurve) - before;
+                    let residual = moved - (moved / TAU).round() * TAU;
+                    radius * residual.abs()
+                }
+                Surface::Plane(_) => 0.0,
+            }
+        })
+        .collect();
+
     Ok(Derived {
         edge_domains,
         pcurves,
         surface_domains,
         curves,
         surfaces,
+        slides,
     })
+}
+
+/// The `u` at which a p-curve's line or circle starts, which is what is
+/// moved round a cylinder.
+fn start_u(pcurve: &Pcurve) -> f64 {
+    match pcurve {
+        Pcurve::Line { origin, .. } => origin.u,
+        Pcurve::Circle { centre, .. } => centre.u,
+    }
 }
 
 pub(crate) fn curve_keyword(curve: &CurveShape) -> &'static str {
