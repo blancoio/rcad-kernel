@@ -2583,6 +2583,71 @@ above its section count minus one.
 
 **Source.** Task P4-15, part a.
 
+### End derivatives from a neighbour are exact only in the section's space
+
+**Limit.** `end_derivatives_from_surface` takes the neighbour's `D1` and `D2` at
+the Greville sites of each segment and solves one square system, so the field
+the loft is given equals `D` at the sites. Where `W D` lies in the section's
+space (a sphere through a circle, a cylinder, a plane, or a neighbour whose
+`v` partial is in the same spline space) it equals `D` everywhere. Elsewhere
+the loft meets the neighbour in position at the sites and is close in normal
+and curvature between them. Measured (task 29 and P4-6, 192 samples, a
+bicubic neighbour whose `v` partial has two more knot rounds than the
+section, the loft going 1.5 away across `v`, `across = (0, 0.5)`):
+
+| end | section | angle (rad) | curvature mismatch (1/mm) |
+|---|---|---|---|
+| `First` | coarse, 6 control points | 5.9e-2 | 4.2 |
+| `First` | refined once, 9 | 2.1e-2 | 2.2 |
+| `First` | refined twice, 15 (the neighbour's space) | 3.2e-16 | 3.3e-14 |
+| `Last` | coarse, 6 | 2.1e-1 | 25.6 |
+| `Last` | refined once, 9 | 3.2e-2 | 4.0 |
+| `Last` | refined twice, 15 (the neighbour's space) | 6.3e-16 | 1.0e-13 |
+
+The gap stays under 1e-15 in all rows. The sphere and cylinder cases are
+under the bounds of part a's `angle_bound` and `curvature_bound`. These are
+measurements of one neighbour; they are not a bound, and none is stated in
+design.md until the owner chooses one.
+
+**When it matters.** A section coarser than the neighbour's own parameter
+lines, with a curvature condition.
+
+**Options**
+
+1. **Leave it, and refine the section** to the neighbour's knots first (the
+   rows above show the mismatch falls to rounding). Recommended: nothing to
+   decide until a bound is wanted.
+2. **Fit more samples by least squares** in the helper: also exact in the
+   section's space and smaller between sites, but it needs a rule for the
+   sample count.
+3. **Check the mismatch** after the loft and refuse a loft over a given bound.
+
+**Cost.** Option 1 is nothing. Option 2 is a second solve in
+`crates/construct/src/loft_neighbour.rs`, same signature.
+
+**Source.** Task P4-15, part b.
+
+### The end-derivative helper does not refuse an `across` along the section
+
+**Limit.** `end_derivatives_from_surface` takes `across` as a fixed `(du, dv)`
+and does not check that it crosses the section. An `across` along the section
+gives vectors tangent to it, and the loft has no surface there.
+
+**When it matters.** A caller who gets the direction wrong; `loft_with_ends`
+will then fail at a section's tangent only if the vector is short.
+
+**Options**
+
+1. **Leave it.** Recommended: the section's path is a `Curve2` and the check
+   needs its direction at every site against `across`, a rule to choose.
+2. **Refuse an `across` whose cross product with the path's tangent is under
+   a tolerance** at any site: a new error name.
+
+**Cost.** Option 2 is one check in `crates/construct/src/loft_neighbour.rs` and
+one `ConstructError` variant.
+
+**Source.** Task P4-15, part b.
+
 ## A sphere of large radius fails `check_surface` at its pole
 
 **What.** `shape_checks::check_surface` demands a normal wherever `|S_u x S_v| > 1e-12`. On a sphere that is `R^2 cos(v)`, which at a pole is `R^2 * 6.1e-17` because `cos(pi/2)` is not 0 in `f64`: above `1e-12` once `R` is above about 128. A sphere of that size that follows its own rule (no normal where `R cos(v)` is at most the tolerance) is reported as a failure.

@@ -217,6 +217,16 @@ pub enum ConstructError {
         joint: usize,
         gap: f64,
     },
+    /// `found` paths were given for the `expected` segments of an end section.
+    PathCountMismatch { expected: usize, found: usize },
+    /// The point at `parameter` of segment `segment` of an end section is `gap`
+    /// from the neighbouring surface at its path's point, not under the linear
+    /// tolerance.
+    SectionOffSurface {
+        segment: usize,
+        parameter: f64,
+        gap: f64,
+    },
     /// Parameters, knots or an interpolation could not be computed.
     Fit(FitError),
     /// `lists` lists of matching points were given for `sections` sections.
@@ -485,6 +495,18 @@ impl fmt::Display for ConstructError {
                 f,
                 "derivatives of order {order} at the {end:?} section are {gap} apart at joint \
                  {joint}"
+            ),
+            Self::PathCountMismatch { expected, found } => write!(
+                f,
+                "{found} paths were given for the {expected} segments of the end section"
+            ),
+            Self::SectionOffSurface {
+                segment,
+                parameter,
+                gap,
+            } => write!(
+                f,
+                "segment {segment} of the end section is {gap} from the neighbouring surface at                  parameter {parameter}, not under the linear tolerance"
             ),
             Self::Fit(error) => error.fmt(f),
             Self::MatchPointListCount { sections, lists } => write!(
