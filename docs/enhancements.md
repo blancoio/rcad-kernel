@@ -88,6 +88,42 @@ refused.
 
 **Source.** PR #176 (B2 review).
 
+### `cap_boundary` does not check its geometry
+
+**Limit.** `cap_boundary` takes any surface and any p-curves, as long as there
+is one for each halfedge of the cycle. Only `validate()` finds p-curves that
+do not fit the boundary or a surface that does not hold it.
+
+**When it matters.** When phase 5 builds caps from computed curves, and a
+mistake would only show up later.
+
+**Options**
+
+1. **Keep it structural**, like the other operators, and call `validate()`
+   after building. Recommended while every caller is a test.
+2. **Check the p-curve ends against the vertices** in `cap_boundary`, with a
+   new error.
+
+**Source.** B3 part 2.
+
+### A cap with holes, or a face added outward from a boundary
+
+**Limit.** `cap_boundary` closes one boundary cycle with a face that has no
+holes. No operator closes several cycles with one face, or adds a face beside
+a free edge that leaves part of the boundary open.
+
+**When it matters.** If a task needs to fill a boundary with an island in it,
+or to grow a sheet edge by edge, as sewing or mesh import might.
+
+**Options**
+
+1. **A cap that also takes inner cycles**, when a feature needs one.
+   Recommended.
+2. **MEF-like operators on free corners**, which add one face at a time
+   outward from a boundary.
+
+**Source.** B3 part 2. The plan says no task needs faces added outward yet.
+
 ### Inverting one shell
 
 **Limit.** `Body::invert` turns the whole body inside out. It cannot turn one
@@ -112,6 +148,43 @@ facing outward.
 additive. Option 2 needs two operators that are not planned.
 
 **Source.** S1, part 1 (`Body::invert`).
+
+### `remove_faces` has no inverse that joins shells again
+
+**Limit.** `remove_faces` can split a shell into several. `cap_boundary` closes
+one boundary cycle within one shell, so no operator joins the parts again.
+
+**When it matters.** When an operation that removed faces must be undone, or
+when two open shells are to be sewn into one.
+
+**Options**
+
+1. **Undo through history**, keeping the body from before the removal.
+   Recommended: it needs no new operator.
+2. **A `join_shells` operator**, or a cap that may span cycles of two shells.
+
+**Source.** B3 part 3.
+
+### A boundary cannot touch itself at a vertex
+
+**Limit.** B2 allows at most one free halfedge to start at a vertex, so
+`remove_face` and `remove_faces` refuse, with `PinchedBoundary`, a removal
+that would leave two: two holes that meet at a corner, or a boundary that
+passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
+an edge already free on its other side, or the only face of a shell, where
+`remove_faces` with the same face succeeds.
+
+**When it matters.** In phase 5, when a boolean removes faces whose boundary
+meets another at a single vertex.
+
+**Options**
+
+1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
+   free halfedges link there, in B2's check and in the relinking of
+   `remove_faces`. Recommended when a boolean needs it.
+2. **Keep the refusal**, and have the caller split the faces first.
+
+**Source.** B3 part 3.
 
 ### Winding of mixed line and arc loops
 
