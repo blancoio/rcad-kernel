@@ -1,7 +1,7 @@
 //! Construction, and points against closed forms, exact values, the curves
 //! along the sides, and sums of logarithms.
 
-use crate::fixtures::*;
+use super::fixtures::*;
 use geometry::{ParameterRange, Point3};
 use nurbs::{KnotVector, NurbsCurve, NurbsError, NurbsSurface};
 

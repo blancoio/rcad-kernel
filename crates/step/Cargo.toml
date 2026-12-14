@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 geometry.workspace = true
@@ -14,3 +15,8 @@ topology = { path = "../topology", version = "0.1.0" }
 [dev-dependencies]
 test-bodies = { path = "../test-bodies", version = "0.1.0" }
 nurbs.workspace = true
+
+[[test]]
+name = "step_tests"
+path = "tests/main.rs"
+harness = true

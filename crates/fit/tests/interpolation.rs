@@ -7,7 +7,7 @@
 //! conditions are enough. A residual exactly at its limit passes (`<=`),
 //! which is tested beside the code.
 
-mod support;
+use crate::support;
 
 use fit::{
     EndCondition, FitError, INTERPOLATION_RESIDUAL_MAX, Parameterization,
