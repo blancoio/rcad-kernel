@@ -663,6 +663,17 @@ literal. The `collapsed` helpers in `crates/construct/tests/loft_point.rs` and
 build the same value as before; no assertion or expected value changed. New
 tests: `crates/construct/tests/collapsed_sides.rs`.
 
+## X2 units — 2026-12-14
+
+`a_file_in_metres_is_unsupported_by_its_unit` in
+`crates/step/tests/import_gaps.rs` pinned the one-unit rule that X2 removes: a
+metre is now read. It is renamed `a_length_unit_the_importer_does_not_know_is_unsupported_by_its_unit`
+and keeps its assertion exactly: the file is refused with `Unsupported` whose
+keyword is `LENGTH_UNIT NAMED_UNIT SI_UNIT`, at instance 10. Only the input
+changed, from `SI_UNIT($,.METRE.)` to `SI_UNIT(.FOO.,.METRE.)`, a unit that is
+still not known. The metre file is now covered by `a_metre_is_a_thousand_millimetres_exactly`
+in `crates/step/tests/import_units.rs`. No other test changed.
+
 ## Loops of arcs and lines are judged (S8a)
 
 In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`

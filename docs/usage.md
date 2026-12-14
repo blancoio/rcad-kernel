@@ -3136,7 +3136,13 @@ What it accepts, today:
   other side is a free halfedge with no loop and no p-curve. In a
   `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
   refused as a pinched boundary (`Invalid` with `Fault::PinchedBoundary`);
-- lengths in millimetres.
+- lengths in any SI metre from exa to atto, or in a unit converted from one,
+  such as the inch (`CONVERSION_BASED_UNIT`; its factor is the one the file
+  gives, its name is not read). Every length is scaled to millimetres once, as
+  it is read, and the import tolerance is in millimetres whatever the file's
+  unit. A file in millimetres reads bit for bit as before. The context must
+  list one length unit and at most one plane angle unit (radians or degrees);
+  the angle unit is checked, and no entity read today holds an angle.
 
 The model gives the body's kind: a `SHELL_BASED_SURFACE_MODEL` is a sheet, with
 or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided

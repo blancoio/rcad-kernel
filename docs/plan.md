@@ -1086,7 +1086,7 @@ Rules for every shape in this track:
 
 ### X. STEP files
 
-- [ ] **X2. Units.**
+- [x] **X2. Units.**
   - Length: every SI prefix, and units defined by a conversion, such as the
     inch. Angle: radians and degrees. Today only the millimetre is accepted,
     and the angle unit isn't read.
