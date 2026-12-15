@@ -6,13 +6,16 @@
 //! 23a), only this module and `shapes.rs` change.
 
 use super::IdOrigin;
-use super::model::{Boundary, Model, Tag};
-use super::pcurves::{Derived, Pcurve, curve_keyword, surface_keyword};
+use super::model::{Boundary, EdgeCurve, Model, Tag};
+use super::pcurves::{Curve, Derived, Pcurve, edge_keyword, surface_keyword};
 use crate::ImportError;
 use crate::shapes::{CurveShape, SurfaceShape};
 use geometry::Winding;
 use numeric::Tolerance;
-use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
+use records::{
+    Curve2Record, CurveRecord, FrameRecord, KnotVectorRecord, RangeRecord, RecordError,
+    SurfaceRecord,
+};
 use std::collections::{HashMap, HashSet};
 use topology::{
     Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord,
@@ -120,6 +123,11 @@ fn stable_ids(model: &Model, ids: &IdSource) -> Result<Ids, ImportError> {
 
 fn curve2(pcurve: &Pcurve, domain: (f64, f64)) -> Curve2Record {
     match *pcurve {
+        Pcurve::Spline(ref spline) => Curve2Record::NurbsCurve2 {
+            knots: KnotVectorRecord::from(spline.knots()),
+            control_points: spline.control_points().to_vec(),
+            weights: spline.weights().to_vec(),
+        },
         Pcurve::Line { origin, velocity } => Curve2Record::Line2 {
             origin,
             velocity,
@@ -182,25 +190,34 @@ pub(crate) fn assemble(
     let mut edges = Vec::new();
     for (i, edge) in model.edges.iter().enumerate() {
         let domain = range(derived.edge_domains[i]);
-        let curve = match &edge.curve {
-            CurveShape::Line { origin, direction } => CurveRecord::Line {
+        let curve = match (&edge.curve, &derived.curves[i]) {
+            (EdgeCurve::Analytic(CurveShape::Line { origin, direction }), _) => CurveRecord::Line {
                 origin: *origin,
                 direction: *direction,
                 domain,
             },
-            CurveShape::Circle { placement, radius } => CurveRecord::Circle {
-                frame: frame(placement),
-                radius: *radius,
-                domain,
+            (EdgeCurve::Analytic(CurveShape::Circle { placement, radius }), _) => {
+                CurveRecord::Circle {
+                    frame: frame(placement),
+                    radius: *radius,
+                    domain,
+                }
+            }
+            (EdgeCurve::Spline(_), Curve::Spline(spline)) => CurveRecord::NurbsCurve {
+                knots: KnotVectorRecord::from(spline.knots()),
+                control_points: spline.control_points().to_vec(),
+                weights: spline.weights().to_vec(),
             },
+            (EdgeCurve::Spline(spline), _) => {
+                return Err(ImportError::Unsupported {
+                    keyword: spline.keyword.clone(),
+                    instance: spline.instance,
+                });
+            }
         };
-        curve.build(tolerance).map_err(|error| {
-            refused(
-                error,
-                curve_keyword(&edge.curve).to_string(),
-                edge.curve_instance,
-            )
-        })?;
+        curve
+            .build(tolerance)
+            .map_err(|error| refused(error, edge_keyword(&edge.curve), edge.curve_instance))?;
         edges.push(EdgeRecord {
             id: e[i],
             halfedge: h[edge.along],

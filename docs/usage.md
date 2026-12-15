@@ -3291,7 +3291,8 @@ are written distinct with multiplicities, where the kernel keeps a flat list.
 When the weights are not all equal the spline is the combined instance with
 `RATIONAL_B_SPLINE_CURVE` or `RATIONAL_B_SPLINE_SURFACE`; equal weights, of any
 value, are left out. `crates/step/tests/golden/quarter_cylinder.stp` is a quarter
-cylinder patch written this way. `import_body` does not read splines yet.
+cylinder patch written this way. `import_body` reads the curve forms as edge
+curves on planes; see [Reading STEP](#reading-step).
 
 ## Reading STEP
 
@@ -3307,7 +3308,8 @@ What it accepts, today:
 - `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
   `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
   `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
-- `EDGE_CURVE`s on a `LINE` or a `CIRCLE`, each used once in each direction. In
+- `EDGE_CURVE`s on a `LINE`, a `CIRCLE` or, on a plane, a spline curve (below),
+  each used once in each direction. In
   an `OPEN_SHELL` an edge may also be used once: it is a boundary edge, and its
   other side is a free halfedge with no loop and no p-curve. In a
   `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
@@ -3325,10 +3327,27 @@ or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided
 sheet written earlier reads as before, with both faces and no free edge, as a
 sheet.
 
-Anything else that the body uses, such as B-spline curves and surfaces, cones or
+Anything else that the body uses, such as B-spline surfaces, cones or
 spheres or tori, fails with an `ImportError`. So does a file with several bodies or with
 another kind of body, such as a `BREP_WITH_VOIDS`. Entities that the body doesn't
 refer to, such as colours, are ignored. Nothing is repaired.
+
+A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS`, or with weights the combined
+instance that adds `RATIONAL_B_SPLINE_CURVE`, as `export_body` writes it, of
+degree 25 or less. It is read as the curve of an edge on a plane: the edge takes
+the part from where its first vertex is on the curve to where its last is, with
+the curve's own parameters, and the p-curve is the plane's map applied to the
+control points (`NurbsCurve::pcurve_on_plane`), with the same knots and weights,
+so the two agree at every parameter. Knots that are not clamped are clamped,
+keeping the shape and the parameter. A closed edge on one vertex takes the whole
+curve if the vertex is at an end of its domain; an unclamped closed curve with the
+vertex inside is restarted there over one period; a clamped one is `Unsupported`
+by name. Degree 26 or more, the forms without their own knots (`BEZIER_CURVE`,
+`QUASI_UNIFORM_CURVE`, `UNIFORM_CURVE`) and a spline on a cylinder are
+`Unsupported`; a spline the `nurbs` crate would refuse (knots that decrease,
+multiplicities that do not add up, a weight that is not above zero) is
+`Malformed`, with its reason in the detail. A spline more than the tolerance off
+its plane is `CurveOffSurface`.
 
 A cylinder's side can have holes. On a full-turn face the outer loop covers one
 turn of `u`, and a hole's p-curves are moved by whole turns until the hole is

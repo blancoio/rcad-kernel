@@ -24,6 +24,13 @@ fn point_at(curve: &Curve, t: f64) -> Point3 {
             let radial = frame.x_axis() * cos + frame.y_axis() * sin;
             frame.origin() + radial * *radius
         }
+        // `t` is in the domain, where it can only overflow. A point that is
+        // not finite coincides with nothing, so the gap is refused.
+        Curve::Spline(spline) => {
+            spline
+                .point_at(t)
+                .unwrap_or(Point3::new(f64::NAN, f64::NAN, f64::NAN))
+        }
     }
 }
 
@@ -36,6 +43,15 @@ fn across(v: Vector3, axis: Vector3) -> Vector3 {
 /// `surface`: exact for a line on a plane, an upper bound otherwise.
 fn distance(curve: &Curve, (t0, t1): (f64, f64), surface: &Surface) -> f64 {
     match (curve, surface) {
+        // The control points hold the curve, and the plane's distance is
+        // linear in them, so the farthest control point bounds the curve.
+        (Curve::Spline(spline), Surface::Plane(p)) => spline
+            .control_points()
+            .iter()
+            .map(|&c| (c - p.origin()).dot(p.z_axis()).abs())
+            .fold(0.0, f64::max),
+        // A spline is read on a plane only; see `derive`.
+        (Curve::Spline(_), Surface::Cylinder { .. }) => f64::INFINITY,
         // Distance to a plane changes linearly along a line, so it is
         // largest at an end.
         (Curve::Line { .. }, Surface::Plane(p)) => {
