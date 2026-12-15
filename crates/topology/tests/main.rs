@@ -37,3 +37,4 @@ mod validate;
 mod volume;
 mod winding;
 mod winding_arcs;
+mod winding_splines;

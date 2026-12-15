@@ -295,13 +295,14 @@ breaking.
 
 ### A signed area refuses some real thin loops
 
-**Limit.** `validate()` judges a loop of lines, arcs and ellipse arcs by its
-signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
+**Limit.** `validate()` judges a loop of lines, arcs, ellipse arcs and splines by
+its signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
 than its bound on rounding. A real loop thinner than that bound is refused,
 though its direction is not in doubt. The bound is conservative: it counts the
 rounding of every step, and for an arc it carries the error of `sin`, taken as
-one ulp. A loop of splines is still skipped (S8b), and a collapsed side is not
-followed along its marker (P4-19).
+one ulp. A spline whose area cannot be had at all (overflow, or weights too far
+apart) is refused the same way. A collapsed side is not followed along its
+marker (P4-19).
 
 **When it matters.** A mixed loop whose area is within about 1e-15 of the sum of
 its pieces' absolute areas, such as a lens of two very large arcs.
@@ -2832,6 +2833,20 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a rational root finder, as for the fold check above.
 
 **Source.** S5.
+
+## Marker paths of other types in the winding check
+
+**What.** S8 says the path along a collapsed side is one more piece of the loop, "of any type". Markers are not in the code yet. When they come, P4-19 judges a loop with a marker only if the marker's p-curve is a `Line2`. A loop whose collapsed side has an arc or spline p-curve would then be skipped, not judged.
+
+**When it matters.** A face whose collapsed side is curved in `(u, v)`, for example a sphere or a swept cap parameterized so that the pole maps to a curve. Plane, cone and sphere poles as P4-19 builds them are straight.
+
+**Options**
+1. **Do P4-19 as written, and add the other types after it.** Recommended: S8's sum already takes a chord area for any piece, so a marker of any type is one more entry in the same sum.
+2. **Widen P4-19 to every p-curve type** when it is done. This changes a protected task's scope, so it needs the owner.
+
+**Cost.** Small, in `crates/topology/src/validate.rs`: the marker's p-curve goes through the same chord-area match as an edge's.
+
+**Source.** S8b, PR #266.
 
 ## Test support
 

@@ -74,6 +74,7 @@
 
 mod analytic;
 mod angle_map;
+mod chord_area;
 mod crease;
 mod curve;
 mod curve2;
@@ -83,6 +84,7 @@ mod error;
 mod insert;
 mod join;
 mod knots;
+mod rational_area;
 mod remove;
 mod restrict;
 mod reverse;
