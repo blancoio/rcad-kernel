@@ -19,7 +19,7 @@ use topology::{
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 fn import_with(text: &str, ids: IdSource) -> Result<ImportedBody, ImportError> {
     let file = step::read(text.as_bytes()).expect("the test file reads");
@@ -68,6 +68,7 @@ fn strip_names(text: &str) -> String {
 fn corpus(name: &str) -> Body {
     let (_, build) = bodies::ALL
         .iter()
+        .chain(&bodies::TWO_SIDED)
         .find(|(n, _)| *n == name)
         .expect("a corpus body");
     build().expect("the corpus body builds")
@@ -386,7 +387,7 @@ fn a_circle_on_a_turned_plane_has_its_radius_along_both_axes() {
 fn the_sheet_imports_to_the_body_it_was_written_from() {
     let import = imported(SHEET);
     assert_eq!(import.ids, IdOrigin::Restored);
-    assert_same_body(&corpus("square_sheet"), &import.body);
+    assert_same_body(&corpus("two_sided_square"), &import.body);
 }
 
 // A surface model may hold a closed shell too.
@@ -410,18 +411,20 @@ fn an_imported_body_validates_at_the_import_tolerance() {
     }
 }
 
-// Until B5 reads open shells, every import is closed, and every body is
-// imported as a solid: the closed sheet of two faces and a closed shell in a
-// surface model too.
+// The model gives the kind: a `MANIFOLD_SOLID_BREP` is a solid, and a
+// `SHELL_BASED_SURFACE_MODEL` is a sheet, on a closed shell as on an open one.
 #[test]
-fn every_imported_body_is_a_solid() {
+fn the_model_gives_the_kind() {
     let surface_model = edit(
         BOX,
         "#164=MANIFOLD_SOLID_BREP('box',#163);",
         "#164=SHELL_BASED_SURFACE_MODEL('box',(#163));",
     );
-    for text in [BOX, CYLINDER, SHEET, &surface_model] {
+    for text in [BOX, CYLINDER] {
         assert_eq!(imported(text).body.kind(), BodyKind::Solid);
+    }
+    for text in [SHEET, &surface_model] {
+        assert_eq!(imported(text).body.kind(), BodyKind::Sheet);
     }
 }
 
@@ -504,7 +507,7 @@ fn a_lone_face_bound_is_the_outer_bound() {
         "#48=FACE_OUTER_BOUND('',#47,.T.);",
         "#48=FACE_BOUND('',#47,.T.);",
     );
-    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+    assert_same_body(&corpus("two_sided_square"), &imported(&text).body);
 }
 
 #[test]
@@ -542,7 +545,7 @@ fn integers_are_read_as_reals() {
         "#17=CARTESIAN_POINT('',(1.0,0.0,0.0));",
         "#17=CARTESIAN_POINT('',(1,0,0));",
     );
-    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+    assert_same_body(&corpus("two_sided_square"), &imported(&text).body);
 }
 
 // Stable IDs.
@@ -911,16 +914,33 @@ fn an_edge_not_used_once_each_way_fails() {
         import_error(&text),
         ImportError::EdgeNotPaired { instance: 23 }
     );
-    // One face only: each edge is used once.
+    // One face only, on a `CLOSED_SHELL`: each edge is used once, and a
+    // closed shell has no boundary to give it.
     let text = edit(
         SHEET,
         "#67=OPEN_SHELL('rcad:3',(#54,#66));",
-        "#67=OPEN_SHELL('rcad:3',(#54));",
+        "#67=CLOSED_SHELL('rcad:3',(#54));",
     );
     assert_eq!(
         import_error(&text),
         ImportError::EdgeNotPaired { instance: 23 }
     );
+    // The same on an `OPEN_SHELL` is a one-sided square: each edge gets a free
+    // twin.
+    let text = edit(
+        SHEET,
+        "#67=OPEN_SHELL('rcad:3',(#54,#66));",
+        "#67=OPEN_SHELL('rcad:3',(#54));",
+    );
+    let import = imported(&text);
+    assert_eq!(import.body.kind(), BodyKind::Sheet);
+    let record = import.body.record().expect("records");
+    let free = record
+        .halfedges
+        .iter()
+        .filter(|h| h.parent_loop.is_none())
+        .count();
+    assert_eq!(free, 4);
 }
 
 // A line's vector must have a magnitude above zero (`>`). Its size is not

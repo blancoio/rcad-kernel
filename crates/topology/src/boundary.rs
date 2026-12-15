@@ -383,7 +383,10 @@ impl Body {
     /// The halfedges of the cycle containing `start`, in order along `next`,
     /// beginning with `start`. Stops, with an error, if the cycle does not
     /// close within the number of halfedges in the body.
-    fn next_cycle(&self, start: Handle<HalfEdge>) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
+    pub(crate) fn next_cycle(
+        &self,
+        start: Handle<HalfEdge>,
+    ) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
         let mut cycle = vec![start];
         let mut at = self.halfedges.get(start)?.next;
         while at != start {
@@ -461,6 +464,7 @@ mod tests {
             .insert(Vertex {
                 position: Point3::new(2.0, 0.0, 0.0),
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let LoopBoundary::Vertex(gone_vertex) = body.loops.get(gone).unwrap().boundary else {

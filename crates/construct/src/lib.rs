@@ -30,6 +30,14 @@
 //! vector, and [`ruled_surface`] joins two of them with straight lines: the result is
 //! always a [`NurbsSurface`](nurbs::NurbsSurface), whatever the curves are.
 //!
+//! [`line_up_sections`] comes before them: it checks that sections pair up, turns each to
+//! the way of the one before it, and for closed sections moves the start to where the twist
+//! is least. It says what it did, and can be told to leave the sections as given.
+//!
+//! [`split_sections_at`] cuts sections at matching points the caller gives ([`MatchPoints`], one
+//! [`MatchPoint`] per place: a segment and a parameter), so that they have the same number of
+//! pieces. Smooth joints not listed are joined up; a crease not listed is an error.
+//!
 //! # Frames along a path
 //!
 //! [`frenet_frame`], [`fixed_direction_frame`] and [`double_reflection`] give
@@ -160,19 +168,32 @@ mod error;
 mod extrude;
 mod extrusion;
 mod frames;
+mod loft;
+mod loft_ends;
+mod loft_neighbour;
 mod path_frames;
 mod profile;
 mod revolution;
 mod revolve;
 mod ruled;
+mod sections;
+mod sweep;
 
 pub use compatible::{CompatibleCurve, DomainMap, KNOT_MERGE_FRACTION, make_compatible};
 pub use error::ConstructError;
 pub use extrude::{extrude_circle, extrude_line, extrude_spline};
 pub use extrusion::{ExtrudedSurface, Extrusion, ParameterMap};
 pub use frames::{FrameError, double_reflection, fixed_direction_frame, frenet_frame};
+pub use loft::{Loft, LoftOptions, LoftPiece, LoftSection, loft, loft_sections};
+pub use loft_ends::{EndDerivatives, LoftEnd, LoftEnds, loft_with_ends};
+pub use loft_neighbour::{EndSurfaceOptions, end_derivatives_from_surface};
 pub use path_frames::{FrameRule, INITIAL_STEPS_PER_PIECE, MAX_STEPS, PathFrames, STEP_ERROR};
 pub use profile::{LoopIndex, PLANARITY_FRACTION, Profile, ProfileCurve, ProfileEdge, ProfileLoop};
 pub use revolution::{CollapsedSides, Revolution, RevolutionMap, RevolvedSurface};
 pub use revolve::{revolve_circle, revolve_line, revolve_spline};
 pub use ruled::{RuledSurface, ruled_surface};
+pub use sections::{
+    LineUpOptions, LinedUp, MatchPoint, MatchPoints, SectionChange, StartMove, line_up_sections,
+    split_sections_at,
+};
+pub use sweep::{Sweep, SweepLimits, SweepStop, sweep};

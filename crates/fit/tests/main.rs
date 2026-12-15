@@ -14,6 +14,8 @@ mod grid_surface;
 mod interpolation;
 mod least_squares;
 mod parameters;
+mod parameters_from_distances;
+mod parameters_from_distances_boundaries;
 mod sag_bound;
 mod schoenberg_whitney;
 mod shared_knots;

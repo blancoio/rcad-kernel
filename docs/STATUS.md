@@ -46,19 +46,26 @@ stands is in [usage.md](usage.md).
   full-turn cylinders whose seam is off by rounding or a gap under the
   tolerance, and placements with an omitted (`$`) axis or reference direction,
   which gets the kernel's own default
-- [ ] Shared tracks, for phases 4 and 5: 11 of 35 tasks done. Done so far:
+- [ ] Shared tracks, for phases 4 and 5: 17 of 35 tasks done. Done so far:
   the `kernel` crate with the change report, its checker and a join of the
   reports of two steps (P6-1), test bodies (S2), a halfedge with no face (B1),
-  free halfedges in records, checked by `validate_structure()` (B2; until B6 an
-  open body is exported to STEP as a closed solid), removing faces to open a
-  body at a boundary and capping a boundary with a face (B3), turning a body
-  inside out (S1), a body kind, solid or sheet, where `validate()` refuses a
-  solid with a free edge (B4), `Ellipse` and `Ellipse2` (G3), `Cone` (G5) and `Torus`
-  (G7; saved in records, refused by STEP export until G10). In progress:
-  `RigidTransform` (G1), part 1: the type and its operations in `geometry`, not
-  yet applied to shapes or bodies; and `SignedArea` (S8), part 1: a signed area
-  in (u,v) with a rounding bound, not yet used to check a loop's winding. Task by task in [Progress](#progress)
-- [ ] Phase 4, construction operations: 11 of 34 tasks done. Curves: lines and
+  free halfedges in records, checked by `validate_structure()` (B2), removing
+  faces to open a body at a boundary and capping a boundary with a face (B3),
+  turning a body inside out (S1), a body kind, solid or sheet, where `validate()`
+  refuses a solid with a free edge (B4), STEP import of open shells as sheets
+  (B5) and export by kind and boundary (B6), a linear tolerance on vertices and
+  edges (T1), STEP export of splines (S4), STEP import that reads the file's
+  units (X2) and several pieces both ways (V2), `Ellipse` and `Ellipse2` (G3),
+  `Cone` (G5) and `Torus` (G7; saved in records, refused by STEP export until
+  G10). In progress: one-sided sheets and a flat solid refused on export (B7,
+  part 1); STEP import of spline edge curves on planes (S5, part 1); closed-form
+  p-curves for planes and cylinders (G4, part 1); `Sphere` (G6, part 1);
+  `RigidTransform` (G1, part 1), not yet applied to shapes or bodies; area and
+  volume of faces, shells and bodies (M1; the oblique cylinder oracle is
+  missing); and the winding of every loop (S8: lines, arcs, ellipses and splines
+  are judged, S8a and S8b; marker paths of other types are not followed). Task
+  by task in [Progress](#progress)
+- [ ] Phase 4, construction operations: 18 of 34 tasks done. Curves: lines and
   circles as splines (P4-1), reverse, join and move the start (P4-2), knot
   removal (P4-3), degree elevation (P4-4), creases of curves and surfaces
   (P4-5). Surfaces: extrusion (P4-7), revolution of a line, a circle or a
@@ -74,10 +81,16 @@ stands is in [usage.md](usage.md).
   splines, checked to close and to lie in one plane, cut at their creases, with
   each curve's p-curve on the plane, each loop's signed area, and the loops
   turned the right way round (P4-9); whether a loop crosses itself, or a hole
-  lies inside the outer loop, is not checked. No operation on bodies yet. Task by task
+  lies inside the outer loop, is not checked. Sections, lofts and sweeps (P4-11 to P4-17): lining up
+  sections, splitting them at matching points, lofted surfaces (one `Loft` made of
+  pieces), sharp sections and ends at a point, tangent and curvature at a loft's
+  ends (from given vectors, or from a neighbouring surface), and swept surfaces
+  to a tolerance that refuse a surface that would fold. Topology: the genus
+  operator, a hole through a solid (P4-20). No extruded, revolved, lofted or swept body is built yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
-- [ ] Phase 5, boolean operations: 44 tasks planned for the first version, none
-  started
+- [ ] Phase 5, boolean operations: 2 of 44 tasks done for the first version:
+  nearest point on lines, circles, ellipses, planes and cylinders (P5-4), and
+  an independent measure of a body in test support (P5-9)
 - [ ] Later phases (features, feature tree, tessellation): designed in
   design.md, not yet broken into tasks in plan.md. They have draft briefs in
   docs/drafts/
@@ -85,7 +98,7 @@ stands is in [usage.md](usage.md).
 ## Progress
 
 <!-- progress:start: one row per task in plan.md; a PR that ticks a box updates its row and every row that waited on it -->
-### Phase 4, task by task: 11 of 34 done
+### Phase 4, task by task: 18 of 34 done
 
 | Task | | State |
 |---|---|---|
@@ -99,32 +112,32 @@ stands is in [usage.md](usage.md).
 | P4-8 | Surfaces of revolution | ✅ done |
 | P4-9 | Planar profiles | ✅ done |
 | P4-10 | Compatible sections, and ruled surfaces | ✅ done |
-| P4-11 | Lining up sections | 🔜 ready |
-| P4-12 | Splitting sections at matching points | ⏳ waits on P4-11 |
-| P4-13 | Lofted surfaces | 🔜 ready |
-| P4-14 | Sharp sections, and ends at a point | ⏳ waits on P4-13 |
-| P4-15 | Tangent and curvature at a loft's ends | ⏳ waits on P4-13 |
+| P4-11 | Lining up sections | ✅ done |
+| P4-12 | Splitting sections at matching points | ✅ done |
+| P4-13 | Lofted surfaces | ✅ done |
+| P4-14 | Sharp sections, and ends at a point | ✅ done |
+| P4-15 | Tangent and curvature at a loft's ends | ✅ done |
 | P4-16 | Frames along a path | ✅ done |
-| P4-17 | Swept surfaces to a tolerance | ⏳ waits on P4-13 |
+| P4-17 | Swept surfaces to a tolerance | ✅ done |
 | P4-18 | The collapsed-side marker | 🔜 ready |
-| P4-19 | Markers in the checks and records | ⏳ waits on S3, T1, T2, P4-18 |
-| P4-20 | A hole through a solid: the genus operator | 🔜 ready |
-| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on T1, T2, S3 |
+| P4-19 | Markers in the checks and records | ⏳ waits on S3, T2, P4-18 |
+| P4-20 | A hole through a solid: the genus operator | ✅ done |
+| P4-21 | The crate, and a builder for layered bodies | ⏳ waits on T2, S3 |
 | P4-22 | Extruded bodies | ⏳ waits on P4-21 |
-| P4-23 | Profiles with holes | ⏳ waits on P4-20, P4-22 |
+| P4-23 | Profiles with holes | ⏳ waits on P4-22 |
 | P4-24 | Revolved bodies: part turns, and solids on the axis | ⏳ waits on P4-21 |
-| P4-25 | Rings | ⏳ waits on P4-20, P4-24 |
+| P4-25 | Rings | ⏳ waits on P4-24 |
 | P4-26 | Revolved bodies with spline sides, and poles | ⏳ waits on P4-19, P4-24 |
-| P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T1, T2, P4-26 |
+| P4-26a | A spline side next to a cylinder | ⏳ waits on S7, T2, P4-26 |
 | P4-27 | Cones, spheres and tori from revolution | ⏳ waits on G6, P4-19, P4-25, P4-26 |
-| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-11, P4-13, P4-21 |
-| P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-14, P4-19, P4-28 |
-| P4-30 | Swept bodies | ⏳ waits on P4-17, P4-23 |
-| P4-31 | Markers in STEP | ⏳ waits on S4, S5, S6, P4-19 |
-| P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S4, S5, S6, B5, B6, G9, G10, G11, P4-22, P4-31 |
-| P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-12, P4-15, P4-29, P4-30 |
+| P4-28 | Lofted and ruled bodies | ⏳ waits on P4-21 |
+| P4-29 | Lofted bodies with sharp sections and point ends | ⏳ waits on P4-19, P4-28 |
+| P4-30 | Swept bodies | ⏳ waits on P4-23 |
+| P4-31 | Markers in STEP | ⏳ waits on S5, S6, P4-19 |
+| P4-32 | Acceptance: every operation through AP242 | ⏳ waits on S5, S6, G9, G10, G11, P4-22, P4-31 |
+| P4-33 | Hard inputs, and the validation case | ⏳ waits on P4-29, P4-30 |
 
-### Shared tracks, task by task: 11 of 35 done
+### Shared tracks, task by task: 17 of 35 done
 
 | Task | | State |
 |---|---|---|
@@ -132,18 +145,18 @@ stands is in [usage.md](usage.md).
 | B2 | Free halfedges in records and `validate_structure()` | ✅ done |
 | B3 | Operators that remove and add a face at a boundary | ✅ done |
 | B4 | Body kind | ✅ done |
-| B5 | STEP: read open shells with boundary edges | 🔜 ready |
-| B6 | STEP: write by kind and boundary | ⏳ waits on B5 |
-| B7 | One-sided sheet fixtures; drop `is_sheet` | ⏳ waits on B6 |
-| T1 | Storage, setters and records | 🔜 ready |
-| T2 | Checking with mixed tolerances | ⏳ waits on T1 |
+| B5 | STEP: read open shells with boundary edges | ✅ done |
+| B6 | STEP: write by kind and boundary | ✅ done |
+| B7 | One-sided sheet fixtures; drop `is_sheet` | 🔜 ready |
+| T1 | Storage, setters and records | ✅ done |
+| T2 | Checking with mixed tolerances | 🔜 ready |
 | S0 | The `kernel` crate, empty | ✅ done |
 | P6-1 | One change report for every operation | ✅ done |
 | S1 | Invert a body | ✅ done |
 | S2 | Bodies for tests | ✅ done |
 | S3 | Geometric validity check | ⏳ waits on T2 |
-| S4 | STEP: write splines | ⏳ waits on B6 |
-| S5 | STEP: read spline curves | ⏳ waits on S4 |
+| S4 | STEP: write splines | ✅ done |
+| S5 | STEP: read spline curves | 🔜 ready |
 | S6 | STEP: read spline surfaces | ⏳ waits on S3, S5, S7 |
 | S7 | Fit a p-curve at its edge's parameter | 🔜 ready |
 | G3 | `Ellipse` and `Ellipse2` | ✅ done |
@@ -152,27 +165,48 @@ stands is in [usage.md](usage.md).
 | G6 | `Sphere` | 🔜 ready |
 | G7 | `Torus` | ✅ done |
 | G8 | Seam placement shared by all periodic surfaces | ⏳ waits on G4 |
-| G9 | STEP: cone and ellipse | ⏳ waits on G8, X2, S7 |
+| G9 | STEP: cone and ellipse | ⏳ waits on G8, S7 |
 | G10 | STEP: torus | ⏳ waits on G8 |
 | G11 | STEP: sphere, and cones to their apex | ⏳ waits on G6, G8, G9, P4-19 |
-| X2 | Units | 🔜 ready |
+| X2 | Units | ✅ done |
 | T3 | STEP import and export carry tolerance | ⏳ waits on T2 |
 | G1 | Rigid transforms of shapes | 🔜 ready |
-| G2 | Transform a body | ⏳ waits on G1, T1 |
+| G2 | Transform a body | ⏳ waits on G1 |
 | M1 | Volume and area | 🔜 ready |
 | S8 | Winding of every loop | 🔜 ready |
 | S9 | A solid is the right way out | ⏳ waits on M1, S3 |
-| V2 | STEP: several pieces, both ways | ⏳ waits on B6 |
+| V2 | STEP: several pieces, both ways | ✅ done |
+
 
 ✅ done · 🔜 ready: everything it depends on is done · ⏳ waits on the tasks named
 <!-- progress:end -->
 
 ## Latest numbers
 
-- 2772 tests pass with `cargo test --all-features --workspace` (counted with
-  `--release`; the count is the same). CI runs the same tests with cargo-nextest
-  (2716 tests) plus the doctests (56).
-- CI end to end takes 1:30, against 3:33 before (#195, #196).
+- 4023 tests pass with `cargo test --all-features --workspace`: CI's
+  cargo-nextest run (3947 tests) plus the doctests (76), on this PR's final
+  commit (the same count as on 93e4e1a, the development branch after #274).
+- Freeze stress test on fa21360 (release 4; the freeze commit 7469308 adds the
+  fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
+  stage, plus reruns of the STEP spline round trip and a tightened genus check.
+  Confirmed and fixed: VA-2, a shell or body that missed its error target
+  reported one face's measure instead of the whole (#271); mut-7, the upper edge
+  of `chord_area`'s weight range had no test (#272). Confirmed and recorded in
+  enhancements.md: the area bound can be exceeded by a few ulps of evaluation
+  (VA-1), and the sign of one term of the rational area bound is untested
+  (mut-11). Mutation of `chord_area`: 14 mutants; mut-2 and mut-5 equivalent.
+  Rerun on the freeze commit 7469308: mutation of the release's other new
+  code (`chord_area`, `rational_area`, `validate`, `measure`, STEP spline reading, `sweep`):
+  18 mutants, 11 killed, 7 survived, 1 skipped. Confirmed and fixed: mut-21, a
+  knot multiplicity above the degree plus one had no test (#274). Equivalent:
+  mut-10, mut-23, mut-26, mut-28. Recorded in enhancements.md as untestable:
+  mut-27 and mut-29, two sweep checks at an exact tie. Five more mutants of
+  `measure`'s sums and best-measure choice: four killed, one equivalent (a tie
+  of equal errors). The volume and area shard, rerun with checks of the
+  `ErrorNotReached` payload, 122,209 cases: no fault in the payload, shell or
+  `max_points` checks; confirmed that the VA-1 excess reaches 3.7 times the
+  bound on rotated bodies about 1000 mm from the origin (enhancements.md
+  updated).
 - Added to the same release after the freeze (b7fdb36, T1 part 1,
   `Tolerance::with_linear_at_least`): about 97 million cases, 7 mutants, all
   killed, no fault. The full suite passed in release and debug.
@@ -181,7 +215,7 @@ stands is in [usage.md](usage.md).
   `validate()` against free edges, records and JSON, the callers that make or
   change a body, and 11 mutants of the B4 code, all killed. No fault. Confirmed
   and already recorded: a record round trip can move the last bit of a direction
-  (records hold constructor inputs; decisions.md, PR #33). Confirmed and fixed
+  (records hold constructor inputs; docs/decisions/PR-33.md). Confirmed and fixed
   in #227: usage.md named too few of the `kind` values that load. The full suite
   passed in release and debug.
 - Freeze stress test on 2cd10a7 (G7 part 4, B3 parts 2 and 3, S1; the freeze
@@ -223,10 +257,59 @@ stands is in [usage.md](usage.md).
 
 ## In progress
 
-See the [open pull requests](https://github.com/blancoio/rcad-kernel/pulls).
+See the [open pull requests](https://github.com/oakprow-labs/rcad-kernel/pulls).
+Tasks with a part landed and a part still open: B7, S5, S8 (marker paths of
+other types), G1, G4, G6 and M1.
 
 ## Changes to the API
 
+- `nurbs`: `NurbsCurve::pcurve_on_plane` is now public (S5, part 1). `step`:
+  import reads `B_SPLINE_CURVE_WITH_KNOTS` edge curves on planes; `step` now
+  depends on `nurbs`. `NurbsCurve2::chord_area` is new (S8b), and `topology` now
+  depends on `nurbs`. Behaviour: `validate()` judges loops with spline p-curves,
+  and a loop whose area cannot be computed gives `Fault::LoopTooThin`.
+- `topology`: `Body::volume`, `Body::shell_volume` and `Body::face_volume` are
+  new (M1, part 2), with `MeasureError::NoVolume`. `Body::face_area`,
+  `Body::shell_area` and `Body::area` are new (M1, part 1), with `Measure`,
+  `MeasureOptions` and `MeasureError` (all non-exhaustive).
+- `construct`: `ConstructError::SweepFolds` is new (P4-17, part 2): `sweep`
+  refuses a surface that would fold. `sweep`, `SweepLimits`, `Sweep` and
+  `SweepStop` are new (P4-17, part 1), with `ConstructError::Frame` and
+  `SweepToleranceNotMet`. Breaking for a `match` that lists every variant:
+  `FrameError` is now `#[non_exhaustive]`.
+- `geometry`: `nearest_point` on `Line`, `Plane`, `Circle`, `Ellipse` and
+  `Cylinder` is new (P5-4), with `CurveNearest` and `SurfaceNearest`. Breaking
+  for a `match` that lists every variant: `GeometryError` gains
+  `AmbiguousNearest`.
+- `step`: Breaking for a `match` that lists every variant: `ExportError` is now
+  `#[non_exhaustive]` and gains `SolidWithoutVolume` (B7, part 1). Export writes
+  splines (S4), writes one item per shell (V2; `ExportError::MultipleShells` is
+  no longer returned), and import reads the file's units (X2) and several pieces
+  (V2). Behaviour: a `SHELL_BASED_SURFACE_MODEL` imports as a sheet and an edge
+  used once in an `OPEN_SHELL` is accepted (B5). `is_sheet` is gone from
+  `topology` (B7): the model follows the body's kind.
+- `geometry`: `closed_form_pcurve` is new (G4, part 1). `Sphere` is new (G6,
+  part 1), with `GeometryError::LatitudeOutOfRange`. `Circle2::chord_area` and
+  `Ellipse2::chord_area` are new (S8a), and `topology::Fault` (non-exhaustive)
+  gains `LoopTooThin`. Breaking for a `match` that lists every variant:
+  `GeometryError` gains `AmbiguousNearest` and `LatitudeOutOfRange`.
+- `construct`: `end_derivatives_from_surface` is new (P4-15, part b), with
+  `EndSurfaceOptions`, and `ConstructError` gains `PathCountMismatch` and
+  `SectionOffSurface`. `loft_with_ends`, `LoftEnd`, `EndDerivatives` and
+  `LoftEnds` are new (part a), with `ConstructError::EndOnPoint` and
+  `TooManyEndDerivatives`.
+- `construct`: `split_sections_at`, `MatchPoint` and `MatchPoints` are new
+  (P4-12), with seven new `ConstructError` variants. `loft`, `loft_sections`,
+  `Loft` (one value, read with `pieces()`), `LoftPiece` and `LoftOptions` are new
+  (P4-13, P4-14). `LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are
+  new and non-exhaustive (P4-11). Breaking: `CollapsedSides` is now
+  non-exhaustive, built with `CollapsedSides::new`. `Parameterization::
+  parameters_from_distances` in `fit` is new.
+- `topology`: `Body::kill_face_make_handle` and `Body::make_face_kill_handle`
+  are new (P4-20), with `TopologyError::SameFace`, `DifferentShells`,
+  `NotInnerLoop` and `ShellWouldSplit`. Breaking: `VertexRecord` and
+  `EdgeRecord` gain a public `tolerance` field (T1, part 2), which breaks code
+  that builds one by hand.
 - `numeric`: `Tolerance::with_linear_at_least` is new (T1, part 1): the
   tolerance with its linear value raised to a given one, if that is larger.
   Nothing else changed.

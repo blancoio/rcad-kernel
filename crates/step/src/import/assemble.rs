@@ -6,13 +6,16 @@
 //! 23a), only this module and `shapes.rs` change.
 
 use super::IdOrigin;
-use super::model::{Boundary, Model, Tag};
-use super::pcurves::{Derived, Pcurve, curve_keyword, surface_keyword};
+use super::model::{Boundary, EdgeCurve, Model, Tag};
+use super::pcurves::{Curve, Derived, Pcurve, edge_keyword, surface_keyword};
 use crate::ImportError;
 use crate::shapes::{CurveShape, SurfaceShape};
 use geometry::Winding;
 use numeric::Tolerance;
-use records::{Curve2Record, CurveRecord, FrameRecord, RangeRecord, RecordError, SurfaceRecord};
+use records::{
+    Curve2Record, CurveRecord, FrameRecord, KnotVectorRecord, RangeRecord, RecordError,
+    SurfaceRecord,
+};
 use std::collections::{HashMap, HashSet};
 use topology::{
     Body, BodyKind, BodyRecord, BoundaryRecord, EdgeRecord, Entity, FaceRecord, HalfEdgeRecord,
@@ -50,7 +53,7 @@ fn frame(p: &crate::shapes::Placement) -> FrameRecord {
 }
 
 /// Every tag of the model, in the order IDs are given out: vertices,
-/// halfedges, edges, loops, faces, the shell.
+/// halfedges, edges, loops, faces, shells.
 fn tags(model: &Model) -> Vec<&Tag> {
     model
         .vertices
@@ -60,37 +63,71 @@ fn tags(model: &Model) -> Vec<&Tag> {
         .chain(model.edges.iter().map(|e| &e.tag))
         .chain(model.loops.iter().map(|e| &e.tag))
         .chain(model.faces.iter().map(|e| &e.tag))
-        .chain([&model.shell])
+        .chain(model.shells.iter().map(|e| &e.tag))
         .collect()
 }
 
-/// The IDs in the names, if every entity has one, no two are the same, and
-/// `ids` has given out none of them; otherwise fresh IDs from `ids`. In the
-/// order of [`tags`].
-fn stable_ids(model: &Model, ids: &IdSource) -> Result<(Vec<StableId>, IdOrigin), ImportError> {
+/// The IDs of the model's entities.
+struct Ids {
+    /// One for each of [`tags`], in its order.
+    file: Vec<StableId>,
+    /// One for each free halfedge, above every other.
+    free: Vec<StableId>,
+    origin: IdOrigin,
+}
+
+/// The IDs in the names, if every entity of the file has one, no two are the
+/// same, `ids` has given out none of them, and there is room above the
+/// highest for the free halfedges, which have no entity and so no name: they
+/// get the numbers just above it, in order. Otherwise fresh IDs from `ids`,
+/// the free halfedges last.
+fn stable_ids(model: &Model, ids: &IdSource) -> Result<Ids, ImportError> {
     let named: Option<Vec<StableId>> = tags(model)
         .iter()
         .map(|t| t.name.and_then(StableId::new))
         .collect();
-    if let Some(named) = named {
-        let unique = named.iter().collect::<HashSet<_>>().len() == named.len();
-        let unused = match (ids.last(), named.iter().min()) {
+    if let Some(file) = named {
+        let unique = file.iter().collect::<HashSet<_>>().len() == file.len();
+        let unused = match (ids.last(), file.iter().min()) {
             (Some(last), Some(&lowest)) => lowest > last,
             _ => true,
         };
-        if unique && unused {
-            return Ok((named, IdOrigin::Restored));
+        let free = file.iter().max().and_then(|highest| {
+            (1..=model.free.len() as u64)
+                .map(|k| highest.get().checked_add(k).and_then(StableId::new))
+                .collect::<Option<Vec<_>>>()
+        });
+        if let (true, true, Some(free)) = (unique, unused, free) {
+            return Ok(Ids {
+                file,
+                free,
+                origin: IdOrigin::Restored,
+            });
         }
     }
-    let fresh = tags(model)
+    let file = tags(model)
         .iter()
         .map(|_| ids.next_id())
         .collect::<Result<_, _>>()?;
-    Ok((fresh, IdOrigin::Fresh))
+    let free = model
+        .free
+        .iter()
+        .map(|_| ids.next_id())
+        .collect::<Result<_, _>>()?;
+    Ok(Ids {
+        file,
+        free,
+        origin: IdOrigin::Fresh,
+    })
 }
 
 fn curve2(pcurve: &Pcurve, domain: (f64, f64)) -> Curve2Record {
     match *pcurve {
+        Pcurve::Spline(ref spline) => Curve2Record::NurbsCurve2 {
+            knots: KnotVectorRecord::from(spline.knots()),
+            control_points: spline.control_points().to_vec(),
+            weights: spline.weights().to_vec(),
+        },
         Pcurve::Line { origin, velocity } => Curve2Record::Line2 {
             origin,
             velocity,
@@ -119,17 +156,29 @@ pub(crate) fn assemble(
     tolerance: Tolerance,
     ids: IdSource,
 ) -> Result<(Body, IdOrigin), ImportError> {
-    let (all, origin) = stable_ids(model, &ids)?;
+    let Ids {
+        file: all,
+        free: free_ids,
+        origin,
+    } = stable_ids(model, &ids)?;
     let mut by_id: HashMap<StableId, &Tag> = HashMap::new();
     for (&id, tag) in all.iter().zip(tags(model)) {
         by_id.insert(id, tag);
+    }
+    // A free halfedge is named by its edge.
+    for (&id, free) in free_ids.iter().zip(&model.free) {
+        by_id.insert(id, &model.edges[free.edge].tag);
     }
     let (v, rest) = all.split_at(model.vertices.len());
     let (h, rest) = rest.split_at(model.halfedges.len());
     let (e, rest) = rest.split_at(model.edges.len());
     let (l, rest) = rest.split_at(model.loops.len());
     let (f, s) = rest.split_at(model.faces.len());
-    let shell = s.first().copied().ok_or(ImportError::NoBody)?;
+    if s.is_empty() {
+        return Err(ImportError::NoBody);
+    }
+    // Every halfedge, the file's and then the free ones, by index.
+    let h: Vec<StableId> = h.iter().chain(&free_ids).copied().collect();
 
     let mut outgoing = vec![None; model.vertices.len()];
     for (i, halfedge) in model.halfedges.iter().enumerate() {
@@ -141,29 +190,39 @@ pub(crate) fn assemble(
     let mut edges = Vec::new();
     for (i, edge) in model.edges.iter().enumerate() {
         let domain = range(derived.edge_domains[i]);
-        let curve = match &edge.curve {
-            CurveShape::Line { origin, direction } => CurveRecord::Line {
+        let curve = match (&edge.curve, &derived.curves[i]) {
+            (EdgeCurve::Analytic(CurveShape::Line { origin, direction }), _) => CurveRecord::Line {
                 origin: *origin,
                 direction: *direction,
                 domain,
             },
-            CurveShape::Circle { placement, radius } => CurveRecord::Circle {
-                frame: frame(placement),
-                radius: *radius,
-                domain,
+            (EdgeCurve::Analytic(CurveShape::Circle { placement, radius }), _) => {
+                CurveRecord::Circle {
+                    frame: frame(placement),
+                    radius: *radius,
+                    domain,
+                }
+            }
+            (EdgeCurve::Spline(_), Curve::Spline(spline)) => CurveRecord::NurbsCurve {
+                knots: KnotVectorRecord::from(spline.knots()),
+                control_points: spline.control_points().to_vec(),
+                weights: spline.weights().to_vec(),
             },
+            (EdgeCurve::Spline(spline), _) => {
+                return Err(ImportError::Unsupported {
+                    keyword: spline.keyword.clone(),
+                    instance: spline.instance,
+                });
+            }
         };
-        curve.build(tolerance).map_err(|error| {
-            refused(
-                error,
-                curve_keyword(&edge.curve).to_string(),
-                edge.curve_instance,
-            )
-        })?;
+        curve
+            .build(tolerance)
+            .map_err(|error| refused(error, edge_keyword(&edge.curve), edge.curve_instance))?;
         edges.push(EdgeRecord {
             id: e[i],
             halfedge: h[edge.along],
             curve,
+            tolerance: None,
         });
     }
     let mut halfedges = Vec::new();
@@ -181,6 +240,18 @@ pub(crate) fn assemble(
             edge: e[halfedge.edge],
             parent_loop: Some(l[halfedge.parent_loop]),
             pcurve: Some(pcurve),
+        });
+    }
+    for (j, free) in model.free.iter().enumerate() {
+        halfedges.push(HalfEdgeRecord {
+            id: free_ids[j],
+            origin: v[free.origin],
+            twin: h[free.twin],
+            next: h[free.next],
+            prev: h[free.prev],
+            edge: e[free.edge],
+            parent_loop: None,
+            pcurve: None,
         });
     }
     let mut faces = Vec::new();
@@ -216,7 +287,7 @@ pub(crate) fn assemble(
             })?;
         faces.push(FaceRecord {
             id: f[i],
-            shell,
+            shell: s[face.shell],
             outer: l[*outer],
             inner: inner.iter().map(|&x| l[x]).collect(),
             surface,
@@ -225,8 +296,12 @@ pub(crate) fn assemble(
     }
 
     let record = BodyRecord {
-        last_id: all.iter().max().copied(),
-        kind: BodyKind::Solid,
+        last_id: all.iter().chain(&free_ids).max().copied(),
+        kind: if model.sheet {
+            BodyKind::Sheet
+        } else {
+            BodyKind::Solid
+        },
         vertices: model
             .vertices
             .iter()
@@ -235,6 +310,7 @@ pub(crate) fn assemble(
                 id: v[i],
                 position: vertex.position,
                 outgoing: outgoing[i],
+                tolerance: None,
             })
             .collect(),
         halfedges,
@@ -256,10 +332,20 @@ pub(crate) fn assemble(
             })
             .collect(),
         faces,
-        shells: vec![ShellRecord {
-            id: shell,
-            faces: f.to_vec(),
-        }],
+        shells: s
+            .iter()
+            .enumerate()
+            .map(|(k, &id)| ShellRecord {
+                id,
+                faces: model
+                    .faces
+                    .iter()
+                    .zip(f)
+                    .filter(|(face, _)| face.shell == k)
+                    .map(|(_, &face)| face)
+                    .collect(),
+            })
+            .collect(),
     };
 
     let invalid = |body: Option<&Body>, error: ValidationError| {
@@ -267,7 +353,7 @@ pub(crate) fn assemble(
         let tag = id
             .and_then(|id| by_id.get(&id))
             .copied()
-            .unwrap_or(&model.shell);
+            .unwrap_or(&model.shells[0].tag);
         ImportError::Invalid {
             fault: error.fault,
             keyword: tag.keyword.clone(),
@@ -285,8 +371,8 @@ pub(crate) fn assemble(
         Err(LoadError::Topology(error)) => return Err(ImportError::Topology(error)),
         Err(other) => {
             return Err(ImportError::Malformed {
-                keyword: model.shell.keyword.clone(),
-                instance: model.shell.instance,
+                keyword: model.shells[0].tag.keyword.clone(),
+                instance: model.shells[0].tag.instance,
                 detail: other.to_string(),
             });
         }

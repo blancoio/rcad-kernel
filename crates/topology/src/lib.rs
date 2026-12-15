@@ -11,8 +11,10 @@ mod boundary;
 mod entities;
 mod error;
 mod euler;
+mod genus;
 mod handle;
 mod invert;
+mod measure;
 mod record;
 mod stable_id;
 mod store;
@@ -24,6 +26,7 @@ pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
 pub use euler::{Corner, EdgeGeometry, FaceGeometry};
 pub use handle::Handle;
+pub use measure::{Measure, MeasureError, MeasureOptions};
 pub use record::{
     BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, LoadError, LoopRecord,
     ShellRecord, VertexRecord,

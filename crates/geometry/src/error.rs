@@ -1,4 +1,5 @@
-use crate::{ParameterRange, Side};
+use crate::{ParameterRange, Point3, Side};
+use std::f64::consts::FRAC_PI_2;
 use std::fmt;
 
 /// Error returned by fallible operations in the `geometry` crate.
@@ -49,6 +50,8 @@ pub enum GeometryError {
     /// tolerance, measured along the surface. `radius` is the (negative)
     /// radius at the start of the domain.
     PastApex { radius: f64 },
+    /// A sphere's latitude domain went past a pole, beyond `±pi/2`.
+    LatitudeOutOfRange { domain: ParameterRange },
     /// A torus's domain reached its own axis, or crossed it, so that the
     /// surface would touch or cut itself. `distance` is the smallest signed
     /// distance from the axis over the domain, which is at most the linear
@@ -63,6 +66,9 @@ pub enum GeometryError {
     /// Two surfaces meant to share a boundary were `gap` mm apart at this
     /// parameter, which is not strictly less than the tolerance.
     BoundaryGap { parameter: f64, gap: f64 },
+    /// Several points of a shape are equally near `point`, as for a point on
+    /// the axis of a cylinder or circle, or at the centre of an ellipse.
+    AmbiguousNearest { point: Point3 },
 }
 
 impl fmt::Display for GeometryError {
@@ -127,6 +133,13 @@ impl fmt::Display for GeometryError {
             Self::PastApex { radius } => {
                 write!(f, "the domain reaches past the apex, to radius {radius} mm")
             }
+            Self::LatitudeOutOfRange { domain } => write!(
+                f,
+                "latitude domain [{}, {}] goes past a pole, at ±{} rad",
+                domain.start(),
+                domain.end(),
+                FRAC_PI_2
+            ),
             Self::TorusReachesAxis { distance } => write!(
                 f,
                 "the torus reaches its own axis: its smallest distance from it is {distance} mm"
@@ -138,6 +151,11 @@ impl fmt::Display for GeometryError {
             Self::BoundaryGap { parameter, gap } => write!(
                 f,
                 "the two sides of the boundary are {gap} mm apart at parameter {parameter}"
+            ),
+            Self::AmbiguousNearest { point } => write!(
+                f,
+                "several points are equally near ({}, {}, {})",
+                point.x, point.y, point.z
             ),
         }
     }
