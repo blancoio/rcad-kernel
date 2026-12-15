@@ -58,10 +58,30 @@ impl<'a> Place<'a> {
         self.frame.origin() + (self.axis(0) * x + self.axis(1) * y + self.axis(2) * z)
     }
 
+    /// The line from `from` to `to`, whose parameter runs from 0 to their
+    /// distance in local axes.
     pub fn line(&self, from: Local, to: Local) -> Result<Line, BodyError> {
-        Ok(Line::between(
-            self.point(from),
-            self.point(to),
+        let [x, y, z] = [0, 1, 2].map(|i| to[i] - from[i]);
+        self.run(from, to, (x * x + y * y + z * z).sqrt())
+    }
+
+    /// The line from `from` towards `to`, whose parameter runs from 0 to
+    /// `length`.
+    ///
+    /// The length is the one the body is described with, not the distance
+    /// between the placed ends, which rounding makes a little different. A
+    /// p-curve of that length in a face's (u, v) then ends exactly where the
+    /// next one starts.
+    ///
+    /// Fails, as a line between the placed ends does, if rounding has put them
+    /// within the tolerance of each other.
+    pub fn run(&self, from: Local, to: Local, length: f64) -> Result<Line, BodyError> {
+        let [x, y, z] = [0, 1, 2].map(|i| to[i] - from[i]);
+        let start = Line::between(self.point(from), self.point(to), self.tolerance)?.origin();
+        Ok(Line::new(
+            start,
+            self.axis(0) * x + self.axis(1) * y + self.axis(2) * z,
+            ParameterRange::new(0.0, length)?,
             self.tolerance,
         )?)
     }
