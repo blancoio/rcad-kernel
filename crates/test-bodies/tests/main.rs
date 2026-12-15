@@ -9,3 +9,4 @@ pub mod measure;
 
 mod bodies;
 mod dev_only;
+mod integrals;
