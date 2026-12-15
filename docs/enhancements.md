@@ -1028,8 +1028,10 @@ coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
 "this curve is not on this surface" checks the distance itself, as STEP
-import's gap check does. Spheres and tori give `None` until the last part of
-G4 adds their rows.
+import's gap check does. Tori give `None` until the last part of G4 adds
+their rows. On a sphere (G4 part 4a) a circle whose axis is within the angular
+tolerance of the sphere's gets the p-curve of the latitude of its centre's
+height and its radius, wherever its centre is.
 
 **Options**
 
@@ -1071,6 +1073,37 @@ same point, so nothing is placed wrongly.
 **Cost.** Two lines in `crates/geometry/src/pcurve.rs` and a test each.
 
 **Source.** G4 part 3.
+
+### A meridian's p-curve may end past a pole, where the sphere does not evaluate
+
+**Limit.** `closed_form_pcurve` gives a meridian whose domain passes a pole by
+up to an arc of the linear tolerance a p-curve whose `v` there is past `π/2`,
+by up to `linear / radius`. `Sphere::new` and `Sphere::evaluate` refuse any
+latitude past a pole, so the surface cannot be evaluated at that end of the
+p-curve, and a face's `v` domain cannot hold it. The meridian row also maps a
+longitude of `-π` to `π`, as the cone rows do; no test reaches `-π` there,
+since the frames tried give `atan2` a positive zero.
+
+**When it matters.** A caller that evaluates the surface at the p-curve's ends,
+or builds the face's `v` domain from them, as STEP import does for a cylinder,
+gets `ParameterOutOfDomain` for such an edge. Only edges within a nanometre or so
+of a pole reach it.
+
+**Options**
+
+1. **The caller clamps** the end to `±π/2`, where it splits the meridian at the
+   pole. Recommended: the split is the caller's already, and the clamp moves
+   the point by at most the linear tolerance.
+2. **The function clamps** by moving the p-curve's origin so that the end is
+   exactly at the pole. The p-curve then no longer matches the curve's
+   parameter to rounding, by up to the slack.
+3. **Accept no slack** and give `None` one float past `π/2`. A meridian built
+   in a skew frame often ends an ulp past the pole, so it would be fitted.
+
+**Cost.** Option 1 is a clamp at the caller; option 2 a few lines in
+`crates/geometry/src/pcurve.rs` and its tests.
+
+**Source.** G4 part 4a (the sphere rows); the question was open in the G4 spec.
 
 ### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
 

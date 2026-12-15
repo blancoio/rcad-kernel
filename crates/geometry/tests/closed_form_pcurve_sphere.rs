@@ -215,6 +215,11 @@ fn the_equator_is_at_latitude_exactly_zero() {
         assert_eq!(l.origin(), geometry::Point2::new(0.0, 0.0));
         assert!(l.origin().u.is_sign_positive() && l.origin().v.is_sign_positive());
     }
+    // Centred at negative zeros, the height above the centre is `-0`.
+    let centre = frame([-0.0, -0.0, -0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let circle = Circle::new(centre, 2.0, ParameterRange::FULL_TURN, Tolerance::default()).unwrap();
+    let p = pcurve(&circle, &any_sphere(world(), 2.0));
+    assert_eq!(as_line(&p).origin().v.to_bits(), 0.0_f64.to_bits());
 }
 
 #[test]

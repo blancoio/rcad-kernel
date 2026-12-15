@@ -365,8 +365,14 @@ a `Line2` along `v`, and a circle about the axis a `Line2` along `u`, whose
 start angle is rounded to 2^-47 rad so that a closed circle spans exactly one
 turn. On a cone, a ruling gives a `Line2` along `v`, its `u` taken from the
 end farther from the axis, and a circle about the axis a `Line2` along `u`,
-made as on a cylinder. An ellipse cut obliquely from a cylinder or a cone, or
-any other curve on a cone, has none: it is fitted. The
+made as on a cylinder. On a sphere, a circle of latitude gives a `Line2` along
+`u` at its latitude, made as on a cylinder, and a meridian (a great circle
+through the poles) a `Line2` along `v` at its longitude. A meridian is split at
+the poles first: one whose domain passes a pole by more than an arc of the
+linear tolerance has none. The sphere's tests of position, latitude circle or
+meridian, use the angular tolerance. An ellipse cut obliquely from a cylinder
+or a cone, any other curve on a cone, and any line, ellipse or other circle on
+a sphere has none: it is fitted. The
 curve is not checked to lie on the surface, and the surface's domains are not
 read.
 
