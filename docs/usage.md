@@ -3195,7 +3195,12 @@ crate's `//!` docs shows a complete call.
 must have a shell, and every edge and face must be a line, circle,
 spline, plane, cylinder or spline surface. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
-file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
+file. Writing and reading splines (`B_SPLINE_CURVE_WITH_KNOTS`,
+`B_SPLINE_SURFACE_WITH_KNOTS` and their rational instances) is experimental: the
+entity and attribute order was checked against a copy of the AP242 schema, not
+yet against the published ISO 10303-242 text. Use it at your own risk; checking
+against the purchased standard is planned (docs/decisions/PR-259.md). The body's
+kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
 body has a free halfedge and on a `CLOSED_SHELL` if it has none. The faces do
 not choose the model. A solid whose faces all lie on one plane, within the
