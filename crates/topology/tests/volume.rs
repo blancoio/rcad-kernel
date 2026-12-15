@@ -724,7 +724,16 @@ fn flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, under: f64, met: f6
 }
 
 fn assert_flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, exact: f64) {
-    let (under, met) = flip(&call, 1e-9, 3e-9);
+    assert_flip_between(call, exact, 1e-9, 3e-9);
+}
+
+fn assert_flip_between(
+    call: impl Fn(f64) -> Result<Measure, MeasureError>,
+    exact: f64,
+    failing: f64,
+    meeting: f64,
+) {
+    let (under, met) = flip(&call, failing, meeting);
     assert_met(call(met), exact, met);
     let Err(MeasureError::ErrorNotReached(best)) = call(under) else {
         panic!("{under} should fail");
@@ -773,4 +782,37 @@ fn faces_converging_at_different_rates_meet_a_target_their_sum_meets() {
         under,
         Err(MeasureError::ErrorNotReached(best)) if best.error() > best_sum / 2.0
     ));
+}
+
+fn inverted_small_and_far() -> Body {
+    let mut body = small_and_far();
+    body.invert().unwrap();
+    body
+}
+
+#[test]
+fn an_inverted_volume_whose_summed_error_meets_the_whole_target_is_returned() {
+    let body = inverted_small_and_far();
+    for target in [1e-8, 1e-7] {
+        assert_met(body.volume(&whole(target)), -3.0, target);
+        let (shell, _) = body.shells().iter().next().unwrap();
+        assert_met(body.shell_volume(shell, &whole(target)), -3.0, target);
+    }
+}
+
+/// The inverted body's faces add up to about 5.6e-9, so 3e-9 fails (as
+/// `assert_whole_best` has it) and 1e-8 is met. The target is met when the
+/// summed error is `<=` it, so the two bounds returned by the search are
+/// neighbouring floats with the sum at the upper one.
+#[test]
+fn an_inverted_volume_target_flips_from_failing_to_met_where_the_sum_meets_it() {
+    let body = inverted_small_and_far();
+    assert_flip_between(|target| body.volume(&whole(target)), -3.0, 3e-9, 1e-8);
+    let (shell, _) = body.shells().iter().next().unwrap();
+    assert_flip_between(
+        |target| body.shell_volume(shell, &whole(target)),
+        -3.0,
+        3e-9,
+        1e-8,
+    );
 }
