@@ -144,7 +144,11 @@ fn pline(a: Point2, b: Point2, domain: ParameterRange) -> Arc<Line2> {
 
 /// A square of side `side` with its low corner at `(0, 0, z)`, on the plane
 /// `z = z` with `S(u, v) = (u, v, z)`; side 0's p-curve on the halfedge that
-/// runs with its curve is moved by `d` in `v`.
+/// runs with its curve is moved by `d` in `v`. So that the corners of its loop
+/// stay closed to within the tolerance, the ends of sides 1 and 3 that meet it
+/// are moved by `d` too, but by no more than `K / 2`: they stay inside the
+/// kernel's tolerance, and the gap left at each corner, `|d| - K / 2`, inside
+/// the larger of the tolerances there.
 fn square(z: f64, side: f64, d: f64) -> Parts {
     let t = kernel();
     let frame = Frame::new(
@@ -158,18 +162,24 @@ fn square(z: f64, side: f64, d: f64) -> Parts {
     let surface: SharedSurface = Arc::new(Plane::new(frame, range, range, t).unwrap());
     let corners = [(0.0, 0.0), (side, 0.0), (side, side), (0.0, side)];
     let positions: Vec<Point3> = corners.iter().map(|&(x, y)| Point3::new(x, y, z)).collect();
+    let meet = d.clamp(-K / 2.0, K / 2.0);
     let sides = (0..4)
         .map(|i| {
             let (a, b) = (corners[i], corners[(i + 1) % 4]);
             let line = Line::between(positions[i], positions[(i + 1) % 4], t).unwrap();
             let domain = line.domain();
             let (pa, pb) = (Point2::new(a.0, a.1), Point2::new(b.0, b.1));
-            let shift = if i == 0 { d } else { 0.0 };
+            let (from, to) = match i {
+                0 => (d, d),
+                1 => (meet, 0.0),
+                3 => (0.0, meet),
+                _ => (0.0, 0.0),
+            };
             EdgeGeometry {
                 curve: Arc::new(line),
                 along: pline(
-                    Point2::new(pa.u, pa.v + shift),
-                    Point2::new(pb.u, pb.v + shift),
+                    Point2::new(pa.u, pa.v + from),
+                    Point2::new(pb.u, pb.v + to),
                     domain,
                 ),
                 against: pline(pa, pb, domain),
@@ -409,7 +419,9 @@ fn an_edge_storing_its_bound_on_a_plane_square_to_no_axis_passes() {
 /// from height 0 to 1: the bottom arc, the line up at -x, the top arc back and
 /// the line down at +x. The p-curve of the bottom arc on the halfedge that runs
 /// with it is moved by `delta` round the axis, and the edge stores the next
-/// `f64` above the arc it was moved, as the import stores it.
+/// `f64` above the arc it was moved, as the import stores it. The ends of the
+/// two lines that meet it are moved round the axis too, by an arc of no more
+/// than `K / 2`, so that the corners stay closed to within their tolerances.
 fn turned(at: [f64; 3], r: f64, delta: f64) -> Pillow {
     let t = kernel();
     let o = Point3::new(at[0], at[1], at[2]);
@@ -440,15 +452,21 @@ fn turned(at: [f64; 3], r: f64, delta: f64) -> Pillow {
         along: line2(Point2::new(from.u + moved, from.v), velocity, half),
         against: line2(from, velocity, half),
     };
-    let wall = |from: Point3, to: Point3, uv: Point2, velocity: (f64, f64)| {
+    let wall = |from: Point3, to: Point3, uv: Point2, velocity: (f64, f64), moved: (f64, f64)| {
         let line = Line::between(from, to, t).unwrap();
         let domain = line.domain();
+        let turning = (moved.1 - moved.0) / domain.end();
         EdgeGeometry {
             curve: Arc::new(line),
-            along: line2(uv, velocity, domain),
+            along: line2(
+                Point2::new(uv.u + moved.0, uv.v),
+                (velocity.0 + turning, velocity.1),
+                domain,
+            ),
             against: line2(uv, velocity, domain),
         }
     };
+    let meet = (r * delta).clamp(-K / 2.0, K / 2.0) / r;
     let sides = vec![
         rim(
             Circle::new(frame, r, half, t).unwrap(),
@@ -461,6 +479,7 @@ fn turned(at: [f64; 3], r: f64, delta: f64) -> Pillow {
             point(-r, 1.0),
             Point2::new(PI, 0.0),
             (0.0, 1.0),
+            (meet, 0.0),
         ),
         rim(
             Circle::new(top, r, half, t).unwrap(),
@@ -473,6 +492,7 @@ fn turned(at: [f64; 3], r: f64, delta: f64) -> Pillow {
             point(r, 0.0),
             Point2::new(0.0, 1.0),
             (0.0, -1.0),
+            (0.0, meet),
         ),
     ];
     let mut pillow = assemble(Parts {

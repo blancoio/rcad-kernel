@@ -772,12 +772,28 @@ fn a_structure_fault_comes_before_a_range_fault_too() {
 
 // ------------------------------------------------------ p-curve against curve
 
+/// The nominal p-curve of `edge`, whose domain starts at 0, with its end moved
+/// by `dv` in v and its start where it was.
+fn end_moved(spec: &Spec, edge: usize, dv: f64) -> Pc {
+    let nominal = spec.nominal(edge);
+    let line = nominal.as_any().downcast_ref::<Line2>().unwrap();
+    let (velocity, domain) = (line.velocity(), line.domain());
+    let turned = Vector2::new(velocity.u, velocity.v + dv / domain.end());
+    Arc::new(Line2::new(line.origin(), turned, domain).unwrap())
+}
+
 /// Edge 2 (along y = 1, from (1,1) to (0,1)) with its p-curve moved by
-/// `shift` in v, on the roomy plane. `v_at` is the corner vertices' stored
-/// tolerances for V2, V3; `edge` the stored tolerance of edge `i`.
+/// `shift` in v, on the roomy plane. `stored` is `(i, is_vertex, value)`: the
+/// stored tolerance of vertex or edge `i`. The p-curves that meet it in its
+/// loop, edge 1's along and edge 3's against, have their ends at V2 and V3
+/// moved by `shift` too, but by no more than `S / 2`, so that the corners stay
+/// closed to within their tolerances while those p-curves stay inside `S`.
 fn shifted(shift: f64, stored: &[(usize, bool, f64)]) -> Built {
     let mut spec = Spec::roomy();
     spec.along[2] = Some(moved(&spec, 2, 0.0, shift));
+    let meet = shift.clamp(-S / 2.0, S / 2.0);
+    spec.along[1] = Some(end_moved(&spec, 1, meet));
+    spec.against[3] = Some(end_moved(&spec, 3, meet));
     for &(i, is_vertex, x) in stored {
         if is_vertex {
             spec.vertex_tol[i] = Some(x);
