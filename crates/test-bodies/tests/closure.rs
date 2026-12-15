@@ -109,8 +109,8 @@ fn assert_closed(what: &str, joins_each: usize, build: impl Fn(&mut Rng, &Frame)
                 continue;
             };
             let (count, open) = joins(&build(&mut rng, &frame).body);
-            assert_eq!(count, joins_each, "{what}: joins");
             assert_eq!(open, None, "{what} at {distance} mm, case {built}");
+            assert_eq!(count, joins_each, "{what}: joins");
             built += 1;
         }
         assert!(built > CASES * 9 / 10, "{what}: only {built} built");
