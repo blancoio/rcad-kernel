@@ -1028,10 +1028,10 @@ coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
 "this curve is not on this surface" checks the distance itself, as STEP
-import's gap check does. Tori give `None` until the last part of G4 adds
-their rows. On a sphere (G4 part 4a) a circle whose axis is within the angular
-tolerance of the sphere's gets the p-curve of the latitude of its centre's
-height and its radius, wherever its centre is.
+import's gap check does. On a sphere (G4 part 4a) a circle whose axis is
+within the angular tolerance of the sphere's gets the p-curve of the latitude
+of its centre's height and its radius, wherever its centre is; on a torus (G4
+part 4b) a parallel does the same, and a tube circle's radius is not read.
 
 **Options**
 
@@ -1073,6 +1073,35 @@ same point, so nothing is placed wrongly.
 **Cost.** Two lines in `crates/geometry/src/pcurve.rs` and a test each.
 
 **Source.** G4 part 3.
+
+### A closed tube circle in a skew frame spans one turn only to rounding
+
+**Limit.** `closed_form_pcurve` gives a tube circle on a torus a `v` that
+starts at `θ0`, the angle of the circle's x axis from the outermost circle, as
+`atan2` gives it. It is not put on the 2^-47 rad grid that a circle's start
+along `u` is, since the grid would move `π/2` and `π`, the starts at the top
+and the innermost circle. So a closed tube circle whose `θ0` is not on the grid
+has a p-curve whose ends are one turn apart only to rounding, and may not fit a
+`v` domain of exactly one turn. A frame aligned with the torus's (`θ0` of `0`,
+`±π/2` or `π`) is exact.
+
+**When it matters.** When G10 or G8 builds a whole torus's `v` domain from a
+tube circle's p-curve, as STEP import does a cylinder's `u` domain, and the
+seam's frame is skew.
+
+**Options**
+
+1. **The caller snaps** the domain's end to the start plus one turn, as
+   `fit_turn` does for a cylinder. Recommended: it is where the seam is placed
+   (G8) already.
+2. **Put `θ0` on the grid,** and lose the exact `π/2` and `π` starts.
+3. **Put `θ0` on the grid only off the aligned values.** Exact both ways, but
+   a rule with special cases.
+
+**Cost.** Option 1 is in the caller; option 2 one call in
+`crates/geometry/src/pcurve.rs` and a changed test.
+
+**Source.** G4 part 4b.
 
 ### A meridian's p-curve may end past a pole, where the sphere does not evaluate
 

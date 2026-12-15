@@ -959,7 +959,7 @@ Rules for every shape in this track:
     parallel vectors at the angular tolerance.
   _Depends on: 23a._
 
-- [ ] **G4. Closed-form p-curves in `geometry`.** _Decision._
+- [x] **G4. Closed-form p-curves in `geometry`.** _Decision._
   - One public function: given a curve and a surface, the exact p-curve at the
     edge's parameter, or "no closed form". Moved from
     `crates/step/src/import/pcurves.rs`, where it is private, with its rule
