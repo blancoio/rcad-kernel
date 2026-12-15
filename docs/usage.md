@@ -327,6 +327,38 @@ assert_eq!(end - start, TAU);
 # Ok::<(), geometry::GeometryError>(())
 ```
 
+### Nearest point
+
+`Line`, `Plane`, `Circle`, `Ellipse` and `Cylinder` each have `nearest_point`,
+which gives the parameters of the point nearest a given one and the distance:
+`CurveNearest { parameter, distance }` for a curve, `SurfaceNearest { u, v,
+distance }` for a plane or cylinder (the cylinder's takes a `Tolerance`, as does
+the circle's and the ellipse's). The result is clamped to the shape's domain,
+and an angle is shifted by whole turns into the domain given. Where two feet are
+equally near (a point on a circle's or cylinder's axis, at an ellipse's centre,
+or on an ellipse's major axis strictly inside its evolute segment) the answer is
+`GeometryError::AmbiguousNearest`, with the point; "on the axis" means within the
+linear tolerance.
+
+```rust
+use geometry::{Line, ParameterRange, Point3, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let line = Line::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    ParameterRange::new(0.0, 10.0)?,
+    t,
+)?;
+let near = line.nearest_point(Point3::new(4.0, 3.0, 0.0))?;
+assert_eq!((near.parameter, near.distance), (4.0, 3.0));
+// Past the end of the segment, the end is nearest.
+let past = line.nearest_point(Point3::new(12.0, 0.0, 0.0))?;
+assert_eq!((past.parameter, past.distance), (10.0, 2.0));
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Curvature across a boundary
 
 `curvature_mismatch` takes two surfaces that meet along a boundary, and gives
@@ -1655,6 +1687,14 @@ is `Ok`: a spent budget is `SweepToleranceNotMet { reason: Budget, .. }` and a
 loop that cannot improve (the error not halving, a midpoint that is not between
 its ends, or a section closer than the linear tolerance to a neighbour) is
 `reason: Stalled`; both say `achieved`, `tolerance` and `sections`.
+
+A path that bends more tightly than the profile's extent on its inner side would
+make the surface fold. At each section placed, and at the three samples of every
+span, the ratio of that extent to the path's radius of curvature is checked, and a
+ratio of 1 or more is `ConstructError::SweepFolds { parameter, extent_ratio }`,
+reported before the tolerance is judged. A profile wholly outside a bend, and a
+straight path, never fold. The extent is found by sampling, so a fold between
+samples can be missed.
 
 Errors, in order: no segments; the frames (`ConstructError::Frame`, the path's
 creases and start first, then each section's frame); the loft's own errors; the

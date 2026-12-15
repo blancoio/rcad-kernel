@@ -9,7 +9,7 @@
 ![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange.svg)
 ![Status: experimental](https://img.shields.io/badge/status-experimental-red.svg)
 
-[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/oakprow-labs/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions.md)
+[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/oakprow-labs/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions/)
 
 </div>
 
@@ -48,9 +48,9 @@ parametric feature history, then speed.
 | ✅ | Exact orientation, vertex coincidence and loop winding | Phase 2 |
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
-| 🚧 | Open surfaces, a tolerance per entity, spheres and tori, splines in STEP. Done so far: free halfedges in the types, records and structure check, the change report in the `kernel` crate with a join of two steps, test bodies, the cone, the torus (saved, but not yet in STEP), operators that remove faces and cap a boundary, and turning a body inside out | Shared tracks |
-| 🚧 | Extruded, revolved, lofted and swept bodies. Done so far: surfaces from curves (extruded, revolved), planar profiles and frames along a path. No operation on bodies is written | Phase 4 |
-| 🔜 | Booleans: union, intersection and subtraction | Phase 5 |
+| 🚧 | Open surfaces, a tolerance per entity, spheres and tori, splines in STEP, area and volume. Done so far: free halfedges in the types, records and structure check, open shells in STEP both ways, a tolerance on vertices and edges, STEP export of splines, units and several pieces in STEP, the change report in the `kernel` crate with a join of two steps, test bodies, the cone, the torus (saved, but not yet in STEP), operators that remove faces and cap a boundary, and turning a body inside out. Started: the sphere, spline edge curves in STEP import, area and volume of faces, shells and bodies, and the winding of every loop | Shared tracks |
+| 🚧 | Extruded, revolved, lofted and swept bodies. Done so far: surfaces from curves (extruded, revolved, lofted, swept to a tolerance), planar profiles, frames along a path, and the operator that makes a hole through a solid. No operation on bodies is written | Phase 4 |
+| 🚧 | Booleans: union, intersection and subtraction. Done so far: the nearest point on analytic shapes, and an independent measure of a body for tests. The boolean itself is not written | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
 
 [docs/STATUS.md](docs/STATUS.md) has the numbers as of this branch. Work in
@@ -192,7 +192,7 @@ joins two crates, a direct one is left out.
 | [`fit`](crates/fit) 🚧 | Fitting splines to points: curves through every point, and least-squares curves on given knots, with the parameters, solver and checks they use. Curves fitted to a tolerance, with knots added where they are needed. A bound on a curve's distance from the chords between its data points. Several curves on one knot vector, for lofts. Surfaces from a grid of points, on given knots or to a tolerance |
 | [`construct`](crates/construct) 🚧 | Surfaces from curves. A line, circle or spline pushed along a direction gives a plane, a cylinder or a spline surface, with the map from the profile's parameter and distance to the surface's `(u, v)`. A line, circle or spline turned about an axis, up to a full turn, gives a surface of revolution. Frames along a path, rotation-minimising or Frenet, from samples fixed by the path and the tolerance. Planar profiles: an outer loop and holes in one plane, each curve with its p-curve, turned the right way round |
 | [`shape-checks`](crates/shape-checks) | Test support: checks that a curve or surface keeps its contract. Used by other crates' tests |
-| [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume. Used by other crates' tests |
+| [`test-bodies`](crates/test-bodies) | Test support: small solids with known counts, area and volume, and an independent measure of a body. Used by other crates' tests |
 | [`topology`](crates/topology) | Bodies, Euler operators, removing faces and capping a boundary, inverting a body, validation and saving |
 | [`step`](crates/step) | Part 21 files, and AP242 export and import of bodies |
 | [`kernel`](crates/kernel) 🚧 | Operations that build bodies. None is written yet. It has the change report that each will return, with its checker and a join of two steps |
@@ -208,7 +208,7 @@ flowchart LR
     p1 --> shared["Shared tracks<br/>tolerance, topology, geometry 🚧"]
     shared --> p4
     p1 --> step["STEP track<br/>AP242 export, import ✅"]
-    p2 --> p5["Phase 5<br/>Booleans 🔜"]
+    p2 --> p5["Phase 5<br/>Booleans 🚧"]
     p3 --> p4["Phase 4<br/>lofts, sweeps 🚧"]
     p4 --> p5
     p5 --> p6["Phase 6<br/>feature tree"]
@@ -217,8 +217,10 @@ flowchart LR
 
 Phases 1, 2 and 3 and the STEP track are done (✅). Phase 4 and the shared
 tracks are in progress (🚧): phase 4 has all its tasks planned, with its
-surfaces from curves, planar profiles and path frames done and no operation on
-bodies yet. Phase 5 is planned (🔜) and not started.
+surfaces from curves (including lofts and sweeps), planar profiles and path
+frames done and no operation on bodies yet. Phase 5 has started (🚧) with its
+groundwork: nearest points and a measure of a body for tests; the boolean
+itself is not written.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
 
 ## Building and testing

@@ -876,7 +876,7 @@ constant per curve type.
 
 **Source.** PR #201 (S8a-1).
 
-### A signed area refuses some real thin loops
+### A signed area's polygon sum rounds
 
 **Limit.** `SignedArea::polygon` rounds, with a bound of about
 `n u M / 2` for `n` corners and a permanent `M` of the products. A loop
@@ -1912,7 +1912,7 @@ use to a loft.
 
 **Options**
 
-1. **Cap the degree P4-10 elevates to**, and record the cap in decisions.md.
+1. **Cap the degree P4-10 elevates to**, and record the cap in the PR's file in `docs/decisions/`.
    Recommended while no task needs a higher degree.
 2. **Use a better-conditioned removal formulation**, for example one that
    solves for the removed control points from the nearer side of the knot, so
