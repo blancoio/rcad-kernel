@@ -2806,6 +2806,20 @@ one `ConstructError` variant.
 
 **Source.** P4-17 part 2, PR #261.
 
+## Marker paths of other types in the winding check
+
+**What.** S8 says the path along a collapsed side is one more piece of the loop, "of any type". Markers are not in the code yet. When they come, P4-19 judges a loop with a marker only if the marker's p-curve is a `Line2`. A loop whose collapsed side has an arc or spline p-curve would then be skipped, not judged.
+
+**When it matters.** A face whose collapsed side is curved in `(u, v)`, for example a sphere or a swept cap parameterized so that the pole maps to a curve. Plane, cone and sphere poles as P4-19 builds them are straight.
+
+**Options**
+1. **Do P4-19 as written, and add the other types after it.** Recommended: S8's sum already takes a chord area for any piece, so a marker of any type is one more entry in the same sum.
+2. **Widen P4-19 to every p-curve type** when it is done. This changes a protected task's scope, so it needs the owner.
+
+**Cost.** Small, in `crates/topology/src/validate.rs`: the marker's p-curve goes through the same chord-area match as an edge's.
+
+**Source.** S8b, PR #266.
+
 ## Test support
 
 ### The solid-angle oracle near the surface (test-bodies `measure`)
