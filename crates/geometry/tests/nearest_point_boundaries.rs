@@ -215,7 +215,7 @@ fn plane_exactly_at_the_ends_and_one_ulp_past() {
         .unwrap();
     assert_eq!((found.u, found.v), (2.0, 1.0));
     let found = p
-        .nearest_point(Point3::new(0.0f64.next_down(), -1.0f64.next_down(), 0.0))
+        .nearest_point(Point3::new(0.0f64.next_down(), (-1.0f64).next_down(), 0.0))
         .unwrap();
     assert_eq!((found.u, found.v), (0.0, -1.0));
     let found = p
@@ -235,8 +235,8 @@ fn cylinder_height_exactly_at_the_ends_and_one_ulp_past() {
         (3.0f64.next_up(), 3.0),
         (3.0f64.next_down(), 3.0f64.next_down()),
         (-1.0, -1.0),
-        (-1.0f64.next_down(), -1.0),
-        (-1.0f64.next_up(), -1.0f64.next_up()),
+        ((-1.0f64).next_down(), -1.0),
+        ((-1.0f64).next_up(), (-1.0f64).next_up()),
     ] {
         let found = c.nearest_point(Point3::new(5.0, 0.0, z), tol()).unwrap();
         assert_eq!(found.v, expected, "z = {z}");
