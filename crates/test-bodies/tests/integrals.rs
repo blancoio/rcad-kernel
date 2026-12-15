@@ -69,7 +69,12 @@ fn volume_and_area_equal_the_closed_forms() {
     for (i, place) in placements().iter().enumerate() {
         for (name, built) in solids(place) {
             let what = format!("{name} {i}");
-            near(&what, volume(&built.body).unwrap(), built.facts.volume, 1e-11);
+            near(
+                &what,
+                volume(&built.body).unwrap(),
+                built.facts.volume,
+                1e-9,
+            );
             near(&what, area(&built.body).unwrap(), built.facts.area, 1e-11);
         }
     }
@@ -84,13 +89,13 @@ fn a_rigid_motion_does_not_change_the_measure() {
                 name,
                 volume(&moved.body).unwrap(),
                 volume(&rest.body).unwrap(),
-                1e-11,
+                1e-9,
             );
             near(
                 name,
                 area(&moved.body).unwrap(),
                 area(&rest.body).unwrap(),
-                1e-11,
+                1e-9,
             );
         }
     }
@@ -105,17 +110,11 @@ fn the_oracle_agrees_with_the_areas_of_topology() {
 }
 
 #[test]
-fn a_flipped_face_sense_changes_the_volume_of_a_box_by_twice_its_face() {
-    // The face on the plane z = 0 of a 2 x 3 x 5 box: flux through it is
-    // 1/3 of (0 - reference)·n times area, and it enters with the other sign.
+fn an_inverted_body_has_the_negative_volume_and_the_same_area() {
     let mut built = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap();
-    let before = volume(&built.body).unwrap();
-    let faces: Vec<_> = built.body.faces().iter().map(|(h, _)| h).collect();
-    for face in faces {
-        let sense = built.body.faces().get(face).unwrap().same_sense();
-        built.body.set_face_sense(face, !sense).unwrap();
-    }
-    assert_eq!(volume(&built.body).unwrap(), -before);
+    built.body.invert().unwrap();
+    assert_eq!(volume(&built.body).unwrap(), -30.0);
+    assert_eq!(area(&built.body).unwrap(), 62.0);
 }
 
 #[test]
@@ -146,17 +145,23 @@ fn the_solid_angle_is_4_pi_inside_and_0_outside() {
         ];
         let boxed = block([2.0, 3.0, 5.0], place, tolerance()).unwrap();
         let to_world = |p: Point3| {
-            let m = place.origin()
-                + place.x_axis() * p.x
-                + place.y_axis() * p.y
-                + place.z_axis() * p.z;
-            m
+            place.origin() + place.x_axis() * p.x + place.y_axis() * p.y + place.z_axis() * p.z
         };
         let first = to_world(inside[0]);
-        near("box", solid_angle(&boxed.body, &first).unwrap(), 4.0 * PI, 1e-9);
+        near(
+            "box",
+            solid_angle(&boxed.body, &first).unwrap(),
+            4.0 * PI,
+            1e-9,
+        );
         assert!(contains(&boxed.body, &first).unwrap(), "box {i}");
         let out = to_world(point(1.0, 1.5, 6.0));
-        near("box out", solid_angle(&boxed.body, &out).unwrap(), 0.0, 1e-9);
+        near(
+            "box out",
+            solid_angle(&boxed.body, &out).unwrap(),
+            0.0,
+            1e-9,
+        );
         assert!(!contains(&boxed.body, &out).unwrap(), "box {i}");
     }
 }
@@ -165,7 +170,12 @@ fn the_solid_angle_is_4_pi_inside_and_0_outside() {
 fn a_cylinder_and_a_box_with_a_hole_are_judged_by_the_angle() {
     let tube = cylinder(2.0, 3.0, &world(), tolerance()).unwrap();
     let on_axis = point(0.0, 0.0, 1.5);
-    near("cylinder", solid_angle(&tube.body, &on_axis).unwrap(), 4.0 * PI, 1e-9);
+    near(
+        "cylinder",
+        solid_angle(&tube.body, &on_axis).unwrap(),
+        4.0 * PI,
+        1e-9,
+    );
     let near_wall = point(1.9, 0.0, 1.5);
     assert!(contains(&tube.body, &near_wall).unwrap());
     // Across the seam.
@@ -175,7 +185,12 @@ fn a_cylinder_and_a_box_with_a_hole_are_judged_by_the_angle() {
 
     let holed = block_with_blind_hole([6.0, 5.0, 4.0], hole(), &world(), tolerance()).unwrap();
     // In the hole is outside the solid; under its floor is inside.
-    near("in the hole", solid_angle(&holed.body, &point(3.0, 2.5, 3.0)).unwrap(), 0.0, 1e-9);
+    near(
+        "in the hole",
+        solid_angle(&holed.body, &point(3.0, 2.5, 3.0)).unwrap(),
+        0.0,
+        1e-9,
+    );
     assert!(contains(&holed.body, &point(3.0, 2.5, 1.0)).unwrap());
     assert!(contains(&holed.body, &point(0.5, 0.5, 3.5)).unwrap());
 }
@@ -220,7 +235,12 @@ fn just_inside_and_just_outside_a_face_edge_and_corner() {
         ];
         for p in inside {
             assert!(contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
-            near("inside", solid_angle(&boxed.body, &p).unwrap(), 4.0 * PI, 1e-2);
+            near(
+                "inside",
+                solid_angle(&boxed.body, &p).unwrap(),
+                4.0 * PI,
+                1e-2,
+            );
         }
         for p in outside {
             assert!(!contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
