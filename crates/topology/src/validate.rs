@@ -164,7 +164,8 @@ impl Body {
     ///   be saved because it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// Does not check curves, p-curves or surfaces against one another.
+    /// Does not check curves, p-curves or surfaces against one another: that is
+    /// [`validate_geometry`](Self::validate_geometry), which runs this first.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
         self.check_kind()?;
@@ -887,7 +888,7 @@ fn loops_of(face: &Face) -> impl Iterator<Item = Handle<Loop>> {
 }
 
 /// The entity `handle` refers to, or a fault at `holder`.
-fn follow<T>(
+pub(crate) fn follow<T>(
     entities: &Entities<T>,
     handle: Handle<T>,
     holder: Entity,
@@ -917,7 +918,7 @@ fn position_key(p: geometry::Point3) -> [u64; 3] {
 /// which is one of them, not a sum and not rounded. Symmetric. The angular
 /// value is not used. A vertex and the end of an edge's curve are compared the
 /// same way, at the larger of the vertex's and the edge's.
-fn at_larger(a: Tolerance, b: Tolerance) -> Tolerance {
+pub(crate) fn at_larger(a: Tolerance, b: Tolerance) -> Tolerance {
     if b.linear() > a.linear() { b } else { a }
 }
 

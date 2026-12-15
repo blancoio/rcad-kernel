@@ -12,6 +12,7 @@ mod entities;
 mod error;
 mod euler;
 mod genus;
+mod geometric;
 mod handle;
 mod invert;
 mod measure;
@@ -25,6 +26,7 @@ pub use body::{Body, BodyKind};
 pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
 pub use euler::{Corner, EdgeGeometry, FaceGeometry};
+pub use geometric::{GeometricError, Misfit, MisfitKind};
 pub use handle::Handle;
 pub use measure::{Measure, MeasureError, MeasureOptions};
 pub use record::{
