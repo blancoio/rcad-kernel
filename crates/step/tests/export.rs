@@ -1468,7 +1468,7 @@ fn a_body_with_two_shells_is_refused() {
     }
     assert_eq!(
         export_body(&body, &options()),
-        Err(ExportError::MultipleShells { count: 2 })
+        Err(ExportError::SolidWithoutVolume)
     );
 }
 

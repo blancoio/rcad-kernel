@@ -4,10 +4,11 @@
 
 use super::file::{self, Inst, instance, simple, stable_number};
 use super::units::{Scale, read_units};
+use crate::Value;
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use crate::{ImportError, InstanceId, Part21File};
 use geometry::{Point3, Vector3};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use topology::Fault;
 
 /// The keywords of a body the importer reads.
@@ -105,11 +106,21 @@ pub(crate) struct Face {
     pub same_sense: bool,
     /// The outer loop first, then the holes.
     pub loops: Vec<usize>,
+    /// The index in [`Model::shells`] of the shell it is in.
+    pub shell: usize,
+}
+
+/// One shell of the body.
+pub(crate) struct Shell {
+    pub tag: Tag,
+    /// Whether it is an `OPEN_SHELL`.
+    pub open: bool,
 }
 
 /// A body's entities, read from a file. Links are indices into these lists.
 pub(crate) struct Model {
-    pub shell: Tag,
+    /// In the order the file lists them.
+    pub shells: Vec<Shell>,
     pub vertices: Vec<Vertex>,
     pub edges: Vec<Edge>,
     /// The halfedges the file gives, in the order its loops give them. Every
@@ -145,9 +156,13 @@ struct Reader<'a> {
     halfedges: Vec<HalfEdge>,
     loops: Vec<Loop>,
     faces: Vec<Face>,
+    /// The shell being read.
+    shell: usize,
 }
 
-/// Finds the one body in `file` and reads it.
+/// Finds the body in `file` and reads it. A body is one `MANIFOLD_SOLID_BREP`
+/// or `SHELL_BASED_SURFACE_MODEL`, or several of one kind held by the same
+/// representation, which are one body with several shells.
 pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
     let mut bodies = Vec::new();
     for raw in &file.instances {
@@ -164,20 +179,29 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
         if let [only] = raw.parts.as_slice()
             && BODIES.contains(&only.keyword.as_str())
         {
-            bodies.push(raw);
+            bodies.push(simple(raw)?);
         }
     }
-    let root = match bodies.as_slice() {
-        [] => return Err(ImportError::NoBody),
-        [only] => simple(only)?,
-        _ => {
-            return Err(ImportError::MultipleBodies {
-                instances: bodies.iter().map(|b| b.id.get()).collect(),
-            });
-        }
+    let Some(root) = bodies.first().copied() else {
+        return Err(ImportError::NoBody);
     };
+    let many = || ImportError::MultipleBodies {
+        instances: bodies.iter().map(|b| b.id).collect(),
+    };
+    if bodies.len() > 1
+        && (!bodies.iter().all(|b| b.keyword == root.keyword) || !one_representation(file, &bodies))
+    {
+        return Err(many());
+    }
     let unit = read_units(file, &root)?.length;
-    let shell = shell_of(file, root)?;
+    let mut shell_instances = Vec::new();
+    for body in &bodies {
+        shell_instances.extend(shells_of(file, *body)?);
+    }
+    let mut seen = HashSet::new();
+    if !shell_instances.iter().all(|s| seen.insert(s.id)) {
+        return Err(many());
+    }
 
     let mut reader = Reader {
         file,
@@ -190,16 +214,26 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
         halfedges: Vec::new(),
         loops: Vec::new(),
         faces: Vec::new(),
+        shell: 0,
     };
-    for face in shell.references(1)? {
-        reader.face(face)?;
+    let mut shells = Vec::new();
+    for (i, shell) in shell_instances.iter().enumerate() {
+        reader.shell = i;
+        let before = reader.faces.len();
+        for face in shell.references(1)? {
+            reader.face(face)?;
+        }
+        if reader.faces.len() == before {
+            return Err(shell.malformed("has no faces"));
+        }
+        shells.push(Shell {
+            tag: Tag::of(shell)?,
+            open: shell.keyword == "OPEN_SHELL",
+        });
     }
-    if reader.faces.is_empty() {
-        return Err(shell.malformed("has no faces"));
-    }
-    let free = reader.pair_twins(shell.keyword == "OPEN_SHELL")?;
+    let free = reader.pair_twins(&shells)?;
     Ok(Model {
-        shell: Tag::of(&shell)?,
+        shells,
         vertices: reader.vertices,
         edges: reader.edges,
         halfedges: reader.halfedges,
@@ -210,24 +244,48 @@ pub(crate) fn read_model(file: &Part21File) -> Result<Model, ImportError> {
     })
 }
 
-/// The shell of a body: a solid's must be closed, and a surface model must
-/// have exactly one, open or closed.
-fn shell_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Inst<'a>, ImportError> {
+/// Whether one representation lists every one of `bodies` as an item.
+fn one_representation(file: &Part21File, bodies: &[Inst<'_>]) -> bool {
+    file.instances.iter().any(|raw| match raw.parts.as_slice() {
+        [part] if !raw.complex => match part.params.as_slice() {
+            [_, Value::List(items), Value::Reference(_)] => bodies.iter().all(|b| {
+                items
+                    .iter()
+                    .any(|v| matches!(v, Value::Reference(id) if id.get() == b.id))
+            }),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// The shells of a body: a solid's one must be closed, and a surface model's
+/// may be open or closed, each listed once.
+fn shells_of<'a>(file: &'a Part21File, root: Inst<'a>) -> Result<Vec<Inst<'a>>, ImportError> {
     let root = root.arity(2)?;
-    let shell = if root.keyword == "MANIFOLD_SOLID_BREP" {
+    if root.keyword == "MANIFOLD_SOLID_BREP" {
         let shell = instance(file, root.reference(1)?)?;
         if shell.keyword == "OPEN_SHELL" {
             return Err(root.malformed("a solid's shell must be closed"));
         }
-        shell.one_of(&["CLOSED_SHELL"])?
-    } else {
-        match root.references(1)?.as_slice() {
-            [] => return Err(root.malformed("has no shell")),
-            [only] => instance(file, *only)?.one_of(&["OPEN_SHELL", "CLOSED_SHELL"])?,
-            _ => return Err(ImportError::MultipleShells { instance: root.id }),
-        }
-    };
-    shell.arity(2)
+        return Ok(vec![shell.one_of(&["CLOSED_SHELL"])?.arity(2)?]);
+    }
+    let listed = root.references(1)?;
+    if listed.is_empty() {
+        return Err(root.malformed("has no shell"));
+    }
+    let mut seen = HashSet::new();
+    if !listed.iter().all(|id| seen.insert(id.get())) {
+        return Err(ImportError::MultipleShells { instance: root.id });
+    }
+    listed
+        .iter()
+        .map(|id| {
+            instance(file, *id)?
+                .one_of(&["OPEN_SHELL", "CLOSED_SHELL"])?
+                .arity(2)
+        })
+        .collect()
 }
 
 /// A placement's origin and axes, as the file gives them. An axis left out
@@ -337,6 +395,7 @@ impl Reader<'_> {
             surface,
             same_sense: face.boolean(3)?,
             loops,
+            shell: self.shell,
         });
         Ok(())
     }
@@ -489,19 +548,25 @@ impl Reader<'_> {
     /// and the one running with the curve is the edge's own. In an open shell
     /// an edge used once has a free halfedge for its other side. Returns the
     /// free halfedges, linked into cycles.
-    fn pair_twins(&mut self, open: bool) -> Result<Vec<FreeHalfEdge>, ImportError> {
+    fn pair_twins(&mut self, shells: &[Shell]) -> Result<Vec<FreeHalfEdge>, ImportError> {
         let mut uses: Vec<Vec<usize>> = vec![Vec::new(); self.edges.len()];
         for (i, h) in self.halfedges.iter().enumerate() {
             uses[h.edge].push(i);
         }
+        let shell_of = |h: &HalfEdge| self.faces[self.loops[h.parent_loop].face].shell;
+        let shells_of_uses: Vec<Vec<usize>> = uses
+            .iter()
+            .map(|used| used.iter().map(|&u| shell_of(&self.halfedges[u])).collect())
+            .collect();
         let first_free = self.halfedges.len();
         let mut free = Vec::new();
         for (edge, used) in uses.into_iter().enumerate() {
             let not_paired = || ImportError::EdgeNotPaired {
                 instance: self.edges[edge].tag.instance,
             };
+            let in_shells = &shells_of_uses[edge];
             match used.as_slice() {
-                [only] if open => {
+                [only] if shells[in_shells[0]].open => {
                     let t = *only;
                     let f = first_free + free.len();
                     let origin = self.halfedges[self.halfedges[t].next].origin;
@@ -516,7 +581,7 @@ impl Reader<'_> {
                         prev: usize::MAX,
                     });
                 }
-                [a, b] => {
+                [a, b] if in_shells[0] == in_shells[1] => {
                     let (a, b) = (*a, *b);
                     let (along, against) =
                         match (self.halfedges[a].forwards, self.halfedges[b].forwards) {
