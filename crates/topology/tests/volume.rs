@@ -748,14 +748,6 @@ fn a_volume_target_flips_from_failing_to_met_where_the_sum_meets_it() {
     assert_flip(|target| body.shell_volume(shell, &whole(target)), 3.0);
 }
 
-fn side_of_cylinder(body: &Body) -> Handle<Face> {
-    body.faces()
-        .iter()
-        .find(|(_, face)| face.surface().as_any().downcast_ref::<Plane>().is_none())
-        .unwrap()
-        .0
-}
-
 #[test]
 fn faces_converging_at_different_rates_meet_a_target_their_sum_meets() {
     let made = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
