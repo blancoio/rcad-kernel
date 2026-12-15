@@ -2848,16 +2848,18 @@ has an area. A face whose loops wind the other way for its sense has a negative
 one.
 
 `MeasureOptions` has `Default` and setters. `with_error(e)` is the largest
-error to accept, in mm²: a result whose error is `<=` it is returned. For a
-shell or a body it is shared equally between the faces. `with_max_points(n)`
+error to accept, in mm²: a result whose error is `<=` it is returned. A shell
+or a body first gives each face an equal share, and is returned too if the
+faces' errors add up to no more than the whole, whether or not each met its
+share (before release 5 it failed then). `with_max_points(n)`
 is the most Gauss-Legendre points per piece, at least 8. Counts of 4, 8, 16 and
 so on are tried, and the error is the change from the previous count plus a
 bound on rounding, so a count of 8 is the least that gives one. If `max_points`
 does not reach the target, the result is
 `MeasureError::ErrorNotReached(best)`, with the best measure found: for a face,
 the one of smallest error over the counts tried. For a shell or a body it is
-the sum of every face's best measure, at least one of which missed its share,
-so its error can be at or under the whole target. Any other error from a face
+the sum of every face's best measure, whose error is above the whole target; a
+sum that meets it is returned as `Ok`. Any other error from a face
 fails the whole.
 
 ```rust

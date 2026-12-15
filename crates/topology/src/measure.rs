@@ -87,8 +87,9 @@ impl Default for MeasureOptions {
 
 impl MeasureOptions {
     /// The largest error to accept, in the unit measured. A result whose error
-    /// is `<=` this is returned; for a shell or body it is shared equally
-    /// between the faces. Must be finite and zero or more.
+    /// is `<=` this is returned; a shell or body first gives each face an equal
+    /// share, and is returned too if the faces' errors add up to no more than
+    /// the whole, whether or not each met its share. Must be finite and zero or more.
     pub fn with_error(mut self, error: f64) -> Self {
         self.error = error;
         self
@@ -131,9 +132,9 @@ pub enum MeasureError {
     /// The error asked for was not reached with `max_points`. This is the
     /// best measure found: of a face, the one of smallest error over the
     /// counts of points tried, which is above the target. For a shell or a
-    /// body it is the whole: the sum of every face's best measure, at least
-    /// one of which missed its share of the target, so the sum's error can be
-    /// at or under the whole target.
+    /// body it is the whole: the sum of every face's best measure, whose
+    /// error is also above the target; a sum that meets it is returned as
+    /// `Ok`.
     ErrorNotReached(Measure),
     /// A handle or link of the body is not live.
     Topology(TopologyError),
@@ -210,8 +211,8 @@ impl Body {
     }
 
     /// The area of a shell: the sum of its faces', each to an equal share of
-    /// the target error. A sheet or an open shell has an area too. A face
-    /// that misses its share fails the shell as for [`area`](Self::area).
+    /// the target error. A sheet or an open shell has an area too. Returned
+    /// or failed as for [`area`](Self::area).
     pub fn shell_area(
         &self,
         shell: Handle<crate::Shell>,
@@ -228,8 +229,7 @@ impl Body {
     /// [`face_volume`](Self::face_volume), so that a target shared between
     /// the faces is the same one. Fails with
     /// [`MeasureError::NoVolume`] for a shell of a sheet, or with a free
-    /// halfedge. A face that misses its share fails the shell as for
-    /// [`area`](Self::area).
+    /// halfedge. Returned or failed as for [`area`](Self::area).
     pub fn shell_volume(
         &self,
         shell: Handle<crate::Shell>,
@@ -249,9 +249,11 @@ impl Body {
     }
 
     /// The area of a body: the sum of its faces', each to an equal share of
-    /// the target error. If a face misses its share, fails with
+    /// the target error. The sum is returned if its error is `<=` the whole
+    /// target, even when a face missed its share. Otherwise fails with
     /// [`MeasureError::ErrorNotReached`] carrying the sum of every face's
-    /// best; a face that cannot be measured fails the whole.
+    /// best, whose error is above the target; a face that cannot be measured
+    /// fails the whole.
     pub fn area(&self, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
         let faces = self.faces.iter().map(|(face, _)| face);
@@ -261,8 +263,7 @@ impl Body {
     /// The volume of a body, in mm³: the sum of its faces' contributions, each
     /// to an equal share of the target error. Fails with
     /// [`MeasureError::NoVolume`] for a sheet or a body with a free halfedge.
-    /// A face that misses its share fails the body as for
-    /// [`area`](Self::area).
+    /// Returned or failed as for [`area`](Self::area).
     pub fn volume(&self, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
         if self.kind == BodyKind::Sheet
@@ -321,7 +322,10 @@ impl Body {
             error: options.error / count.max(1) as f64,
             ..*options
         };
-        total(faces.map(|face| self.face_measure(face, &share, integrand)))
+        total(
+            faces.map(|face| self.face_measure(face, &share, integrand)),
+            options.error,
+        )
     }
 
     fn face_measure(
@@ -400,10 +404,11 @@ impl Body {
     }
 }
 
-/// The sum of the faces' measures. A face that misses its share adds its best
-/// and makes the whole [`MeasureError::ErrorNotReached`]; any other error
-/// fails the whole at once.
-fn total(faces: impl Iterator<Item = Result<Measure>>) -> Result<Measure> {
+/// The sum of the faces' measures. A face that misses its share adds its best;
+/// the sum is returned if its error is `<=` the whole `target`, and is
+/// otherwise [`MeasureError::ErrorNotReached`]. Any other error fails the
+/// whole at once.
+fn total(faces: impl Iterator<Item = Result<Measure>>, target: f64) -> Result<Measure> {
     let mut total = Measure::new(0.0, 0.0);
     let mut missed = false;
     for measured in faces {
@@ -419,7 +424,7 @@ fn total(faces: impl Iterator<Item = Result<Measure>>) -> Result<Measure> {
     }
     if !total.value.is_finite() || !total.error.is_finite() {
         Err(MeasureError::NonFinite)
-    } else if missed {
+    } else if missed && total.error > target {
         Err(MeasureError::ErrorNotReached(total))
     } else {
         Ok(total)
@@ -686,14 +691,20 @@ mod tests {
     #[test]
     fn a_sum_that_overflows_is_not_finite() {
         let big = Ok(Measure::new(f64::MAX, 1.0));
-        assert_eq!(total([big, big].into_iter()), Err(MeasureError::NonFinite));
+        assert_eq!(
+            total([big, big].into_iter(), 1.0),
+            Err(MeasureError::NonFinite)
+        );
         let wide = Ok(Measure::new(1.0, f64::MAX));
         assert_eq!(
-            total([wide, wide].into_iter()),
+            total([wide, wide].into_iter(), 1.0),
             Err(MeasureError::NonFinite)
         );
         let far = missed(f64::MAX, 1.0);
-        assert_eq!(total([far, far].into_iter()), Err(MeasureError::NonFinite));
+        assert_eq!(
+            total([far, far].into_iter(), 1.0),
+            Err(MeasureError::NonFinite)
+        );
     }
 
     #[test]
@@ -707,18 +718,21 @@ mod tests {
             MeasureError::NonFinite,
         ] {
             let faces = [missed(1.0, 1.0), Err(other), Ok(Measure::new(1.0, 0.0))];
-            assert_eq!(total(faces.into_iter()), Err(other));
+            assert_eq!(total(faces.into_iter(), 1.0), Err(other));
         }
     }
 
     #[test]
-    fn a_missed_share_carries_the_sum_and_otherwise_the_sum_is_returned() {
-        let faces = [Ok(Measure::new(1.0, 0.5)), missed(2.0, 0.25)];
+    fn a_sum_over_the_target_carries_the_sum_and_otherwise_the_sum_is_returned() {
+        let faces = || [Ok(Measure::new(1.0, 0.5)), missed(2.0, 0.25)];
+        let sum = Measure::new(3.0, 0.75);
+        assert_eq!(total(faces().into_iter(), 0.75), Ok(sum));
+        assert_eq!(total(faces().into_iter(), 1.0), Ok(sum));
         assert_eq!(
-            total(faces.into_iter()),
-            Err(MeasureError::ErrorNotReached(Measure::new(3.0, 0.75)))
+            total(faces().into_iter(), 0.75_f64.next_down()),
+            Err(MeasureError::ErrorNotReached(sum))
         );
         let faces = [Ok(Measure::new(1.0, 0.5)), Ok(Measure::new(2.0, 0.25))];
-        assert_eq!(total(faces.into_iter()), Ok(Measure::new(3.0, 0.75)));
+        assert_eq!(total(faces.into_iter(), 1.0), Ok(Measure::new(3.0, 0.75)));
     }
 }

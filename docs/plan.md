@@ -1223,7 +1223,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     not close in (u, v) is measured as given".
   _Depends on: M1's area and volume (#249, #263)._
 
-- [ ] **M1b. A shell or body meets its whole target.** _Must fix (GP,
+- [x] **M1b. A shell or body meets its whole target.** _Must fix (GP,
   2026-12-15): first after release 4._
   - Today each face gets an equal share of the target, and the shell or body
     fails with `ErrorNotReached` if one face misses its share, even when the
