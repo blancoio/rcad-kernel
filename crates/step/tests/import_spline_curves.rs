@@ -62,23 +62,6 @@ fn refused(text: &str) -> ImportError {
     }
 }
 
-/// The keyword and instance an error about one entity names.
-fn named(error: &ImportError) -> (String, u32) {
-    match error {
-        ImportError::Unsupported { keyword, instance }
-        | ImportError::Malformed {
-            keyword, instance, ..
-        }
-        | ImportError::Geometry {
-            keyword, instance, ..
-        }
-        | ImportError::Invalid {
-            keyword, instance, ..
-        } => (keyword.clone(), *instance),
-        other => panic!("the error names no entity: {other:?}"),
-    }
-}
-
 /// A spline as the file lists it: its knots distinct, with multiplicities.
 struct Spline {
     degree: usize,
@@ -563,11 +546,14 @@ fn an_unclamped_curve_is_clamped_over_its_domain_with_the_same_shape() {
 
 // A closed curve whose only vertex is the seam: a disc with one edge from
 // the vertex round to itself.
-fn disc(curve: &Spline) -> String {
+fn disc(curve: &Spline, vertex: [f64; 3]) -> String {
     let head: Vec<&str> = SHEET.lines().take(21).collect();
     assert!(head.last().unwrap().starts_with("#14="));
     let mut text = head.join("\n");
-    text.push_str("\n#15=CARTESIAN_POINT('',(1.0,0.0,0.0));\n#16=VERTEX_POINT('',#15);\n");
+    text.push_str(&format!(
+        "\n#15=CARTESIAN_POINT('',({}));\n#16=VERTEX_POINT('',#15);\n",
+        list(&vertex)
+    ));
     text.push_str(&curve.entity(17, 40));
     text.push_str(
         "\n#18=EDGE_CURVE('',#16,#16,#17,.T.);\n#19=ORIENTED_EDGE('',*,*,#18,.T.);\n\
@@ -633,7 +619,7 @@ fn periodic() -> Spline {
 
 #[test]
 fn a_closed_rational_circle_is_one_closed_edge_on_its_one_vertex() {
-    let import = imported(&disc(&circle()));
+    let import = imported(&disc(&circle(), p(1.0, 0.0)));
     let record = import.body.record().unwrap();
     assert_eq!((record.vertices.len(), record.edges.len()), (1, 1));
     let (knots, _, weights) = curve_numbers(spline_edge(&record));
@@ -667,7 +653,7 @@ fn a_closed_rational_circle_is_one_closed_edge_on_its_one_vertex() {
 
 #[test]
 fn a_closed_periodic_curve_is_clamped_and_closed_at_its_seam_vertex() {
-    let import = imported(&disc(&periodic()));
+    let import = imported(&disc(&periodic(), p(1.0, 0.0)));
     let record = import.body.record().unwrap();
     assert_eq!((record.vertices.len(), record.edges.len()), (1, 1));
     let (knots, _, _) = curve_numbers(spline_edge(&record));
@@ -711,11 +697,7 @@ fn degree_25_is_read() {
 
 #[test]
 fn degree_26_is_refused_naming_the_curve() {
-    let error = refused(&sheet_with(&straight(26)));
-    assert_eq!(
-        named(&error),
-        ("B_SPLINE_CURVE_WITH_KNOTS".to_string(), CURVE)
-    );
+    assert_malformed(&sheet_with(&straight(26)), "degree 26");
 }
 
 // A vertex moved along y off the curve's end by `gap`: on the line of the
@@ -873,11 +855,70 @@ fn a_spline_the_nurbs_type_would_refuse_is_refused_naming_its_curve() {
     cases.push(("fewer weights than points", short));
 
     for (what, spline) in cases {
-        let error = refused(&sheet_with(&spline));
-        assert_eq!(named(&error).1, CURVE, "{what}: {error:?}");
+        assert_malformed(&sheet_with(&spline), what);
+    }
+}
+
+/// The file is refused as `Malformed`, naming the spline's entity, with the
+/// reason in its detail.
+fn assert_malformed(text: &str, what: &str) {
+    match refused(text) {
+        ImportError::Malformed {
+            keyword,
+            instance,
+            detail,
+        } => {
+            assert_eq!(instance, CURVE, "{what}");
+            assert!(keyword.contains("B_SPLINE_CURVE"), "{what}: {keyword}");
+            assert!(!detail.is_empty(), "{what}");
+        }
+        other => panic!("{what}: expected Malformed, got {other:?}"),
+    }
+}
+
+// A periodic closed curve whose one vertex is at (0, 1, 0), the point at 3
+// (not at the seam, 2): the curve is clamped over one period starting there,
+// the domain [3, 7]. Its shape is the same, so it passes (0,1), (-1,0),
+// (0,-1), (1,0) and (0,1) at 3, 4, 5, 6 and 7.
+#[test]
+fn a_closed_periodic_curve_with_its_vertex_inside_is_clamped_from_that_vertex() {
+    let import = imported(&disc(&periodic(), p(0.0, 1.0)));
+    let record = import.body.record().unwrap();
+    assert_eq!((record.vertices.len(), record.edges.len()), (1, 1));
+    let (knots, _, _) = curve_numbers(spline_edge(&record));
+    assert_eq!(knots.values[..3], [3.0, 3.0, 3.0]);
+    assert_eq!(knots.values[knots.values.len() - 3..], [7.0, 7.0, 7.0]);
+    let id = spline_edge(&record).id;
+    let body = &import.body;
+    let (_, edge) = body
+        .edges()
+        .iter()
+        .find(|(h, _)| body.edges().id(*h).unwrap() == id)
+        .unwrap();
+    for (t, expected) in [
+        (3.0, [0.0, 1.0]),
+        (4.0, [-1.0, 0.0]),
+        (5.0, [0.0, -1.0]),
+        (6.0, [1.0, 0.0]),
+        (7.0, [0.0, 1.0]),
+    ] {
+        let q = edge.curve().evaluate(t).unwrap();
         assert!(
-            named(&error).0.contains("B_SPLINE_CURVE"),
-            "{what}: {error:?}"
+            (q.x - expected[0]).abs() < 1e-14 && (q.y - expected[1]).abs() < 1e-14,
+            "t = {t}: {q:?}"
         );
+    }
+}
+
+// A clamped closed curve has no seam but its ends, so a single vertex away
+// from them is refused for now, naming the curve.
+#[test]
+fn a_clamped_closed_curve_with_its_vertex_inside_is_unsupported_by_name() {
+    match refused(&disc(&circle(), p(0.0, 1.0))) {
+        ImportError::Unsupported { keyword, instance } => {
+            assert_eq!(instance, 17);
+            assert!(keyword.contains("B_SPLINE_CURVE"), "{keyword}");
+        }
+        other => panic!("{other:?}"),
     }
 }
