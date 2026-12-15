@@ -2764,6 +2764,22 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
 
 
+## The area's error can be exceeded by a few ulps of evaluation
+
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area.
+
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor of a small face. Any target above about 1e-13 of the area is not affected.
+
+**Options**
+1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does.
+2. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
+3. **Leave it and keep the documented exclusion.**
+
+**Cost.** Option 1 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 2 is a method on `Surface`.
+
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed.
+
+
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
 
 **What.** `Ellipse::nearest_point` finds the stationary points of the squared distance from the sign changes of its second derivative on a 64-cell grid of the full turn, then bisects. A minimum and maximum of that derivative falling inside one cell are missed, which can only happen for a point within a hair of a cusp of the evolute, or for an ellipse very nearly a circle.
