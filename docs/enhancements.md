@@ -2766,6 +2766,8 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 
 ## The area's error can be exceeded by a few ulps of evaluation
 
+**Must fix (GP, 2026-12-15).** Known issue in release 4; one of the first two tasks after it, at the highest priority. Leaving it is no longer an option.
+
 **Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area. The rerun on the freeze commit found up to 3.7 times the bound, about 3.5e-14 of the area, on cylinders and half-cylinders placed in random rotated frames with origins up to 1000 mm from zero. A sweep of 1500 random rotated cylinders per origin distance found no excess at 0, 1, 10 or 100 mm and 12 cases at about 1000 mm (worst 3.5 times the bound, 2.6e-14 of the area); an axis-aligned frame at 1000 mm and a rotated frame at the origin stayed well inside. The likely cause is the rounding of placed positions, of the order of ulp(|origin|), which the bound has no term for.
 
 **When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor, on a small face or on a rotated body about 1000 mm or more from the origin. The excess seen is up to about 3.5e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
@@ -2781,6 +2783,8 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 
 
 ## A shell or body can miss its target with an error that meets it
+
+**Must fix (GP, 2026-12-15).** Known issue in release 4; one of the first two tasks after it, at the highest priority. Leaving it is no longer an option.
 
 **Limit.** `area`, `volume`, `shell_area` and `shell_volume` give each face an equal share of the target and fail with `ErrorNotReached` if any face misses its share, even when the faces' best errors add up to no more than the whole target. On the stress run's tetrahedron, at a target of 3e-9 mm3, two faces miss their share of 7.5e-10 but the errors sum to 2.58e-9, and `volume` fails with a payload whose error meets the target.
 
