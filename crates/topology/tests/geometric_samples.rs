@@ -76,6 +76,12 @@ struct Spy3 {
 }
 
 impl Curve for Spy3 {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        unimplemented!("not moved in this test")
+    }
     fn domain(&self) -> ParameterRange {
         self.line.domain()
     }
