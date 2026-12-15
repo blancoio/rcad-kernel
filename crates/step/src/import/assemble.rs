@@ -6,6 +6,7 @@
 //! 23a), only this module and `shapes.rs` change.
 
 use super::IdOrigin;
+use super::gaps::Measured;
 use super::model::{Boundary, EdgeCurve, Model, Tag};
 use super::pcurves::{Curve, Derived, Pcurve, edge_keyword, surface_keyword};
 use crate::ImportError;
@@ -153,6 +154,7 @@ fn curve2(pcurve: &Pcurve, domain: (f64, f64)) -> Curve2Record {
 pub(crate) fn assemble(
     model: &Model,
     derived: &Derived,
+    measured: &Measured,
     tolerance: Tolerance,
     ids: IdSource,
 ) -> Result<(Body, IdOrigin), ImportError> {
@@ -222,7 +224,7 @@ pub(crate) fn assemble(
             id: e[i],
             halfedge: h[edge.along],
             curve,
-            tolerance: None,
+            tolerance: measured.edges[i],
         });
     }
     let mut halfedges = Vec::new();
@@ -310,7 +312,7 @@ pub(crate) fn assemble(
                 id: v[i],
                 position: vertex.position,
                 outgoing: outgoing[i],
-                tolerance: None,
+                tolerance: measured.vertices[i],
             })
             .collect(),
         halfedges,

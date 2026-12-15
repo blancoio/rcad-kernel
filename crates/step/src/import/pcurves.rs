@@ -55,6 +55,11 @@ pub(crate) struct Derived {
     pub curves: Vec<Curve>,
     /// For each face, its surface with its frame.
     pub surfaces: Vec<Surface>,
+    /// For each halfedge, the arc in millimetres that its p-curve was moved
+    /// round a cylinder to meet its neighbours, net of whole turns: the
+    /// radius times the remainder, in `(-π, π]`, of the total change in its
+    /// `u`. Zero on a plane, and for a p-curve that was not moved.
+    pub slides: Vec<f64>,
 }
 
 fn frame(placement: &Placement, tolerance: Tolerance) -> Result<Frame, geometry::GeometryError> {
@@ -233,6 +238,10 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         });
     }
 
+    // Where each line p-curve is in `u` in closed form, before any is moved.
+    // On a cylinder every p-curve is a line; on a plane none is moved.
+    let closed_form: Vec<Option<f64>> = pcurves.iter().map(line_u).collect();
+
     let mut surface_domains = Vec::new();
     for (index, face) in model.faces.iter().enumerate() {
         let domain = match &surfaces[index] {
@@ -256,13 +265,47 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
         });
     }
 
+    let slides = model
+        .halfedges
+        .iter()
+        .zip(pcurves.iter().zip(&closed_form))
+        .map(|(h, (pcurve, &before))| {
+            let face = model.loops[h.parent_loop].face;
+            match (&surfaces[face], line_u(pcurve), before) {
+                (Surface::Cylinder { radius, .. }, Some(after), Some(before)) => {
+                    net_arc(*radius, after - before)
+                }
+                _ => 0.0,
+            }
+        })
+        .collect();
+
     Ok(Derived {
         edge_domains,
         pcurves,
         surface_domains,
         curves,
         surfaces,
+        slides,
     })
+}
+
+/// The `u` of a line p-curve at `t = 0`, which is what moving it round a
+/// cylinder changes. A circle or a spline has none: each is only ever on a
+/// plane.
+fn line_u(pcurve: &Pcurve) -> Option<f64> {
+    match pcurve {
+        Pcurve::Line { origin, .. } => Some(origin.u),
+        Pcurve::Circle { .. } | Pcurve::Spline(_) => None,
+    }
+}
+
+/// The arc, at `radius`, of a move of `moved` radians round the axis, net of
+/// whole turns: `radius` times how far `moved` is from the nearest whole
+/// turn, so at most half a turn.
+fn net_arc(radius: f64, moved: f64) -> f64 {
+    let residual = moved - (moved / TAU).round() * TAU;
+    radius * residual.abs()
 }
 
 /// The keyword of an edge's curve: that of its spline's instance, or of its
@@ -578,6 +621,35 @@ mod tests {
         let steps = TAU / GRID;
         assert_eq!(steps, steps.round());
         assert_eq!(on_grid(TAU), TAU);
+    }
+
+    // A move counts as its distance from the nearest whole turn, either way
+    // round, at the radius.
+    #[test]
+    fn a_move_counts_net_of_whole_turns_and_either_way_round() {
+        assert_eq!(net_arc(2.0, 0.0), 0.0);
+        assert_eq!(net_arc(2.0, 1e-3), 2e-3);
+        assert_eq!(net_arc(2.0, -1e-3), 2e-3);
+        for turns in [1.0, -1.0, 3.0] {
+            for d in [1e-3, -1e-3] {
+                let arc = net_arc(1.0, turns * TAU + d);
+                assert!((arc - 1e-3).abs() < 1e-14, "{turns} turns and {d}: {arc}");
+            }
+        }
+    }
+
+    // Half a turn is where the nearest whole turn changes: just under, at and
+    // just over it, either way round, the move counts as half a turn.
+    #[test]
+    fn a_move_of_half_a_turn_counts_as_half_a_turn_on_both_sides() {
+        use std::f64::consts::PI;
+        for moved in [PI.next_down(), PI, PI.next_up()] {
+            for moved in [moved, -moved] {
+                let arc = net_arc(1.0, moved);
+                assert!((arc - PI).abs() <= 4.0 * f64::EPSILON, "{moved}: {arc}");
+                assert!(arc <= PI.next_up(), "{moved}: {arc}");
+            }
+        }
     }
 
     // Sums of grid values under 32 in size are exact, so a circle's p-curve
