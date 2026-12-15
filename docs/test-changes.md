@@ -756,3 +756,19 @@ the other face the other way), and `WrongLoopWinding` at the first face in the
 arena that has the wrong one. The same four sense combinations and both turns
 are checked. The assertion is stricter, not weaker: of each four sense
 combinations, three used to pass and now fail.
+
+## Splines are written (S4)
+
+In `crates/step/tests/nurbs.rs`, three tests asserted that export refuses a
+spline with `ExportError::Unsupported`: `a_nurbs_curve_edge_is_unsupported_and_named`,
+`a_nurbs_surface_face_is_unsupported_and_named` and
+`a_body_with_a_spline_edge_and_surface_names_the_face`. S4 is the task that
+removes that refusal, so they now check that the same bodies are written, with
+one `B_SPLINE_CURVE_WITH_KNOTS` or `B_SPLINE_SURFACE_WITH_KNOTS` each, under
+the edge's or face's name. They keep their names until the owner approves
+renaming them `a_nurbs_curve_edge_is_written`,
+`a_nurbs_surface_face_is_written` and
+`a_body_with_a_spline_edge_and_surface_is_written`. The curve's body is set to
+`Sheet`, since a solid of one flat face is refused as having no volume. The
+refusal by name is still tested for the ellipse, cone and torus. What is
+written is tested exactly in `crates/step/tests/export_splines.rs`.

@@ -857,7 +857,7 @@ The code has one `Tolerance` passed in by the caller, and
     powers of two so the distances are exact.
   _Depends on: T2. S3b after S3a._
 
-- [ ] **S4. STEP: write splines.**
+- [x] **S4. STEP: write splines.**
   - `B_SPLINE_CURVE_WITH_KNOTS` and `B_SPLINE_SURFACE_WITH_KNOTS`. With
     weights not all equal, the combined instance that adds
     `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`.
