@@ -562,3 +562,25 @@ fn a_tetrahedron_with_a_face_removed_has_no_volume() {
     body.remove_face(face).unwrap();
     assert_eq!(body.volume(&options()), Err(MeasureError::NoVolume));
 }
+
+#[test]
+fn the_error_never_falls_below_the_true_one_far_from_the_origin() {
+    let corners = [[1, 2, 3], [7, 2, 4], [2, 9, -3], [-4, 1, 8]];
+    let exact = determinant(corners).abs() as f64 / 6.0;
+    for far in [1_000_000_i64, 1_000_000_000] {
+        let moved = corners.map(|p| [p[0] + far, p[1] - far, p[2] + far]);
+        let body = tetrahedron(moved);
+        for target in [1e-9, 1e30] {
+            match body.volume(&MeasureOptions::default().with_error(target)) {
+                Ok(measured) => assert!(
+                    (measured.value() - exact).abs() <= measured.error(),
+                    "moved {far}, target {target}: value {}, error {}",
+                    measured.value(),
+                    measured.error()
+                ),
+                Err(MeasureError::ErrorNotReached(_)) => {}
+                Err(other) => panic!("moved {far}, target {target}: {other:?}"),
+            }
+        }
+    }
+}
