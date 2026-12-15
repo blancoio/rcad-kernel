@@ -2806,6 +2806,34 @@ one `ConstructError` variant.
 
 **Source.** P4-17 part 2, PR #261.
 
+## A clamped closed spline with its vertex inside is not read
+
+**What.** `import_body` reads a closed edge on one vertex whose spline curve is unclamped or periodic by restarting it at the vertex. A clamped closed curve whose single vertex is not at an end of its domain is `Unsupported`, naming the curve; so is an unclamped one that has a crease where its ends meet, or whose first and last point differ, since the restart refuses those.
+
+**When it matters.** A file from a writer that clamps a closed curve and puts the one vertex away from its seam, such as a circle with its seam elsewhere.
+
+**Options**
+1. **Restart the clamped curve at the vertex as well,** with the same restart as the unclamped case, over its own period. Recommended once a file needs it. It needs the clamped curve's ends to meet smoothly.
+2. **Split the edge at the vertex into two edges,** which changes the body's vertex count and so is not what the file says.
+
+**Cost.** Option 1 is a few lines in `crates/step/src/import/spline.rs`, `trim`, and a test; the crease case stays refused.
+
+**Source.** S5.
+
+## A vertex is found on a spline by sampling
+
+**What.** The parameter of a vertex on a spline edge is found by sampling the distance in each knot span, `8 * (degree + 1)` samples, refining each local minimum by bisection, and taking the first parameter that is within the tolerance for the start vertex and the last for the end. A curve that passes the vertex twice between two samples is missed, and a curve that passes a vertex more than once gives the widest part.
+
+**When it matters.** A curve that loops back within a span, or a vertex at a self-crossing. Neither comes from the kernel's own export.
+
+**Options**
+1. **Keep the sampling.** Recommended until a file shows a missed vertex.
+2. **Bezier decomposition,** with the roots of the derivative of the squared distance on each piece, which finds every minimum.
+
+**Cost.** Option 2 is a rational root finder, as for the fold check above.
+
+**Source.** S5.
+
 ## Marker paths of other types in the winding check
 
 **What.** S8 says the path along a collapsed side is one more piece of the loop, "of any type". Markers are not in the code yet. When they come, P4-19 judges a loop with a marker only if the marker's p-curve is a `Line2`. A loop whose collapsed side has an arc or spline p-curve would then be skipped, not judged.

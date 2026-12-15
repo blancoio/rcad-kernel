@@ -26,6 +26,7 @@ mod import_open;
 mod import_open_boundaries;
 mod import_placement;
 mod import_seam;
+mod import_spline_curves;
 mod import_units;
 mod instances;
 mod nurbs;

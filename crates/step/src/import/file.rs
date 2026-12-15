@@ -28,6 +28,19 @@ pub(crate) fn instance(file: &Part21File, id: InstanceId) -> Result<Inst<'_>, Im
     simple(raw)
 }
 
+/// The parts of `raw`, simple or complex, each as an instance of its own
+/// keyword.
+pub(crate) fn parts(raw: &RawInstance) -> Vec<Inst<'_>> {
+    raw.parts
+        .iter()
+        .map(|part| Inst {
+            keyword: &part.keyword,
+            id: raw.id.get(),
+            params: &part.params,
+        })
+        .collect()
+}
+
 /// `raw` as a simple instance, or unsupported if it is complex.
 pub(crate) fn simple(raw: &RawInstance) -> Result<Inst<'_>, ImportError> {
     match (raw.complex, raw.parts.as_slice()) {
@@ -123,6 +136,36 @@ impl<'a> Inst<'a> {
     pub fn real(&self, i: usize) -> Result<f64, ImportError> {
         as_real(self.param(i)?)
             .ok_or_else(|| self.malformed(format!("parameter {} is not a number", i + 1)))
+    }
+
+    pub fn integer(&self, i: usize) -> Result<i64, ImportError> {
+        match self.param(i)? {
+            Value::Integer(n) => Ok(*n),
+            _ => Err(self.malformed(format!("parameter {} is not an integer", i + 1))),
+        }
+    }
+
+    pub fn integers(&self, i: usize) -> Result<Vec<i64>, ImportError> {
+        let not = || self.malformed(format!("parameter {} is not a list of integers", i + 1));
+        match self.param(i)? {
+            Value::List(items) => items
+                .iter()
+                .map(|v| match v {
+                    Value::Integer(n) => Ok(*n),
+                    _ => Err(not()),
+                })
+                .collect(),
+            _ => Err(not()),
+        }
+    }
+
+    /// A list of numbers.
+    pub fn reals(&self, i: usize) -> Result<Vec<f64>, ImportError> {
+        let not = || self.malformed(format!("parameter {} is not a list of numbers", i + 1));
+        match self.param(i)? {
+            Value::List(items) => items.iter().map(|v| as_real(v).ok_or_else(not)).collect(),
+            _ => Err(not()),
+        }
     }
 
     /// A number written as `keyword(number)`.
