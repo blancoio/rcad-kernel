@@ -2834,4 +2834,4 @@ one `ConstructError` variant.
 
 **Cost.** One test file in `crates/construct/tests/`; the originals are in `/data/rcad/scratch/branch-cleanup-2026-12-15/unmerged-2026-12-15.bundle`.
 
-**Source.** PR #PRNUM (loft-end-neighbour test salvage).
+**Source.** PR #265 (loft-end-neighbour test salvage).
