@@ -20,7 +20,7 @@ use std::sync::Arc;
 use test_bodies::{block, cylinder, world};
 use topology::{
     Body, BodyKind, Corner, Edge, EdgeGeometry, HalfEdge, Handle, IdSource, LoopBoundary, StableId,
-    TopologyError,
+    TopologyError, ValidationError,
 };
 
 fn tol() -> Tolerance {
@@ -414,8 +414,16 @@ fn same_halfedge(body: &Body, loaded: &Body, h: Handle<HalfEdge>) -> Handle<Half
 
 /// Splits `edge` and checks the plan's oracle, then joins the halves and
 /// checks that the body is back, apart from IDs.
-fn round_trip(mut body: Body, edge: Handle<Edge>, note: &str) {
-    assert_eq!(body.validate(tol()), Ok(()), "{note}: the fixture");
+fn round_trip(body: Body, edge: Handle<Edge>, note: &str) {
+    round_trip_with(body, edge, note, Body::validate);
+}
+
+type Check = fn(&Body, Tolerance) -> Result<(), ValidationError>;
+
+/// [`round_trip`] with another check than `validate`, for a body whose
+/// geometry is only a placeholder.
+fn round_trip_with(mut body: Body, edge: Handle<Edge>, note: &str, check: Check) {
+    assert_eq!(check(&body, tol()), Ok(()), "{note}: the fixture");
     let before = counts(&body);
     let shape = canonical(&body);
     let old_halfedges = ids(body.halfedges());
@@ -450,7 +458,7 @@ fn round_trip(mut body: Body, edge: Handle<Edge>, note: &str) {
         "{note}: V and E up by one, the rest unchanged"
     );
     assert_eq!(genus(after), genus(before), "{note}");
-    assert_eq!(body.validate(tol()), Ok(()), "{note}: after the split");
+    assert_eq!(check(&body, tol()), Ok(()), "{note}: after the split");
 
     // Both halves are new, and so are their halfedges; the old ones are gone.
     let first_half = body.halfedges().get(onward).unwrap().prev();
@@ -503,7 +511,7 @@ fn round_trip(mut body: Body, edge: Handle<Edge>, note: &str) {
     });
     let joined = body.join_edges_kill_vertex(onward, original).unwrap();
     assert_eq!(counts(&body), before, "{note}: after the join");
-    assert_eq!(body.validate(tol()), Ok(()), "{note}: after the join");
+    assert_eq!(check(&body, tol()), Ok(()), "{note}: after the join");
     assert_eq!(canonical(&body), shape, "{note}: split then join");
     assert_eq!(
         body.vertices().handle(middle_id),
@@ -985,5 +993,89 @@ fn a_split_free_edge_can_be_capped() {
         .unwrap();
     assert_eq!(counts(&body), [9, 13, 6, 6, 1, 0, 26, 0]);
     assert_eq!(genus(counts(&body)), 0);
+    assert_eq!(body.validate_structure(tol()), Ok(()));
+}
+
+// The smallest loops: an edge whose next is its own twin, at the end of a
+// spur, alone and at the tip of a longer one.
+#[test]
+fn the_end_of_a_spur() {
+    for edges in [1, 2] {
+        let (body, h) = spur(edges);
+        let tip = body.halfedges().get(h).unwrap().edge();
+        let (own, back) = sides(&body, tip);
+        assert_eq!(body.halfedges().get(own).unwrap().next(), back);
+        let check: Check = Body::validate_structure;
+        round_trip_with(body, tip, &format!("spur of {edges}"), check);
+    }
+}
+
+// The square sheet of docs/usage.md, with its back face turned so that both
+// faces wind the right way, passes `validate` before and after.
+#[test]
+fn a_square_sheet() {
+    let corners = [
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(1.0, 0.0, 0.0),
+        Point3::new(1.0, 1.0, 0.0),
+        Point3::new(0.0, 1.0, 0.0),
+    ];
+    let mut body = Body::new(IdSource::new());
+    body.set_kind(BodyKind::Sheet);
+    let outer = body.make_vertex_face_shell(corners[0], plane()).unwrap();
+    let first = body
+        .make_edge_vertex(
+            Corner::LoneVertex(outer),
+            corners[1],
+            straight(corners[0], corners[1]),
+        )
+        .unwrap();
+    let mut last = first;
+    for i in 1..3 {
+        let at = Corner::Before(twin(&body, last));
+        let geometry = straight(corners[i], corners[i + 1]);
+        last = body.make_edge_vertex(at, corners[i + 1], geometry).unwrap();
+    }
+    let at = Corner::Before(twin(&body, last));
+    let geometry = straight(corners[3], corners[0]);
+    let front = body
+        .make_edge_face(at, Corner::Before(first), geometry, None)
+        .unwrap();
+    let back = body
+        .halfedges()
+        .get(twin(&body, front))
+        .unwrap()
+        .parent_loop();
+    let back = body.loops().get(back.unwrap()).unwrap().face();
+    assert!(body.validate(tol()).is_err(), "both faces wind one way");
+    body.set_face_sense(back, false).unwrap();
+    let edge = body.halfedges().get(first).unwrap().edge();
+    round_trip(body, edge, "square sheet");
+}
+
+// A join given the other halfedge at the new vertex: the curve runs that way,
+// from the old end back to the old start, and the result is on that side and
+// is the new edge's own halfedge.
+#[test]
+fn a_join_from_the_other_side() {
+    let mut body = small_block();
+    let edge = find_edge(&body, ordinary);
+    let (own, back) = sides(&body, edge);
+    let start = body.halfedges().get(own).unwrap().origin();
+    let end = body.halfedges().get(back).unwrap().origin();
+    let back_loop = body.halfedges().get(back).unwrap().parent_loop();
+    let onward = split(&mut body, edge);
+    let first_half = body.halfedges().get(onward).unwrap().prev();
+    let other = twin(&body, first_half);
+    let middle = body.halfedges().get(onward).unwrap().origin();
+    assert_eq!(body.halfedges().get(other).unwrap().origin(), middle);
+    let geometry = whole(&body, body.halfedges().get(other).unwrap().edge());
+    let joined = body.join_edges_kill_vertex(other, geometry).unwrap();
+    let halfedge = body.halfedges().get(joined).unwrap();
+    let start_of_twin = body.halfedges().get(halfedge.twin()).unwrap().origin();
+    assert_eq!(halfedge.parent_loop(), back_loop);
+    assert_eq!((halfedge.origin(), start_of_twin), (end, start));
+    let edge = body.edges().get(halfedge.edge()).unwrap();
+    assert_eq!(edge.halfedge(), joined);
     assert_eq!(body.validate_structure(tol()), Ok(()));
 }
