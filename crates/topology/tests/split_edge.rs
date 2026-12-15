@@ -721,18 +721,25 @@ fn a_join_returns_the_halfedge_on_the_side_it_was_given() {
 
 // ---------------------------------------------------------------- running out of IDs
 
+type Pick = fn(&Body, Handle<Edge>) -> bool;
+
+/// A body and which of its edges to split, by name.
+fn fixture(name: &str) -> (Body, Pick) {
+    match name {
+        "box" => (small_block(), ordinary),
+        "seam" => (small_cylinder(), seam),
+        "closed" => (small_cylinder(), closed),
+        _ => (open_block(), free_twin),
+    }
+}
+
 // A split makes a vertex, two edges and four halfedges: seven IDs. With fewer
 // left it is refused, with the body as it was; the IDs it took before running
 // out are not given back.
 #[test]
 fn a_split_needs_seven_ids() {
     for name in ["box", "seam", "closed", "free"] {
-        let (body, pick): (Body, fn(&Body, Handle<Edge>) -> bool) = match name {
-            "box" => (small_block(), ordinary),
-            "seam" => (small_cylinder(), seam),
-            "closed" => (small_cylinder(), closed),
-            _ => (open_block(), free_twin),
-        };
+        let (body, pick) = fixture(name);
         let edge = find_edge(&body, pick);
         for left in 0..=8_u64 {
             let (mut loaded, source) = with_ids_left(&body, left);
@@ -758,12 +765,7 @@ fn a_split_needs_seven_ids() {
 #[test]
 fn a_join_needs_three_ids() {
     for name in ["box", "seam", "closed", "free"] {
-        let (mut body, pick): (Body, fn(&Body, Handle<Edge>) -> bool) = match name {
-            "box" => (small_block(), ordinary),
-            "seam" => (small_cylinder(), seam),
-            "closed" => (small_cylinder(), closed),
-            _ => (open_block(), free_twin),
-        };
+        let (mut body, pick) = fixture(name);
         let edge = find_edge(&body, pick);
         let original = whole(&body, edge);
         let onward = split(&mut body, edge);
@@ -953,7 +955,7 @@ fn a_join_refuses_a_stale_halfedge() {
 #[test]
 fn a_join_at_an_old_end_is_refused() {
     for (mut body, pick) in [
-        (small_block(), ordinary as fn(&Body, Handle<Edge>) -> bool),
+        (small_block(), ordinary as Pick),
         (small_cylinder(), closed),
     ] {
         let edge = find_edge(&body, pick);
