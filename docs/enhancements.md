@@ -2742,3 +2742,17 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
 **Source.** M1 part 1 (area), PR #249.
+
+## The fold check samples the profile's reach and the path
+
+**What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
+
+**When it matters.** A bend that peaks between samples, or a profile curve with several local maxima of its reach within one knot span.
+
+**Options**
+1. **Keep the sampling.** Recommended until a case shows a fold missed.
+2. **Find the maximum exactly,** by Bezier decomposition and the roots of the derivative of the reach.
+
+**Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
+
+**Source.** P4-17 part 2, PR #PRNUM.
