@@ -25,6 +25,7 @@ mod import_holes;
 mod import_open;
 mod import_open_boundaries;
 mod import_placement;
+mod import_refused_shapes;
 mod import_seam;
 mod import_spline_curves;
 mod import_tolerance;

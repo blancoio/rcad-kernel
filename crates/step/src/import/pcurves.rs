@@ -613,6 +613,198 @@ fn fit_turn(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geometry::{
+        Circle, Circle2, Cylinder, Line, Line2, ParameterRange, Plane, Winding, closed_form_pcurve,
+    };
+
+    fn at(origin: [f64; 3], z: [f64; 3], x: [f64; 3]) -> Frame {
+        let [a, b, c] = origin;
+        Frame::new(
+            Point3::new(a, b, c),
+            Vector3::new(z[0], z[1], z[2]),
+            Vector3::new(x[0], x[1], x[2]),
+            Tolerance::default(),
+        )
+        .unwrap()
+    }
+
+    fn planes() -> Vec<Frame> {
+        vec![
+            at([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            at([10.0, -20.0, 30.0], [1.0, 2.0, 3.0], [1.0, 0.0, 0.0]),
+            at([-3.5, 7.25, 0.125], [-2.0, 1.0, 0.5], [0.3, 0.4, -0.2]),
+        ]
+    }
+
+    fn cylinders() -> Vec<(Frame, f64)> {
+        vec![
+            (at([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]), 1.0),
+            (at([1.0, 2.0, 3.0], [0.3, -0.5, 0.8], [1.0, 1.0, 0.0]), 2.5),
+            (at([0.0; 3], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]), 1.0),
+        ]
+    }
+
+    /// Lines as the file gives them: origin and a direction of any length.
+    fn lines() -> Vec<(Point3, Vector3)> {
+        [
+            ([1.5, -2.25, 4.0], [3.0, -1.0, 2.0]),
+            ([12.0, -19.0, 29.5], [2.0, -1.0, 0.0]),
+            ([0.1, 0.2, 0.3], [0.0, 0.0, -7.0]),
+            // On the third cylinder, a ruling whose angle comes out of
+            // `atan2` as negative zero.
+            ([-1.0, 0.0, -0.0], [0.0, 0.0, 1.0]),
+            ([2.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
+            ([1.1, -0.7, 2.0], [0.9, -1.5, 2.4]),
+        ]
+        .into_iter()
+        .map(|([a, b, c], [x, y, z])| (Point3::new(a, b, c), Vector3::new(x, y, z)))
+        .collect()
+    }
+
+    fn circles() -> Vec<(Frame, f64)> {
+        vec![
+            (at([1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 0.0, 0.0]), 2.5),
+            (at([0.0, 0.0, 5.0], [0.0, 0.0, -1.0], [0.6, 0.8, 0.0]), 1.0),
+            (at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]), 1.0),
+            (at([1.0, 2.0, 3.0], [0.3, -0.5, 0.8], [0.2, 0.7, 1.0]), 2.5),
+            (
+                at(
+                    [0.0, 0.0, 1.0],
+                    [0.0, 0.0, 1.0],
+                    [1f64.cos(), 1f64.sin(), 0.0],
+                ),
+                1.0,
+            ),
+        ]
+    }
+
+    fn surfaces() -> Vec<(Surface, Box<dyn geometry::Surface>)> {
+        let t = Tolerance::default();
+        let wide = ParameterRange::new(-1e3, 1e3).unwrap();
+        let mut all: Vec<(Surface, Box<dyn geometry::Surface>)> = Vec::new();
+        for p in planes() {
+            let plane = Plane::new(p, wide, wide, t).unwrap();
+            all.push((Surface::Plane(p), Box::new(plane)));
+        }
+        for (c, radius) in cylinders() {
+            let cylinder = Cylinder::new(c, radius, ParameterRange::FULL_TURN, wide, t).unwrap();
+            all.push((Surface::Cylinder { frame: c, radius }, Box::new(cylinder)));
+        }
+        all
+    }
+
+    fn curves() -> Vec<(Curve, Box<dyn geometry::Curve>)> {
+        let t = Tolerance::default();
+        let mut all: Vec<(Curve, Box<dyn geometry::Curve>)> = Vec::new();
+        for (origin, direction) in lines() {
+            let line = Line::new(
+                origin,
+                direction,
+                ParameterRange::new(-5.0, 5.0).unwrap(),
+                t,
+            );
+            let direction = direction.normalized().unwrap();
+            all.push((Curve::Line { origin, direction }, Box::new(line.unwrap())));
+        }
+        for (frame, radius) in circles() {
+            let circle = Circle::new(frame, radius, ParameterRange::FULL_TURN, t);
+            all.push((Curve::Circle { frame, radius }, Box::new(circle.unwrap())));
+        }
+        all
+    }
+
+    fn bits(p: Point2, v: Vector2) -> [u64; 4] {
+        [p.u, p.v, v.u, v.v].map(f64::to_bits)
+    }
+
+    /// The p-curve the public function gives, in import's terms.
+    fn public(curve: &dyn geometry::Curve, surface: &dyn geometry::Surface) -> Option<Pcurve> {
+        let p = closed_form_pcurve(curve, surface, Tolerance::default())?;
+        let p = p.as_any();
+        if let Some(line) = p.downcast_ref::<Line2>() {
+            return Some(Pcurve::Line {
+                origin: line.origin(),
+                velocity: line.velocity(),
+            });
+        }
+        let circle = p.downcast_ref::<Circle2>().unwrap();
+        Some(Pcurve::Circle {
+            centre: circle.centre(),
+            start: circle.start(),
+            anticlockwise: circle.winding() == Winding::CounterClockwise,
+        })
+    }
+
+    fn pcurve_bits(p: &Option<Pcurve>) -> Option<([u64; 4], Option<bool>)> {
+        match p {
+            None => None,
+            Some(Pcurve::Line { origin, velocity }) => Some((bits(*origin, *velocity), None)),
+            Some(Pcurve::Circle {
+                centre,
+                start,
+                anticlockwise,
+            }) => Some((bits(*centre, *start), Some(*anticlockwise))),
+            Some(Pcurve::Spline(_)) => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn the_public_function_gives_the_old_pcurves_bit_for_bit() {
+        let (mut some, mut none) = (0, 0);
+        for (i, (curve, shape)) in curves().iter().enumerate() {
+            for (j, (surface, form)) in surfaces().iter().enumerate() {
+                let old = pcurve_bits(&pcurve(curve, surface));
+                let new = pcurve_bits(&public(shape.as_ref(), form.as_ref()));
+                assert_eq!(old, new, "curve {i} on surface {j}");
+                if old.is_some() { some += 1 } else { none += 1 }
+            }
+        }
+        assert!(
+            some > 50 && none >= 5,
+            "{some} with a p-curve, {none} without"
+        );
+    }
+
+    #[test]
+    fn the_negative_zero_ruling_is_in_the_table() {
+        let (frame, _) = &cylinders()[2];
+        let (origin, _) = lines()[3];
+        let offset = origin - frame.origin();
+        let y = offset.dot(frame.y_axis());
+        assert!(y == 0.0 && y.is_sign_negative());
+        assert!(
+            offset
+                .dot(frame.y_axis())
+                .atan2(offset.dot(frame.x_axis()))
+                .is_sign_negative()
+        );
+    }
+
+    // Import's grid and the public function's agree: a circle's p-curve on a
+    // cylinder starts at import's `on_grid` of its angle, which the seam walk
+    // then works from.
+    #[test]
+    fn a_circle_on_a_cylinder_starts_on_import_s_grid() {
+        for (c, radius) in cylinders() {
+            let wide = ParameterRange::new(-1e3, 1e3).unwrap();
+            let cylinder = Cylinder::new(
+                c,
+                radius,
+                ParameterRange::FULL_TURN,
+                wide,
+                Tolerance::default(),
+            )
+            .unwrap();
+            for (frame, r) in circles() {
+                let circle =
+                    Circle::new(frame, r, ParameterRange::FULL_TURN, Tolerance::default()).unwrap();
+                if let Some(Pcurve::Line { origin, .. }) = public(&circle, &cylinder) {
+                    let u = on_grid(angle(&c, frame.x_axis()));
+                    assert_eq!(origin.u.to_bits(), u.to_bits());
+                }
+            }
+        }
+    }
 
     // `fit_turn` relies on a turn being a whole number of grid steps, which
     // is a fact about the `f64` nearest 2π.
