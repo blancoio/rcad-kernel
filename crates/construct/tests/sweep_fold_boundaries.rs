@@ -4,10 +4,8 @@
 //! by `e`, so `extent_ratio = e / R` at every section and sample.
 //!
 //! - A ratio a billionth under 1 is accepted and a billionth over is refused.
-//!   Whether a ratio of exactly 1 is refused is NOT fixed by the plan ("bends
-//!   more tightly than the profile's extent" reads `>` refuses; a vanishing
-//!   surface derivative reads `>=`) and is not tested here: it is an open
-//!   question for the owner. Everything else sits on one side of it.
+//!   A ratio of exactly 1 is refused (owner decision: the surface derivative
+//!   vanishes there, a degenerate surface), so the refusal is `>= 1`.
 //! - Where a fold is reported: the lowest parameter first, sections before
 //!   samples, and the order against a frame error.
 //!
@@ -112,6 +110,16 @@ fn a_reach_far_under_the_radius_and_far_over_it_are_the_two_sides() {
         (extent_ratio - 2.0).abs() <= 1.0e-12,
         "extent_ratio {extent_ratio}"
     );
+}
+
+#[test]
+fn a_radius_exactly_the_reach_is_refused() {
+    // Powers of two keep the ratio exact: extent_ratio = reach / radius = 1.
+    for reach in [0.5, 1.0, 2.0, 4.0] {
+        let (parameter, extent_ratio) = folds(round_trip(reach, reach));
+        assert_eq!(parameter, 0.0, "reach {reach}");
+        assert_eq!(extent_ratio, 1.0, "reach {reach}");
+    }
 }
 
 // ---- where a fold is reported ----------------------------------------------
