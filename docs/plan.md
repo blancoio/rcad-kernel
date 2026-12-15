@@ -1195,6 +1195,40 @@ Phase 4 doesn't wait for these. Phase 5 does.
     on every boolean result.
   _Depends on: B4, S2. Split volume and area if large._
 
+- [ ] **M1a. The area's error holds far from the origin.** _Must fix (GP,
+  2026-12-15): first after release 4._
+  - The release-4 freeze found `area`, `shell_area` and `face_area` returning an
+    error up to 3.7 times smaller than the true one on rotated bodies about
+    1000 mm from the origin; none at 100 mm or nearer (enhancements.md,
+    "The area's error can be exceeded by a few ulps of evaluation").
+  - The bound gains a rounding term for evaluation that grows with the
+    magnitude of the evaluated points, not only with `|S_u| |S_v|`. The volume
+    gets the same check.
+  - **Oracle:** the freeze's far-origin sweep (random rotated cylinders and
+    half-cylinders at 0, 1, 10, 100 and 1000 mm, and beyond); the returned error
+    is never below the true one.
+  - **Boundary:** origins about 100 mm and 1000 mm; targets at, just under and
+    just over what a given number of points reaches.
+  - Expected errors in existing exact-error tests may grow: log each in
+    test-changes.md.
+  _Depends on: M1's area and volume (#249, #263)._
+
+- [ ] **M1b. A shell or body meets its whole target.** _Must fix (GP,
+  2026-12-15): first after release 4._
+  - Today each face gets an equal share of the target, and the shell or body
+    fails with `ErrorNotReached` if one face misses its share, even when the
+    summed error meets the whole target (enhancements.md, "A shell or body can
+    miss its target with an error that meets it").
+  - Return `Ok` when the summed error meets the whole target. Then a result
+    whose error is `<=` the target is always returned, and an `ErrorNotReached`
+    payload is always above it.
+  - A behaviour change: calls that failed may succeed. Say so in the changelog
+    and usage.md.
+  - **Oracle:** the freeze's tetrahedron at 3e-9 mm³; bodies whose faces
+    converge at very different rates.
+  - **Boundary:** a summed error exactly at, just under and just over the target.
+  _Depends on: M1's area and volume (#249, #263)._
+
 - [ ] **S8. Winding of every loop.** _Decisions. Two PRs._
   Checked in the code: `winding()` in `validate.rs` judges loops of `Line2`,
   and a single `Circle2`. It returns "can't judge" for anything else, and the
