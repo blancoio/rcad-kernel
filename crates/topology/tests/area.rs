@@ -303,3 +303,30 @@ fn a_shell_area_that_misses_its_target_carries_the_best_of_the_whole_shell() {
     let expected = sum_of_faces(&made.body, faces.faces(), &none);
     assert_whole_best(made.body.shell_area(shell, &none), 22.0, expected);
 }
+
+/// What each count of points up to `max_points` reaches, when no count meets
+/// a target of 0: the best of them, so never worse with more points allowed.
+#[test]
+fn allowing_more_points_never_gives_a_worse_best_measure() {
+    let made = block([1.0, 2.0, 3.0], &world(), tolerance()).unwrap();
+    let curved = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    for body in [&made.body, &curved.body] {
+        for (face, _) in body.faces().iter() {
+            let mut previous = f64::INFINITY;
+            for points in [8, 16, 32, 64, 128, 256, 512, 1024] {
+                let o = MeasureOptions::default()
+                    .with_error(0.0)
+                    .with_max_points(points);
+                let Err(MeasureError::ErrorNotReached(best)) = body.face_area(face, &o) else {
+                    panic!("{points} points");
+                };
+                assert!(
+                    best.error() <= previous,
+                    "{points} points: {} after {previous}",
+                    best.error()
+                );
+                previous = best.error();
+            }
+        }
+    }
+}
