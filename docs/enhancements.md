@@ -3252,4 +3252,3 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 1 is a few lines in `crates/topology/src/transform.rs` and boundary tests with an arc at the limit.
 
 **Source.** PR for task G2 (`Body::transform`).
-
