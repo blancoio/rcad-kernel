@@ -149,9 +149,9 @@ fn half_cylinders_10000_mm_away_keep_their_error() {
     assert_holds(Shape::HalfCylinder, 1e4);
 }
 
-/// Turning a body inside out leaves its area what it was, within the smaller
-/// of the two errors, and its error still covers how far off it is.
-fn assert_inverted_agrees(shape: Shape, distance: f64) {
+/// Turning a body inside out leaves its area what it was, to within `ulps`
+/// roundings of it, and its error still covers how far off it is.
+fn assert_inverted_agrees(shape: Shape, distance: f64, ulps: f64) {
     let t = Tolerance::default();
     let mut rng = Rng(SEED ^ distance.to_bits() ^ 1);
     let mut measured = 0;
@@ -175,10 +175,8 @@ fn assert_inverted_agrees(shape: Shape, distance: f64) {
         body.invert().unwrap();
         let after = body.area(&options).unwrap();
         measured += 1;
-        // Not bit for bit: the faces' loops run the other way, so the sums
-        // round differently.
         assert!(
-            (after.value() - before.value()).abs() <= after.error().min(before.error()),
+            (after.value() - before.value()).abs() <= ulps * f64::EPSILON * exact,
             "case {case} at {distance} mm: {after:?} after {before:?}"
         );
         assert!(
@@ -190,15 +188,16 @@ fn assert_inverted_agrees(shape: Shape, distance: f64) {
 }
 
 #[test]
-fn an_inverted_cylinder_far_away_has_the_area_it_had() {
+fn an_inverted_cylinder_far_away_has_exactly_the_area_it_had() {
     for distance in [100.0, 1000.0, 1e4] {
-        assert_inverted_agrees(Shape::Cylinder, distance);
+        assert_inverted_agrees(Shape::Cylinder, distance, 0.0);
     }
 }
 
 #[test]
 fn an_inverted_half_cylinder_far_away_has_the_area_it_had() {
     for distance in [100.0, 1000.0, 1e4] {
-        assert_inverted_agrees(Shape::HalfCylinder, distance);
+        // Up to 2.4 roundings apart in these cases.
+        assert_inverted_agrees(Shape::HalfCylinder, distance, 8.0);
     }
 }
