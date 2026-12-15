@@ -2749,16 +2749,19 @@ one `ConstructError` variant.
 
 **Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
 
-**When it matters.** A body far from the origin with a tight target, and a high-degree spline face.
+The cancellation is in the absolute error, so it hurts a small body most. The integer tetrahedron with corners (419, 764, -88), (451, 838, -79), (422, 763, -71), (422, 765, -75) has a volume of exactly 3 mm3, but its faces contribute about ±2e4 mm3 each, and one face alone reports an error of 2.8e-8 mm3 with the default options: a target of 3e-9 mm3 fails with `ErrorNotReached`, whose best measure is close to 3 but whose error is well above the target. More points do not help, since the rounding bound grows with them.
+
+**When it matters.** A body far from the origin with a tight target, above all a small one whose volume is far below its faces' terms, and a high-degree spline face.
 
 **Options**
-1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. Recommended.
-2. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
-3. **Leave it as it is.**
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. A caller would pass a point near the body, such as the centre of its bounding box. Recommended.
+2. **Measure each shell and body about its own bounding-box centre without being asked.** Gives the accuracy with no change for callers, but `face_volume` is documented as about the origin of the model, and a shell's target would no longer be the sum of its faces' (PR #263 tried a per-shell point and rejected it for that).
+3. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+4. **Leave it as it is.**
 
-**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 changes what `face_volume` returns. Option 3 needs the degree from `Surface`.
 
-**Source.** M1 part 2 (volume), PR #263.
+**Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #PRNUM.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp

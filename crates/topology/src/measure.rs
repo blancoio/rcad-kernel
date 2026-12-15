@@ -129,7 +129,9 @@ pub enum MeasureError {
     /// The target error is negative or not finite, or `max_points` is under 8.
     InvalidOptions,
     /// The error asked for was not reached with `max_points`. This is the
-    /// best measure found, whose error is above the target.
+    /// best measure found, whose error is above the target. For a shell or a
+    /// body it is the whole: the sum of every face's best measure, at least
+    /// one of which missed its share of the target.
     ErrorNotReached(Measure),
     /// A handle or link of the body is not live.
     Topology(TopologyError),
@@ -206,7 +208,8 @@ impl Body {
     }
 
     /// The area of a shell: the sum of its faces', each to an equal share of
-    /// the target error. A sheet or an open shell has an area too.
+    /// the target error. A sheet or an open shell has an area too. A face
+    /// that misses its share fails the shell as for [`area`](Self::area).
     pub fn shell_area(
         &self,
         shell: Handle<crate::Shell>,
@@ -223,7 +226,8 @@ impl Body {
     /// [`face_volume`](Self::face_volume), so that a target shared between
     /// the faces is the same one. Fails with
     /// [`MeasureError::NoVolume`] for a shell of a sheet, or with a free
-    /// halfedge.
+    /// halfedge. A face that misses its share fails the shell as for
+    /// [`area`](Self::area).
     pub fn shell_volume(
         &self,
         shell: Handle<crate::Shell>,
@@ -243,7 +247,9 @@ impl Body {
     }
 
     /// The area of a body: the sum of its faces', each to an equal share of
-    /// the target error.
+    /// the target error. If a face misses its share, fails with
+    /// [`MeasureError::ErrorNotReached`] carrying the sum of every face's
+    /// best; a face that cannot be measured fails the whole.
     pub fn area(&self, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
         let faces = self.faces.iter().map(|(face, _)| face);
@@ -253,6 +259,8 @@ impl Body {
     /// The volume of a body, in mm³: the sum of its faces' contributions, each
     /// to an equal share of the target error. Fails with
     /// [`MeasureError::NoVolume`] for a sheet or a body with a free halfedge.
+    /// A face that misses its share fails the body as for
+    /// [`area`](Self::area).
     pub fn volume(&self, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
         if self.kind == BodyKind::Sheet
@@ -312,10 +320,25 @@ impl Body {
             ..*options
         };
         let mut total = Measure::new(0.0, 0.0);
+        let mut missed = false;
         for face in faces {
-            total = total.plus(self.face_measure(face, &share, integrand)?);
+            let measured = match self.face_measure(face, &share, integrand) {
+                Ok(measured) => measured,
+                Err(MeasureError::ErrorNotReached(best)) => {
+                    missed = true;
+                    best
+                }
+                Err(other) => return Err(other),
+            };
+            total = total.plus(measured);
         }
-        Ok(total)
+        if !total.value.is_finite() || !total.error.is_finite() {
+            Err(MeasureError::NonFinite)
+        } else if missed {
+            Err(MeasureError::ErrorNotReached(total))
+        } else {
+            Ok(total)
+        }
     }
 
     fn face_measure(

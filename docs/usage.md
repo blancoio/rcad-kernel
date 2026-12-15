@@ -2813,7 +2813,9 @@ is the most Gauss-Legendre points per piece, at least 8. Counts of 4, 8, 16 and
 so on are tried, and the error is the change from the previous count plus a
 bound on rounding, so a count of 8 is the least that gives one. If `max_points`
 does not reach the target, the result is
-`MeasureError::ErrorNotReached(best)`, with the best measure found.
+`MeasureError::ErrorNotReached(best)`, with the best measure found. For a shell
+or a body that is the sum of every face's best measure, at least one of which
+missed its share; any other error from a face fails the whole.
 
 ```rust
 use numeric::Tolerance;
