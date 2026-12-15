@@ -19,6 +19,7 @@ mod measure;
 mod record;
 mod stable_id;
 mod store;
+mod transform;
 mod validate;
 
 pub use arena::Arena;
