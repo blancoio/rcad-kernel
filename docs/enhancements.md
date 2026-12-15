@@ -2744,16 +2744,17 @@ one `ConstructError` variant.
 **Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #PRNUM).
 
 
-## `face_volume` far from the origin loses accuracy
+## Volume far from the origin loses accuracy, and the evaluation bound is not certified
 
-**Limit.** `face_volume` is about the origin of the model, so its terms are the size of the face's distance from it, and its rounding bound grows with it: about 4 to 12 times the error at 1000 mm that the same face has when measured about a point near it. `volume` and `shell_volume` measure about the point of their vertices' box nearest the origin and do not have this.
+**Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
 
-**When it matters.** A caller that sums `face_volume` itself, or reads one face's contribution, on a body far from the origin.
+**When it matters.** A body far from the origin with a tight target, and a high-degree spline face.
 
 **Options**
-1. **An optional reference point in `MeasureOptions`,** used by `face_volume` and defaulting to the origin. Recommended.
-2. **Leave it as it is:** the origin is the documented reference.
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. Recommended.
+2. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+3. **Leave it as it is.**
 
-**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody.
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
 
 **Source.** M1 part 2 (volume), PR #PRNUM.

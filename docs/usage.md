@@ -2812,10 +2812,9 @@ give the same `Measure` and errors as the area. The volume is the sum over the
 faces of `(1/3) ∫ p · n dA`, by the divergence theorem, taken as the same
 integrals along the loops. It is negative for a body turned inside out.
 
-`volume` and `shell_volume` measure about the point of the box round their
-vertices nearest the origin, which is the origin if it is in the box. That leaves the volume as it is for a closed shell and keeps the
-rounding to the size of the body, however far it is from the origin. A face's
-contribution is about the origin of the model. Only the sum over a
+The volume of a body or a shell and the contribution of a face are all about
+the origin of the model, so a body far from it has large terms and reports a
+larger error. Only the sum over a
 closed shell does not depend on the origin; the contribution of one face, or of
 a face on an open shell or a sheet, is not a volume. A sheet, and a solid or
 shell with a free halfedge, has none, and `volume` and `shell_volume` fail with

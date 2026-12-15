@@ -19,6 +19,10 @@ const UNIT_ROUNDOFF: f64 = 1.0 / 9_007_199_254_740_992.0;
 
 /// How many roundings a point of a surface is taken to carry: its own
 /// position is a few operations, each off by `UNIT_ROUNDOFF` of its size.
+///
+/// The author's own estimate, not certified by a published bound: a plane or
+/// a quadric is a handful of operations, but the bound for a spline surface
+/// grows with its degree (see `docs/enhancements.md`).
 const EVALUATION_ROUNDOFFS: f64 = 8.0;
 
 /// The fewest points per piece that the first estimate uses. The count doubles
@@ -198,7 +202,7 @@ impl Body {
     /// [`face_area`](Self::face_area) does.
     pub fn face_volume(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
-        self.face_measure(face, options, Integrand::Volume([0.0; 3]))
+        self.face_measure(face, options, Integrand::Volume)
     }
 
     /// The area of a shell: the sum of its faces', each to an equal share of
@@ -215,9 +219,9 @@ impl Body {
 
     /// The volume of a shell, in mm³: the sum of its faces' contributions,
     /// each to an equal share of the target error. Negative for a shell turned
-    /// inside out. Measured about the point of the box round the shell's
-    /// vertices nearest the model's origin, which gives the same volume as the
-    /// origin for a closed shell, with terms the size of the shell. Fails with
+    /// inside out. Measured about the origin of the model, like
+    /// [`face_volume`](Self::face_volume), so that a target shared between
+    /// the faces is the same one. Fails with
     /// [`MeasureError::NoVolume`] for a shell of a sheet, or with a free
     /// halfedge.
     pub fn shell_volume(
@@ -230,12 +234,11 @@ impl Body {
         if self.kind == BodyKind::Sheet || self.is_open(faces)? {
             return Err(MeasureError::NoVolume);
         }
-        let centre = self.centre(self.halfedges_of(faces)?.into_iter())?;
         self.sum(
             faces.iter().copied(),
             faces.len(),
             options,
-            Integrand::Volume(centre),
+            Integrand::Volume,
         )
     }
 
@@ -261,31 +264,7 @@ impl Body {
             return Err(MeasureError::NoVolume);
         }
         let faces = self.faces.iter().map(|(face, _)| face);
-        let centre = self.centre(self.halfedges.iter().map(|(halfedge, _)| halfedge))?;
-        self.sum(faces, self.faces.len(), options, Integrand::Volume(centre))
-    }
-
-    /// The point of the box round the origins of the halfedges that is nearest
-    /// the model's origin, which is the origin if it is in the box: where the
-    /// volume is measured from, so that the terms are the size of the body
-    /// and not of its distance from the origin.
-    fn centre(&self, halfedges: impl Iterator<Item = Handle<HalfEdge>>) -> Result<[f64; 3]> {
-        let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
-        for halfedge in halfedges {
-            let at = self
-                .vertices
-                .get(self.halfedges.get(halfedge)?.origin)?
-                .position();
-            for (i, x) in [at.x, at.y, at.z].into_iter().enumerate() {
-                low[i] = low[i].min(x);
-                high[i] = high[i].max(x);
-            }
-        }
-        Ok(if low[0] <= high[0] {
-            [0, 1, 2].map(|i| 0.0_f64.clamp(low[i], high[i]))
-        } else {
-            [0.0; 3]
-        })
+        self.sum(faces, self.faces.len(), options, Integrand::Volume)
     }
 
     /// The halfedges in the loops of the faces.
@@ -418,8 +397,8 @@ impl Body {
 enum Integrand {
     /// `|S_u × S_v|`.
     Area,
-    /// `(S - c) · (S_u × S_v) / 3`, about the point `c`.
-    Volume([f64; 3]),
+    /// `S · (S_u × S_v) / 3`, about the origin of the model.
+    Volume,
 }
 
 impl Integrand {
@@ -435,13 +414,9 @@ impl Integrand {
                 absolute: normal.length(),
                 reach: 0.0,
             },
-            Self::Volume(c) => {
+            Self::Volume => {
                 let p = surface.evaluate(u, v)?;
-                let terms = [
-                    (p.x - c[0]) * normal.x,
-                    (p.y - c[1]) * normal.y,
-                    (p.z - c[2]) * normal.z,
-                ];
+                let terms = [p.x * normal.x, p.y * normal.y, p.z * normal.z];
                 Sum {
                     value: terms.iter().sum::<f64>() / 3.0,
                     absolute: terms.iter().map(|t| t.abs()).sum::<f64>() / 3.0,
