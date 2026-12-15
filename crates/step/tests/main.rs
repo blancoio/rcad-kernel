@@ -22,6 +22,7 @@ mod header;
 mod import;
 mod import_gaps;
 mod import_holes;
+mod import_moved_refusals;
 mod import_open;
 mod import_open_boundaries;
 mod import_placement;
