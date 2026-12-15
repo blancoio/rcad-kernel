@@ -92,7 +92,7 @@ pub fn block_with_blind_hole(
     };
 
     let [seam_top, seam_floor] = [height, floor].map(|z| [x + radius, y, z]);
-    let seam = place.line(seam_top, seam_floor)?;
+    let seam = place.run(seam_top, seam_floor, depth)?;
     let down = |u: f64| {
         straight(
             Point2::new(u, depth),

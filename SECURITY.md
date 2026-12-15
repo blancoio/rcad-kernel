@@ -30,7 +30,7 @@ rcad is a CAD kernel meant to be consumed over FFI, so we care most about:
   `Result`.
 
 Ordinary wrong geometry, tolerance questions and missing features are not
-security issues. Report those as normal issues.
+security issues. Report those as public issues on this repository.
 
 ## What to expect
 
