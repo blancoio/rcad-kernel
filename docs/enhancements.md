@@ -2761,7 +2761,7 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 
 **Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 changes what `face_volume` returns. Option 3 needs the degree from `Surface`.
 
-**Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #PRNUM.
+**Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
