@@ -4,7 +4,7 @@ on:
   push:
     # Bot branches get a reduced run on push (Linux tests, release, check,
     # deny), skipped once the branch has an open PR, which runs it all.
-    branches: [main, 'aws/**', 'work/**']
+    branches: [main, 'aws/**']
   pull_request:
   # The merge queue on gpullela/dev tests each queued PR (or batch) merged
   # with the branch, once, as it will land. The changes job runs everything
@@ -12,6 +12,9 @@ on:
   merge_group:
 
 # A new push to a PR, or to a bot branch, cancels its run still in progress.
+# Required checks are named check and deny; on a push they are named
+# "push check" and "push deny", so a push run skipped for an open PR never
+# stands in for the PR's own.
 concurrency:
   group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref) || github.sha }}
   cancel-in-progress: true
@@ -38,6 +41,9 @@ jobs:
   # the required checks.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
       run: ${{ steps.pr.outputs.run }}
@@ -55,7 +61,8 @@ jobs:
           run=true
           if [ "${{ github.event_name }}" = push ] && [ "$GITHUB_REF_NAME" != main ]; then
             open=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
-                     -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq length || echo 0)
+                     -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq length)
+            case $open in ''|*[!0-9]*) echo "::error::cannot list the open PRs: $open"; exit 1;; esac
             if [ "$open" != 0 ]; then
               echo "Open PR for $GITHUB_REF_NAME: its run tests this commit."; run=false
             fi
@@ -82,6 +89,7 @@ jobs:
           fi
 
   check:
+    name: ${{ github.event_name == 'push' && 'push check' || 'check' }}
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.run == 'true') }}
     runs-on: ubuntu-latest
@@ -295,6 +303,7 @@ jobs:
         run: cargo build --workspace --lib --all-features --target ${{ matrix.target }}
 
   deny:
+    name: ${{ github.event_name == 'push' && 'push deny' || 'deny' }}
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.run == 'true') }}
     runs-on: ubuntu-latest
