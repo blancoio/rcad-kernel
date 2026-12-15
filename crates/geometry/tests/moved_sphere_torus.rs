@@ -8,7 +8,7 @@ use geometry::{
     Frame, GeometryError, ParameterRange, Point3, RigidTransform, Sphere, Surface, Torus, Vector3,
 };
 use numeric::Tolerance;
-use std::f64::consts::{FRAC_PI_2, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 const EPS: f64 = f64::EPSILON;
 
@@ -51,15 +51,7 @@ fn sphere() -> Sphere {
     .unwrap()
 }
 fn torus() -> Torus {
-    Torus::new(
-        tilted(),
-        5.0,
-        2.0,
-        ParameterRange::FULL_TURN,
-        ParameterRange::FULL_TURN,
-        tol(),
-    )
-    .unwrap()
+    Torus::new(tilted(), 5.0, 2.0, range(0.0, TAU), range(-PI, PI), tol()).unwrap()
 }
 
 /// Interior samples, away from the sphere's poles.
