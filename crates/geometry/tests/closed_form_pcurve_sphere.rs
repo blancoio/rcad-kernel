@@ -334,6 +334,16 @@ fn a_meridian_at_half_a_turn_has_u_pi_and_not_minus_pi() {
 }
 
 #[test]
+fn a_far_half_at_minus_pi_is_given_as_pi() {
+    // The far half's longitude is `atan2(-0.0, -1.0)`, which is `-π`.
+    let f = frame([0.0, 0.0, 0.0], [-0.0, -1.0, -0.0], [1.0, 0.0, 0.0]);
+    let circle = Circle::new(f, 2.0, range(2.0, 3.0), Tolerance::default()).unwrap();
+    let p = pcurve(&circle, &any_sphere(world(), 2.0));
+    assert_eq!(as_line(&p).origin().u, PI);
+    assert_on_sphere(&circle, &world(), 2.0, p.as_ref(), 1e-14);
+}
+
+#[test]
 fn a_meridian_given_with_negative_zeros_has_positive_zeros() {
     let f = world();
     for (z, x) in [

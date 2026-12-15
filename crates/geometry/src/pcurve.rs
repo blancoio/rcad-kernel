@@ -60,7 +60,8 @@ use std::sync::Arc;
 ///   a pole by an arc of the linear tolerance, `|v| <= π/2 + linear /
 ///   radius` at both ends of the domain, equal accepted, and gets `None`
 ///   past that. Within that arc `v` is past `π/2` and the sphere refuses to
-///   evaluate there.
+///   evaluate there. A short arc across a pole within the slack is given on
+///   the half its middle is on.
 ///
 /// `None` for a curve or surface of any other kind, for any pair outside
 /// the table (an ellipse on a cylinder or a cone is a sinusoid, which is

@@ -1080,14 +1080,12 @@ same point, so nothing is placed wrongly.
 up to an arc of the linear tolerance a p-curve whose `v` there is past `π/2`,
 by up to `linear / radius`. `Sphere::new` and `Sphere::evaluate` refuse any
 latitude past a pole, so the surface cannot be evaluated at that end of the
-p-curve, and a face's `v` domain cannot hold it. The meridian row also maps a
-longitude of `-π` to `π`, as the cone rows do; no test reaches `-π` there,
-since the frames tried give `atan2` a positive zero.
+p-curve, and a face's `v` domain cannot hold it.
 
 **When it matters.** A caller that evaluates the surface at the p-curve's ends,
 or builds the face's `v` domain from them, as STEP import does for a cylinder,
-gets `ParameterOutOfDomain` for such an edge. Only edges within a nanometre or so
-of a pole reach it.
+gets `ParameterOutOfDomain` for such an edge. Only edges that end within the
+linear tolerance past a pole reach it.
 
 **Options**
 
@@ -1098,12 +1096,36 @@ of a pole reach it.
    exactly at the pole. The p-curve then no longer matches the curve's
    parameter to rounding, by up to the slack.
 3. **Accept no slack** and give `None` one float past `π/2`. A meridian built
-   in a skew frame often ends an ulp past the pole, so it would be fitted.
+   in a skew frame to end at the pole is not exact there, and one that
+   rounds past it would then be fitted.
 
 **Cost.** Option 1 is a clamp at the caller; option 2 a few lines in
 `crates/geometry/src/pcurve.rs` and its tests.
 
 **Source.** G4 part 4a (the sphere rows); the question was open in the G4 spec.
+
+### The sphere's meridian test of the centre is tight for a small sphere far out
+
+**Limit.** A circle is a meridian only if its centre's offset from the
+sphere's, seen from the circle, `atan2(|d|, r)`, is below the angular
+tolerance. At the default `1e-11` rad that is `r * 1e-11`: for a sphere of
+radius 1 mm about `1e5` mm from the origin, one ulp of a coordinate (about
+`1.5e-11` mm) is already past it, so a meridian whose centre was computed
+there can be refused by rounding alone.
+
+**When it matters.** The answer is then `None`, and the caller fits the
+p-curve instead of using the exact one: safe, but slower and inexact.
+
+**Options**
+
+1. **Leave it** until a caller hits it. Recommended: it errs towards fitting.
+2. **Compare the offset with the linear tolerance** instead, `|d| < linear`,
+   which does not shrink with the radius; or take the larger of the two.
+
+**Cost.** One comparison in `on_sphere` in `crates/geometry/src/pcurve.rs`
+and its boundary test.
+
+**Source.** G4 part 4a (the sphere rows).
 
 ### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
 

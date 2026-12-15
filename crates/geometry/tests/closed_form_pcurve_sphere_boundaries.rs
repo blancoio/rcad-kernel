@@ -210,6 +210,33 @@ fn a_meridian_arc_starting_past_a_pole_has_the_same_limit() {
 }
 
 #[test]
+fn a_short_arc_across_a_pole_within_the_slack_is_on_the_middle_s_half() {
+    let t = Tolerance::default();
+    let slack = t.linear() / RADIUS;
+    let f = frame(
+        origin(),
+        Vector3::new(0.0, -1.0, 0.0),
+        Vector3::new(1.0, 0.0, 0.0),
+    );
+    // Its middle is at the pole, on the half at `u = 0` in `f64`.
+    let within = circle(
+        f,
+        RADIUS,
+        range(FRAC_PI_2 - slack * 0.75, FRAC_PI_2 + slack * 0.75),
+    );
+    let p = closed_form_pcurve(&within, &sphere(), t).expect("within the slack");
+    let l = as_line(&p);
+    assert_eq!(l.velocity(), Vector2::new(0.0, 1.0));
+    assert_eq!(l.origin().u, 0.0);
+    let past = circle(
+        f,
+        RADIUS,
+        range(FRAC_PI_2 - slack * 1.5, FRAC_PI_2 + slack * 1.5),
+    );
+    assert!(closed_form_pcurve(&past, &sphere(), t).is_none());
+}
+
+#[test]
 fn a_meridian_arc_over_a_pole_has_none() {
     for s in [1.0, -1.0] {
         for end in [1.6, 2.5, 3.0, PI] {
