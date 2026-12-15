@@ -10,8 +10,8 @@ use std::sync::Arc;
 use test_bodies::world;
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, half_cylinder};
 use topology::{
-    Body, BodyKind, Corner, EdgeGeometry, Face, FaceGeometry, Handle, IdSource, MeasureError,
-    MeasureOptions,
+    Body, BodyKind, Corner, EdgeGeometry, Face, FaceGeometry, Handle, IdSource, Measure,
+    MeasureError, MeasureOptions,
 };
 
 fn tolerance() -> Tolerance {
@@ -590,5 +590,97 @@ fn the_error_never_falls_below_the_true_one_far_from_the_origin() {
                 Err(other) => panic!("moved {far}, target {target}: {other:?}"),
             }
         }
+    }
+}
+
+/// What a face reaches at a share of the target, whether or not it is enough.
+fn reached(result: Result<Measure, MeasureError>) -> Measure {
+    match result {
+        Ok(measured) | Err(MeasureError::ErrorNotReached(measured)) => measured,
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+/// The faces' best measures added in order, as the whole is, and whether
+/// any of them missed its share.
+fn sum_of_faces(body: &Body, faces: &[Handle<Face>], share: &MeasureOptions) -> (f64, f64, bool) {
+    faces
+        .iter()
+        .fold((0.0, 0.0, false), |(value, error, missed), &face| {
+            let best = reached(body.face_volume(face, share));
+            (
+                value + best.value(),
+                error + best.error(),
+                missed || best.error() > share.error(),
+            )
+        })
+}
+
+/// A tetrahedron of volume 3 about 800 mm from the origin, some of whose
+/// faces cannot reach a share of 3e-9 or 1e-9 mm³.
+fn small_and_far() -> Body {
+    let corners = [
+        [419, 764, -88],
+        [451, 838, -79],
+        [422, 763, -71],
+        [422, 765, -75],
+    ];
+    assert_eq!(determinant(corners).abs(), 18);
+    tetrahedron(corners)
+}
+
+/// The payload is the faces' best summed and brackets the exact value. Its
+/// error is above the whole target when the faces' errors add up past it; at
+/// 3e-9 they do not, though a face missed its share.
+fn assert_whole_best(
+    result: Result<Measure, MeasureError>,
+    exact: f64,
+    target: f64,
+    faces: (f64, f64, bool),
+) {
+    let Err(MeasureError::ErrorNotReached(best)) = result else {
+        panic!("{result:?}");
+    };
+    let (value, error, missed) = faces;
+    assert!(missed, "no face missed its share of {target}");
+    assert!(
+        (best.value() - exact).abs() <= best.error(),
+        "value {}, error {}",
+        best.value(),
+        best.error()
+    );
+    assert_eq!((best.value(), best.error()), (value, error));
+    if target == 1e-9 {
+        assert!(best.error() > target, "error {}", best.error());
+    }
+}
+
+#[test]
+fn a_volume_that_misses_its_target_carries_the_best_of_the_whole_body() {
+    for target in [3e-9, 1e-9] {
+        for (inverted, exact) in [(false, 3.0), (true, -3.0)] {
+            let mut body = small_and_far();
+            if inverted {
+                body.invert().unwrap();
+            }
+            let faces: Vec<_> = body.faces().iter().map(|(face, _)| face).collect();
+            let share = MeasureOptions::default().with_error(target / faces.len() as f64);
+            let expected = sum_of_faces(&body, &faces, &share);
+            let whole = MeasureOptions::default().with_error(target);
+            assert_whole_best(body.volume(&whole), exact, target, expected);
+        }
+    }
+}
+
+#[test]
+fn a_shell_volume_that_misses_its_target_carries_the_best_of_the_whole_shell() {
+    let body = small_and_far();
+    let (shell, faces) = body.shells().iter().next().unwrap();
+    let faces = faces.faces().to_vec();
+    for target in [3e-9, 1e-9] {
+        let share = MeasureOptions::default().with_error(target / faces.len() as f64);
+        let expected = sum_of_faces(&body, &faces, &share);
+        let whole = MeasureOptions::default().with_error(target);
+        assert_whole_best(body.shell_volume(shell, &whole), 3.0, target, expected);
     }
 }

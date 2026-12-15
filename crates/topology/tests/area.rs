@@ -6,7 +6,7 @@ use numeric::Tolerance;
 use std::f64::consts::PI;
 use test_bodies::world;
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, half_cylinder};
-use topology::{Body, Face, Handle, MeasureError, MeasureOptions};
+use topology::{Body, Face, Handle, Measure, MeasureError, MeasureOptions};
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -259,4 +259,74 @@ fn the_achieved_error_is_the_results_and_the_target_the_options() {
     let measured = made.body.area(&options).unwrap();
     assert_eq!(options.error(), 1e-3);
     assert!(measured.error() <= options.error());
+}
+
+/// The faces' best areas at a share of the target, added in order, as the
+/// whole is.
+fn sum_of_faces(body: &Body, faces: &[Handle<Face>], share: &MeasureOptions) -> (f64, f64) {
+    faces.iter().fold((0.0, 0.0), |(value, error), &face| {
+        let best = match body.face_area(face, share) {
+            Ok(measured) | Err(MeasureError::ErrorNotReached(measured)) => measured,
+            Err(other) => panic!("{other:?}"),
+        };
+        (value + best.value(), error + best.error())
+    })
+}
+
+fn assert_whole_best(result: Result<Measure, MeasureError>, exact: f64, faces: (f64, f64)) {
+    let Err(MeasureError::ErrorNotReached(best)) = result else {
+        panic!("{result:?}");
+    };
+    assert!(
+        (best.value() - exact).abs() <= best.error(),
+        "value {}, error {}",
+        best.value(),
+        best.error()
+    );
+    assert_eq!((best.value(), best.error()), faces);
+}
+
+#[test]
+fn an_area_that_misses_its_target_carries_the_best_of_the_whole_body() {
+    let made = block([1.0, 2.0, 3.0], &world(), tolerance()).unwrap();
+    let none = MeasureOptions::default().with_error(0.0);
+    let faces: Vec<_> = made.body.faces().iter().map(|(face, _)| face).collect();
+    let expected = sum_of_faces(&made.body, &faces, &none);
+    assert_whole_best(made.body.area(&none), 22.0, expected);
+}
+
+#[test]
+fn a_shell_area_that_misses_its_target_carries_the_best_of_the_whole_shell() {
+    let made = block([1.0, 2.0, 3.0], &world(), tolerance()).unwrap();
+    let (shell, faces) = made.body.shells().iter().next().unwrap();
+    let none = MeasureOptions::default().with_error(0.0);
+    let expected = sum_of_faces(&made.body, faces.faces(), &none);
+    assert_whole_best(made.body.shell_area(shell, &none), 22.0, expected);
+}
+
+/// What each count of points up to `max_points` reaches, when no count meets
+/// a target of 0: the best of them, so never worse with more points allowed.
+#[test]
+fn allowing_more_points_never_gives_a_worse_best_measure() {
+    let made = block([1.0, 2.0, 3.0], &world(), tolerance()).unwrap();
+    let curved = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    for body in [&made.body, &curved.body] {
+        for (face, _) in body.faces().iter() {
+            let mut previous = f64::INFINITY;
+            for points in [8, 16, 32, 64, 128, 256, 512, 1024] {
+                let o = MeasureOptions::default()
+                    .with_error(0.0)
+                    .with_max_points(points);
+                let Err(MeasureError::ErrorNotReached(best)) = body.face_area(face, &o) else {
+                    panic!("{points} points");
+                };
+                assert!(
+                    best.error() <= previous,
+                    "{points} points: {} after {previous}",
+                    best.error()
+                );
+                previous = best.error();
+            }
+        }
+    }
 }
