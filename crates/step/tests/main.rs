@@ -14,6 +14,7 @@ mod context;
 mod export;
 mod export_by_kind;
 mod export_flat_solid;
+mod export_splines;
 mod export_unsupported;
 mod export_unsupported_torus;
 mod header;

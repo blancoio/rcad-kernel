@@ -2758,3 +2758,19 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
 
 **Source.** P5-4 (nearest point).
+
+
+## STEP spline flags are conservative
+
+**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
+
+**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
+
+**Options**
+1. **Leave them.** Recommended until a reader is found that needs them.
+2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
+3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
+
+**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
+
+**Source.** S4, PR #259.
