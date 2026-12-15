@@ -764,7 +764,6 @@ In `crates/step/tests/export.rs`, `a_body_with_two_shells_is_refused` asserted
 a body of several shells as several items of one representation, so that
 error is no longer returned for it. The body the test builds, two shells of
 one lone-vertex face each on the plane z = 0, is still refused, but as a solid
-with no volume: `ExportError::SolidWithoutVolume`. The test is renamed
-`a_body_with_two_coplanar_shells_has_no_volume` and asserts that. The body is
-unchanged. Writing several shells is tested in
+with no volume: `ExportError::SolidWithoutVolume`. The test keeps its name and now asserts
+that. The body is unchanged. Writing several shells is tested in
 `crates/step/tests/several_pieces.rs`.

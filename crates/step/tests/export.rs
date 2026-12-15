@@ -1460,7 +1460,7 @@ fn a_body_with_no_faces_has_nothing_to_write() {
 }
 
 #[test]
-fn a_body_with_two_coplanar_shells_has_no_volume() {
+fn a_body_with_two_shells_is_refused() {
     let mut body = Body::new(IdSource::new());
     for z in [0.0, 5.0] {
         body.make_vertex_face_shell(Point3::new(0.0, 0.0, z), plane_z0_arc())
