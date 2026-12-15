@@ -116,6 +116,17 @@ impl<P: Coords<N>, const N: usize> Core<P, N> {
         })
     }
 
+    /// This spline with each control point replaced by `f` of it, in index
+    /// order, and the knots and weights as they are. Nothing is checked
+    /// again: the caller's map keeps the points finite.
+    pub(crate) fn map_points<E>(&self, f: impl FnMut(&P) -> Result<P, E>) -> Result<Self, E> {
+        Ok(Self {
+            knots: self.knots.clone(),
+            points: self.points.iter().map(f).collect::<Result<_, E>>()?,
+            weights: self.weights.clone(),
+        })
+    }
+
     pub(crate) fn knots(&self) -> &KnotVector {
         &self.knots
     }

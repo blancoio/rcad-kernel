@@ -7,15 +7,17 @@
 //! angle about the axis from the frame's x axis and `v` the height, so a line
 //! along the axis maps to `u` fixed and a circle about the axis to `v` fixed.
 
-use super::model::{Boundary, Model};
+use super::model::{Boundary, EdgeCurve, Model};
+use super::spline;
 use crate::ImportError;
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use geometry::{Frame, Point2, Point3, Vector2, Vector3};
 use numeric::Tolerance;
+use nurbs::{NurbsCurve, NurbsCurve2, NurbsError};
 use std::f64::consts::TAU;
 
 /// A p-curve, with the parameter of its edge's curve.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Pcurve {
     /// `origin + velocity * t`.
     Line { origin: Point2, velocity: Vector2 },
@@ -25,6 +27,9 @@ pub(crate) enum Pcurve {
         start: Vector2,
         anticlockwise: bool,
     },
+    /// The edge's spline curve with the plane's map applied to its control
+    /// points, over the same knots and weights.
+    Spline(NurbsCurve2),
 }
 
 impl Pcurve {
@@ -87,8 +92,16 @@ fn on_grid(x: f64) -> f64 {
 
 /// A curve with its frame or unit direction worked out once.
 pub(crate) enum Curve {
-    Line { origin: Point3, direction: Vector3 },
-    Circle { frame: Frame, radius: f64 },
+    Line {
+        origin: Point3,
+        direction: Vector3,
+    },
+    Circle {
+        frame: Frame,
+        radius: f64,
+    },
+    /// Clamped, and cut to the part between the edge's vertices.
+    Spline(NurbsCurve),
 }
 
 pub(crate) enum Surface {
@@ -97,14 +110,41 @@ pub(crate) enum Surface {
 }
 
 pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, ImportError> {
+    // A spline is read on a plane only.
+    for h in &model.halfedges {
+        let face = &model.faces[model.loops[h.parent_loop].face];
+        if let (EdgeCurve::Spline(spline), SurfaceShape::Cylinder { .. }) =
+            (&model.edges[h.edge].curve, &face.surface)
+        {
+            return Err(ImportError::Unsupported {
+                keyword: spline.keyword.clone(),
+                instance: spline.instance,
+            });
+        }
+    }
     let mut curves = Vec::new();
     for edge in &model.edges {
+        let shape = match &edge.curve {
+            EdgeCurve::Analytic(shape) => shape,
+            EdgeCurve::Spline(spline) => {
+                let closed = edge.curve_start == edge.curve_end;
+                curves.push(Curve::Spline(spline::trim(
+                    spline,
+                    model.vertices[edge.curve_start].position,
+                    model.vertices[edge.curve_end].position,
+                    closed,
+                    &edge.tag,
+                    tolerance,
+                )?));
+                continue;
+            }
+        };
         let geometry_error = |error| ImportError::Geometry {
-            keyword: curve_keyword(&edge.curve).to_string(),
+            keyword: curve_keyword(shape).to_string(),
             instance: edge.curve_instance,
             error,
         };
-        curves.push(match &edge.curve {
+        curves.push(match shape {
             CurveShape::Line { origin, direction } => Curve::Line {
                 origin: *origin,
                 direction: direction.normalized().map_err(geometry_error)?,
@@ -169,6 +209,7 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
                     (a0, a1)
                 }
             }
+            Curve::Spline(spline) => (spline.domain().start(), spline.domain().end()),
         });
     }
 
@@ -180,7 +221,21 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
             edge: edge.tag.instance,
             face: model.faces[face].tag.instance,
         };
-        pcurves.push(pcurve(&curves[h.edge], &surfaces[face]).ok_or_else(off)?);
+        pcurves.push(match (&curves[h.edge], &surfaces[face]) {
+            (Curve::Spline(spline), Surface::Plane(plane)) => {
+                Pcurve::Spline(spline.pcurve_on_plane(plane, tolerance).map_err(
+                    |error| match error {
+                        NurbsError::NotOnPlane { .. } => off(),
+                        other => ImportError::Malformed {
+                            keyword: edge_keyword(&edge.curve),
+                            instance: edge.curve_instance,
+                            detail: other.to_string(),
+                        },
+                    },
+                )?)
+            }
+            (curve, surface) => pcurve(curve, surface).ok_or_else(off)?,
+        });
     }
 
     // Where each line p-curve is in `u` in closed form, before any is moved.
@@ -236,11 +291,12 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
 }
 
 /// The `u` of a line p-curve at `t = 0`, which is what moving it round a
-/// cylinder changes. A circle has none: it is only ever on a plane.
+/// cylinder changes. A circle or a spline has none: each is only ever on a
+/// plane.
 fn line_u(pcurve: &Pcurve) -> Option<f64> {
     match pcurve {
         Pcurve::Line { origin, .. } => Some(origin.u),
-        Pcurve::Circle { .. } => None,
+        Pcurve::Circle { .. } | Pcurve::Spline(_) => None,
     }
 }
 
@@ -250,6 +306,15 @@ fn line_u(pcurve: &Pcurve) -> Option<f64> {
 fn net_arc(radius: f64, moved: f64) -> f64 {
     let residual = moved - (moved / TAU).round() * TAU;
     radius * residual.abs()
+}
+
+/// The keyword of an edge's curve: that of its spline's instance, or of its
+/// line or circle.
+pub(crate) fn edge_keyword(curve: &EdgeCurve) -> String {
+    match curve {
+        EdgeCurve::Analytic(shape) => curve_keyword(shape).to_string(),
+        EdgeCurve::Spline(spline) => spline.keyword.clone(),
+    }
 }
 
 pub(crate) fn curve_keyword(curve: &CurveShape) -> &'static str {
@@ -273,6 +338,8 @@ pub(crate) fn surface_keyword(surface: &SurfaceShape) -> &'static str {
 /// here.
 fn pcurve(curve: &Curve, surface: &Surface) -> Option<Pcurve> {
     match (curve, surface) {
+        // A spline's p-curve is made where it is read, on a plane only.
+        (Curve::Spline(_), _) => None,
         (Curve::Line { origin, direction }, Surface::Plane(p)) => {
             let offset = *origin - p.origin();
             let velocity = Vector2::new(direction.dot(p.x_axis()), direction.dot(p.y_axis()));
@@ -327,10 +394,13 @@ fn face_loops(model: &Model, face: usize) -> impl Iterator<Item = &Boundary> {
 /// halfedge runs.
 fn ends(model: &Model, domains: &[(f64, f64)], pcurve: &Pcurve, h: usize) -> (Point2, Point2) {
     let (t0, t1) = domains[model.halfedges[h].edge];
-    let at = |t| match *pcurve {
-        Pcurve::Line { origin, velocity } => Pcurve::line_at(origin, velocity, t),
+    let at = |t| match pcurve {
+        Pcurve::Line { origin, velocity } => Pcurve::line_at(*origin, *velocity, t),
         // Only for planes, where the whole circle is bounded below.
-        Pcurve::Circle { centre, .. } => centre,
+        Pcurve::Circle { centre, .. } => *centre,
+        Pcurve::Spline(spline) => spline
+            .point_at(t)
+            .unwrap_or_else(|_| spline.control_points()[0]),
     };
     if model.halfedges[h].forwards {
         (at(t0), at(t1))
@@ -372,14 +442,18 @@ fn plane_domain(
             }
             Boundary::HalfEdges(halfedges) => {
                 for &h in halfedges {
-                    match pcurves[h] {
+                    match &pcurves[h] {
                         Pcurve::Circle { centre, start, .. } => {
                             let r = start.length();
                             add(Point2::new(centre.u - r, centre.v - r));
                             add(Point2::new(centre.u + r, centre.v + r));
                         }
+                        // The control points hold the curve.
+                        Pcurve::Spline(spline) => {
+                            spline.control_points().iter().for_each(|&p| add(p));
+                        }
                         line => {
-                            let (a, b) = ends(model, domains, &line, h);
+                            let (a, b) = ends(model, domains, line, h);
                             add(a);
                             add(b);
                         }

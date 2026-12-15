@@ -15,11 +15,7 @@
 //! edge is exact. Other cases find the value by bisection on the bits, with
 //! `numeric::coincident` itself, which is the definition.
 
-#[path = "../../topology/examples/shared/bodies.rs"]
-mod bodies;
-#[path = "../examples/shared/corpus.rs"]
-mod corpus;
-
+use crate::{bodies, corpus};
 use geometry::Point3;
 use numeric::{Tolerance, coincident};
 use std::collections::BTreeMap;

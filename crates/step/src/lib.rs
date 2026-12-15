@@ -21,6 +21,27 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! An `OPEN_SHELL` may use an edge once: it is a boundary edge, and its other
+//! side is a free halfedge with no loop. A surface model is a sheet:
+//!
+//! ```
+//! use step::{ImportOptions, import_body, read};
+//! use topology::{BodyKind, IdSource};
+//!
+//! let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/two_sided_square.stp");
+//! // Keep one of the two faces: its four edges are now used once.
+//! let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
+//! let file = read(text.as_bytes())?;
+//! let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
+//! let body = &imported.body;
+//! assert_eq!(body.kind(), BodyKind::Sheet);
+//! assert_eq!(body.faces().len(), 1);
+//! let free = body.halfedges().iter().filter(|(_, h)| h.parent_loop().is_none());
+//! assert_eq!(free.count(), 4);
+//! assert!(body.validate(imported.tolerance).is_ok());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
 //! The rest is a writer for the Part 21 text a file is made of.
 //!
 //! The writer checks every value as it is added, so building a file can fail

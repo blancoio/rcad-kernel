@@ -1,7 +1,7 @@
 //! `Curve2` and its implementors, on their own and as p-curves: mapped
 //! through a surface, they must trace the matching 3D curve.
 
-use crate::{assert_turn_limit, range, tilted_frame};
+use super::{assert_turn_limit, range, tilted_frame};
 use geometry::{
     BoundingBox, Circle, Circle2, Curve, Curve2, CurveDerivatives, Cylinder, Frame, GeometryError,
     Line, Line2, MAX_DERIVATIVE_ORDER, ParameterRange, Plane, Point2, Point3, Surface, Vector2,
@@ -23,6 +23,13 @@ fn lift(v: Vector2) -> Vector3 {
 }
 
 impl<T: Curve2 + 'static> Curve for Flat<T> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

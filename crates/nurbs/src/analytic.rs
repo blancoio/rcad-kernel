@@ -135,7 +135,37 @@ impl NurbsCurve {
     /// weighted mean of the control points. So at any parameter the two differ
     /// by the same mean of the control points' distances from the plane, which
     /// is at most the largest of them.
-    pub(crate) fn pcurve_on_plane(
+    ///
+    /// Fails with [`NurbsError::NotOnPlane`] for the first control point whose
+    /// distance from the plane is not under `tolerance.linear()` (`<`), so a
+    /// distance equal to it is refused, and with [`NurbsError::Overflow`] if a
+    /// coordinate in the frame is not finite. The p-curve's parameter is the
+    /// curve's own, so it runs the way the curve does.
+    ///
+    /// ```
+    /// use geometry::{Frame, Point3, Vector3};
+    /// use numeric::Tolerance;
+    /// use nurbs::{KnotVector, NurbsCurve};
+    ///
+    /// let knots = KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0])?;
+    /// let line = NurbsCurve::new(
+    ///     knots,
+    ///     vec![Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, 1.0, 0.0)],
+    ///     vec![1.0, 1.0],
+    /// )?;
+    /// let tolerance = Tolerance::default();
+    /// let xy = Frame::new(
+    ///     Point3::new(0.0, 0.0, 0.0),
+    ///     Vector3::new(0.0, 0.0, 1.0),
+    ///     Vector3::new(1.0, 0.0, 0.0),
+    ///     tolerance,
+    /// )?;
+    /// let pcurve = line.pcurve_on_plane(&xy, tolerance)?;
+    /// assert_eq!(pcurve.control_points()[1].u, 2.0);
+    /// assert_eq!(pcurve.control_points()[1].v, 1.0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn pcurve_on_plane(
         &self,
         frame: &Frame,
         tolerance: Tolerance,

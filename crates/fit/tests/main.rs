@@ -1,0 +1,26 @@
+//! The integration tests of `fit`, built as one test binary.
+//!
+//! Each module below was its own test binary; one binary per crate builds and
+//! links far faster. A new file under `tests/` must be declared here, or it
+//! does not run: CI checks that every file is.
+
+// Helpers shared by several test modules, included once.
+pub mod support;
+
+mod approximation;
+mod corpus_hard_inputs;
+mod grid_parameters;
+mod grid_surface;
+mod interpolation;
+mod least_squares;
+mod parameters;
+mod parameters_from_distances;
+mod parameters_from_distances_boundaries;
+mod sag_bound;
+mod schoenberg_whitney;
+mod shared_knots;
+mod solver;
+mod solver_size;
+mod surface_approximation;
+mod tolerance;
+mod weighted_rows;

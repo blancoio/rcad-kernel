@@ -941,8 +941,9 @@ mod json {
             })
             .collect();
         all.sort();
-        // square_sheet, square_sheet_split, box, cylinder.
-        assert_eq!(all.len(), 4);
+        // square_sheet, square_sheet_split, box, cylinder, two_sided_square,
+        // two_sided_square_split.
+        assert_eq!(all.len(), 6);
         all
     }
 
@@ -970,7 +971,7 @@ mod json {
     fn a_fixture_with_values_added_writes_them_last_in_each_object() {
         let (_, original) = fixtures()
             .into_iter()
-            .find(|(name, _)| name == "square_sheet")
+            .find(|(name, _)| name == "two_sided_square")
             .unwrap();
         let mut record: BodyRecord = serde_json::from_str(&original).unwrap();
         // Vertex 1 (outgoing 6) and edge 8 (halfedge 6) in the file.
