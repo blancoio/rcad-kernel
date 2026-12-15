@@ -36,3 +36,4 @@ mod stable_ids;
 mod validate;
 mod winding;
 mod winding_arcs;
+mod winding_splines;
