@@ -13,6 +13,7 @@ Earlier history is in `docs/decisions/` and the git log.
 
 ## Release 4 — 2026-12-15
 
+- #274 — tests only: an over-long knot multiplicity in a STEP spline is refused by its own check (`import_spline_curves.rs`); two sweep checks at an exact tie are recorded in `docs/enhancements.md`.
 - #272 — freeze fix, tests only: both edges of the largest weight `NurbsCurve2::chord_area` accepts are pinned; its doc comment now gives the range the code accepts, `[2^-973, 2^968)` (it said `2^-970` to `2^970`).
 - #271 — freeze fix: when a shell or body misses its error target, `MeasureError::ErrorNotReached` now carries the sum of every face's best measure instead of one face's, and a face's best measure is the one of smallest error, not the last tried. **Behaviour change** in the error payload only; a body still fails when any face misses its equal share of the target, even if the summed error meets the whole target (see `docs/enhancements.md`).
 - #268 — S5 part one (**experimental**, as #259): `step` reads `B_SPLINE_CURVE_WITH_KNOTS` (and the rational combined instance) as edge curves on planes; `NurbsCurve::pcurve_on_plane` is now public; `step` depends on `nurbs` (in the workspace). A clamped closed spline with its vertex inside is refused as `Unsupported` (task S5 stays open).
