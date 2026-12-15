@@ -36,8 +36,9 @@ use std::sync::Arc;
 /// - On a cone, `u` and `v` are as on a cylinder, and a circle's p-curve is
 ///   made the same way. A ruling's `u` is that of the end of the line
 ///   farther from the axis (the start, if they are as far), since the end at
-///   the apex has none; it is in `(-π, π]`, and a circle's start is `+0`
-///   rather than `-0`. Past the apex the cone's radius `r(v)` is negative,
+///   the apex has none. A ruling's `u` and a circle's start are in
+///   `(-π, π]` before the start is put on the grid, and `+0` rather than
+///   `-0`. Past the apex the cone's radius `r(v)` is negative,
 ///   and the formula puts a point half a turn from `u`: a circle there, or a
 ///   line whose far end is there, gets the `u` that matches, so the whole of
 ///   a line through the apex is on its p-curve.
@@ -222,7 +223,7 @@ fn on_cone(curve: Shape<'_>, cone: &Cone) -> Option<Arc<dyn Curve2 + Send + Sync
                 frame.x_axis() * -1.0
             };
             let origin = Point2::new(
-                on_angle_grid(angle(axis, start)) + 0.0,
+                on_angle_grid(half_open(angle(axis, start))) + 0.0,
                 (frame.origin() - axis.origin()).dot(axis.z_axis()),
             );
             shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?)

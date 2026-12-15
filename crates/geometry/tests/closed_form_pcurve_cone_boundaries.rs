@@ -364,3 +364,33 @@ fn a_far_end_at_radius_exactly_zero_is_on_the_cone_s_own_side() {
     assert_eq!(from(-TINY), PI);
     assert_eq!(from(TINY), 0.0);
 }
+
+/// The same rule for a circle, judged at its centre: one whose centre is
+/// exactly at the apex, where `r(v)` is zero, keeps its start's angle, and
+/// one whose centre is one step past it is turned half a turn. Neither is on
+/// the cone, which a circle of any radius at the apex cannot be.
+#[test]
+fn a_circle_centred_at_radius_exactly_zero_is_on_the_cone_s_own_side() {
+    let surface = Cone::new(
+        world(),
+        0.0,
+        0.5,
+        range(-PI, PI),
+        range(0.0, 10.0),
+        Tolerance::default(),
+    )
+    .unwrap();
+    let at = |v: f64| {
+        let f = frame(
+            Point3::new(0.0, 0.0, v),
+            Vector3::new(0.0, 0.0, 1.0),
+            Vector3::new(1.0, 0.0, 0.0),
+        );
+        as_line(&find(&circle(f, 1.0), &surface).unwrap()).origin()
+    };
+    assert_eq!(at(0.0).u, 0.0);
+    assert_eq!(at(TINY).u, 0.0);
+    let past = at(-TINY);
+    assert!((past.u - PI).abs() <= 1e-14, "{}", past.u);
+    assert_eq!(past.v, -TINY);
+}

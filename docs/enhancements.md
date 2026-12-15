@@ -956,10 +956,11 @@ direction). On a cylinder the radius and a circle's centre are not read. On a
 cone (G4 part 3) the same holds: a circle tilted off the axis gets the p-curve
 of the circle about the axis through its centre and start, and a line that is
 not a ruling gets that of the ruling through its far end. An exact test for
-"about the axis" or "is a ruling" is not possible there: a circle whose frame
-is built on the cone's own z axis loses that axis's bits once normalized in
-about one case in six, and a true ruling's direction in a skew frame is
-coplanar with the axis only to rounding.
+"about the axis" or "is a ruling" is not possible there. Normalizing some
+unit axes again changes their last bits (one of eight skew axes tried,
+`(-0.3, 0.8, -0.2)`), so every circle whose frame is built on such a cone's own
+z axis would be refused; and a true ruling's direction in a skew frame is
+coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
 "this curve is not on this surface" checks the distance itself, as STEP
