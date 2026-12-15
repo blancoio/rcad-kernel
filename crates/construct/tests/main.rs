@@ -39,6 +39,7 @@ mod loft_errors;
 mod loft_joints;
 mod loft_neighbour;
 mod loft_neighbour_boundaries;
+mod loft_neighbour_ported;
 mod loft_pieces;
 mod loft_point;
 mod loft_point_boundaries;
