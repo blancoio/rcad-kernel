@@ -17,8 +17,9 @@
 //! above a bound worked out in `f64` one way, and the sample measures the
 //! same distance in `f64` another way. The two can differ by a few units in
 //! the last place of the coordinates, on a plane square to no axis as on a
-//! cylinder. Whether that belongs in the stored value or in the check is
-//! recorded in docs/enhancements.md.
+//! cylinder. The kernel's own check, `Body::validate_geometry`, allows the
+//! same 64 units in the last place, and `import_validate_geometry.rs` runs it
+//! on these bodies.
 
 use geometry::Point3;
 use numeric::{Tolerance, coincident};

@@ -32,7 +32,9 @@
 //! - a vertex against the end of its edge's curve: at the larger of the
 //!   vertex's and the edge's effective tolerances; a stored value at or below
 //!   the session's acts as the session's;
-//! - a p-curve against the curve: at the edge's effective tolerance only;
+//! - a p-curve against the curve: at the edge's effective tolerance only,
+//!   plus the allowance for rounding, `a = 64 * 2^-52 = 2^-46` for a curve
+//!   whose coordinates are at most 1 (see `geometric_rounding.rs`);
 //! - a p-curve's range must equal the curve's, exactly;
 //! - a p-curve must stay in the surface's domain, ends included;
 //! - the order of faults.
@@ -331,6 +333,9 @@ fn redomained(spec: &Spec, edge: usize, domain: ParameterRange) -> Pc {
 const S: f64 = 1.0 / 4096.0;
 /// The ulp of 1.
 const EPS: f64 = 1.0 / 4503599627370496.0; // 2^-52
+/// The allowance for rounding in the check of the surface at a p-curve, at a
+/// curve whose coordinates are at most 1: `64 * 2^-52 = 2^-46`.
+const A: f64 = 64.0 * EPS;
 
 fn session() -> Tolerance {
     Tolerance::new(S, Tolerance::default().angular()).unwrap()
@@ -794,32 +799,33 @@ fn off_curve(b: &Built, distance: f64) -> Result<(), GeometricError> {
 
 #[test]
 fn pcurve_shift_of_the_session_tolerance_fails_just_under_passes_just_over_fails() {
-    // The shift is applied to v = 1 (ulp 2^-52): `1 + s` fails (the distance
-    // between S(p(t)) and C(t) is exactly s, and strict), `1 + s - e` passes.
-    let at = shifted(S, &[]);
-    assert_eq!(check(&at), off_curve(&at, S));
-    assert_eq!(check(&shifted(S - EPS, &[])), Ok(()));
-    let over = shifted(S + EPS, &[]);
-    assert_eq!(check(&over), off_curve(&over, S + EPS));
+    // The shift is applied to v = 1 (ulp 2^-52): `1 + s + a` fails (the
+    // distance between S(p(t)) and C(t) is exactly s plus the allowance, and
+    // strict), `1 + s + a - e` passes.
+    let at = shifted(S + A, &[]);
+    assert_eq!(check(&at), off_curve(&at, S + A));
+    assert_eq!(check(&shifted(S + A - EPS, &[])), Ok(()));
+    let over = shifted(S + A + EPS, &[]);
+    assert_eq!(check(&over), off_curve(&over, S + A + EPS));
 }
 
 #[test]
 fn pcurve_shift_below_the_curve_is_measured_the_same() {
-    let at = shifted(-S, &[]);
-    assert_eq!(check(&at), off_curve(&at, S));
-    assert_eq!(check(&shifted(-S + EPS / 2.0, &[])), Ok(()));
+    let at = shifted(-(S + A), &[]);
+    assert_eq!(check(&at), off_curve(&at, S + A));
+    assert_eq!(check(&shifted(-(S + A) + EPS / 2.0, &[])), Ok(()));
 }
 
 #[test]
 fn pcurve_edge_storing_4s_moves_the_threshold_to_4s() {
     let edge = [(2, false, 4.0 * S)];
-    let at = shifted(4.0 * S, &edge);
-    assert_eq!(check(&at), off_curve(&at, 4.0 * S));
-    assert_eq!(check(&shifted(4.0 * S - EPS, &edge)), Ok(()));
+    let at = shifted(4.0 * S + A, &edge);
+    assert_eq!(check(&at), off_curve(&at, 4.0 * S + A));
+    assert_eq!(check(&shifted(4.0 * S + A - EPS, &edge)), Ok(()));
     // Well inside what the stored value allows and the session does not.
     assert_eq!(check(&shifted(2.0 * S, &edge)), Ok(()));
-    let over = shifted(4.0 * S + EPS, &edge);
-    assert_eq!(check(&over), off_curve(&over, 4.0 * S + EPS));
+    let over = shifted(4.0 * S + A + EPS, &edge);
+    assert_eq!(check(&over), off_curve(&over, 4.0 * S + A + EPS));
 }
 
 #[test]
@@ -1096,7 +1102,7 @@ fn along_an_edge_a_sample_just_under_is_skipped_for_a_later_one_at_the_tolerance
     spec.along[0] = Some(bumped(
         &spec,
         0,
-        &[(0.25, (0.0, S - EPS)), (0.75, (0.0, S))],
+        &[(0.25, (0.0, S + A - EPS)), (0.75, (0.0, S + A))],
     ));
     let b = build(&spec);
     assert_eq!(
@@ -1104,7 +1110,7 @@ fn along_an_edge_a_sample_just_under_is_skipped_for_a_later_one_at_the_tolerance
         fault(
             MisfitKind::PcurveOffCurve,
             Entity::HalfEdge(b.h[0]),
-            S,
+            S + A,
             0.75
         )
     );
@@ -1114,11 +1120,16 @@ fn along_an_edge_a_sample_just_under_is_skipped_for_a_later_one_at_the_tolerance
 fn along_an_edge_the_end_sample_is_checked() {
     // Only the last sample (t = 1) is off.
     let mut spec = Spec::unit();
-    spec.along[0] = Some(bumped(&spec, 0, &[(1.0, (0.0, S))]));
+    spec.along[0] = Some(bumped(&spec, 0, &[(1.0, (0.0, S + A))]));
     let b = build(&spec);
     assert_eq!(
         check(&b),
-        fault(MisfitKind::PcurveOffCurve, Entity::HalfEdge(b.h[0]), S, 1.0)
+        fault(
+            MisfitKind::PcurveOffCurve,
+            Entity::HalfEdge(b.h[0]),
+            S + A,
+            1.0
+        )
     );
 }
 

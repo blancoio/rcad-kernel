@@ -1658,42 +1658,6 @@ p-curve is then at the tolerance from the curve, and a strict check fails.
 
 **Source.** T3, part 1 (plan.md).
 
-### An imported edge's value has no room for rounding
-
-**Limit.** An imported edge stores the next `f64` above a bound on its
-curve's distance from its faces' surfaces (plus a p-curve's move round a
-cylinder), worked out in `f64`. S3's check of the surface at each p-curve
-against the curve measures the same distance in `f64` another way, strictly.
-The two differ by a few units in the last place of the coordinates. On a plane
-square to an axis they agree, but on a plane square to no axis, or where a
-cylinder's p-curve was moved, the sampled distance comes out up to about
-`1e-14` mm over the stored value (`1e-15` on a unit cylinder at the origin,
-more far from it). So, with both tasks in, such an imported body passes S3's
-check at `ImportedBody::tolerance` but can fail it at the kernel's `1e-5` by
-that much, on an edge that stores a value. `tests/import_tolerance_fit.rs`
-shows it: its check allows `64` units in the last place of the largest
-coordinate, and fails without that allowance.
-
-**When it matters.** When S3 and T3 are both on the development branch, and a
-caller checks an imported body with gaps at the kernel's tolerance, not at the
-tolerance it was imported at, as the docs ask.
-
-**Options**
-
-1. **Allow for rounding in S3's check of the surface at a p-curve**, a few
-   units in the last place of the largest coordinate, as tolerant modelling
-   does elsewhere. Every producer of a tight value gains from it, fitted
-   p-curves too. Recommended.
-2. **Store the bound plus a rounding allowance on each imported edge**, in
-   `crates/step/src/import/gaps.rs`. Local to import, but every exact boundary
-   moves by the allowance: a gap just under `1e-4` mm would store more than
-   `1e-4`, and fail the growth limit at the kernel's tolerance.
-3. **Leave it**, since the docs ask that an imported body be worked on at its
-   import tolerance.
-
-**Source.** T3, part 1 (plan.md), found with S3's `validate_geometry` from its
-branch.
-
 ### What import accepts beyond the exporter's output
 
 **Limit.** Import reads what `export_body` writes, and a few equivalent

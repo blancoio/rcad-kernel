@@ -2880,7 +2880,12 @@ A `Misfit` has the same fields for every kind: the `entity` where it was
 noticed, the `distance` (in millimetres, or in parameter units for the first
 two kinds) and the `parameter` of the edge's curve. A comparison of positions
 is strict, so a distance exactly at the tolerance is a fault; the range and the
-domain have no tolerance. Checks 2 and 4 sample each smooth piece of the edge
+domain have no tolerance. Check 4 allows for rounding on top of the edge's
+tolerance: `64 * f64::EPSILON` times the largest coordinate of the curve's
+point, taken as at least 1, so about `1.4e-14` mm near the origin and `1.4e-8`
+mm at 1 km. An edge storing the next `f64` above a distance worked out another
+way, as an import stores it, then passes at the kernel's tolerance. The vertex
+check has no allowance. Checks 2 and 4 sample each smooth piece of the edge
 at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
 samples is missed. A stored tolerance over the growth limit is found by
 `validate`, so it comes back as `GeometricError::Structure` with
