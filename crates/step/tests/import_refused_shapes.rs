@@ -66,6 +66,8 @@ fn a_circle_of_a_refused_radius_on_a_cylinder_and_a_plane_is_off_its_vertex() {
     }
 }
 
+// The gap check and a p-curve refused for the radius would both name this
+// pair, so this pins the outcome, not which of them finds it.
 #[test]
 fn a_cylinder_of_a_refused_radius_is_off_its_curves() {
     for r in BAD_RADII {

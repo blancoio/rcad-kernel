@@ -83,7 +83,7 @@ fn circles() -> [(Frame, f64); 5] {
             at(
                 [0.0, 0.0, 1.0],
                 [0.0, 0.0, 1.0],
-                [1f64.cos(), 1f64.sin(), 0.0],
+                [0.5403023058681398, 0.8414709848078965, 0.0],
             ),
             1.0,
         ),
@@ -106,51 +106,59 @@ fn bits(p: &(dyn Curve2 + Send + Sync)) -> Bits {
     ([o.u, o.v, s.u, s.v].map(f64::to_bits), Some(ccw))
 }
 
+/// Stands for a ruling's `u` on a cylinder, which comes from `atan2`: the
+/// platforms' libms may differ in its last bit, so it is checked against
+/// `atan2` worked out here, not against bits taken on one of them. Every
+/// other value is from `+`, `-`, `*`, `/` and `sqrt`, the same on every
+/// platform, or rounded to the angle grid, which a last-bit difference
+/// moves only within a hair of half a step.
+const RULING_U: u64 = u64::MAX;
+
 /// (curve, surface, p-curve) for every pair; `None` where import refused.
 #[rustfmt::skip]
 const EXPECTED: [(usize, usize, Option<Bits>); 72] = [
     (0, 0, Some(([0x3ff8000000000000, 0xc002000000000000, 0x3fe9a8365810363f, 0xbfd11acee560242a], None))),
     (0, 1, Some(([0xc01429779d282d26, 0x403d30ebc982857f, 0x3fe63021484ae2bb, 0xbfe09a9ebda89da6], None))),
     (0, 2, Some(([0xc01f3b67333461ac, 0xc009fc032181f59a, 0xbfbfcf468a61c33a, 0xbfe682360a409718], None))),
-    (0, 3, Some(([0xbfef730bd281f69b, 0x4010000000000000, 0x0000000000000000, 0x3fe11acee560242a], None))),
-    (0, 4, Some(([0xc002f81a7a5baa50, 0x4008d98962d971ac, 0x0000000000000000, 0x3fe9eae57721ae2e], None))),
-    (0, 5, Some(([0x400145385fa3af71, 0x4010000000000000, 0x0000000000000000, 0x3fe11acee560242a], None))),
+    (0, 3, Some(([RULING_U, 0x4010000000000000, 0x0000000000000000, 0x3fe11acee560242a], None))),
+    (0, 4, Some(([RULING_U, 0x4008d98962d971ac, 0x0000000000000000, 0x3fe9eae57721ae2e], None))),
+    (0, 5, Some(([RULING_U, 0x4010000000000000, 0x0000000000000000, 0x3fe11acee560242a], None))),
     (1, 0, Some(([0x4028000000000000, 0xc033000000000000, 0x3fec9f25c5bfedd9, 0xbfdc9f25c5bfedd9], None))),
     (1, 1, Some(([0x3ffe3e336bbc43b8, 0x3ff1c01aa03be896, 0x3fedb3bd8829d531, 0xbfd7d08e2678b563], None))),
     (1, 2, Some(([0xc03b1a37b48111f5, 0xc03ab1d1d3d001aa, 0xbfb2c948d9662dec, 0xbfca4e1c8f5b33da], None))),
     (1, 3, None),
-    (1, 4, Some(([0xc001230ae1e2d9df, 0x4041ad7bc01366b8, 0x0000000000000000, 0x3fdfcdb0bf03e085], None))),
+    (1, 4, Some(([RULING_U, 0x4041ad7bc01366b8, 0x0000000000000000, 0x3fdfcdb0bf03e085], None))),
     (1, 5, None),
     (2, 0, None),
     (2, 1, Some(([0xc017b8507ca7bca4, 0x4040a418f6382a0c, 0x3fcc76c6fbfc7bf8, 0x3fe1c01aa03be896], None))),
     (2, 2, Some(([0xc013ca16cc562f01, 0x3fbbce4b75592f92, 0x3fd500f1904717fe, 0x3fed68f73245b752], None))),
-    (2, 3, Some(([0x3ff1b6e192ebbe44, 0x3fd3333333333333, 0x0000000000000000, 0xbff0000000000000], None))),
-    (2, 4, Some(([0xc002fd1bafc2fb0e, 0xbff8ba8139284e26, 0x0000000000000000, 0xbfe9dc22be484457], None))),
-    (2, 5, Some(([0xc000468a8ace4df6, 0x3fd3333333333333, 0x0000000000000000, 0xbff0000000000000], None))),
+    (2, 3, Some(([RULING_U, 0x3fd3333333333333, 0x0000000000000000, 0xbff0000000000000], None))),
+    (2, 4, Some(([RULING_U, 0xbff8ba8139284e26, 0x0000000000000000, 0xbfe9dc22be484457], None))),
+    (2, 5, Some(([RULING_U, 0x3fd3333333333333, 0x0000000000000000, 0xbff0000000000000], None))),
     (3, 0, None),
     (3, 1, Some(([0xc01b9310c41c9818, 0x4040a418f6382a0d, 0xbfcc76c6fbfc7bf8, 0xbfe1c01aa03be896], None))),
     (3, 2, Some(([0xc015a8f91cc950bd, 0x3fe96649d9f66422, 0xbfd500f1904717fe, 0xbfed68f73245b752], None))),
-    (3, 3, Some(([0x400921fb54442d18, 0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000], None))),
-    (3, 4, Some(([0xc0051c33f65f3c49, 0xc0002995b6ed2ab6, 0x0000000000000000, 0x3fe9dc22be484457], None))),
-    (3, 5, Some(([0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000], None))),
+    (3, 3, Some(([RULING_U, 0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000], None))),
+    (3, 4, Some(([RULING_U, 0xc0002995b6ed2ab6, 0x0000000000000000, 0x3fe9dc22be484457], None))),
+    (3, 5, Some(([RULING_U, 0x0000000000000000, 0x0000000000000000, 0x3ff0000000000000], None))),
     (4, 0, Some(([0x4000000000000000, 0x0000000000000000, 0x3fe6a09e667f3bcc, 0x3fe6a09e667f3bcc], None))),
     (4, 1, Some(([0xc01002cfedbe05bc, 0x4040a418f6382a0d, 0x3fe27326f3facb75, 0x3fe2d3c008fd1894], None))),
     (4, 2, Some(([0xc01164c80b7adfde, 0xbfcabc83a210d537, 0x3febd8e32d84d276, 0xbfd893be3d03f1a4], None))),
     (4, 3, None),
-    (4, 4, Some(([0xbffd173173367b88, 0xbff1c757e2d1aefb, 0x0000000000000000, 0xbfc2492492492494], None))),
+    (4, 4, Some(([RULING_U, 0xbff1c757e2d1aefb, 0x0000000000000000, 0xbfc2492492492494], None))),
     (4, 5, None),
     (5, 0, Some(([0x3ff199999999999a, 0xbfe6666666666666, 0x3fd3651a0eb63342, 0xbfe02995b6ed2ab7], None))),
     (5, 1, Some(([0xc014d80bd90f8f0d, 0x403f9715c92a9e54, 0x3fc7f5f6be84e058, 0xbfebcade872c799e], None))),
     (5, 2, Some(([0xc017bfddf167daba, 0xbff9999f5193f51a, 0xbfe32f02e677f1b2, 0xbfe7a1c0c483cacf], None))),
-    (5, 3, Some(([0xbfe222a54fde6fa7, 0x4000000000000000, 0x0000000000000000, 0x3fe9dc22be484457], None))),
-    (5, 4, Some(([0xc00200f67de35ad1, 0x3fe2bf99305acb29, 0x0000000000000000, 0x3ff0000000000000], None))),
-    (5, 5, Some(([0x40049952004c912e, 0x4000000000000000, 0x0000000000000000, 0x3fe9dc22be484457], None))),
+    (5, 3, Some(([RULING_U, 0x4000000000000000, 0x0000000000000000, 0x3fe9dc22be484457], None))),
+    (5, 4, Some(([RULING_U, 0x3fe2bf99305acb29, 0x0000000000000000, 0x3ff0000000000000], None))),
+    (5, 5, Some(([RULING_U, 0x4000000000000000, 0x0000000000000000, 0x3fe9dc22be484457], None))),
     (6, 0, Some(([0xbfe0000000000000, 0x3ff4000000000000, 0x3fc82113e557a84f, 0xbfdfab6a1d030ce8], None))),
     (6, 1, Some(([0xc01c2adf94073003, 0x40409b38e8e80c18, 0x3fb0fdd120bbd002, 0xbfec3b9e28fc38e2], None))),
     (6, 2, Some(([0xc01332dccde0fbee, 0xbff78fba66d208af, 0xbfe49f30ec3f1faf, 0xbfe7a82326b0e75c], None))),
-    (6, 3, Some(([0x3fff38892f1e0c88, 0x4000000000000000, 0x0000000000000000, 0x3feb253662029d59], None))),
-    (6, 4, Some(([0xc00878008354aa7a, 0xbfec48c6001f0abf, 0x0000000000000000, 0x3fefc33a33d919d4], None))),
-    (6, 5, Some(([0xbff30b6d796a4da8, 0x4000000000000000, 0x0000000000000000, 0x3feb253662029d59], None))),
+    (6, 3, Some(([RULING_U, 0x4000000000000000, 0x0000000000000000, 0x3feb253662029d59], None))),
+    (6, 4, Some(([RULING_U, 0xbfec48c6001f0abf, 0x0000000000000000, 0x3fefc33a33d919d4], None))),
+    (6, 5, Some(([RULING_U, 0x4000000000000000, 0x0000000000000000, 0x3feb253662029d59], None))),
     (7, 0, Some(([0x3ff0000000000000, 0x4000000000000000, 0x400345c165484945, 0xbfd7b8507ca7bca5], Some(true)))),
     (7, 1, Some(([0xc017b8507ca7bca5, 0x4040a418f6382a0d, 0x4004000000000000, 0x0000000000000000], Some(true)))),
     (7, 2, Some(([0xc00f816a586aa3fc, 0xc008659e83e28f59, 0x3fe6ddee9246966e, 0xbfcbbee357892d5e], Some(true)))),
@@ -192,8 +200,24 @@ fn every_pair_gives_the_bits_import_gave() {
             surfaces[j].as_ref(),
             Tolerance::default(),
         );
+        let expected = expected.map(|(mut b, ccw)| {
+            if b[0] == RULING_U {
+                b[0] = ruling_u(curves[i].as_ref(), surfaces[j].as_ref()).to_bits();
+            }
+            (b, ccw)
+        });
         assert_eq!(p.as_deref().map(bits), expected, "curve {i} on surface {j}");
     }
+}
+
+/// The angle of a line's origin about a cylinder's axis, as import worked
+/// it out: `atan2` of its offset along the frame's y and x axes, with
+/// negative zero made zero.
+fn ruling_u(curve: &dyn Curve, surface: &dyn Surface) -> f64 {
+    let line = curve.as_any().downcast_ref::<Line>().unwrap();
+    let frame = surface.as_any().downcast_ref::<Cylinder>().unwrap().frame();
+    let offset = line.origin() - frame.origin();
+    offset.dot(frame.y_axis()).atan2(offset.dot(frame.x_axis())) + 0.0
 }
 
 #[test]
