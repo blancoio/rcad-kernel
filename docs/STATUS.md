@@ -185,6 +185,27 @@ stands is in [usage.md](usage.md).
 
 - TESTCOUNT tests pass with `cargo test --all-features --workspace`, as CI
   counts them on this PR's final commit.
+- Freeze stress test on fa21360 (release 4; the freeze commit 7469308 adds the
+  fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
+  stage, plus reruns of the STEP spline round trip and a tightened genus check.
+  Confirmed and fixed: VA-2, a shell or body that missed its error target
+  reported one face's measure instead of the whole (#271); mut-7, the upper edge
+  of `chord_area`'s weight range had no test (#272). Confirmed and recorded in
+  enhancements.md: the area bound can be exceeded by a few ulps of evaluation
+  (VA-1), and the sign of one term of the rational area bound is untested
+  (mut-11). Mutation of `chord_area`: 14 mutants; mut-2 and mut-5 equivalent.
+  Rerun on the freeze commit 7469308: mutation of the release's other new
+  code (`rational_area`, `validate`, `measure`, STEP spline reading, `sweep`):
+  18 mutants, 11 killed, 7 survived, 1 skipped. Confirmed and fixed: mut-21, a
+  knot multiplicity above the degree plus one had no test (#274). Equivalent:
+  mut-10, mut-23, mut-26, mut-28. Recorded in enhancements.md as untestable:
+  mut-27 and mut-29, two sweep checks at an exact tie. Five more mutants of
+  `measure`'s sums and best-measure choice: four killed, one equivalent (a tie
+  of equal errors). The volume and area shard, rerun with checks of the
+  `ErrorNotReached` payload, 122,209 cases: no fault in the payload, shell or
+  `max_points` checks; confirmed that the VA-1 excess reaches 3.7 times the
+  bound on rotated bodies about 1000 mm from the origin (enhancements.md
+  updated).
 - Added to the same release after the freeze (b7fdb36, T1 part 1,
   `Tolerance::with_linear_at_least`): about 97 million cases, 7 mutants, all
   killed, no fault. The full suite passed in release and debug.

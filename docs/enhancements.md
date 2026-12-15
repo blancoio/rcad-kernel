@@ -2766,18 +2766,18 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 
 ## The area's error can be exceeded by a few ulps of evaluation
 
-**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area.
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area. The rerun on the freeze commit found up to 3.7 times the bound, about 3.5e-14 of the area, on cylinders and half-cylinders placed in random rotated frames with origins up to 1000 mm from zero. A sweep of 1500 random rotated cylinders per origin distance found no excess at 0, 1, 10 or 100 mm and 12 cases at about 1000 mm (worst 3.5 times the bound, 2.6e-14 of the area); an axis-aligned frame at 1000 mm and a rotated frame at the origin stayed well inside. The likely cause is the rounding of placed positions, of the order of ulp(|origin|), which the bound has no term for.
 
-**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor of a small face. The excess seen is about 1e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor, on a small face or on a rotated body about 1000 mm or more from the origin. The excess seen is up to about 3.5e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
 
 **Options**
-1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does.
+1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does. It may not cover the far-origin case, whose error grows with the distance of the points from the origin rather than with the integrand; that needs a term in the magnitude of the evaluated points, to be checked against the far-origin sweep.
 2. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
 3. **Leave it and keep the documented exclusion.**
 
 **Cost.** Option 1 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 2 is a method on `Surface`.
 
-**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed.
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed. Size and the far-origin case from the rerun on the freeze commit 7469308 and its verify stage.
 
 
 ## A shell or body can miss its target with an error that meets it
