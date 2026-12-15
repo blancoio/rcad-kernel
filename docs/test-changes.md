@@ -892,6 +892,32 @@ In `crates/construct/tests/sweep_boundaries.rs`, the fixtures `not_joined()` (it
 
 In `crates/topology/tests/volume.rs`, `assert_whole_best` (used by `a_volume_that_misses_its_target_carries_the_best_of_the_whole_body` and `a_shell_volume_that_misses_its_target_carries_the_best_of_the_whole_shell`) expected `ErrorNotReached` for the tetrahedron at a target of 3e-9 mm³, where two faces miss their share but the errors add up to 2.58e-9. It now expects `Ok` with the same value and error (the sum of the faces' bests) whenever that error is `<=` the target, because the whole target is met (the tetrahedron at 3e-9); otherwise (inverted at 3e-9, whose sum is 5.6e-9, and both at 1e-9) it still expects `ErrorNotReached` with a payload above the target. The inline test `a_missed_share_carries_the_sum_and_otherwise_the_sum_is_returned` in `crates/topology/src/measure.rs` is renamed `a_sum_over_the_target_carries_the_sum_and_otherwise_the_sum_is_returned`: `total` takes the target, and the case with a missed face now uses targets at, over and just under the sum. No assertion was removed.
 
+## Surface mocks and G1, `Surface::moved` — 2026-12-13
+
+`Surface` has a new required method, `moved`. Each of the fifteen test types that implement `Surface`
+gains a body of `unimplemented!("not moved in this test")`. No assertion or expected value changed.
+The types:
+
+- `Fx` in `crates/geometry/tests/curvature_boundary.rs`, `crates/geometry/tests/tangent_mismatch.rs` and
+  `crates/geometry/tests/tangent_mismatch_boundaries.rs`
+- `Cone` (a test type, not `geometry::Cone`) in `crates/geometry/tests/shapes/fixtures.rs`
+- `Pinch` in `crates/geometry/tests/undefined_normal.rs`
+- `Sphere` in `crates/nurbs/tests/curvature_boundary.rs` and `crates/nurbs/tests/tangent_mismatch.rs`
+- `Unlisted` in `crates/nurbs/tests/surface/contract.rs`
+- `Fold` in `crates/nurbs/tests/surface_creases.rs`
+- `UnrecordedSurface` in `crates/records/tests/records.rs`
+- `Extrusion`, `WrongSurface` and `Torn` in `crates/shape-checks/tests/splines.rs`
+- `AnonymousPlane` in `crates/step/tests/export.rs`
+- `Unrecorded` in `crates/topology/tests/records.rs`
+
+Bringing the branch up to date with `gpullela/dev` (2026-12-15) added three more test types that
+implement `Surface`, which landed on dev while `moved` was in review. Each gains the same
+`unimplemented!("not moved in this test")` body, and no assertion or expected value changed:
+
+- `UnknownSurface` in `crates/geometry/tests/closed_form_pcurve.rs`
+- `Sphere` (a test type, not `geometry::Sphere`) in `crates/construct/tests/ends_common/mod.rs`
+- `BadZ` in `crates/construct/tests/loft_neighbour_ported.rs`
+
 ## The check of the surface at a p-curve allows for rounding (S3 follow-up)
 
 `Body::validate_geometry` now compares the surface at a p-curve with the curve at the edge's tolerance plus `64 * f64::EPSILON` times the curve point's largest coordinate (at least 1), still strictly. Six tests that put a distance exactly at the tolerance, or one ulp past it, at coordinates near 1 move their threshold by that allowance, `2^-46` there. In `crates/topology/tests/geometric_edges_boundaries.rs`: `pcurve_shift_of_the_session_tolerance_fails_just_under_passes_just_over_fails`, `pcurve_shift_below_the_curve_is_measured_the_same`, `pcurve_edge_storing_4s_moves_the_threshold_to_4s`, `along_an_edge_a_sample_just_under_is_skipped_for_a_later_one_at_the_tolerance` and `along_an_edge_the_end_sample_is_checked` now use `S + A` (or `4S + A`) where they used `S` (or `4S`), with the same neighbours one ulp under and over. In `crates/topology/tests/geometric_edges.rs`, `the_first_failing_sample_is_the_one_reported` drifts at `4 (2^-6 + 5 * 2^-48)` instead of `1/16`, so that its third sample still lands exactly on the limit (`2^-6` plus the allowance at a coordinate of 1.25) and is the first fault. Each test keeps its intent: exactly at the limit is a fault, one ulp under passes, one over fails. No case was removed. The vertex checks are unchanged, as the vertex check has no allowance. `crates/step/tests/import_tolerance_fit.rs` keeps its own allowance and assertions; only its header comment changed, to point at the kernel's check instead of docs/enhancements.md.

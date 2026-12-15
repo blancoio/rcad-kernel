@@ -1,10 +1,11 @@
 //! The exact p-curve of a curve on a surface, where one has a closed form.
 
 use crate::{
-    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, Line, Line2, Plane, Point2,
-    Point3, Surface, Vector2, Vector3, Winding,
+    Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, Line, Line2, Plane,
+    Point2, Point3, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
+use std::f64::consts::PI;
 use std::sync::Arc;
 
 /// The exact p-curve of `curve` on `surface`: the curve in the surface's
@@ -20,6 +21,8 @@ use std::sync::Arc;
 /// | [`Line`], [`Circle`], [`Ellipse`] on a [`Plane`] | [`Line2`], [`Circle2`], [`Ellipse2`] |
 /// | [`Line`] along a [`Cylinder`]'s axis | [`Line2`] along `v` |
 /// | [`Circle`] about a cylinder's axis | [`Line2`] along `u` |
+/// | [`Line`] on a [`Cone`] (a ruling) | [`Line2`] along `v` |
+/// | [`Circle`] about a cone's axis | [`Line2`] along `u` |
 ///
 /// - A circle on a plane turns counter-clockwise if its axis faces the
 ///   plane's normal (their dot product is above zero) and clockwise if
@@ -30,17 +33,30 @@ use std::sync::Arc;
 ///   `(-1, 0)` if against it, and starts on a grid of 2^-47 rad, so that the
 ///   p-curve of a closed circle whose domain starts on the grid spans
 ///   exactly one turn in `f64`, and fits a `u` domain of exactly one turn.
+/// - On a cone, `u` and `v` are as on a cylinder, and a circle's p-curve is
+///   made the same way. A ruling's `u` is that of the end of the line
+///   farther from the axis (the start, if they are as far), since the end at
+///   the apex has none. A ruling's `u` and a circle's start are in
+///   `(-π, π]` before the start is put on the grid, and `+0` rather than
+///   `-0`. Past the apex the cone's radius `r(v)` is negative,
+///   and the formula puts a point half a turn from `u`: a circle there, or a
+///   line whose far end is there, gets the `u` that matches, so the whole of
+///   a line through the apex is on its p-curve.
 ///
 /// `None` for a curve or surface of any other kind, for any pair outside
-/// the table (an ellipse on a cylinder is a sinusoid, which is fitted
-/// instead), for a curve exactly square to the surface (a line along a
-/// plane's normal or square to a cylinder's axis, a circle or ellipse whose
-/// axis is square to the plane's normal or the cylinder's axis: the test is
-/// an exact zero), and when the p-curve's own constructor refuses it, as
-/// [`Ellipse2::new`] does an ellipse seen nearly edge-on.
+/// the table (an ellipse on a cylinder or a cone is a sinusoid, which is
+/// fitted instead), for a curve exactly square to the surface (a line along a
+/// plane's normal or square to a cylinder's or cone's axis, a circle or
+/// ellipse whose axis is square to the plane's normal or the cylinder's or
+/// cone's axis), for a line exactly on a cone's axis at both ends, and when
+/// the p-curve's own constructor refuses it, as [`Ellipse2::new`] does an
+/// ellipse seen nearly edge-on. The tests of position are exact zeros.
 ///
 /// The curve is taken to lie on the surface: how far it is from it is not
-/// checked, so a curve off the surface gets the p-curve of its projection.
+/// checked, so a curve off the surface gets the p-curve of its projection:
+/// a tilted circle on a cylinder or a cone, which cannot lie on either,
+/// gets that of the circle about the axis through its centre and start, and
+/// a line on a cone that of the ruling through its far end.
 /// The surface's domains are not read, so the p-curve may leave them.
 /// `tolerance` is used only by [`Ellipse2::new`].
 pub fn closed_form_pcurve(
@@ -54,6 +70,8 @@ pub fn closed_form_pcurve(
         on_plane(curve, plane.frame(), tolerance)
     } else if let Some(cylinder) = surface.downcast_ref::<Cylinder>() {
         on_cylinder(curve, cylinder.frame())
+    } else if let Some(cone) = surface.downcast_ref::<Cone>() {
+        on_cone(curve, cone)
     } else {
         None
     }
@@ -159,6 +177,71 @@ fn on_cylinder(curve: Shape<'_>, axis: &Frame) -> Option<Arc<dyn Curve2 + Send +
         }
         Shape::Ellipse(_) => None,
     }
+}
+
+fn on_cone(curve: Shape<'_>, cone: &Cone) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let axis = cone.frame();
+    // The side of the apex `position` is on: `false` past it, where the
+    // formula puts a point half a turn from `u`.
+    let own_side = |position: Point3| {
+        let v = (position - axis.origin()).dot(axis.z_axis());
+        cone.radius() + v * cone.half_angle().tan() >= 0.0
+    };
+    match curve {
+        Shape::Line(line) => {
+            let rise = line.direction().dot(axis.z_axis());
+            if rise == 0.0 {
+                return None;
+            }
+            let domain = line.domain();
+            let start = line.evaluate(domain.start()).ok()?;
+            let end = line.evaluate(domain.end()).ok()?;
+            let (start_off, end_off) = (off_axis(axis, start), off_axis(axis, end));
+            if start_off == Vector3::ZERO && end_off == Vector3::ZERO {
+                return None;
+            }
+            let (far, off) = if end_off.length() > start_off.length() {
+                (end, end_off)
+            } else {
+                (start, start_off)
+            };
+            let off = if own_side(far) { off } else { off * -1.0 };
+            let offset = line.origin() - axis.origin();
+            let origin = Point2::new(half_open(angle(axis, off)), offset.dot(axis.z_axis()));
+            shared(Line2::new(origin, Vector2::new(0.0, rise), domain).ok()?)
+        }
+        Shape::Circle(circle) => {
+            let frame = circle.frame();
+            let facing = frame.z_axis().dot(axis.z_axis());
+            if facing == 0.0 {
+                return None;
+            }
+            let turn = if facing > 0.0 { 1.0 } else { -1.0 };
+            let start = if own_side(frame.origin()) {
+                frame.x_axis()
+            } else {
+                frame.x_axis() * -1.0
+            };
+            let origin = Point2::new(
+                on_angle_grid(half_open(angle(axis, start))) + 0.0,
+                (frame.origin() - axis.origin()).dot(axis.z_axis()),
+            );
+            shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?)
+        }
+        Shape::Ellipse(_) => None,
+    }
+}
+
+/// The part of `position`'s offset from `frame`'s origin that is square to
+/// its z axis.
+fn off_axis(frame: &Frame, position: Point3) -> Vector3 {
+    let offset = position - frame.origin();
+    offset - frame.z_axis() * offset.dot(frame.z_axis())
+}
+
+/// `angle` with `-π` made `π`, which `atan2` gives for a negative zero.
+fn half_open(angle: f64) -> f64 {
+    if angle == -PI { PI } else { angle }
 }
 
 fn shared(pcurve: impl Curve2 + Send + Sync + 'static) -> Option<Arc<dyn Curve2 + Send + Sync>> {

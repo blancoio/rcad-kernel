@@ -1,9 +1,11 @@
+use crate::RigidTransform;
 use crate::side::check_side;
 use crate::{
     BoundingBox, GeometryError, NormalScale, ParameterRange, Point3, Side, SurfaceDerivatives,
     Vector3, normal_is_undefined,
 };
 use std::any::Any;
+use std::sync::Arc;
 
 /// A parametric surface `S(u, v)` in model space, over a rectangular domain.
 ///
@@ -129,4 +131,23 @@ pub trait Surface {
     /// know has no record. Implementors write `self`, so they must be
     /// `'static`.
     fn as_any(&self) -> &dyn Any;
+
+    /// This surface moved by `transform`: the same type, with the same
+    /// parameters, domains and breaks, so that `moved.evaluate(u, v)` is
+    /// `transform.apply_point(self.evaluate(u, v)?)` up to rounding. A
+    /// rotation keeps the normal's sense: it stays on the same side of the
+    /// surface.
+    ///
+    /// Required, so that a new surface cannot be left unmovable. The result is
+    /// built from the surface's own data, not through its public constructor,
+    /// which would check extents against a tolerance that the surface does not
+    /// store; a move cannot change them. The p-curves of a face on this
+    /// surface are in its parameters, so they stay as they are.
+    ///
+    /// Fails with [`GeometryError::Overflow`] if a moved coordinate is too
+    /// large for an `f64`.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError>;
 }

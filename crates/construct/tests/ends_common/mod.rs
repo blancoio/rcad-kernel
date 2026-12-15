@@ -286,6 +286,12 @@ impl Surface for Sphere {
     fn as_any(&self) -> &dyn Any {
         self
     }
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn Surface + Send + Sync>, GeometryError> {
+        unimplemented!("not moved in this test")
+    }
     fn u_domain(&self) -> ParameterRange {
         self.curve.domain()
     }

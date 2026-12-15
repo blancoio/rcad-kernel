@@ -334,6 +334,12 @@ impl Surface for BadZ {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn Surface + Send + Sync>, GeometryError> {
+        unimplemented!("not moved in this test")
+    }
 }
 
 #[test]

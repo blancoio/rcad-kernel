@@ -1,9 +1,10 @@
 use crate::{
-    BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Surface,
-    SurfaceDerivatives, Vector3,
+    BoundingBox, Circle, Curve, Frame, GeometryError, ParameterRange, Point3, RigidTransform,
+    Surface, SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// The lateral surface of a circular cylinder, or a strip of it,
 /// `S(u, v) = C(u) + v * z_axis` where `C` is the [`Circle`] of the same
@@ -112,5 +113,15 @@ impl Surface for Cylinder {
             )
         };
         Ok(rim(self.v_domain.start())?.union(rim(self.v_domain.end())?))
+    }
+
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            section: self.section.moved_circle(transform)?,
+            ..*self
+        }))
     }
 }

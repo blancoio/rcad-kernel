@@ -29,6 +29,8 @@ mod join;
 mod knot_vector;
 mod moved_curve;
 mod moved_curve_boundaries;
+mod moved_surface;
+mod moved_surface_boundaries;
 mod pcurve_on_plane;
 #[path = "remove_knot/main.rs"]
 mod remove_knot;

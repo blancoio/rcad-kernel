@@ -75,6 +75,13 @@ struct Unlisted {
 }
 
 impl Surface for Unlisted {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn u_domain(&self) -> ParameterRange {
         self.inner.u_domain()
     }

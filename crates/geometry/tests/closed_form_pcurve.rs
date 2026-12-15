@@ -349,6 +349,12 @@ impl Surface for UnknownSurface {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
 }
 
 #[test]
