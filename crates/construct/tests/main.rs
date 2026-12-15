@@ -6,10 +6,13 @@
 
 // Helpers shared by several test modules, included once.
 pub mod common;
+#[path = "ends_common/mod.rs"]
+pub mod ends_common;
 #[path = "profile_support/mod.rs"]
 pub mod profile_support;
 
 mod circle;
+mod collapsed_sides;
 mod compatible;
 mod compatible_errors;
 mod errors;
@@ -19,6 +22,32 @@ mod frames_pointwise_thresholds;
 mod knot_limit;
 mod knot_merge;
 mod line;
+mod line_up_api;
+mod line_up_closed;
+mod line_up_closed_boundaries;
+mod line_up_counts;
+mod line_up_open;
+mod line_up_properties;
+mod line_up_smooth;
+mod line_up_smooth_boundaries;
+mod loft;
+mod loft_boundaries;
+mod loft_ends;
+mod loft_ends_boundaries;
+mod loft_ends_sharp;
+mod loft_errors;
+mod loft_joints;
+mod loft_neighbour;
+mod loft_neighbour_boundaries;
+mod loft_neighbour_ported;
+mod loft_pieces;
+mod loft_point;
+mod loft_point_boundaries;
+mod loft_properties;
+mod loft_segments;
+mod loft_sharp;
+mod loft_sharp_boundaries;
+mod loft_sharp_mismatch;
 mod path_frames;
 mod path_frames_boundaries;
 mod profile;
@@ -34,3 +63,11 @@ mod revolve_line_boundaries;
 mod revolve_spline;
 mod ruled;
 mod spline;
+mod split_sections;
+mod split_sections_boundaries;
+mod split_sections_errors;
+mod sweep;
+mod sweep_boundaries;
+mod sweep_errors;
+mod sweep_fold_boundaries;
+mod sweep_folds;

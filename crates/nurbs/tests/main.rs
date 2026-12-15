@@ -14,6 +14,8 @@ use remove_knot::fixtures;
 mod analytic;
 mod angle_map;
 mod basis;
+mod chord_area;
+mod chord_area_boundaries;
 mod contract;
 mod creases;
 mod curvature_boundary;
@@ -25,6 +27,9 @@ mod first_knot;
 mod insert_knot;
 mod join;
 mod knot_vector;
+mod moved_curve;
+mod moved_curve_boundaries;
+mod pcurve_on_plane;
 #[path = "remove_knot/main.rs"]
 mod remove_knot;
 mod reverse;

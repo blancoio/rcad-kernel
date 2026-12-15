@@ -189,6 +189,13 @@ fn lift(d: geometry::Curve2Derivatives, order: usize) -> Result<CurveDerivatives
 }
 
 impl Curve for Flat<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()
@@ -234,6 +241,13 @@ impl Curve for Flat<'_> {
 struct Unbroken<'a>(&'a NurbsCurve);
 
 impl Curve for Unbroken<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()

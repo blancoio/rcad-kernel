@@ -17,7 +17,7 @@ mod split;
 use numeric::Tolerance;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use topology::{Body, BodyRecord, IdSource, LoadError, StableId};
+use topology::{Body, BodyKind, BodyRecord, IdSource, LoadError, StableId};
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -40,12 +40,17 @@ fn load(text: &str) -> Result<Body, LoadError> {
 /// The name of the fixture `modify` writes.
 const SPLIT: &str = "square_sheet_split";
 
+/// The fixtures of the two-sided square, from before the sheet had one side.
+const TWO_SIDED_SPLIT: &str = "two_sided_square_split";
+
 /// Every fixture, with the vertex, edge and face counts it must have.
-const COUNTS: [(&str, usize, usize, usize); 4] = [
-    ("square_sheet", 4, 4, 2),
+const COUNTS: [(&str, usize, usize, usize); 6] = [
+    ("square_sheet", 4, 4, 1),
     ("box", 8, 12, 6),
     ("cylinder", 2, 3, 3),
-    (SPLIT, 4, 5, 3),
+    (SPLIT, 4, 5, 2),
+    ("two_sided_square", 4, 4, 2),
+    (TWO_SIDED_SPLIT, 4, 5, 3),
 ];
 
 fn counts(body: &Body) -> (usize, usize, usize) {
@@ -73,11 +78,15 @@ fn every_fixture_is_listed() {
 // The builders are exactly the bodies `make_bodies` writes.
 #[test]
 fn every_built_body_is_listed() {
-    let built: BTreeSet<&str> = bodies::ALL.iter().map(|(name, _)| *name).collect();
+    let built: BTreeSet<&str> = bodies::ALL
+        .iter()
+        .chain(&bodies::TWO_SIDED)
+        .map(|(name, _)| *name)
+        .collect();
     let listed: BTreeSet<&str> = COUNTS
         .iter()
         .map(|(name, ..)| *name)
-        .filter(|&name| name != SPLIT)
+        .filter(|&name| name != SPLIT && name != TWO_SIDED_SPLIT)
         .collect();
     assert_eq!(built, listed);
 }
@@ -113,7 +122,7 @@ fn every_fixture_saves_back_to_the_same_json() {
 // byte for byte.
 #[test]
 fn building_each_body_gives_its_fixture() {
-    for (name, build) in bodies::ALL {
+    for (name, build) in bodies::ALL.into_iter().chain(bodies::TWO_SIDED) {
         let body = build().unwrap();
         assert_eq!(body.validate(tolerance()), Ok(()), "{name}");
         assert_eq!(json::to_json(&body).unwrap(), fixture(name), "{name}");
@@ -121,11 +130,23 @@ fn building_each_body_gives_its_fixture() {
 }
 
 #[test]
+fn the_sheet_has_one_face_and_four_free_halfedges() {
+    let body = load(&fixture("square_sheet")).unwrap();
+    assert_eq!(body.kind(), BodyKind::Sheet);
+    let free = body
+        .halfedges()
+        .iter()
+        .filter(|(_, h)| h.parent_loop().is_none())
+        .count();
+    assert_eq!(free, 4);
+}
+
+#[test]
 fn splitting_the_sheet_adds_one_edge_and_one_face() {
     let mut body = load(&fixture("square_sheet")).unwrap();
-    assert_eq!(counts(&body), (4, 4, 2));
+    assert_eq!(counts(&body), (4, 4, 1));
     split::split_a_square_face(&mut body, tolerance()).unwrap();
-    assert_eq!(counts(&body), (4, 5, 3));
+    assert_eq!(counts(&body), (4, 5, 2));
     assert_eq!(body.validate(tolerance()), Ok(()));
 }
 
@@ -134,6 +155,24 @@ fn splitting_the_sheet_fixture_gives_the_split_fixture() {
     let mut body = load(&fixture("square_sheet")).unwrap();
     split::split_a_square_face(&mut body, tolerance()).unwrap();
     assert_eq!(json::to_json(&body).unwrap(), fixture(SPLIT));
+}
+
+#[test]
+fn splitting_the_two_sided_square_adds_one_edge_and_one_face() {
+    let mut body = load(&fixture("two_sided_square")).unwrap();
+    assert_eq!(counts(&body), (4, 4, 2));
+    split::split_a_square_face(&mut body, tolerance()).unwrap();
+    assert_eq!(counts(&body), (4, 5, 3));
+    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(json::to_json(&body).unwrap(), fixture(TWO_SIDED_SPLIT));
+}
+
+#[test]
+fn the_two_sided_square_is_the_sheet_and_its_back_face() {
+    let sheet = bodies::square_sheet().unwrap();
+    let two = bodies::two_sided_square().unwrap();
+    assert_eq!(two.kind(), BodyKind::Solid);
+    assert_eq!(sheet.faces().len() + 1, two.faces().len());
 }
 
 // Each face of the box is a square on a plane, so `modify` works on it too.
@@ -155,9 +194,9 @@ fn splitting_the_cylinder_is_refused() {
     assert_eq!(json::to_json(&body).unwrap(), text);
 }
 
-/// The sheet fixture as JSON values, to edit.
+/// The two-sided fixture as JSON values, to edit.
 fn sheet_value() -> serde_json::Value {
-    serde_json::from_str(&fixture("square_sheet")).unwrap()
+    serde_json::from_str(&fixture("two_sided_square")).unwrap()
 }
 
 fn load_value(value: serde_json::Value) -> Result<Body, LoadError> {

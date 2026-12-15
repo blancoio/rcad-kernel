@@ -6,7 +6,7 @@ covers it. An item becomes a task only when the owner adds it to
 [plan.md](plan.md), and one that changes the design needs a
 [design.md](design.md) change first.
 
-The [decisions log](decisions.md) records why each choice was made, and its
+The [decisions log](decisions/) records why each choice was made, and its
 `Revisit:` lines say what would change it. This file collects the
 improvements in one place, with the options weighed against each other.
 
@@ -50,7 +50,7 @@ format.
 
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
 add free halfedges, their operators and a body kind, B5 and B6 read and write
-open shells with boundary edges, and B7 replaces the STEP export rule below.
+open shells with boundary edges, and B7 replaced the STEP export rule below.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
 `remove_face` makes one. B4 is done: a body has a kind, and `validate()`
@@ -59,17 +59,19 @@ order. A solid with a gap is no longer silent. B5 is done: STEP import reads
 an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
 the model. The rest is not done.
 
-**Status of STEP export (B2).** Until B6, `export_body` writes an open body,
-loaded from a record or imported from an `OPEN_SHELL` (B5), as a closed
-`MANIFOLD_SOLID_BREP`, without an error, unless all its faces lie on one plane
-or cylinder. Options: 1. leave it,
-documented on `export_body`, until B6 goes by free edges (recommended; no
-breaking change); 2. refuse an open body now with a new `ExportError` variant,
-which is breaking, since the enum is exhaustive. Source: PR #176 (B2).
+**Status of STEP export (B2, B6).** B6 made export go by kind and free edges:
+a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
+halfedge. What remains is a solid with a free halfedge, which is not valid and
+is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
+1. leave it, documented on `export_body` (recommended; no breaking change);
+2. refuse it with a new `ExportError` variant, which no longer breaks callers
+since B7 marked the enum `#[non_exhaustive]`; the check is one line in
+`crates/step/src/export.rs`. Source: PR #176 (B2), PR #245 (B6).
 
-**Source.** PR #81: the STEP export rule calls a shell open when all its faces
-lie on one plane or one cylinder. That is correct for every body the kernel
-can build today. It would write an open mesh as a closed solid.
+**Source.** PR #81: the STEP export rule called a shell open when all its faces
+lay on one plane or one cylinder. B7 removed the rule: the kind picks the
+model, the free halfedges pick the shell, and a solid whose faces all lie on
+one plane is refused. A solid whose faces all lie on one cylinder is not.
 
 ### Which shell a boundary cycle is counted in
 
@@ -200,7 +202,7 @@ boundary touches itself.
 **Limit.** `validate()` has no check of its own that the faces of a sheet
 agree on which side is the front. It follows from twins running opposite ways
 and from each loop winding about the side its face's sense gives, so a loop
-whose winding is skipped (a NURBS p-curve, or lines mixed with arcs) leaves
+whose winding is skipped (a NURBS p-curve) leaves
 its face unjudged, as it does for a solid.
 
 **When it matters.** Now: B5 reads open shells from STEP, whose faces may
@@ -208,7 +210,7 @@ have mixed senses, and the import does not compare them across an edge.
 
 **Options**
 
-1. Keep it so, and close the gap where the winding check grows (S8)
+1. Keep it so, and close the gap where the winding check grows (S8b)
    (recommended).
 2. Compare normals across each edge. That is geometry, needs a tolerance, and
    fails at a crease.
@@ -291,22 +293,27 @@ breaking.
 
 **Source.** B4.
 
-### Winding of mixed line and arc loops
+### A signed area refuses some real thin loops
 
-**Limit.** `validate()` skips the winding check on loops that mix straight
-and circular p-curves. A loop of one edge whose p-curve is an `Ellipse2` is
-judged; a loop with an ellipse and any other edge is skipped. It also skips loops with a NURBS
-p-curve, even a straight one, loops with a p-curve that has no record, and
-lone vertices.
+**Limit.** `validate()` judges a loop of lines, arcs, ellipse arcs and splines by
+its signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
+than its bound on rounding. A real loop thinner than that bound is refused,
+though its direction is not in doubt. The bound is conservative: it counts the
+rounding of every step, and for an arc it carries the error of `sin`, taken as
+one ulp. A spline whose area cannot be had at all (overflow, or weights too far
+apart) is refused the same way. A collapsed side is not followed along its
+marker (P4-19).
 
-**When it matters.** On faces whose loops mix lines and arcs, such as a slot.
+**When it matters.** A mixed loop whose area is within about 1e-15 of the sum of
+its pieces' absolute areas, such as a lens of two very large arcs.
 
-**Option.** Signed area by Green's theorem: exact for line segments, closed
-form for arcs. The sign needs care where arcs nearly cancel.
+**Options**
 
-**Source.** PRs #72 and #73.
+1. Compute the polygon part exactly, with expansion arithmetic, and keep the
+   bound for the arcs only (recommended).
+2. Interval arithmetic for the arcs, as the bound there is the loose part.
 
-**Plan.** Task S8 in plan.md, not done yet.
+**Source.** PR #247 (S8a).
 
 ### Self-intersecting loops
 
@@ -372,14 +379,35 @@ with one loose vertex among 2000 tight ones runs in well under a second.
 
 **Source.** T2 (part 2).
 
+### The genus operator works within one shell
+
+**Limit.** `kill_face_make_handle` and `make_face_kill_handle` refuse faces of
+different shells (`DifferentShells`) and a hole whose removal would leave the
+shell in two parts (`ShellWouldSplit`). Mäntylä's KFMRH joins the two shells
+instead and leaves the genus unchanged; no operator here joins shells or splits
+one except `remove_faces`, which splits.
+
+**When it matters.** When sewing, or P5-1's counting, needs to join two shells
+through a face.
+
+**Options.**
+1. A second pair of operators in `genus.rs` that joins and splits shells. Cheap,
+   and nothing changes for callers of the first pair. Recommended.
+2. A flag on the existing pair. It would widen operators whose names say
+   "handle", which is right only when the shell count stays the same.
+
+**Source.** P4-20.
+
 ### No test body has a hole right through it
 
 **Limit.** `test-bodies` builds a block with a blind hole, not a through hole.
-Every Euler operator keeps a shell's genus, and a through hole has genus 1.
+Every Euler operator but one keeps a shell's genus, and a through hole has
+genus 1.
 
 **When it matters.** When a test needs a solid of genus 1 built by operators.
 
-**Option.** Add it once the genus operator exists (P4-20 in plan.md).
+**Option.** The genus operator now exists (`kill_face_make_handle`, P4-20), so
+the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
@@ -685,23 +713,54 @@ pipe), when the end section must meet the first.
 
 **Source.** PR #182, task P4-16 part 2.
 
-### Frenet and fixed-direction frames are checked only where asked
+### A sweep's error is measured at samples, not proved between them
 
-**Limit.** `PathFrames::new` does not scan the path for an inflection (Frenet) or
-a tangent along the fixed direction. `frame_at` refuses at the parameter asked.
-A sweep that samples between its sections does not see one.
+**Limit.** `sweep` measures its error at three parameters in every span. Between
+them the loft may stray further, and nothing bounds it. A Frenet frame or a fixed
+direction that fails between two samples is not seen either.
 
-**When it matters.** A Frenet sweep over a path with an inflection between
-sections; a fixed-direction sweep whose path turns through the direction.
+**When it matters.** A path with a feature narrower than a span's quarter, such as
+a tight bend, that the three samples step over.
 
 **Options**
 
-1. **Check at every section the sweep uses, and between them with a stated rule.**
-   Recommended; the sweep task (P4-17) owns the sampling.
-2. A whole-path scan at construction. It has no complete rule: a zero of
-   curvature between probes is missed.
+1. **More samples per span, or a sample count the caller sets in `SweepLimits`.**
+   Recommended; a field and a setter, not breaking.
+2. A bound from the derivatives of the placement. It needs a bound on the frames'
+   own derivatives, which P4-16 does not give.
 
-**Source.** PR #182, task P4-16 part 2.
+**Source.** PR #248, task P4-17 part 1.
+
+### A sweep refits every section on every pass
+
+**Limit.** `sweep` adds one section per pass and refits and measures the whole
+loft, so a long path that needs many sections costs time quadratic in them.
+
+**When it matters.** A helix of many turns at a tight tolerance.
+
+**Options**
+
+1. **Split every span whose error is over the tolerance in one pass.** Recommended;
+   the budget then counts in batches.
+2. Fit each smooth piece on its own and keep the pieces of a sharp path.
+
+**Source.** PR #248, task P4-17 part 1.
+
+### A path whose parameter speed jumps converges slowly
+
+**Limit.** The sections' `v` is the path parameter. Where the speed of the
+parameter changes at a break, the loft interpolates a placement that is not smooth
+in `v` across the break, so the error falls slowly there.
+
+**When it matters.** A path of two splines with very different parameter speeds.
+
+**Options**
+
+1. **Reparameterise the path by arc length before the sweep.** Recommended; the
+   caller can do it today.
+2. One loft per smooth piece, joined by a sharp section.
+
+**Source.** PR #248, task P4-17 part 1.
 
 ### Rounding-level kinks need a larger crease angle
 
@@ -865,7 +924,7 @@ constant per curve type.
 
 **Source.** PR #201 (S8a-1).
 
-### A signed area refuses some real thin loops
+### A signed area's polygon sum rounds
 
 **Limit.** `SignedArea::polygon` rounds, with a bound of about
 `n u M / 2` for `n` corners and a permanent `M` of the products. A loop
@@ -886,6 +945,33 @@ or lens. Straight loops keep the exact rule and are not affected.
 `crates/geometry/src/signed_area.rs` and opens up the expansion type.
 
 **Source.** PR #201 (S8a-1).
+
+### `closed_form_pcurve` does not say why it has no answer
+
+**Limit.** It returns `None` alike for a pair outside its table, a curve
+exactly square to the surface, and a p-curve its constructor refuses. It does
+not check that the curve lies on the surface: a curve off it gets the p-curve
+of its projection (a ruling's angle and height, a circle's centre and start
+direction). On a cylinder the radius and a circle's centre are not read.
+
+**When it matters.** A caller that must tell "fit a p-curve instead" from
+"this curve is not on this surface" checks the distance itself, as STEP
+import's gap check does. Cones, spheres and tori give `None` until the later
+parts of G4 add their rows.
+
+**Options**
+
+1. **A second function that returns a public error with the reason** (no
+   closed form, cannot lie, constructor failure), keeping this one.
+   Recommended when a second caller needs the reason. The owner kept G4's
+   first part to one public name.
+2. **Check the distance inside,** with the linear tolerance. Moves import's
+   `CurveOffSurface` refusals to a different check.
+
+**Cost.** Option 1 is a new function and error type in
+`crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
+
+**Source.** G4 part 1 (PR #252).
 
 ## Numerics
 
@@ -1247,7 +1333,7 @@ it does not use the polar-form route.
    `insert.rs` moved into a shared helper, and its 31 tests were checked against
    exact fractions from two unrelated routes. It changes the route the plan
    names, so the plan's P4-4 entry needs the owner's edit. The rejection of
-   it for now is in decisions.md under the P4-4 pull request.
+   it for now is in docs/decisions/ under the P4-4 pull request.
 2. **Do nothing; the caller reads the bound.** Today's behaviour, and enough
    while no caller raises curves above about degree 8.
 
@@ -1846,6 +1932,11 @@ instead of reversing back.
 
 **Source.** PR 161, from the pre-freeze stress run.
 
+Edit (2026-12-13): P4-11 (`line_up_sections`) turns a section at most once per
+call, from the input as given, and never reverses a section back, so it does not
+meet the second reversal. It can still meet the first: a curve that cannot be
+reversed makes the call fail with `Nurbs(KnotsCollide)`, unchanged.
+
 ### Reversing a curve with many knots drifts its parameters
 
 **Limit.** `reversed()` gives each interior knot `k` the value `fl(fl(a + b) - k)`,
@@ -1892,7 +1983,7 @@ use to a loft.
 
 **Options**
 
-1. **Cap the degree P4-10 elevates to**, and record the cap in decisions.md.
+1. **Cap the degree P4-10 elevates to**, and record the cap in the PR's file in `docs/decisions/`.
    Recommended while no task needs a higher degree.
 2. **Use a better-conditioned removal formulation**, for example one that
    solves for the removed control points from the nearer side of the knot, so
@@ -2135,6 +2226,101 @@ check.
 
 **Source.** Task P4-10, part c (ruled surfaces).
 
+### Near-ties along one smooth segment are refused
+
+**Limit.** A closed section of one smooth segment is started at the nearest point
+of the curve to the previous section's start (after moving the centres together).
+Two such points that are equally near, to within the linear tolerance, and apart
+by at least the linear tolerance, are refused as `AmbiguousStart`. On a segment
+there is no exact tie to take the smaller of, as there is between the joints of
+a polygon, because the nearest points come from Newton's method and are not known
+to the bit.
+
+**When it matters.** A section whose start is on the axis of symmetry of the
+previous one's shape, such as a circle against an ellipse whose start is on its
+axis.
+
+**Options**
+
+1. **Refuse**, as now. The caller chooses with `as_given`, or by moving the start
+   first. Recommended until a case turns up.
+2. **Prefer the point nearer to the given start**, a rule that depends on the
+   caller's input and not on rounding.
+3. **Find the closest point exactly for polynomial curves**, so that a tie is
+   exact and the smaller parameter can win.
+
+**Cost.** Option 2 is a comparison in `smooth.rs`. Option 3 needs a root finder
+for polynomials in exact arithmetic.
+
+**Source.** Task P4-11, part 4.
+
+### Lining up sections compares joints in exact arithmetic, quadratically
+
+**Limit.** A closed section of `n` segments is compared at each of `n` shifts, and
+each comparison sums `n` dot products in exact integers, so a section costs about
+`n^2` exact products. A section of a few hundred segments is fast; coordinates
+whose exponents are far apart (a very large and a very small one) make the
+integers long.
+
+**When it matters.** Sections of thousands of segments.
+
+**Options**
+
+1. **A float filter first**, as `coincident` has: the sums in `f64` with an error
+   bound decide most shifts, and the exact sums only the close ones. Recommended.
+2. **A correlation by FFT**, which finds all `n` sums in `n log n` but loses the
+   exact tie.
+
+**Cost.** Option 1 is a filter in `numeric::compare_dot_sums` and its error
+analysis. Option 2 is a new algorithm and gives up the exact tie rule.
+
+**Source.** Task P4-11, part 1.
+
+### The area and centre of a rational segment are by quadrature
+
+**Limit.** The vector area, the perimeter and the arc-length centre that line up
+the sections are exact up to rounding for degree-1 segments (summed leg by leg),
+and by Gauss-Legendre with 16 points per knot span, or the degree if higher, for
+the rest. For a rational curve that is the accuracy of a smooth integrand, not a
+bound. So the edge of the area test (`area < perimeter * linear`) and the centring
+of a section of one segment depend on rounding, and on the quadrature.
+
+**When it matters.** A closed section whose area is within the quadrature error of
+`perimeter * linear`, or whose weights vary very much within a span.
+
+**Options**
+
+1. **Leave it.** The edge is arbitrary anyway, and the error of the rule is far
+   under the tolerances in use. Recommended.
+2. **Integrate the area of a rational span in closed form**, or with a rule whose
+   order follows the weights.
+
+**Cost.** Option 2 is a derivation per degree.
+
+**Source.** Task P4-11, part 3.
+
+### `ConstructError` has two variants for a segment count that differs from section 0
+
+**Limit.** `SegmentCount` (from `line_up_sections`) and `SegmentCountMismatch`
+(from `loft_sections`) both say that section `section` has `found` segments
+where section 0 has `expected`. They were added by separate PRs and kept apart
+so that neither side's tests changed.
+
+**When it matters.** A caller that handles a count mismatch has to match both
+variants, and nothing tells it that they mean the same.
+
+**Options**
+
+1. **Merge them into one variant.** Recommended: one meaning, one name. Removing a
+   variant is a breaking change to code that names it.
+2. **Keep both**, and say in their docs that they are the same case.
+
+**Cost.** Option 1 changes the two producers in crates/construct/src/sections.rs
+and loft.rs, the error's `Display` and the tests that name either variant.
+Option 2 is two doc lines.
+
+**Source.** PRs #236 (`SegmentCount`) and #238 (`SegmentCountMismatch`).
+
 ## Operations
 
 ### The change report names faces, edges and vertices only
@@ -2235,3 +2421,602 @@ with no change to the API.
 **Cost.** Option 1 is a line in the `changes` job of `.github/workflows/ci.yml`, a protected file, so it needs the owner's OK. Option 2 is a small script in the same job.
 
 **Source.** PR #195.
+
+### Errors from `make_compatible` inside a loft name the section, not the segment
+
+**Limit.** `loft` calls `make_compatible` on each segment's column of curves, so
+an error such as `UnequalEndWeights { index }` names the section but not the
+segment it was found in.
+
+**When it matters.** A loft of many segments with one bad curve: the caller
+looks through the segments of that section.
+
+**Options**
+
+1. **Leave it.** Recommended: the section is enough to find the curve when
+   segments are few, and a wrapper would double every `make_compatible` variant.
+2. **Wrap the error** with the segment, a new `ConstructError` variant or a
+   field on each, which is breaking for a `match` that lists every variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
+
+### Section distance is a control-point distance
+
+**Limit.** The distance between two sections, which gives their parameters and
+the check against sections that are too close, is the largest distance between
+corresponding control points. With weights that differ, that is not a bound on
+the distance between the curves themselves.
+
+**When it matters.** Sections of very different weights whose control polygons
+are further apart than the curves are, which changes the parameters a little,
+or two sections whose curves touch while their polygons do not.
+
+**Options**
+
+1. **Leave it.** Recommended: it is cheap, exact, and the same for every
+   segment.
+2. **Sample the curves** and take the largest distance, which costs evaluations
+   and a choice of sample count.
+
+**Cost.** Option 1 is nothing. Option 2 is one function, `section_distances` in
+crates/construct/src/loft.rs.
+
+**Source.** Task P4-13, part b.
+
+### A loft meets its sections but does not keep a rational scale across `v`
+
+**Limit.** `make_compatible` scales every curve so that its end weights are
+exactly 1. A surface that was rational across `v` (its weights scale from one
+section to the next) is met at its sections but not rebuilt between them: the
+loft interpolates the scaled sections.
+
+**When it matters.** Lofting sections cut from a rational surface and expecting
+the surface back, rather than the sections.
+
+**Options**
+
+1. **Leave it.** Recommended: it is what `ruled_surface` does, and the end weights must
+   be 1 for neighbouring faces to share a boundary bit for bit.
+2. **Keep the caller's scale** of each section, which gives up the exact end
+   weights.
+
+**Cost.** Option 1 is nothing. Option 2 changes `make_compatible` and every
+caller of it.
+
+**Source.** Task P4-13, part b.
+
+### A `Fit` error from a loft does not name the segment or the column
+
+**Limit.** `ConstructError::Fit` wraps the error of `fit` as it is, and it
+holds no segment or control point index.
+
+**When it matters.** An interpolation that fails for one column of one segment
+of a large loft.
+
+**Options**
+
+1. **Leave it, and refit** the suspect segment on its own, as a loft of one
+   segment. Recommended: the shared parameters and knots are checked first, so
+   what is left is the interpolation of one column, which a loft of that
+   segment alone reproduces.
+2. **Wrap the error** with the segment and column, a new variant.
+
+**Cost.** Option 1 is nothing. Option 2 is one variant and a `map_err`.
+
+**Source.** Task P4-13, part b.
+
+### `InvalidDegree` and `NonPositiveWeight` from a split loft do not name the piece
+
+**Limit.** `loft_sections` fits its pieces one after another. `InvalidDegree`
+names the failing piece by its section count (`sections`), and
+`NonPositiveWeight` names the segment, but neither says which piece it was, so
+two pieces of the same size cannot be told apart.
+
+**When it matters.** A loft with several sharp sections and one piece at fault:
+the caller has to refit the pieces one by one to find it.
+
+**Options**
+
+1. **Leave it.** Recommended: for `InvalidDegree` the same degree fails every piece
+   of that size, and a weight fault is rare.
+2. **Add the piece's index** to both variants, or wrap the error with it, which
+   is breaking for a `match` that lists every field.
+
+**Cost.** Option 1 is nothing. Option 2 is a field on two variants and a loop
+index passed to `fit_piece` in crates/construct/src/loft.rs.
+
+**Source.** Task P4-14, part 1.
+
+### A `Loft` does not record which input sections it spans
+
+**Limit.** The pieces of `loft_sections` come back in order, and each holds its
+own sections, but nothing says which indices of the input row the first and the
+last of a piece are.
+
+**When it matters.** A caller that matches pieces back to its own sections after
+several sharp sections, without recomputing the split from the flags.
+
+**Options**
+
+1. **Leave it.** Recommended: the split follows from the flags, which the caller
+   holds: the pieces run between the sharp inner sections.
+2. **Add a field** to `Loft`, `first_section: usize`, which `loft` would set to 0.
+
+**Cost.** Option 1 is nothing. Option 2 is one field, breaking for anyone who
+builds a `Loft` by hand.
+
+**Source.** Task P4-14, part 1.
+
+### Every piece of a split loft carries the knots of the other pieces
+
+**Limit.** The curves of each segment are made compatible once across all
+sections, so that a sharp section is one curve for both neighbours. Each piece's
+`u` knot vector is then the union of the knots of every section, including those
+it does not pass through, and its surface has control points a lone piece would
+not need.
+
+**When it matters.** A loft whose pieces have very different curves (a circle in
+one, a spline with many knots in another): the simple piece is as large as the
+complex one.
+
+**Options**
+
+1. **Leave it.** Recommended: sharing the boundary bit for bit needs one knot
+   vector at each sharp section, and the surplus knots do not change the shape.
+2. **Remove the surplus knots** from each piece after fitting, with `nurbs`
+   knot removal, which would have to leave the shared row's knots equal on both
+   sides. That is a bound to check and a second knot vector to reconcile.
+
+**Cost.** Option 1 is nothing. Option 2 is a pass after `fit_piece`, and it
+loses the bit-for-bit equality of the shared row unless both sides are
+reduced together.
+
+**Source.** Task P4-14, part 1.
+
+### A curve section that is a point in disguise is not seen as collapsed
+
+**Limit.** Only `LoftSection::point` gives a collapsed end. A curve section whose
+control points all lie within the linear tolerance of one point is lofted as a
+curve: `Loft::collapsed` is false for it, its net row is not one point, and the
+neighbouring distance may be small enough to be refused as `SectionsTooClose` or
+fitted with a surface that has a near-zero width at that end.
+
+**When it matters.** A caller that builds a section from a profile that shrinks
+to nothing (a circle of radius 0, a curve produced by an earlier operation) and
+passes it as a curve.
+
+**Options**
+
+1. **Leave it.** Recommended: design.md asks for degenerate ends to be marked,
+   not found by chance, and `LoftSection::point` is the mark.
+2. **Detect it** in `loft_sections` and treat the section as a point. That would
+   give two ways to say the same thing and a tolerance to choose.
+
+**Cost.** Option 1 is nothing. Option 2 is a check of every curve section's
+control points in `loft_sections` in crates/construct/src/loft.rs, and a rule
+for which point it collapses to.
+
+**Source.** Task P4-14, part 2.
+
+### `make_compatible` errors from a loft count curve sections, not the whole row
+
+**Limit.** After a first point section, the `index` in an error from
+`make_compatible` that `loft_sections` returns is the position among the curve
+sections, one less than the section's index in the row, while the joint,
+closure and distance errors use the index in the row.
+
+**When it matters.** A caller that has a point first and gets a compatibility
+error: the index names the section before the one at fault.
+
+**Options**
+
+1. **Map the index** in `loft_sections` with one `map_err`. Recommended: every
+   loft error would then name a section the same way.
+2. **Leave it**, as usage.md and the `loft_sections` docs say now.
+
+**Cost.** Option 1 is one `map_err` in crates/construct/src/loft.rs, and it
+changes the number a caller sees after a first point. Option 2 is nothing.
+
+**Source.** Task P4-14, part 2.
+
+### Splitting sections: the length of a piece is a chord sum, and the points are not proposed
+
+**Limit.** `split_sections_at` measures a piece by the sum of the straight
+distances between the ends of its parts (one part per segment it covers, cut
+parts included). That is a lower bound of the arc length. A piece that is a whole
+closed segment, such as a circle cut at one point, has chord 0 and is refused as
+`PieceTooShort`, though it is long. A long arc whose ends are close is judged by
+its chord too. Closed sections also come back starting at the first point, not at
+the old start, and no helper proposes the points (a later task).
+
+**When it matters.** A closed section of one segment cut at one point, which is a
+way to move a start (`with_start` does that); and any piece that bends back on
+itself within the linear tolerance.
+
+**Options**
+
+1. **Measure each part at its middle as well**, two chords per part. Recommended:
+   a whole circle then has length twice its diameter, and straight pieces are
+   unchanged except for a rounding in the middle point.
+2. **Use the arc length** of the part, by quadrature. Exact, but rounds at the
+   boundary the tests pin, and costs an evaluation rule.
+3. **Leave it**, as now.
+
+**Cost.** Option 1 is a few lines in `crates/construct/src/sections/split.rs`
+(`Splitter::split`); it changes which pieces are refused only for closed parts.
+
+**Source.** Task P4-12.
+
+### A short tangent is checked at the given vectors, not along the field
+
+**Limit.** `loft_with_ends` refuses a first-derivative vector shorter than the
+linear tolerance, but the field `D(t)` between the vectors is a blend of them
+and can pass through zero between two opposite ones. There the surface has no
+normal, and no error is given.
+
+**When it matters.** Tangent vectors that change direction along a section,
+which a neighbouring surface does not give but hand-made vectors might.
+
+**Options**
+
+1. **Leave it.** Recommended: the vectors a neighbouring surface gives do not
+   flip, and a sampled check needs a sampling rule chosen for it.
+2. **Check the field** at the Greville sites of the compatible curve, or find
+   the minimum of its length by root finding, and refuse a length under the
+   tolerance.
+
+**Cost.** Option 1 is nothing. Option 2 is one function in
+`crates/construct/src/loft_ends.rs` and either a new error or wider use of
+`ZeroTangent`.
+
+**Source.** Task P4-15, part a.
+
+### End derivatives at a point end and at sharp sections
+
+**Limit.** `loft_with_ends` prescribes derivatives at the outer ends of a loft
+only. A point end (P4-14) refuses them (`EndOnPoint`), and the sharp sections
+between pieces are plain creases: the derivatives cannot be set on either side
+of one, for example to make two pieces meet a neighbour smoothly there.
+
+**When it matters.** A cap that closes to a point with a tangent condition, or
+a crease that must still follow a neighbouring surface at its own section.
+
+**Options**
+
+1. **Leave it.** Recommended until a caller needs it: the outer ends are the
+   ones a loft meets a neighbour at, and a piece can be lofted on its own.
+2. **A point end takes the tangent of the neighbouring row**, so a cone's apex
+   gets a direction; this needs a rule for the collapsed row's vectors.
+3. **Per-section conditions** on `LoftSection`, with each piece taking those at
+   its two sections: a larger change to `LoftSection` and to the degree rule.
+
+**Cost.** Option 1 is nothing. Option 2 is a rule and a changed error in
+`crates/construct/src/loft_ends.rs`; option 3 touches `loft.rs` and `LoftEnds`.
+
+**Source.** Task P4-15, part a.
+
+### The degree of a piece counts only its own end derivatives
+
+**Limit.** In a split loft each piece has its own degree, and the derivatives
+at an outer end raise only the piece they touch (a two-section first piece with
+a tangent has degree 2 while the rest keep theirs). A caller who wants one
+degree throughout must give it, and each piece must then have enough sections
+and derivatives (`InvalidDegree` names the piece's section count).
+
+**When it matters.** A loft whose first piece is short, with a degree given
+above its section count minus one.
+
+**Options**
+
+1. **Leave it.** Recommended: it follows from the per-piece fit of
+   `loft_sections`.
+2. **Raise every piece to one degree** by adding conditions to the short ones;
+   there is no condition to add without changing the surface.
+
+**Cost.** Option 1 is nothing. Option 2 is a change to the fit of each piece.
+
+**Source.** Task P4-15, part a.
+
+### End derivatives from a neighbour are exact only in the section's space
+
+**Limit.** `end_derivatives_from_surface` takes the neighbour's `D1` and `D2` at
+the Greville sites of each segment and solves one square system, so the field
+the loft is given equals `D` at the sites. Where `W D` lies in the section's
+space (a sphere through a circle, a cylinder, a plane, or a neighbour whose
+`v` partial is in the same spline space) it equals `D` everywhere. Elsewhere
+the loft meets the neighbour in position at the sites and is close in normal
+and curvature between them. Measured (task 29 and P4-6, 192 samples, a
+bicubic neighbour whose `v` partial has two more knot rounds than the
+section, the loft going 1.5 away across `v`, `across = (0, 0.5)`):
+
+| end | section | angle (rad) | curvature mismatch (1/mm) |
+|---|---|---|---|
+| `First` | coarse, 6 control points | 5.9e-2 | 4.2 |
+| `First` | refined once, 9 | 2.1e-2 | 2.2 |
+| `First` | refined twice, 15 (the neighbour's space) | 3.2e-16 | 3.3e-14 |
+| `Last` | coarse, 6 | 2.1e-1 | 25.6 |
+| `Last` | refined once, 9 | 3.2e-2 | 4.0 |
+| `Last` | refined twice, 15 (the neighbour's space) | 6.3e-16 | 1.0e-13 |
+
+The gap stays under 1e-15 in all rows. The sphere and cylinder cases are
+under the bounds of part a's `angle_bound` and `curvature_bound`. These are
+measurements of one neighbour; they are not a bound, and none is stated in
+design.md until the owner chooses one.
+
+**When it matters.** A section coarser than the neighbour's own parameter
+lines, with a curvature condition.
+
+**Options**
+
+1. **Leave it, and refine the section** to the neighbour's knots first (the
+   rows above show the mismatch falls to rounding). Recommended: nothing to
+   decide until a bound is wanted.
+2. **Fit more samples by least squares** in the helper: also exact in the
+   section's space and smaller between sites, but it needs a rule for the
+   sample count.
+3. **Check the mismatch** after the loft and refuse a loft over a given bound.
+
+**Cost.** Option 1 is nothing. Option 2 is a second solve in
+`crates/construct/src/loft_neighbour.rs`, same signature.
+
+**Source.** Task P4-15, part b.
+
+### The end-derivative helper does not refuse an `across` along the section
+
+**Limit.** `end_derivatives_from_surface` takes `across` as a fixed `(du, dv)`
+and does not check that it crosses the section. An `across` along the section
+gives vectors tangent to it, and the loft has no surface there.
+
+**When it matters.** A caller who gets the direction wrong; `loft_with_ends`
+will then fail at a section's tangent only if the vector is short.
+
+**Options**
+
+1. **Leave it.** Recommended: the section's path is a `Curve2` and the check
+   needs its direction at every site against `across`, a rule to choose.
+2. **Refuse an `across` whose cross product with the path's tangent is under
+   a tolerance** at any site: a new error name.
+
+**Cost.** Option 2 is one check in `crates/construct/src/loft_neighbour.rs` and
+one `ConstructError` variant.
+
+**Source.** Task P4-15, part b.
+
+## A sphere of large radius fails `check_surface` at its pole
+
+**What.** `shape_checks::check_surface` demands a normal wherever `|S_u x S_v| > 1e-12`. On a sphere that is `R^2 cos(v)`, which at a pole is `R^2 * 6.1e-17` because `cos(pi/2)` is not 0 in `f64`: above `1e-12` once `R` is above about 128. A sphere of that size that follows its own rule (no normal where `R cos(v)` is at most the tolerance) is reported as a failure.
+
+**When it matters.** Running `check_surface` on a sphere with a pole in its domain and a radius over about 128 mm. The tests of `Sphere` use sizes that avoid it.
+
+**Options**
+1. **Add `check_surface_with_band`,** which takes the tolerance and accepts `UndefinedNormal` within it, leaving `check_surface` as it is. Recommended; no existing assertion is weakened.
+2. **Raise the `1e-12` threshold for every surface.** Weakens the check for all shapes.
+3. **Leave it** and keep poles out of large test spheres.
+
+**Cost.** Small for option 1, in crates/shape-checks.
+
+**Source.** G6 part 1 (PR #246).
+
+
+## Area error is an estimate, and surface breaks inside a p-curve can be missed
+
+**What.** The error of `face_area`, and of `face_volume`, is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
+
+**When it matters.** A NURBS face whose p-curve crosses a knot line twice within one sixteenth of a piece, or an integrand with a sharp feature that two successive counts of points agree on by chance.
+
+**Options**
+1. **Keep the estimate and document it.** Recommended until a case shows it too low.
+2. **Add a derivative-based bound per piece,** as S8b does for rational pieces. Rigorous, but needs bounds on the derivatives of every surface.
+3. **Split p-curves at the knots the surface's own curves give,** in the surface's `v_breaks`, with exact crossings from the intersection phase.
+
+**Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
+
+**Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #263).
+
+
+## Volume far from the origin loses accuracy, and the evaluation bound is not certified
+
+**Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
+
+The cancellation is in the absolute error, so it hurts a small body most. The integer tetrahedron with corners (419, 764, -88), (451, 838, -79), (422, 763, -71), (422, 765, -75) has a volume of exactly 3 mm3, but its faces contribute about ±2e4 mm3 each, and their best errors are 7.7e-10, 1.1e-9, 3.4e-11 and 6.9e-10 mm3, about 2.6e-9 in all. A target of 1e-9 mm3 fails with `ErrorNotReached`, whose best measure is 3.000000000015 with an error of 2.6e-9; a target of 3e-9 fails too, since two faces miss their share of 7.5e-10, though the sum is under it. More points do not help, since the rounding bound grows with them.
+
+**When it matters.** A body far from the origin with a tight target, above all a small one whose volume is far below its faces' terms, and a high-degree spline face.
+
+**Options**
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. A caller would pass a point near the body, such as the centre of its bounding box. Recommended.
+2. **Measure each shell and body about its own bounding-box centre without being asked.** Gives the accuracy with no change for callers, but `face_volume` is documented as about the origin of the model, and a shell's target would no longer be the sum of its faces' (PR #263 tried a per-shell point and rejected it for that).
+3. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+4. **Leave it as it is.**
+
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 changes what `face_volume` returns. Option 3 needs the degree from `Surface`.
+
+**Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
+
+
+## The area's error does not cover a few ulps of evaluation
+
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. No case is known where that part is larger than the margin.
+
+The release-4 stress run reported such cases (finding VA-1, issue #279): up to 3.7 times the bound, about 3.5e-14 of the area, on rotated cylinders and half-cylinders about 1000 mm from the origin. That was not evaluation rounding. The test bodies gave a seam or an upright a p-curve of unit speed in `v` over the domain of its 3D line, whose length is the distance between two placed vertices and differs from the nominal height by about ulp(|origin|); the rims were at exactly `v = height`. The loops did not close in (u, v), so the bodies had another area than the nominal one the sweep compared with. Against the body as built, the error held in every case (worst 0.27 of the bound). The builders are fixed and the far-origin sweep is a test (crates/topology/tests/area_far_from_origin.rs). The first run's case on a rotated cylinder of radius 4.089 mm and height 3.599 mm (7 to 20% over the bound) has the same cause: replayed, it fails only in a frame about 1365 mm from the origin, and against the body as built it is at 0.07 of the bound.
+
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly at a target near the rounding floor, on a surface whose evaluation loses more digits than a plane's or a cylinder's does.
+
+**Options**
+1. **Leave it and keep the documented exclusion,** until a case shows the excess on a body whose loops close. Recommended.
+2. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term.
+3. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
+
+A term in the magnitude of the evaluated points, which issue #279 first asked for, is not needed for the analytic surfaces: on their area's path nothing reads a position, only `S_u` and `S_v`, which come from the axes and radii. A `NurbsSurface` is different: its derivatives come from absolute control points, so their rounding grows with the distance from the origin. That case is untested.
+
+**Cost.** Option 2 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 3 is a method on `Surface`.
+
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; size and the far-origin case from the rerun on the freeze commit 7469308 (#275). Cause found and the builders fixed in M1a (issue #279).
+
+
+## A loop that does not close in (u, v) is measured as given
+
+**Decision for GP, through the review panel:** it changes what the error of a public result means, or what `validate()` refuses.
+
+**Limit.** `face_area` and `face_volume` integrate round the p-curves of a face's loops as they are. If one p-curve ends a little away from where the next one starts, the result is the integral round that open path: it differs from the area of the face by about the gap times the width of the face there, and the returned error has no term for it. `validate()` checks each p-curve against its 3D curve and vertices, within the tolerance, but does not compare one p-curve's end with the next one's start (crates/topology/src/validate.rs).
+
+**When it matters.** A body whose p-curves were made separately and each fits within the tolerance. STEP import is a source: it reconciles `u` across a seam but not `v` (crates/step/src/import/pcurves.rs). Measured in M1a's verify run: cylinders written to STEP and imported up to 1e4 mm from the origin had gaps up to 6.1e-13, and their area missed 6π by more than its error in 99 of 500 cases (worst 30 times the error, of the size 2πr times the gap). A cylinder whose top vertex is 5e-5 above the rim imports and validates, and its area is off by 3.14e-4 (2π times the gap) against an error of 1.6e-13. The golden STEP fixtures have gaps of at most 2.4e-16; record and STEP round trips add none. The test bodies had one of about ulp(|origin|), which is how this was found (M1a, issue #279).
+
+**Options**
+1. **A closure term in the error:** `face_measure` adds, for each join, the gap times a bound of the integrand along it. Recommended for now, until the STEP measurement is in: the error then stays true for any body that validates, at the cost of an error that cannot go under the gap's share.
+2. **Refuse the body in `validate()`** when a join is open by more than a tolerance in parameter space. Needs a new fault and a rule for what a parameter-space tolerance is on each surface.
+3. **Close the loops on import,** snapping each p-curve's end to the next one's start, and leave the measure as it is.
+4. **Document it:** the error is for the loop as given.
+
+**Cost.** Option 1 is a pass over the joins in `face_measure` and a term in the bound; tests with exact expected errors stay as they are for closed loops. Option 2 is a new `Fault` variant, public. Option 3 is in the importer only.
+
+**Source.** M1a (issue #279), found while tracing finding VA-1 of the release-4 stress run.
+
+
+## Nearest point on an ellipse can miss a pair of stationary points near a cusp
+
+**What.** `Ellipse::nearest_point` finds the stationary points of the squared distance from the sign changes of its second derivative on a 64-cell grid of the full turn, then bisects. A minimum and maximum of that derivative falling inside one cell are missed, which can only happen for a point within a hair of a cusp of the evolute, or for an ellipse very nearly a circle.
+
+**When it matters.** An arc of a nearly circular ellipse whose best interior foot is one of the missed points, for a point close to an evolute cusp. The distance error there is third order in the offset from the cusp.
+
+**Options**
+1. **Keep the grid and document it.** Recommended until a case shows it.
+2. **Solve the quartic for the stationary points in closed form** (the standard reduction of the foot-point condition to a quartic), with a root polish, so no point can be missed.
+3. **Refine the grid adaptively** where the second derivative is small.
+
+**Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
+
+**Source.** P5-4 (nearest point).
+
+
+## STEP spline flags are conservative
+
+**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
+
+**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
+
+**Options**
+1. **Leave them.** Recommended until a reader is found that needs them.
+2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
+3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
+
+**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
+
+**Source.** S4, PR #259.
+
+## The fold check samples the profile's reach and the path
+
+**What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
+
+**When it matters.** A bend that peaks between samples, or a profile curve with several local maxima of its reach within one knot span.
+
+**Options**
+1. **Keep the sampling.** Recommended until a case shows a fold missed.
+2. **Find the maximum exactly,** by Bezier decomposition and the roots of the derivative of the reach.
+
+**Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
+
+**Source.** P4-17 part 2, PR #261.
+
+## A clamped closed spline with its vertex inside is not read
+
+**What.** `import_body` reads a closed edge on one vertex whose spline curve is unclamped or periodic by restarting it at the vertex. A clamped closed curve whose single vertex is not at an end of its domain is `Unsupported`, naming the curve; so is an unclamped one that has a crease where its ends meet, or whose first and last point differ, since the restart refuses those.
+
+**When it matters.** A file from a writer that clamps a closed curve and puts the one vertex away from its seam, such as a circle with its seam elsewhere.
+
+**Options**
+1. **Restart the clamped curve at the vertex as well,** with the same restart as the unclamped case, over its own period. Recommended once a file needs it. It needs the clamped curve's ends to meet smoothly.
+2. **Split the edge at the vertex into two edges,** which changes the body's vertex count and so is not what the file says.
+
+**Cost.** Option 1 is a few lines in `crates/step/src/import/spline.rs`, `trim`, and a test; the crease case stays refused.
+
+**Source.** S5.
+
+## A vertex is found on a spline by sampling
+
+**What.** The parameter of a vertex on a spline edge is found by sampling the distance in each knot span, `8 * (degree + 1)` samples, refining each local minimum by bisection, and taking the first parameter that is within the tolerance for the start vertex and the last for the end. A curve that passes the vertex twice between two samples is missed, and a curve that passes a vertex more than once gives the widest part.
+
+**When it matters.** A curve that loops back within a span, or a vertex at a self-crossing. Neither comes from the kernel's own export.
+
+**Options**
+1. **Keep the sampling.** Recommended until a file shows a missed vertex.
+2. **Bezier decomposition,** with the roots of the derivative of the squared distance on each piece, which finds every minimum.
+
+**Cost.** Option 2 is a rational root finder, as for the fold check above.
+
+**Source.** S5.
+
+## Marker paths of other types in the winding check
+
+**What.** S8 says the path along a collapsed side is one more piece of the loop, "of any type". Markers are not in the code yet. When they come, P4-19 judges a loop with a marker only if the marker's p-curve is a `Line2`. A loop whose collapsed side has an arc or spline p-curve would then be skipped, not judged.
+
+**When it matters.** A face whose collapsed side is curved in `(u, v)`, for example a sphere or a swept cap parameterized so that the pole maps to a curve. Plane, cone and sphere poles as P4-19 builds them are straight.
+
+**Options**
+1. **Do P4-19 as written, and add the other types after it.** Recommended: S8's sum already takes a chord area for any piece, so a marker of any type is one more entry in the same sum.
+2. **Widen P4-19 to every p-curve type** when it is done. This changes a protected task's scope, so it needs the owner.
+
+**Cost.** Small, in `crates/topology/src/validate.rs`: the marker's p-curve goes through the same chord-area match as an edge's.
+
+**Source.** S8b, PR #266.
+
+## Test support
+
+### The solid-angle oracle near the surface (test-bodies `measure`)
+
+**What.** `solid_angle` takes out the peak of its field with polar coordinates about the surface's nearest point to the query point, found from the best of a 17 × 17 grid of samples and polished by Gauss-Newton. The tests check it to within `1e-5` of 4π or 0 for a box and a cylinder down to a distance of `1e-7` mm (measured: under `1e-7`). Three limits remain. First, a surface with several local minima of the distance near the point (a thin torus, a point between two sheets of a spline, a point on the axis of a tall tube) has peaks the rule does not take out. The 17 × 17 grid finds a second local minimum nearer than a quarter of the surface's size and the oracle fails with `OracleError::Ambiguous`, and so refuses, instead of guessing. A minimum that falls between grid samples is not seen (not tried), and can then give a wrong angle, not only a timeout. Second, a point nearer than about `1e-9` of the body's size is under the rounding of the coordinates, and the angle there is rounding (and `1e-7` mm is the nearest the tests check). Third, for a point on a curved face the integrand is singular at the point and the result is only about right. A debug build takes 0.3 to 2 s a point.
+
+**When it matters.** Phase-5 tests whose points lie at the tolerance from a spline or a torus; a boolean test that asks for many points.
+
+**Options**
+1. **Keep it and document it.** Recommended until a test needs a surface of that kind.
+2. **Take out the peak of every local minimum of the distance**, from all grid cells whose sample is a local minimum, splitting the radial rule at each.
+3. **Split on the surface's own faces' bounding boxes** and take the closed-form solid angle of a planar polygon where a face is flat.
+
+**Cost.** Option 2 is a contained change in `measure.rs`: the foot becomes a list and each is a piece of the inner integral. Option 3 adds a second code path.
+
+**Source.** P5-9 (measure a body, in test support).
+
+## Loft end and neighbour tests lost cases when they were condensed
+
+**What.** Four loft-end tests on `gpullela/dev` check fewer cases than their originals on the abandoned branch `aws/loft-end-neighbour`. `the_vectors_scale_with_the_radius_over_six_orders_of_magnitude` checks only T1 at one latitude; the original also checked T2, three latitudes and agreement between the extreme radii. `across_scaled_by_a_power_of_two…` lost its plane case. `an_across_that_is_zero_or_not_finite_is_invalid_direction` lost the signed-zero and mixed-infinity cases. `a_slanted_across_on_a_plane…` lost its two-piece case and the check that vectors agree at joints. Dev also has no Display test for `PathCountMismatch` or `SectionOffSurface`.
+
+**When it matters.** A change to the end-vector code that breaks only T2, a sign of zero, or a joint between pieces would not be caught.
+
+**Options**
+1. **Add the dropped cases as new tests**, leaving the existing tests as they are. Recommended: tests only, cheap.
+2. **Leave it.**
+
+**Cost.** One test file in `crates/construct/tests/`; the originals are on the branch `aws/loft-end-neighbour` (tip `aafc8614f96486b4a7dfa947c3ea06cbe24d33db`).
+
+**Source.** PR #265 (loft-end-neighbour test salvage).
+
+## One term of the rational area bound has no test that would catch a wrong sign
+
+**What.** In `crates/nurbs/src/rational_area.rs`, `data_error` adds a derivative-radius term into the bound. Flipping its sign makes the bound about 27% smaller, and every test still passes. On a 4-span rational quadratic with an area of about 3.07, the bound drops from 9.06e-14 to 6.57e-14 while the value is unchanged. The sign is right as written, since the radii add, so this is a test gap, not a bug. Two other surviving mutants in `chord_area.rs` (the span-count filter, and `<=` against `<` in the weight check) were shown to be equivalent, so they need nothing.
+
+**When it matters.** A change that wrongly shrinks this term would give an area bound that is too small by a few units in the last place, and no test would fail.
+
+**Options**
+1. **An inline `#[cfg(test)]` unit test of the bound's terms.** Call `data_error` on a fixed piece and compare each term with a hand-computed value. Recommended: the public API cannot reach the difference, because the true error, a few ulps, sits far below the bound, and the bound is mostly the quadrature remainder.
+2. **A black-box test against a high-precision reference** with a near-tight bound. That needs exact or extended-precision arithmetic, because an f64 reference is as noisy as the gap.
+3. **Leave it.**
+
+**Cost.** Option 1 is one test module in `rational_area.rs`, a few dozen lines.
+
+**Source.** Release-4 freeze mutation checks on `fa21360` (mut-2, mut-5, mut-11); the mutants and the probe are kept outside the repository.
+
+## Two sweep checks at an exact tie have no test
+
+**What.** In `crates/construct/src/sweep.rs`, `nearest < tolerance.linear()` (line 229, whether a section is added) and `error <= reference / 2.0` (line 189, whether the stall counter resets) behave differently only when the two sides are equal to the last bit. Changing either comparison (`<` to `<=`, `<=` to `<`) leaves every test passing. Both are computed values (a profile-to-profile distance after rotations and square roots, and a measured sweep error), so the public API cannot set up the tie, and the checks sit inline in `sweep()` with no seam for a unit test. Four other surviving mutants in this run (`rational_area.rs:195`, `step` `import/spline.rs:196`, `sweep.rs:304` and `sweep.rs:221`) were shown to be equivalent, so they need nothing.
+
+**When it matters.** Only if a later change moves one of these comparisons on purpose or by accident; the effect is one more or one fewer section, or a stall counted one step earlier, at an exact float tie.
+
+**Options**
+1. **Leave it.** Recommended: the tie cannot happen through the public API, and the choice of `<` or `<=` at it changes nothing a caller can see.
+2. **Extract each condition into a small private function** (for example `improved(error, reference)`) and pin it with an inline `#[cfg(test)]` test exactly at, just under and just over the boundary.
+
+**Cost.** Option 2 is two small functions and two inline tests in `sweep.rs`.
+
+**Source.** Release-4 freeze mutation checks on `7469308` (mut-27, mut-29); the mutants and logs are kept outside the repository.

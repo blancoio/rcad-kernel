@@ -18,7 +18,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use step::{ExportError, ExportOptions, ShapeKind, StepError, export_body};
 use topology::{
-    Body, Corner, EdgeGeometry, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, StableId,
+    Body, BodyKind, Corner, EdgeGeometry, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary,
+    StableId,
 };
 
 // A reader for the exporter's own output.
@@ -318,11 +319,18 @@ fn export(body: &Body) -> String {
     export_body(body, &options()).unwrap()
 }
 
+/// The corpus bodies that are closed: the sheet has free halfedges, which a
+/// file has no way to write, and so stands in as the two-sided square.
 fn corpus_bodies() -> Vec<(&'static str, Body)> {
-    bodies::ALL
+    let mut two_sided = bodies::two_sided_square().unwrap();
+    two_sided.set_kind(BodyKind::Sheet);
+    let mut all: Vec<_> = bodies::ALL
         .iter()
+        .filter(|(n, _)| *n != "square_sheet")
         .map(|&(n, build)| (n, build().unwrap()))
-        .collect()
+        .collect();
+    all.push(("two_sided_square", two_sided));
+    all
 }
 
 fn near(a: Point3, b: Point3) -> bool {
@@ -355,8 +363,37 @@ fn counts(file: &File, expected: &[(&str, usize)]) {
 }
 
 #[test]
-fn the_sheet_has_four_corners_four_edges_and_two_faces() {
+fn the_one_sided_sheet_has_four_corners_four_edges_and_one_face() {
     let file = read(&export(&bodies::square_sheet().unwrap()));
+    counts(
+        &file,
+        &[
+            ("VERTEX_POINT", 4),
+            ("EDGE_CURVE", 4),
+            ("LINE", 4),
+            ("VECTOR", 4),
+            ("CIRCLE", 0),
+            ("ORIENTED_EDGE", 4),
+            ("EDGE_LOOP", 1),
+            ("VERTEX_LOOP", 0),
+            ("FACE_OUTER_BOUND", 1),
+            ("FACE_BOUND", 0),
+            ("ADVANCED_FACE", 1),
+            ("PLANE", 1),
+            ("CYLINDRICAL_SURFACE", 0),
+            ("OPEN_SHELL", 1),
+            ("CLOSED_SHELL", 0),
+            ("SHELL_BASED_SURFACE_MODEL", 1),
+            ("MANIFOLD_SOLID_BREP", 0),
+        ],
+    );
+}
+
+#[test]
+fn the_sheet_has_four_corners_four_edges_and_two_faces() {
+    let mut body = bodies::two_sided_square().unwrap();
+    body.set_kind(BodyKind::Sheet);
+    let file = read(&export(&body));
     counts(
         &file,
         &[
@@ -373,8 +410,8 @@ fn the_sheet_has_four_corners_four_edges_and_two_faces() {
             ("ADVANCED_FACE", 2),
             ("PLANE", 2),
             ("CYLINDRICAL_SURFACE", 0),
-            ("OPEN_SHELL", 1),
-            ("CLOSED_SHELL", 0),
+            ("OPEN_SHELL", 0),
+            ("CLOSED_SHELL", 1),
             ("SHELL_BASED_SURFACE_MODEL", 1),
             ("MANIFOLD_SOLID_BREP", 0),
         ],
@@ -456,8 +493,20 @@ fn every_face_of_the_box_and_cylinder_has_sense_true() {
 }
 
 #[test]
+fn the_sheet_has_one_face_and_it_faces_up() {
+    let file = read(&export(&bodies::square_sheet().unwrap()));
+    let senses: Vec<_> = file
+        .all("ADVANCED_FACE")
+        .iter()
+        .map(|f| f.flag(3))
+        .collect();
+    assert_eq!(senses, [true]);
+}
+
+#[test]
 fn the_sheet_has_one_face_each_way() {
-    let body = bodies::square_sheet().unwrap();
+    let mut body = bodies::two_sided_square().unwrap();
+    body.set_kind(BodyKind::Sheet);
     let file = read(&export(&body));
     let senses: Vec<_> = file
         .all("ADVANCED_FACE")
@@ -788,6 +837,7 @@ fn slot_reuse_does_not_change_the_output_order() {
     let closing = segment(square[3], square[0]);
     body.make_edge_face(last, Corner::Before(first.unwrap()), closing, None)
         .unwrap();
+    body.set_kind(BodyKind::Sheet);
 
     let ids: Vec<u64> = body
         .faces()
@@ -860,7 +910,7 @@ fn a_closed_shell_is_a_manifold_solid_brep_in_an_advanced_brep_representation() 
 fn an_open_shell_is_a_shell_based_surface_model_in_a_surface_representation() {
     let file = read(&export(&bodies::square_sheet().unwrap()));
     let shell = file.only("OPEN_SHELL");
-    assert_eq!(shell.refs(1).len(), 2);
+    assert_eq!(shell.refs(1).len(), 1);
     let model = file.only("SHELL_BASED_SURFACE_MODEL");
     assert_eq!(model.refs(1), [shell.id]);
     let rep = file.only("MANIFOLD_SURFACE_SHAPE_REPRESENTATION");
@@ -1002,7 +1052,8 @@ fn lone_vertex_body() -> Body {
 
 #[test]
 fn a_loop_of_one_vertex_is_a_vertex_loop() {
-    let body = lone_vertex_body();
+    let mut body = lone_vertex_body();
+    body.set_kind(BodyKind::Sheet);
     let file = read(&export(&body));
     counts(
         &file,
@@ -1014,8 +1065,9 @@ fn a_loop_of_one_vertex_is_a_vertex_loop() {
             ("ORIENTED_EDGE", 0),
             ("FACE_OUTER_BOUND", 1),
             ("ADVANCED_FACE", 1),
-            // One face on a plane encloses nothing.
-            ("OPEN_SHELL", 1),
+            // A sheet with no free halfedge: the face's one loop has no edge.
+            ("OPEN_SHELL", 0),
+            ("CLOSED_SHELL", 1),
         ],
     );
     let vertex_loop = file.only("VERTEX_LOOP");
@@ -1127,7 +1179,8 @@ fn holed_sheet() -> (Body, Handle<Face>) {
 
 #[test]
 fn a_hole_is_a_face_bound_after_the_outer_bound() {
-    let (body, face) = holed_sheet();
+    let (mut body, face) = holed_sheet();
+    body.set_kind(BodyKind::Sheet);
     let file = read(&export(&body));
     counts(
         &file,
@@ -1140,7 +1193,8 @@ fn a_hole_is_a_face_bound_after_the_outer_bound() {
             ("FACE_OUTER_BOUND", 3),
             ("FACE_BOUND", 1),
             ("ADVANCED_FACE", 3),
-            ("OPEN_SHELL", 1),
+            ("OPEN_SHELL", 0),
+            ("CLOSED_SHELL", 1),
         ],
     );
     let kernel_face = body.faces().get(face).unwrap();
@@ -1188,6 +1242,13 @@ fn a_hole_is_a_face_bound_after_the_outer_bound() {
 struct Anonymous(Line);
 
 impl Curve for Anonymous {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -1414,7 +1475,7 @@ fn a_body_with_two_shells_is_refused() {
     }
     assert_eq!(
         export_body(&body, &options()),
-        Err(ExportError::MultipleShells { count: 2 })
+        Err(ExportError::SolidWithoutVolume)
     );
 }
 

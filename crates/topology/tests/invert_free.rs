@@ -2,7 +2,7 @@
 //! boundaries: halfedge tables written by hand, loaded with `from_record`.
 //! The `Table` helper and the tables are copies of B2's
 //! (`tests/free_halfedges.rs`): moving them to a shared module would edit that
-//! file (decisions.md; revisit when B3's `tests/support` lands).
+//! file (docs/decisions/PR-220.md; revisit when B3's `tests/support` lands).
 //!
 //! The expected links were worked out twice, by the rule `origin' = origin
 //! of twin, next' = prev, prev' = next` and by reversing each cycle list, and
@@ -121,8 +121,8 @@ impl Table {
                 .map(|i| VertexRecord {
                     id: v(i),
                     position: Point3::new(i as f64, 0.0, 0.0),
-                    tolerance: None,
                     outgoing: self.origins.iter().position(|&o| o == i).map(h),
+                    tolerance: None,
                 })
                 .collect(),
             halfedges: (0..count)
@@ -142,7 +142,6 @@ impl Table {
                 .map(|i| EdgeRecord {
                     id: e(i),
                     halfedge: h(i),
-                    tolerance: None,
                     curve: CurveRecord::Line {
                         origin: Point3::new(0.0, 0.0, 0.0),
                         direction: Vector3::new(1.0, 0.0, 0.0),
@@ -151,6 +150,7 @@ impl Table {
                             end: 1.0,
                         },
                     },
+                    tolerance: None,
                 })
                 .collect(),
             loops: self

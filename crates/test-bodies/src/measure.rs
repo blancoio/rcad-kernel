@@ -1,0 +1,714 @@
+//! Measures a body from its own p-curves and surfaces, as an oracle for the
+//! measures of `topology`. It shares no code with them, and uses shape
+//! evaluation only: nothing from `intersect` or `kernel`.
+//!
+//! The integral of a function over a face is turned into one round its loops by
+//! Green's theorem. With `F(u, v)` the integral of the function along `u` from
+//! the start of the surface's domain,
+//!
+//! ```text
+//! ∬ f du dv  =  ∮ F dv
+//! ```
+//!
+//! about the loops, which wind anticlockwise in (u, v) about the region. Volume
+//! is the flux of `(p - r) / 3` out of the faces, with `r` a vertex, and the
+//! solid angle seen from `x` is the flux of `(p - x) / |p - x|³`: 4π for a point
+//! inside, 0 outside, and for a point on a flat face of the boundary the part of
+//! the full sphere that the solid covers about it, so 2π on a face and π on the
+//! edge of a box. [`contains`] is `solid_angle > 2π`, and says nothing reliable
+//! about a point on the boundary.
+//!
+//! Near a point of the surface the field of a solid angle has a sharp peak, of
+//! width the point's distance `d` from the surface. For a face whose nearest
+//! point `c` to `x` is within a quarter of the surface's size, the primitive of
+//! Green's theorem is taken along rays from `c` instead of along `u`:
+//!
+//! ```text
+//! ∬ f du dv  =  ∮ H · ((p - c) × dp),   H = ∫₀¹ f(c + s (p - c)) s ds
+//! ```
+//!
+//! which holds for any loops and any `c` in the domain. In `H` the substitution
+//! `s = (d / chord) tan(angle)`, with `chord` the length from `S(c)` to `S(p)`,
+//! turns the peak into a smooth integrand, as the radial maps of Duffy's
+//! quadrature for a vertex singularity do (SIAM J. Numer. Anal. 19(6), 1982,
+//! 1260-1262). It is used up to `s = 4 d / chord`, where the surface may bend
+//! away from its tangent plane; beyond that `s` is integrated as it is.
+//!
+//! Every integral is adaptive Gauss-Legendre with five points to a relative
+//! error of about `1e-10`. A piece on which the integrand is linear is done by
+//! the midpoint rule, which is exact for it, and so exact in floating point for
+//! a box with integer corners.
+
+use geometry::{Curve2, GeometryError, ParameterRange, Point3, Surface, Vector3};
+use std::cell::Cell;
+use std::f64::consts::TAU;
+use std::fmt;
+use std::time::{Duration, Instant};
+use topology::{Body, Face, HalfEdge, Handle, LoopBoundary, TopologyError};
+
+/// Why a body could not be measured.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum OracleError {
+    /// A handle is not in the body.
+    Topology(TopologyError),
+    /// A shape could not be evaluated.
+    Geometry(GeometryError),
+    /// The body has no vertex to measure from.
+    Empty,
+    /// A derivative that was asked for is missing.
+    MissingDerivative,
+    /// The integrand is not finite somewhere on the face.
+    NotFinite,
+    /// The time given ran out before the integral was done.
+    TimedOut,
+    /// A p-curve leaves its surface's domain by more than rounding.
+    OutsideDomain,
+    /// The surface has a second place near the point that is a local minimum
+    /// of the distance, so that its peak could be missed.
+    Ambiguous,
+}
+
+impl fmt::Display for OracleError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Topology(e) => e.fmt(f),
+            Self::Geometry(e) => e.fmt(f),
+            Self::Empty => f.write_str("the body has no vertex"),
+            Self::MissingDerivative => f.write_str("a derivative is missing"),
+            Self::NotFinite => f.write_str("the integrand is not finite"),
+            Self::TimedOut => f.write_str("the time given ran out"),
+            Self::OutsideDomain => f.write_str("a p-curve is outside its surface's domain"),
+            Self::Ambiguous => f.write_str("the surface has several places near the point"),
+        }
+    }
+}
+
+impl std::error::Error for OracleError {}
+
+impl From<TopologyError> for OracleError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}
+
+impl From<GeometryError> for OracleError {
+    fn from(e: GeometryError) -> Self {
+        Self::Geometry(e)
+    }
+}
+
+type Result<T> = std::result::Result<T, OracleError>;
+
+/// Points and weights of five-point Gauss-Legendre quadrature on [-1, 1].
+const GAUSS: [(f64, f64); 5] = [
+    (-0.906_179_845_938_664, 0.236_926_885_056_189_08),
+    (-0.538_469_310_105_683_1, 0.478_628_670_499_366_47),
+    (0.0, 0.568_888_888_888_888_9),
+    (0.538_469_310_105_683_1, 0.478_628_670_499_366_47),
+    (0.906_179_845_938_664, 0.236_926_885_056_189_08),
+];
+
+/// Pieces an integral starts from. A full turn of a circle is smooth on each.
+const FIRST_PIECES: u32 = 8;
+/// How many times a piece may be halved: an integrand with a peak of width
+/// `1e-9` of the domain is still met.
+const MAX_DEPTH: u32 = 32;
+/// The relative error asked of an integral, and of the inner one inside it.
+/// `(outer, inner)`. Volume and area ask for the first. A solid angle is
+/// compared with 4π and 0, and near the boundary its integrand has a sharp
+/// peak, so it asks for less.
+type Accuracy = (f64, f64);
+const EXACT: Accuracy = (1e-11, 1e-13);
+const SOLID_ANGLE: Accuracy = (1e-9, 1e-10);
+
+/// How a set of faces is integrated: to what accuracy, and, for a field with
+/// its peak at a point, from where.
+#[derive(Clone, Copy)]
+struct Rule {
+    accuracy: Accuracy,
+    from: Option<Point3>,
+}
+
+const EXACT_RULE: Rule = Rule {
+    accuracy: EXACT,
+    from: None,
+};
+
+/// The time one measure may take before it fails with
+/// [`OracleError::TimedOut`] instead of running on.
+pub const BUDGET: Duration = Duration::from_secs(60);
+
+thread_local! {
+    static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Runs `work` with `budget` as the time it may take.
+fn within<T>(budget: Duration, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    let before = DEADLINE.with(|d| d.replace(Instant::now().checked_add(budget)));
+    let result = work();
+    DEADLINE.with(|d| d.set(before));
+    result
+}
+
+fn check_time() -> Result<()> {
+    match DEADLINE.with(Cell::get) {
+        Some(deadline) if Instant::now() >= deadline => Err(OracleError::TimedOut),
+        _ => Ok(()),
+    }
+}
+/// What a face's loops are not asked to resolve below, of their total size.
+const FLOOR: f64 = 1e-13;
+/// Under this relative difference between two estimates of a piece, halving
+/// the piece again only adds noise: a few roundings.
+const ROUNDING: f64 = 8.0 * f64::EPSILON;
+
+fn gauss(from: f64, to: f64, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<(f64, f64)> {
+    let half = (to - from) / 2.0;
+    let middle = from + half;
+    check_time()?;
+    let (mut sum, mut absolute) = (0.0, 0.0);
+    for (x, w) in GAUSS {
+        let y = f(middle + half * x)?;
+        if !y.is_finite() {
+            return Err(OracleError::NotFinite);
+        }
+        sum += w * y;
+        absolute += w * y.abs();
+    }
+    Ok((sum * half, absolute * half.abs()))
+}
+
+/// The integral of `|f|` over `[from, to]`, coarsely.
+fn coarse_size(from: f64, to: f64, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<f64> {
+    let step = (to - from) / f64::from(FIRST_PIECES);
+    let mut size = 0.0;
+    for i in 0..FIRST_PIECES {
+        size += gauss(
+            from + step * f64::from(i),
+            from + step * f64::from(i + 1),
+            f,
+        )?
+        .1;
+    }
+    Ok(size)
+}
+
+/// The integral over `[from, to]` by the first pieces alone.
+fn fixed(from: f64, to: f64, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<f64> {
+    let step = (to - from) / f64::from(FIRST_PIECES);
+    let mut sum = 0.0;
+    for i in 0..FIRST_PIECES {
+        sum += gauss(
+            from + step * f64::from(i),
+            from + step * f64::from(i + 1),
+            f,
+        )?
+        .0;
+    }
+    Ok(sum)
+}
+
+/// How accurately one integral is done.
+#[derive(Clone, Copy)]
+struct Tol {
+    /// Of the integral of `|f|`.
+    relative: f64,
+    /// Not more than this, which is what an outer integral can take.
+    ceiling: f64,
+    /// Not less than this: an integrand that is only the rounding of a larger
+    /// sum has no smaller error to reach.
+    floor: f64,
+    /// The relative difference between two estimates of a piece under which
+    /// halving it again only adds noise.
+    noise: f64,
+    /// Whether an integrand that two midpoint rules agree on is taken as
+    /// linear. Not near a peak, which two samples can step over.
+    shortcut: bool,
+}
+
+/// One integral over `[from, to]`, to `relative` of the integral of `|f|`, but
+/// not to more than `ceiling`, which is what an outer integral can take, and not
+/// to less than `floor`: an integrand that is only the rounding of a larger sum
+/// has no smaller error to reach.
+fn integrate(from: f64, to: f64, tol: Tol, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<f64> {
+    if from == to {
+        return Ok(0.0);
+    }
+    if tol.shortcut {
+        let middle = from + (to - from) / 2.0;
+        let whole = (to - from) * f(middle)?;
+        let halves = (middle - from) * f(from + (middle - from) / 2.0)?
+            + (to - middle) * f(middle + (to - middle) / 2.0)?;
+        if whole == halves {
+            return Ok(whole);
+        }
+    }
+    let step = (to - from) / f64::from(FIRST_PIECES);
+    let mut scale = 0.0;
+    let mut cuts = Vec::new();
+    for i in 0..FIRST_PIECES {
+        let (a, b) = (from + step * f64::from(i), from + step * f64::from(i + 1));
+        let (value, size) = gauss(a, b, f)?;
+        scale += size;
+        cuts.push((a, b, value));
+    }
+    let tolerance = (tol.relative * scale).min(tol.ceiling).max(tol.floor);
+    let mut total = 0.0;
+    for (a, b, whole) in cuts {
+        total += refine(
+            a,
+            b,
+            whole,
+            tolerance * (b - a) / (to - from),
+            tol.noise,
+            0,
+            f,
+        )?;
+    }
+    Ok(total)
+}
+
+/// The integral over `[a, b]`, which is `whole` by one rule, halving it where
+/// the halves differ from `whole` by more than `tolerance`.
+fn refine(
+    a: f64,
+    b: f64,
+    whole: f64,
+    tolerance: f64,
+    noise: f64,
+    depth: u32,
+    f: &mut dyn FnMut(f64) -> Result<f64>,
+) -> Result<f64> {
+    let middle = a + (b - a) / 2.0;
+    let (left, left_size) = gauss(a, middle, f)?;
+    let (right, right_size) = gauss(middle, b, f)?;
+    let floor = noise * (left_size + right_size);
+    if (left + right - whole).abs() <= tolerance.max(floor)
+        || depth >= MAX_DEPTH
+        || middle == a
+        || middle == b
+    {
+        return Ok(left + right);
+    }
+    Ok(
+        refine(a, middle, left, tolerance / 2.0, noise, depth + 1, f)?
+            + refine(middle, b, right, tolerance / 2.0, noise, depth + 1, f)?,
+    )
+}
+
+/// `x` in `range`, or [`OracleError::OutsideDomain`] if it is out by more than
+/// the rounding that the builders leave in the ends of p-curves (see the crate's
+/// docs).
+fn within_domain(x: f64, range: ParameterRange) -> Result<f64> {
+    if (x - clamped(x, range)).abs() > 1e-9 * range.length() {
+        return Err(OracleError::OutsideDomain);
+    }
+    Ok(clamped(x, range))
+}
+
+fn clamped(x: f64, range: ParameterRange) -> f64 {
+    x.clamp(range.start(), range.end())
+}
+
+/// Whether a halfedge runs the way its edge's curve does.
+fn runs_with_curve(body: &Body, handle: Handle<HalfEdge>) -> Result<bool> {
+    let edge = body.halfedges().get(handle)?.edge();
+    Ok(body.edges().get(edge)?.halfedge() == handle)
+}
+
+fn halfedges_of(body: &Body, face: Handle<Face>) -> Result<Vec<Handle<HalfEdge>>> {
+    let face = body.faces().get(face)?;
+    let mut found = Vec::new();
+    for lp in std::iter::once(face.outer_loop()).chain(face.inner_loops().iter().copied()) {
+        let LoopBoundary::HalfEdges(first) = body.loops().get(lp)?.boundary() else {
+            continue;
+        };
+        let mut at = first;
+        loop {
+            found.push(at);
+            at = body.halfedges().get(at)?.next();
+            if at == first {
+                break;
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The integral over the region of a face, in its own (u, v), of
+/// `f(S(u, v), S_u × S_v)`. The second argument is the surface's normal scaled
+/// by the area element, whichever way the face's sense says the solid is.
+///
+/// The region is the one the face's loops say: the area is positive for a face
+/// whose loops wind the way its [sense](Face::same_sense) says.
+pub fn face_integral(
+    body: &Body,
+    face: Handle<Face>,
+    f: &dyn Fn(Point3, Vector3) -> f64,
+) -> Result<f64> {
+    let sense = if body.faces().get(face)?.same_sense() {
+        1.0
+    } else {
+        -1.0
+    };
+    within(BUDGET, || weighted(body, &[(face, sense)], f, EXACT_RULE))
+}
+
+/// Where on a surface the nearest point to a point is.
+struct Foot {
+    u: f64,
+    v: f64,
+    point: Point3,
+    distance: f64,
+    /// How far the point is from the surface in units of the rounding of a
+    /// coordinate: the relative error of the integrand there.
+    noise: f64,
+}
+
+/// The nearest point of the surface to `from` when it is near compared with the
+/// surface's size, from the best of a grid of samples, polished by damped
+/// Gauss-Newton steps. `None` when it is not near, or the point is on the
+/// surface to within rounding, where the plain rule serves.
+fn nearest(surface: &(dyn Surface + Send + Sync), from: &Point3) -> Result<Option<Foot>> {
+    const GRID: u32 = 16;
+    let (us, vs) = (surface.u_domain(), surface.v_domain());
+    let at = |i: u32, range: ParameterRange| {
+        range.start() + range.length() * f64::from(i) / f64::from(GRID)
+    };
+    let side = GRID as usize + 1;
+    let mut samples = Vec::with_capacity(side * side);
+    let mut best: Option<(usize, f64)> = None;
+    for i in 0..=GRID {
+        for j in 0..=GRID {
+            let p = surface.evaluate(at(i, us), at(j, vs))?;
+            let d = (p - *from).length();
+            if best.is_none_or(|(_, b)| d < b) {
+                best = Some((samples.len(), d));
+            }
+            samples.push((p, d));
+        }
+    }
+    let Some((first, _)) = best else {
+        return Ok(None);
+    };
+    let origin = samples[first].0;
+    let reach = samples
+        .iter()
+        .fold(0.0_f64, |most, (p, _)| most.max((*p - origin).length()));
+    // A second local minimum of the distance, away from the best one and near
+    // the point, has a peak of its own that this rule does not take out.
+    let distance_at = |i: isize, j: isize| -> Option<f64> {
+        let in_range = |k: isize| (0..side as isize).contains(&k);
+        (in_range(i) && in_range(j)).then(|| samples[i as usize * side + j as usize].1)
+    };
+    let (best_i, best_j) = ((first / side) as isize, (first % side) as isize);
+    for i in 0..side as isize {
+        for j in 0..side as isize {
+            let here = samples[i as usize * side + j as usize];
+            let is_minimum = (-1..=1)
+                .flat_map(|di| (-1..=1).map(move |dj| (di, dj)))
+                .filter(|&(di, dj)| (di, dj) != (0, 0))
+                .all(|(di, dj)| distance_at(i + di, j + dj).is_none_or(|d| here.1 <= d));
+            let apart = (i - best_i).abs() > 1 || (j - best_j).abs() > 1;
+            let elsewhere = (here.0 - origin).length() > 1e-9 * reach;
+            if is_minimum && apart && elsewhere && here.1 < 0.25 * reach {
+                return Err(OracleError::Ambiguous);
+            }
+        }
+    }
+    let (mut u, mut v) = (at(best_i as u32, us), at(best_j as u32, vs));
+    let mut d = samples[first].1;
+    for _ in 0..60 {
+        let at_uv = surface.derivatives(u, v, 1)?;
+        let su = at_uv.get(1, 0).ok_or(OracleError::MissingDerivative)?;
+        let sv = at_uv.get(0, 1).ok_or(OracleError::MissingDerivative)?;
+        let r = at_uv.point() - *from;
+        let (a, b, c) = (su.dot(su), su.dot(sv), sv.dot(sv));
+        let (g1, g2) = (su.dot(r), sv.dot(r));
+        let det = a * c - b * b;
+        if det <= 0.0 {
+            break;
+        }
+        let (du, dv) = (-(c * g1 - b * g2) / det, -(a * g2 - b * g1) / det);
+        let mut scale = 1.0;
+        let mut moved = false;
+        while scale > 1e-6 {
+            let (nu, nv) = (clamped(u + scale * du, us), clamped(v + scale * dv, vs));
+            let nd = (surface.evaluate(nu, nv)? - *from).length();
+            if nd < d {
+                (u, v, d, moved) = (nu, nv, nd, true);
+                break;
+            }
+            scale /= 2.0;
+        }
+        if !moved {
+            break;
+        }
+    }
+    if d >= 0.25 * reach || d <= 1e-13 * reach {
+        return Ok(None);
+    }
+    let point = surface.evaluate(u, v)?;
+    let magnitude = [point.x, point.y, point.z, from.x, from.y, from.z]
+        .iter()
+        .fold(reach, |most, c| most.max(c.abs()));
+    Ok(Some(Foot {
+        u,
+        v,
+        point,
+        distance: d,
+        noise: 64.0 * f64::EPSILON * magnitude / d,
+    }))
+}
+
+/// The integral about the loops, as they run.
+fn round_loops(
+    body: &Body,
+    face: Handle<Face>,
+    f: &dyn Fn(Point3, Vector3) -> f64,
+    size: Option<f64>,
+    rule: Rule,
+) -> Result<f64> {
+    let surface = body.faces().get(face)?.surface();
+    let (us, vs) = (surface.u_domain(), surface.v_domain());
+    let mut sides = Vec::new();
+    for handle in halfedges_of(body, face)? {
+        let way = if runs_with_curve(body, handle)? {
+            1.0
+        } else {
+            -1.0
+        };
+        if let Some(pcurve) = body.halfedges().get(handle)?.pcurve() {
+            sides.push((way, pcurve));
+        }
+    }
+    let foot = match rule.from {
+        Some(from) => nearest(surface, &from)?,
+        None => None,
+    };
+    // The integrand is only as exact as the point's distance is, in rounding.
+    let noise = foot.as_ref().map_or(0.0, |foot| foot.noise);
+    let accuracy = (
+        rule.accuracy.0.max(noise),
+        rule.accuracy.1.max(noise / 10.0),
+    );
+    let along = |pcurve: &dyn Curve2, t: f64| -> Result<f64> {
+        let length = pcurve.domain().length();
+        let at = pcurve.derivatives(t, 1)?;
+        let velocity = at.get(1).ok_or(OracleError::MissingDerivative)?;
+        let p = at.point();
+        let (pu, pv) = (within_domain(p.u, us)?, within_domain(p.v, vs)?);
+        let weight = match &foot {
+            Some(foot) => (pu - foot.u) * velocity.v - (pv - foot.v) * velocity.u,
+            None => velocity.v,
+        };
+        if weight == 0.0 {
+            return Ok(0.0);
+        }
+        let value = |u: f64, v: f64| -> Result<f64> {
+            // A point between the nearest point and the loop's point, which can
+            // only be out of the domain by rounding.
+            let at = surface.derivatives(clamped(u, us), clamped(v, vs), 1)?;
+            let u_step = at.get(1, 0).ok_or(OracleError::MissingDerivative)?;
+            let v_step = at.get(0, 1).ok_or(OracleError::MissingDerivative)?;
+            Ok(f(at.point(), u_step.cross(v_step)))
+        };
+        // Each piece is a range and what is integrated over it.
+        type Piece<'a> = (f64, f64, Box<dyn FnMut(f64) -> Result<f64> + 'a>);
+        let mut pieces: Vec<Piece<'_>> = Vec::new();
+        match &foot {
+            None => pieces.push((us.start(), pu, Box::new(|u| value(u, pv)))),
+            Some(foot) => {
+                let chord = (surface.evaluate(pu, pv)? - foot.point).length();
+                if chord == 0.0 {
+                    return Ok(0.0);
+                }
+                // From the nearest point towards the loop's point, `s` runs
+                // from 0 to 1. Near the nearest point the integrand is about
+                // `d / (d² + (s chord)²)^(3/2)`, and `s = (d / chord) tan(angle)`
+                // makes `f s ds` smooth in the angle. That only holds while the
+                // surface is flat to within `d`, so it is used up to a few
+                // times `d / chord`, and `s` itself from there.
+                let scale = foot.distance / chord;
+                let reach = (4.0 * scale).min(1.0);
+                let (du, dv) = (pu - foot.u, pv - foot.v);
+                let (u0, v0) = (foot.u, foot.v);
+                pieces.push((
+                    0.0,
+                    (reach / scale).atan(),
+                    Box::new(move |angle| {
+                        let s = scale * angle.tan();
+                        let ds = scale / (angle.cos() * angle.cos());
+                        Ok(value(u0 + s * du, v0 + s * dv)? * s * ds)
+                    }),
+                ));
+                if reach < 1.0 {
+                    pieces.push((
+                        reach,
+                        1.0,
+                        Box::new(move |s| Ok(value(u0 + s * du, v0 + s * dv)? * s)),
+                    ));
+                }
+            }
+        }
+        // What the outer integral takes of error from these.
+        let floor = FLOOR * size.unwrap_or(0.0) / (weight.abs() * length);
+        let ceiling =
+            (accuracy.0 / 100.0).max(FLOOR) * size.unwrap_or(0.0) / (weight.abs() * length);
+        let mut flow = 0.0;
+        for (from, to, mut inner) in pieces {
+            flow += match size {
+                None => fixed(from, to, &mut *inner)?,
+                Some(_) => integrate(
+                    from,
+                    to,
+                    Tol {
+                        relative: accuracy.1,
+                        ceiling,
+                        floor,
+                        noise: ROUNDING.max(noise),
+                        shortcut: foot.is_none(),
+                    },
+                    &mut *inner,
+                )?,
+            };
+        }
+        Ok(weight * flow)
+    };
+    let mut own = 0.0;
+    if size.is_none() {
+        for (_, pcurve) in &sides {
+            let domain = pcurve.domain();
+            own += coarse_size(domain.start(), domain.end(), &mut |t| along(*pcurve, t))?;
+        }
+    }
+    let Some(size) = size else {
+        return Ok(own);
+    };
+    let mut total = 0.0;
+    for (way, pcurve) in &sides {
+        let domain = pcurve.domain();
+        let mut each = |t: f64| along(*pcurve, t);
+        total += way
+            * integrate(
+                domain.start(),
+                domain.end(),
+                Tol {
+                    relative: accuracy.0,
+                    ceiling: f64::INFINITY,
+                    floor: FLOOR * size,
+                    noise: ROUNDING.max(4.0 * accuracy.1),
+                    shortcut: foot.is_none(),
+                },
+                &mut each,
+            )?;
+    }
+    Ok(total)
+}
+
+/// How large the integrals about a set of faces are, coarsely: the scale below
+/// which a side's own integral is the rounding of the others.
+fn size_of(
+    body: &Body,
+    faces: &[(Handle<Face>, f64)],
+    f: &dyn Fn(Point3, Vector3) -> f64,
+    rule: Rule,
+) -> Result<f64> {
+    let mut size = 0.0;
+    for &(face, _) in faces {
+        size += round_loops(body, face, f, None, rule)?;
+    }
+    Ok(size)
+}
+
+/// The integrals about the loops of each face, each times its weight, added.
+fn weighted(
+    body: &Body,
+    faces: &[(Handle<Face>, f64)],
+    f: &dyn Fn(Point3, Vector3) -> f64,
+    rule: Rule,
+) -> Result<f64> {
+    let size = size_of(body, faces, f, rule)?;
+    let mut total = 0.0;
+    for &(face, weight) in faces {
+        total += weight * round_loops(body, face, f, Some(size), rule)?;
+    }
+    Ok(total)
+}
+
+fn all_faces(body: &Body, weight: impl Fn(&Face) -> f64) -> Vec<(Handle<Face>, f64)> {
+    body.faces()
+        .iter()
+        .map(|(handle, face)| (handle, weight(face)))
+        .collect()
+}
+
+/// The flux of a field out of the solid: the sum over its faces of the
+/// integral of `field(p) · n`, with `n` pointing out.
+fn flux(body: &Body, field: &dyn Fn(Point3) -> Vector3, rule: Rule) -> Result<f64> {
+    let faces = all_faces(body, |_| 1.0);
+    weighted(body, &faces, &|p, normal| field(p).dot(normal), rule)
+}
+
+/// The area of the body in mm²: the integral of `|S_u × S_v|` over each face.
+pub fn area(body: &Body) -> Result<f64> {
+    let faces = all_faces(body, |face| if face.same_sense() { 1.0 } else { -1.0 });
+    within(BUDGET, || {
+        weighted(body, &faces, &|_, normal| normal.length(), EXACT_RULE)
+    })
+}
+
+/// The volume of the body in mm³, by the divergence theorem with the field
+/// `p - r`, divided by 3. Negative for a body that is inside out.
+pub fn volume(body: &Body) -> Result<f64> {
+    let (_, vertex) = body.vertices().iter().next().ok_or(OracleError::Empty)?;
+    let reference = vertex.position();
+    let flux = within(BUDGET, || flux(body, &|p| p - reference, EXACT_RULE))?;
+    Ok(flux / 3.0)
+}
+
+/// The solid angle in steradians that the body covers seen from `from`, with
+/// [`BUDGET`] to do it in.
+///
+/// 4π inside and 0 outside: to within `1e-9` for the points of the tests that
+/// are a tenth of a mm or more from the surface, and to within `1e-5` down to
+/// `1e-7` mm from it, near a face, an edge or a corner. Nearer than that is not
+/// checked, and under about `1e-9` of the body's size the coordinates' rounding
+/// decides. The integrand's peak at the surface's nearest point is taken out by
+/// integrating in polar coordinates about it (see the module's notes). Fails
+/// with [`OracleError::Ambiguous`] where a second place of a surface is also
+/// near the point, and with [`OracleError::TimedOut`] after the budget.
+///
+/// On a flat face of the boundary the face itself adds nothing, so the angle is
+/// the part of the sphere the rest covers: 2π on a face, π on an edge of a box,
+/// π/2 at its corner. On a curved face the integrand is singular at the point
+/// and the result is only about right.
+pub fn solid_angle(body: &Body, from: &Point3) -> Result<f64> {
+    solid_angle_within(body, from, BUDGET)
+}
+
+/// [`solid_angle`] with the given time to do it in, after which it fails with
+/// [`OracleError::TimedOut`].
+pub fn solid_angle_within(body: &Body, from: &Point3, budget: Duration) -> Result<f64> {
+    let field = |p: Point3| {
+        let offset = p - *from;
+        let r = offset.length();
+        if r == 0.0 {
+            Vector3::new(0.0, 0.0, 0.0)
+        } else {
+            offset * (1.0 / (r * r * r))
+        }
+    };
+    let rule = Rule {
+        accuracy: SOLID_ANGLE,
+        from: Some(*from),
+    };
+    within(budget, || flux(body, &field, rule))
+}
+
+/// Whether the solid angle seen from `from` is over 2π. Not reliable for a
+/// point on the boundary: there it is 2π on a flat face, and rounding decides.
+pub fn contains(body: &Body, from: &Point3) -> Result<bool> {
+    Ok(solid_angle(body, from)? > TAU)
+}

@@ -971,9 +971,9 @@ mod json {
             })
             .collect();
         all.sort();
-        // The four fixtures there are: square_sheet, square_sheet_split, box,
-        // cylinder.
-        assert_eq!(all.len(), 4);
+        // The six fixtures there are: square_sheet, square_sheet_split, box,
+        // cylinder, two_sided_square, two_sided_square_split.
+        assert_eq!(all.len(), 6);
         all
     }
 
@@ -995,19 +995,26 @@ mod json {
     }
 
     #[test]
-    fn every_fixture_loads_as_a_solid_and_is_written_back_byte_for_byte() {
+    fn every_fixture_loads_with_its_kind_and_is_written_back_byte_for_byte() {
         for (name, original) in fixtures() {
+            // The two one-sided squares are sheets; every other file is from
+            // before kinds, or is a solid, and has no kind key.
+            let (kind, key) = if name.starts_with("square_sheet") {
+                (BodyKind::Sheet, true)
+            } else {
+                (BodyKind::Solid, false)
+            };
             let record: BodyRecord = serde_json::from_str(&original).unwrap();
-            assert_eq!(record.kind, BodyKind::Solid, "{name}");
-            assert!(!has_kind_key(&original), "{name}");
+            assert_eq!(record.kind, kind, "{name}");
+            assert_eq!(has_kind_key(&original), key, "{name}");
             // The examples write pretty JSON ending in a newline.
             let written = serde_json::to_string_pretty(&record).unwrap() + "\n";
             assert_eq!(written, original, "{name}");
             // And through a body.
             let loaded = body(&record);
-            assert_eq!(loaded.kind(), BodyKind::Solid, "{name}");
+            assert_eq!(loaded.kind(), kind, "{name}");
             let saved = serde_json::to_string(&loaded.record().unwrap()).unwrap();
-            assert!(!has_kind_key(&saved), "{name}");
+            assert_eq!(has_kind_key(&saved), key, "{name}");
         }
     }
 

@@ -612,7 +612,7 @@ fn measure_spline(curve: &NurbsCurve2) -> Result<(f64, f64), GeometryError> {
 
 /// The `n` nodes and weights of Gauss-Legendre on `[-1, 1]`: each node a root
 /// of the Legendre polynomial, found by Newton from the usual cosine guess.
-fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
+pub(crate) fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
     // The polynomial of degree `n` at `x`, and its derivative.
     let legendre = |x: f64| {
         let (mut before, mut value) = (1.0, x);

@@ -6,6 +6,8 @@ mod file;
 mod gaps;
 mod model;
 mod pcurves;
+mod spline;
+mod units;
 
 use crate::{ImportError, Part21File};
 use numeric::Tolerance;
@@ -20,7 +22,8 @@ pub const IMPORT_LINEAR_TOLERANCE_MM: f64 = 1e-4;
 pub struct ImportOptions {
     /// The tolerance every curve and surface is built with, and the body is
     /// checked at. Looser than the kernel's own, because files from other
-    /// systems are less precise than the kernel that reads them.
+    /// systems are less precise than the kernel that reads them. Its linear
+    /// value is in millimetres whatever the file's length unit.
     pub tolerance: Tolerance,
 }
 
@@ -59,10 +62,28 @@ pub struct ImportedBody {
     pub ids: IdOrigin,
 }
 
+/// Several solids, or several surface models, in one representation are one
+/// body with a shell each; a shell used by two items, or twice by one, is
+/// refused. A solid beside a sheet, or pieces in different representations,
+/// are several bodies.
+///
 /// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, or a `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or
 /// `CLOSED_SHELL`, made of the entities [`export_body`](crate::export_body)
-/// writes: lines, circles, planes and cylinders.
+/// writes: lines, circles, planes and cylinders, and spline curves on planes.
+///
+/// A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS`, or with weights its combined
+/// instance with `RATIONAL_B_SPLINE_CURVE`, of degree 25 or less (a higher one
+/// is unsupported). Knots that are not clamped are clamped, keeping the shape and
+/// the parameter. The edge takes the part of the curve from where its first
+/// vertex is on it to where its last is, with the curve's own parameters; a
+/// vertex off the curve is a gap as for any curve. A closed edge on one vertex
+/// takes the whole curve if the vertex is at an end of its domain; an unclamped
+/// closed curve with the vertex inside is restarted there over one period; a
+/// clamped one is unsupported. The p-curve on a plane keeps the curve's knots and
+/// weights ([`NurbsCurve::pcurve_on_plane`](nurbs::NurbsCurve::pcurve_on_plane)),
+/// and a spline on any other surface is unsupported. A spline the `nurbs` crate
+/// would refuse is malformed, with its reason in the detail.
 ///
 /// The file gives no p-curves, and its planes and cylinders are unbounded:
 /// each halfedge's p-curve is worked out from its edge's curve, and each
@@ -99,7 +120,17 @@ pub struct ImportedBody {
 /// where its edge's curve is trimmed for it, exactly, and each edge's curve
 /// against the surface of each face it bounds. A gap strictly under the
 /// tolerance is accepted and kept as it is; one at or over it is an error.
-/// Lengths must be in millimetres.
+///
+/// Lengths are scaled from the file's length unit to millimetres as they are
+/// read: an SI metre with a prefix from exa to atto or none, or a unit
+/// converted from one, such as the inch. The options' tolerance is in
+/// millimetres whatever the file's unit. The factor of a converted unit is the
+/// one the file gives; its name is not read. The plane angle unit, radians or
+/// degrees, is read and checked but no entity the importer reads holds an
+/// angle. A file with no length unit, with several length or several plane
+/// angle units in the body's context, or with a unit the importer does not
+/// know is an error, even if it has no angle. So is a length that overflows
+/// in millimetres.
 ///
 /// Fails on the first entity the kernel cannot represent, or that does not
 /// fit the others, naming its keyword and instance number; on the first

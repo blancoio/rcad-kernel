@@ -21,17 +21,31 @@ impl RevolvedSurface {
     }
 }
 
-/// Which sides of a revolved surface, along `v`, lie on the axis: the profile's
-/// start, and its end. A side on the axis is one point of model space, however
-/// far round `u` goes.
+/// Which sides of a surface, along `v`, are a single point of model space.
+///
+/// For a revolved surface these are the profile's start and end when they lie
+/// on the axis, however far round `u` goes. For a loft they are the first
+/// section (`v = 0`) and the last (`v = 1`) when given as a point; every row of
+/// control points of such a side is that one point.
 ///
 /// A side is collapsed when its end of the profile is less than the linear
 /// tolerance from the axis. The surface is not moved onto the axis: the row at
 /// `u = 0` is still the profile.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct CollapsedSides {
+    /// The side at `v = 0` is a point.
     pub v_start: bool,
+    /// The side at `v = 1` is a point.
     pub v_end: bool,
+}
+
+impl CollapsedSides {
+    /// The sides at `v = 0` and `v = 1`, each collapsed or not.
+    #[must_use]
+    pub const fn new(v_start: bool, v_end: bool) -> Self {
+        Self { v_start, v_end }
+    }
 }
 
 /// How each surface kind follows the profile's parameter and the angle.

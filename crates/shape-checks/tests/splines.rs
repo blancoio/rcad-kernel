@@ -88,6 +88,13 @@ fn corner(size: f64) -> BoundingBox {
 }
 
 impl Curve for Spline {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -183,6 +190,13 @@ impl<'a> Wrong<'a> {
 }
 
 impl Curve for Wrong<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()

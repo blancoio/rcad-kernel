@@ -68,7 +68,8 @@
 ## Decisions log
 
 - When you make a non-obvious design choice, reject an approach, or hit a
-  dead end, append an entry to docs/decisions.md. Add it in a follow-up
+  dead end, record an entry in its own file, docs/decisions/PR-<number>.md
+  (the earlier entries were moved there too). Add it in a follow-up
   commit after opening the PR, so you can include the PR number.
 - Format: `## PR #N — YYYY-MM-DD`, then one or two lines: what was chosen,
   what was rejected, why. Conclusions only — don't write out your reasoning.
@@ -140,7 +141,7 @@ reference material, not source material.
   carries the same copyright as the code around it.
 - DO read their design rationale: docs, commit messages, issue threads, blog
   posts, and the reasoning inside comments. Restate any relevant conclusion
-  in your own words in docs/decisions.md, with attribution — e.g.
+  in your own words in the PR's decisions file, with attribution — e.g.
   "OpenCascade represents seams explicitly; ACIS avoids them. We chose X
   because Y."
 - Implement algorithms from the papers cited in docs/design.md, not from

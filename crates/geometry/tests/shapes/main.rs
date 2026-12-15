@@ -16,6 +16,8 @@ mod frame;
 mod line;
 mod overflow;
 mod plane;
+mod sphere;
+mod sphere_new;
 mod torus;
 mod torus_box;
 mod torus_new;

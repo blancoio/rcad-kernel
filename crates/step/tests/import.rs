@@ -19,7 +19,7 @@ use topology::{
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 fn import_with(text: &str, ids: IdSource) -> Result<ImportedBody, ImportError> {
     let file = step::read(text.as_bytes()).expect("the test file reads");
@@ -68,6 +68,7 @@ fn strip_names(text: &str) -> String {
 fn corpus(name: &str) -> Body {
     let (_, build) = bodies::ALL
         .iter()
+        .chain(&bodies::TWO_SIDED)
         .find(|(n, _)| *n == name)
         .expect("a corpus body");
     build().expect("the corpus body builds")
@@ -386,7 +387,7 @@ fn a_circle_on_a_turned_plane_has_its_radius_along_both_axes() {
 fn the_sheet_imports_to_the_body_it_was_written_from() {
     let import = imported(SHEET);
     assert_eq!(import.ids, IdOrigin::Restored);
-    assert_same_body(&corpus("square_sheet"), &import.body);
+    assert_same_body(&corpus("two_sided_square"), &import.body);
 }
 
 // A surface model may hold a closed shell too.
@@ -506,7 +507,7 @@ fn a_lone_face_bound_is_the_outer_bound() {
         "#48=FACE_OUTER_BOUND('',#47,.T.);",
         "#48=FACE_BOUND('',#47,.T.);",
     );
-    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+    assert_same_body(&corpus("two_sided_square"), &imported(&text).body);
 }
 
 #[test]
@@ -544,7 +545,7 @@ fn integers_are_read_as_reals() {
         "#17=CARTESIAN_POINT('',(1.0,0.0,0.0));",
         "#17=CARTESIAN_POINT('',(1,0,0));",
     );
-    assert_same_body(&corpus("square_sheet"), &imported(&text).body);
+    assert_same_body(&corpus("two_sided_square"), &imported(&text).body);
 }
 
 // Stable IDs.

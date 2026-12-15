@@ -14,7 +14,7 @@ use topology::IdSource;
 
 const BOX: &str = include_str!("golden/box.stp");
 const CYLINDER: &str = include_str!("golden/cylinder.stp");
-const SHEET: &str = include_str!("golden/square_sheet.stp");
+const SHEET: &str = include_str!("golden/two_sided_square.stp");
 
 const T: f64 = IMPORT_LINEAR_TOLERANCE_MM;
 
@@ -296,8 +296,8 @@ fn curves_off_a_cylinder_by_under_the_tolerance_are_accepted_and_over_it_refused
 // Units.
 
 #[test]
-fn a_file_in_metres_is_unsupported_by_its_unit() {
-    let text = edit(BOX, "SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT($,.METRE.)");
+fn a_length_unit_the_importer_does_not_know_is_unsupported_by_its_unit() {
+    let text = edit(BOX, "SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.FOO.,.METRE.)");
     assert_eq!(
         refused(&text),
         ImportError::Unsupported {
