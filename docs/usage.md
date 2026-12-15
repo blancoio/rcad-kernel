@@ -2873,8 +2873,8 @@ before the next, and returns the first fault as a `GeometricError::Misfit`:
    (`MisfitKind::PcurveOutsideSurface`);
 3. each edge's vertices are at the ends of its curve, at the larger of the
    vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
-4. the surface at each p-curve is at the curve, at the edge's tolerance
-   (`MisfitKind::PcurveOffCurve`).
+4. the surface at each p-curve is at the curve, at the edge's tolerance plus
+   an allowance for rounding (`MisfitKind::PcurveOffCurve`).
 
 A `Misfit` has the same fields for every kind: the `entity` where it was
 noticed, the `distance` (in millimetres, or in parameter units for the first
