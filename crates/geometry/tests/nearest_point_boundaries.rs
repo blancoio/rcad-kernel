@@ -94,6 +94,59 @@ fn ellipse_centre_is_ambiguous() {
     ambiguous(round.nearest_point(Point3::new(0.0, 0.0, 2.0), tol()));
 }
 
+#[test]
+fn ellipse_on_the_major_axis_inside_the_evolute_is_ambiguous() {
+    // a = 4, b = 2: the evolute meets the major axis at |x| = (a^2 - b^2) / a = 3.
+    let e = Ellipse::new(world(), 4.0, 2.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    for x in [3.0f64.next_down(), 1.0, -1.0, -(3.0f64.next_down())] {
+        ambiguous(e.nearest_point(Point3::new(x, 0.0, 5.0), tol()));
+    }
+    let t = tol().linear();
+    ambiguous(e.nearest_point(Point3::new(2.0, t, 0.0), tol()));
+    assert!(
+        e.nearest_point(Point3::new(2.0, t.next_up(), 0.0), tol())
+            .is_ok()
+    );
+}
+
+#[test]
+fn ellipse_on_the_major_axis_at_and_past_the_evolute_end_has_one_foot() {
+    let e = Ellipse::new(world(), 4.0, 2.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    for x in [3.0, 3.0f64.next_up(), 3.5, 9.0] {
+        let n = e.nearest_point(Point3::new(x, 0.0, 0.0), tol()).unwrap();
+        assert!(n.parameter.abs() <= 1e-9 || (n.parameter - TAU).abs() <= 1e-9);
+        assert!((n.distance - (4.0 - x).abs()).abs() <= 1e-9);
+    }
+}
+
+#[test]
+fn ellipse_clearly_off_the_major_axis_inside_the_evolute_is_not_ambiguous() {
+    let e = Ellipse::new(world(), 4.0, 2.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    let n = e.nearest_point(Point3::new(1.0, 0.01, 0.0), tol()).unwrap();
+    assert!(
+        n.parameter > 0.0 && n.parameter < FRAC_PI_2,
+        "{}",
+        n.parameter
+    );
+    let n = e
+        .nearest_point(Point3::new(1.0, -0.01, 0.0), tol())
+        .unwrap();
+    assert!(n.parameter > 3.0 * FRAC_PI_2, "{}", n.parameter);
+}
+
+#[test]
+fn ellipse_with_the_longer_radius_along_y_is_ambiguous_on_the_y_axis() {
+    let e = Ellipse::new(world(), 2.0, 4.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    ambiguous(e.nearest_point(Point3::new(0.0, 3.0f64.next_down(), 0.0), tol()));
+    ambiguous(e.nearest_point(Point3::new(0.0, -1.0, 2.0), tol()));
+    assert!(e.nearest_point(Point3::new(0.0, 3.0, 0.0), tol()).is_ok());
+    assert!(
+        e.nearest_point(Point3::new(0.0, 3.0f64.next_up(), 0.0), tol())
+            .is_ok()
+    );
+    assert!(e.nearest_point(Point3::new(1.0, 1.0, 0.0), tol()).is_ok());
+}
+
 // ---- seams ----
 
 #[test]
