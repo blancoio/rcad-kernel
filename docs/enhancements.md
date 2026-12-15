@@ -2764,22 +2764,43 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
 
 
-## The area's error can be exceeded by a few ulps of evaluation
+## The area's error does not cover a few ulps of evaluation
 
-**Must fix (GP, 2026-12-15).** Known issue in release 4; one of the first two tasks after it, at the highest priority. Leaving it is no longer an option.
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. No case is known where that part is larger than the margin.
 
-**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area. The rerun on the freeze commit found up to 3.7 times the bound, about 3.5e-14 of the area, on cylinders and half-cylinders placed in random rotated frames with origins up to 1000 mm from zero. A sweep of 1500 random rotated cylinders per origin distance found no excess at 0, 1, 10 or 100 mm and 12 cases at about 1000 mm (worst 3.5 times the bound, 2.6e-14 of the area); an axis-aligned frame at 1000 mm and a rotated frame at the origin stayed well inside. The likely cause is the rounding of placed positions, of the order of ulp(|origin|), which the bound has no term for.
+The release-4 stress run reported such cases (finding VA-1, issue #279): up to 3.7 times the bound, about 3.5e-14 of the area, on rotated cylinders and half-cylinders about 1000 mm from the origin. That was not evaluation rounding. The test bodies gave a seam or an upright a p-curve of unit speed in `v` over the domain of its 3D line, whose length is the distance between two placed vertices and differs from the nominal height by about ulp(|origin|); the rims were at exactly `v = height`. The loops did not close in (u, v), so the bodies had another area than the nominal one the sweep compared with. Against the body as built, the error held in every case (worst 0.27 of the bound). The builders are fixed and the far-origin sweep is a test (crates/topology/tests/area_far_from_origin.rs). The smaller excess the first run saw near the origin (7 to 20% of the bound, on a rotated cylinder of radius 4.089 mm and height 3.599 mm) fits the same cause, a few ulps of the height, but has not been measured again on that case.
 
-**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor, on a small face or on a rotated body about 1000 mm or more from the origin. The excess seen is up to about 3.5e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly at a target near the rounding floor, on a surface whose evaluation loses more digits than a plane's or a cylinder's does.
 
 **Options**
-1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does. It may not cover the far-origin case, whose error grows with the distance of the points from the origin rather than with the integrand; that needs a term in the magnitude of the evaluated points, to be checked against the far-origin sweep.
-2. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
-3. **Leave it and keep the documented exclusion.**
+1. **Leave it and keep the documented exclusion,** until a case shows the excess on a body whose loops close. Recommended.
+2. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term.
+3. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
 
-**Cost.** Option 1 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 2 is a method on `Surface`.
+A term in the magnitude of the evaluated points, which issue #279 first asked for, is not an option: nothing on the area's path reads a position, only `S_u` and `S_v`.
 
-**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed. Size and the far-origin case from the rerun on the freeze commit 7469308 and its verify stage.
+**Cost.** Option 2 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 3 is a method on `Surface`.
+
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; size and the far-origin case from the rerun on the freeze commit 7469308 (#275). Cause found and the builders fixed in M1a (issue #279).
+
+
+## A loop that does not close in (u, v) is measured as given
+
+**Decision for GP, through the review panel:** it changes what the error of a public result means, or what `validate()` refuses.
+
+**Limit.** `face_area` and `face_volume` integrate round the p-curves of a face's loops as they are. If one p-curve ends a little away from where the next one starts, the result is the integral round that open path: it differs from the area of the face by about the gap times the width of the face there, and the returned error has no term for it. `validate()` checks each p-curve against its 3D curve and vertices, within the tolerance, but does not compare one p-curve's end with the next one's start (crates/topology/src/validate.rs).
+
+**When it matters.** A body whose p-curves were made separately and each fits within the tolerance. STEP import is the likely source: it reconciles `u` across a seam but not `v` (crates/step/src/import/pcurves.rs), so a gap up to the tolerance may be possible; how large the gaps of imported bodies are is being measured. The test bodies had one of about ulp(|origin|), which is how this was found (M1a, issue #279).
+
+**Options**
+1. **A closure term in the error:** `face_measure` adds, for each join, the gap times a bound of the integrand along it. Recommended for now, until the STEP measurement is in: the error then stays true for any body that validates, at the cost of an error that cannot go under the gap's share.
+2. **Refuse the body in `validate()`** when a join is open by more than a tolerance in parameter space. Needs a new fault and a rule for what a parameter-space tolerance is on each surface.
+3. **Close the loops on import,** snapping each p-curve's end to the next one's start, and leave the measure as it is.
+4. **Document it:** the error is for the loop as given.
+
+**Cost.** Option 1 is a pass over the joins in `face_measure` and a term in the bound; tests with exact expected errors stay as they are for closed loops. Option 2 is a new `Fault` variant, public. Option 3 is in the importer only.
+
+**Source.** M1a (issue #279), found while tracing finding VA-1 of the release-4 stress run.
 
 
 ## A shell or body can miss its target with an error that meets it
