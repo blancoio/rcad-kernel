@@ -676,7 +676,8 @@ fn a_closed_periodic_curve_is_clamped_and_closed_at_its_seam_vertex() {
     assert_agrees(&import, &c, &[2.0, 2.5, 3.0, 4.5, 5.0, 6.0], 1e-14);
 }
 
-// Degree 25 is the most the spline type holds; 26 is refused, by name.
+// Degree 25 is the most the spline type holds; 26 is a valid file beyond
+// that limit, so it is unsupported by name, not malformed.
 fn straight(degree: usize) -> Spline {
     let points: Vec<[f64; 3]> = (0..=degree)
         .map(|i| p(i as f64 / degree as f64, 0.0))
@@ -697,7 +698,13 @@ fn degree_25_is_read() {
 
 #[test]
 fn degree_26_is_refused_naming_the_curve() {
-    assert_malformed(&sheet_with(&straight(26)), "degree 26");
+    match refused(&sheet_with(&straight(26))) {
+        ImportError::Unsupported { keyword, instance } => {
+            assert_eq!(instance, CURVE);
+            assert!(keyword.contains("B_SPLINE_CURVE"), "{keyword}");
+        }
+        other => panic!("expected Unsupported, got {other:?}"),
+    }
 }
 
 // A vertex moved along y off the curve's end by `gap`: on the line of the
