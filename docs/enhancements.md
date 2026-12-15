@@ -2742,3 +2742,19 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
 **Source.** M1 part 1 (area), PR #249.
+
+
+## Nearest point on an ellipse can miss a pair of stationary points near a cusp
+
+**What.** `Ellipse::nearest_point` finds the stationary points of the squared distance from the sign changes of its second derivative on a 64-cell grid of the full turn, then bisects. A minimum and maximum of that derivative falling inside one cell are missed, which can only happen for a point within a hair of a cusp of the evolute, or for an ellipse very nearly a circle.
+
+**When it matters.** An arc of a nearly circular ellipse whose best interior foot is one of the missed points, for a point close to an evolute cusp. The distance error there is third order in the offset from the cusp.
+
+**Options**
+1. **Keep the grid and document it.** Recommended until a case shows it.
+2. **Solve the quartic for the stationary points in closed form** (the standard reduction of the foot-point condition to a quartic), with a root polish, so no point can be missed.
+3. **Refine the grid adaptively** where the second derivative is small.
+
+**Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
+
+**Source.** P5-4 (nearest point).
