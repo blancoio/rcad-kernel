@@ -1,5 +1,7 @@
-//! Area by integrals on the exact shapes. A face's area is the integral of
-//! `|S_u × S_v|` over its region of (u, v); by Green's theorem that is a sum
+//! Area and volume by integrals on the exact shapes. A face's area is the
+//! integral of `|S_u × S_v|` over its region of (u, v), and its contribution
+//! to the volume, by the divergence theorem, that of `S · (S_u × S_v) / 3`;
+//! by Green's theorem either is a sum
 //! over the loops of the face, each an integral along its p-curves of
 //! `F(u, v) dv`, where `F` is the integral of the integrand along `u` from a
 //! reference `u₀` of the loop. Both integrals are Gauss-Legendre.
@@ -8,7 +10,7 @@
 //! constant `v`, so `dv` is zero there and it needs no special case; a seam is
 //! two sides that cancel or add as the loop says.
 
-use crate::{Body, Face, Handle, Loop, LoopBoundary, TopologyError};
+use crate::{Body, BodyKind, Face, Handle, Loop, LoopBoundary, TopologyError};
 use geometry::{Curve2, GeometryError, Surface};
 use std::fmt;
 
@@ -38,7 +40,7 @@ impl Measure {
         Self { value, error }
     }
 
-    /// The measured value, in mm² for an area.
+    /// The measured value, in mm² for an area and mm³ for a volume.
     pub fn value(&self) -> f64 {
         self.value
     }
@@ -127,6 +129,8 @@ pub enum MeasureError {
     Geometry(GeometryError),
     /// The measure overflowed or is not a number.
     NonFinite,
+    /// A sheet, or a shell with a free halfedge, encloses no volume.
+    NoVolume,
 }
 
 impl fmt::Display for MeasureError {
@@ -142,6 +146,7 @@ impl fmt::Display for MeasureError {
             Self::Topology(e) => write!(f, "{e}"),
             Self::Geometry(e) => write!(f, "{e}"),
             Self::NonFinite => write!(f, "the measure is not a finite number"),
+            Self::NoVolume => write!(f, "a sheet or an open shell has no volume"),
         }
     }
 }
@@ -173,7 +178,23 @@ impl Body {
     /// target error.
     pub fn face_area(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
-        self.face_measure(face, options)
+        self.face_measure(face, options, Integrand::Area)
+    }
+
+    /// The contribution of a face to the volume, in mm³: `(1/3) ∫ p · n dA`
+    /// over the face, with `p` the point and `n` the outward normal, about the
+    /// origin of the model.
+    ///
+    /// Only the sum over a closed shell is independent of the origin, and it
+    /// is the shell's volume. A face on its own, or on an open shell or a
+    /// sheet, has a contribution that is not meaningful as a volume, and it
+    /// changes with the origin. Positive for a face whose loops wind the way
+    /// its [sense](Face::same_sense) says, as for the area: the outward
+    /// normal's side is already in the winding. Fails as
+    /// [`face_area`](Self::face_area) does.
+    pub fn face_volume(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        self.face_measure(face, options, Integrand::Volume)
     }
 
     /// The area of a shell: the sum of its faces', each to an equal share of
@@ -185,7 +206,29 @@ impl Body {
     ) -> Result<Measure> {
         options.check()?;
         let faces = self.shells.get(shell)?.faces();
-        self.sum_areas(faces.iter().copied(), faces.len(), options)
+        self.sum(faces.iter().copied(), faces.len(), options, Integrand::Area)
+    }
+
+    /// The volume of a shell, in mm³: the sum of its faces' contributions,
+    /// each to an equal share of the target error. Negative for a shell turned
+    /// inside out. Fails with [`MeasureError::NoVolume`] for a shell of a
+    /// sheet, or with a free halfedge.
+    pub fn shell_volume(
+        &self,
+        shell: Handle<crate::Shell>,
+        options: &MeasureOptions,
+    ) -> Result<Measure> {
+        options.check()?;
+        let faces = self.shells.get(shell)?.faces();
+        if self.kind == BodyKind::Sheet || self.is_open(faces)? {
+            return Err(MeasureError::NoVolume);
+        }
+        self.sum(
+            faces.iter().copied(),
+            faces.len(),
+            options,
+            Integrand::Volume,
+        )
     }
 
     /// The area of a body: the sum of its faces', each to an equal share of
@@ -193,14 +236,56 @@ impl Body {
     pub fn area(&self, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
         let faces = self.faces.iter().map(|(face, _)| face);
-        self.sum_areas(faces, self.faces.len(), options)
+        self.sum(faces, self.faces.len(), options, Integrand::Area)
     }
 
-    fn sum_areas(
+    /// The volume of a body, in mm³: the sum of its faces' contributions, each
+    /// to an equal share of the target error. Fails with
+    /// [`MeasureError::NoVolume`] for a sheet or a body with a free halfedge.
+    pub fn volume(&self, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        if self.kind == BodyKind::Sheet
+            || self
+                .halfedges
+                .iter()
+                .any(|(_, halfedge)| halfedge.parent_loop().is_none())
+        {
+            return Err(MeasureError::NoVolume);
+        }
+        let faces = self.faces.iter().map(|(face, _)| face);
+        self.sum(faces, self.faces.len(), options, Integrand::Volume)
+    }
+
+    /// Whether a face in the list has an edge whose other side is free.
+    fn is_open(&self, faces: &[Handle<Face>]) -> Result<bool> {
+        for &face in faces {
+            let face = self.faces.get(face)?;
+            for bound in [face.outer].into_iter().chain(face.inner.iter().copied()) {
+                let LoopBoundary::HalfEdges(first) = self.loops.get(bound)?.boundary else {
+                    continue;
+                };
+                let mut at = first;
+                loop {
+                    let halfedge = self.halfedges.get(at)?;
+                    if self.halfedges.get(halfedge.twin)?.parent_loop().is_none() {
+                        return Ok(true);
+                    }
+                    at = halfedge.next;
+                    if at == first {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn sum(
         &self,
         faces: impl Iterator<Item = Handle<Face>>,
         count: usize,
         options: &MeasureOptions,
+        integrand: Integrand,
     ) -> Result<Measure> {
         let share = MeasureOptions {
             error: options.error / count.max(1) as f64,
@@ -208,19 +293,27 @@ impl Body {
         };
         let mut total = Measure::new(0.0, 0.0);
         for face in faces {
-            total = total.plus(self.face_measure(face, &share)?);
+            total = total.plus(self.face_measure(face, &share, integrand)?);
         }
         Ok(total)
     }
 
-    fn face_measure(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
+    fn face_measure(
+        &self,
+        face: Handle<Face>,
+        options: &MeasureOptions,
+        integrand: Integrand,
+    ) -> Result<Measure> {
         let face = self.faces.get(face)?;
         let plans = [face.outer]
             .into_iter()
             .chain(face.inner.iter().copied())
             .map(|bound| self.plan(bound, face.surface()))
             .collect::<Result<Vec<_>>>()?;
-        let sense = if face.same_sense { 1.0 } else { -1.0 };
+        let sense = match integrand {
+            Integrand::Area if !face.same_sense => -1.0,
+            _ => 1.0,
+        };
 
         let mut previous: Option<f64> = None;
         let mut best = Measure::new(0.0, f64::INFINITY);
@@ -229,7 +322,7 @@ impl Body {
             let rule = Rule::new(points);
             let (mut value, mut absolute) = (0.0, 0.0);
             for plan in &plans {
-                let part = plan.integrate(face.surface(), &rule)?;
+                let part = plan.integrate(face.surface(), &rule, integrand)?;
                 value += part.value;
                 absolute += part.absolute;
             }
@@ -277,6 +370,39 @@ impl Body {
     }
 }
 
+/// What is integrated over a face.
+#[derive(Clone, Copy)]
+enum Integrand {
+    /// `|S_u × S_v|`.
+    Area,
+    /// `S · (S_u × S_v) / 3`.
+    Volume,
+}
+
+impl Integrand {
+    fn at(self, surface: &dyn Surface, u: f64, v: f64) -> Result<Sum> {
+        let derivatives = surface.derivatives(u, v, 1)?;
+        let normal = match (derivatives.get(1, 0), derivatives.get(0, 1)) {
+            (Some(du), Some(dv)) => du.cross(dv),
+            _ => return Ok(Sum::default()),
+        };
+        Ok(match self {
+            Self::Area => Sum {
+                value: normal.length(),
+                absolute: normal.length(),
+            },
+            Self::Volume => {
+                let p = surface.evaluate(u, v)?;
+                let terms = [p.x * normal.x, p.y * normal.y, p.z * normal.z];
+                Sum {
+                    value: terms.iter().sum::<f64>() / 3.0,
+                    absolute: terms.iter().map(|t| t.abs()).sum::<f64>() / 3.0,
+                }
+            }
+        })
+    }
+}
+
 /// The value of an integral and the sum of the magnitudes of its terms, from
 /// which rounding is bounded.
 #[derive(Clone, Copy, Default)]
@@ -293,7 +419,7 @@ struct LoopPlan<'a> {
 }
 
 impl LoopPlan<'_> {
-    fn integrate(&self, surface: &dyn Surface, rule: &Rule) -> Result<Sum> {
+    fn integrate(&self, surface: &dyn Surface, rule: &Rule, integrand: Integrand) -> Result<Sum> {
         let u_breaks = surface.u_breaks();
         let mut total = Sum::default();
         for piece in &self.pieces {
@@ -302,7 +428,7 @@ impl LoopPlan<'_> {
                     let at = piece.pcurve.evaluate(t)?;
                     let dv = piece.pcurve.derivatives(t, 1)?.get(1).map_or(0.0, |d| d.v);
                     let (u, v) = clamp(surface, at.u, at.v);
-                    let inner = self.inner(surface, &u_breaks, rule, u, v)?;
+                    let inner = self.inner(surface, &u_breaks, rule, integrand, (u, v))?;
                     Ok(Sum {
                         value: piece.sign * inner.value * dv,
                         absolute: inner.absolute * dv.abs(),
@@ -322,8 +448,8 @@ impl LoopPlan<'_> {
         surface: &dyn Surface,
         u_breaks: &[f64],
         rule: &Rule,
-        u: f64,
-        v: f64,
+        integrand: Integrand,
+        (u, v): (f64, f64),
     ) -> Result<Sum> {
         let (low, high) = (self.origin.min(u), self.origin.max(u));
         let direction = if u >= self.origin { 1.0 } else { -1.0 };
@@ -334,16 +460,7 @@ impl LoopPlan<'_> {
         for pair in cuts.windows(2) {
             let part = rule.integrate(pair[0], pair[1], |s| {
                 let (s, v) = clamp(surface, s, v);
-                let derivatives = surface.derivatives(s, v, 1)?;
-                let (du, dv) = (derivatives.get(1, 0), derivatives.get(0, 1));
-                let element = match (du, dv) {
-                    (Some(du), Some(dv)) => du.cross(dv).length(),
-                    _ => 0.0,
-                };
-                Ok(Sum {
-                    value: element,
-                    absolute: element,
-                })
+                integrand.at(surface, s, v)
             })?;
             total.value += part.value;
             total.absolute += part.absolute;
