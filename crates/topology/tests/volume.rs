@@ -498,13 +498,19 @@ fn random_tetrahedra(count: usize) -> Vec<[P; 4]> {
 
 /// The volume is `|determinant| / 6`, so six times it is an integer.
 fn assert_exact(body: &Body, determinant: i64) {
-    let measured = body.volume(&options()).unwrap();
+    assert_exact_within(body, determinant, 1e-9);
+}
+
+fn assert_exact_within(body: &Body, determinant: i64, target: f64) {
+    let measured = body
+        .volume(&MeasureOptions::default().with_error(target))
+        .unwrap();
     let six = 6.0 * measured.value();
     assert!(
         (six - determinant as f64).abs() <= 6.0 * measured.error(),
         "{six} against {determinant}"
     );
-    assert!(measured.error() <= 1e-9);
+    assert!(measured.error() <= target);
     assert_eq!(six.round() as i64, determinant);
 }
 
@@ -535,9 +541,11 @@ fn a_tetrahedron_given_the_other_way_round_is_the_same_body() {
 
 #[test]
 fn moving_a_tetrahedron_by_whole_millimetres_leaves_its_volume() {
+    // Rounding grows with the distance from the origin, so the target here is
+    // 1e-7, not the 1e-9 used near it (see docs/enhancements.md).
     for corners in random_tetrahedra(6) {
         let far = corners.map(|p| [p[0] + 1000, p[1] - 700, p[2] + 30]);
-        assert_exact(&tetrahedron(far), determinant(corners).abs());
+        assert_exact_within(&tetrahedron(far), determinant(corners).abs(), 1e-7);
     }
 }
 
