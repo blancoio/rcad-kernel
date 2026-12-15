@@ -62,6 +62,11 @@ pub enum OracleError {
     NotFinite,
     /// The time given ran out before the integral was done.
     TimedOut,
+    /// A p-curve leaves its surface's domain by more than rounding.
+    OutsideDomain,
+    /// The surface has a second place near the point that is a local minimum
+    /// of the distance, so that its peak could be missed.
+    Ambiguous,
 }
 
 impl fmt::Display for OracleError {
@@ -73,6 +78,8 @@ impl fmt::Display for OracleError {
             Self::MissingDerivative => f.write_str("a derivative is missing"),
             Self::NotFinite => f.write_str("the integrand is not finite"),
             Self::TimedOut => f.write_str("the time given ran out"),
+            Self::OutsideDomain => f.write_str("a p-curve is outside its surface's domain"),
+            Self::Ambiguous => f.write_str("the surface has several places near the point"),
         }
     }
 }
@@ -202,28 +209,40 @@ fn fixed(from: f64, to: f64, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<f6
     Ok(sum)
 }
 
+/// How accurately one integral is done.
+#[derive(Clone, Copy)]
+struct Tol {
+    /// Of the integral of `|f|`.
+    relative: f64,
+    /// Not more than this, which is what an outer integral can take.
+    ceiling: f64,
+    /// Not less than this: an integrand that is only the rounding of a larger
+    /// sum has no smaller error to reach.
+    floor: f64,
+    /// The relative difference between two estimates of a piece under which
+    /// halving it again only adds noise.
+    noise: f64,
+    /// Whether an integrand that two midpoint rules agree on is taken as
+    /// linear. Not near a peak, which two samples can step over.
+    shortcut: bool,
+}
+
 /// One integral over `[from, to]`, to `relative` of the integral of `|f|`, but
 /// not to more than `ceiling`, which is what an outer integral can take, and not
 /// to less than `floor`: an integrand that is only the rounding of a larger sum
 /// has no smaller error to reach.
-fn integrate(
-    from: f64,
-    to: f64,
-    relative: f64,
-    ceiling: f64,
-    floor: f64,
-    noise: f64,
-    f: &mut dyn FnMut(f64) -> Result<f64>,
-) -> Result<f64> {
+fn integrate(from: f64, to: f64, tol: Tol, f: &mut dyn FnMut(f64) -> Result<f64>) -> Result<f64> {
     if from == to {
         return Ok(0.0);
     }
-    let middle = from + (to - from) / 2.0;
-    let whole = (to - from) * f(middle)?;
-    let halves = (middle - from) * f(from + (middle - from) / 2.0)?
-        + (to - middle) * f(middle + (to - middle) / 2.0)?;
-    if whole == halves {
-        return Ok(whole);
+    if tol.shortcut {
+        let middle = from + (to - from) / 2.0;
+        let whole = (to - from) * f(middle)?;
+        let halves = (middle - from) * f(from + (middle - from) / 2.0)?
+            + (to - middle) * f(middle + (to - middle) / 2.0)?;
+        if whole == halves {
+            return Ok(whole);
+        }
     }
     let step = (to - from) / f64::from(FIRST_PIECES);
     let mut scale = 0.0;
@@ -234,10 +253,18 @@ fn integrate(
         scale += size;
         cuts.push((a, b, value));
     }
-    let tolerance = (relative * scale).min(ceiling).max(floor);
+    let tolerance = (tol.relative * scale).min(tol.ceiling).max(tol.floor);
     let mut total = 0.0;
     for (a, b, whole) in cuts {
-        total += refine(a, b, whole, tolerance * (b - a) / (to - from), noise, 0, f)?;
+        total += refine(
+            a,
+            b,
+            whole,
+            tolerance * (b - a) / (to - from),
+            tol.noise,
+            0,
+            f,
+        )?;
     }
     Ok(total)
 }
@@ -268,6 +295,16 @@ fn refine(
         refine(a, middle, left, tolerance / 2.0, noise, depth + 1, f)?
             + refine(middle, b, right, tolerance / 2.0, noise, depth + 1, f)?,
     )
+}
+
+/// `x` in `range`, or [`OracleError::OutsideDomain`] if it is out by more than
+/// the rounding that the builders leave in the ends of p-curves (see the crate's
+/// docs).
+fn within_domain(x: f64, range: ParameterRange) -> Result<f64> {
+    if (x - clamped(x, range)).abs() > 1e-9 * range.length() {
+        return Err(OracleError::OutsideDomain);
+    }
+    Ok(clamped(x, range))
 }
 
 fn clamped(x: f64, range: ParameterRange) -> f64 {
@@ -339,27 +376,49 @@ fn nearest(surface: &(dyn Surface + Send + Sync), from: &Point3) -> Result<Optio
     let at = |i: u32, range: ParameterRange| {
         range.start() + range.length() * f64::from(i) / f64::from(GRID)
     };
-    let mut best: Option<(f64, f64, f64)> = None;
-    let mut reach: f64 = 0.0;
-    let mut samples = Vec::new();
+    let side = GRID as usize + 1;
+    let mut samples = Vec::with_capacity(side * side);
+    let mut best: Option<(usize, f64)> = None;
     for i in 0..=GRID {
         for j in 0..=GRID {
-            let (u, v) = (at(i, us), at(j, vs));
-            let p = surface.evaluate(u, v)?;
-            samples.push(p);
+            let p = surface.evaluate(at(i, us), at(j, vs))?;
             let d = (p - *from).length();
-            if best.is_none_or(|(_, _, b)| d < b) {
-                best = Some((u, v, d));
+            if best.is_none_or(|(_, b)| d < b) {
+                best = Some((samples.len(), d));
+            }
+            samples.push((p, d));
+        }
+    }
+    let Some((first, _)) = best else {
+        return Ok(None);
+    };
+    let origin = samples[first].0;
+    let reach = samples
+        .iter()
+        .fold(0.0_f64, |most, (p, _)| most.max((*p - origin).length()));
+    // A second local minimum of the distance, away from the best one and near
+    // the point, has a peak of its own that this rule does not take out.
+    let distance_at = |i: isize, j: isize| -> Option<f64> {
+        let in_range = |k: isize| (0..side as isize).contains(&k);
+        (in_range(i) && in_range(j)).then(|| samples[i as usize * side + j as usize].1)
+    };
+    let (best_i, best_j) = ((first / side) as isize, (first % side) as isize);
+    for i in 0..side as isize {
+        for j in 0..side as isize {
+            let here = samples[i as usize * side + j as usize];
+            let is_minimum = (-1..=1)
+                .flat_map(|di| (-1..=1).map(move |dj| (di, dj)))
+                .filter(|&(di, dj)| (di, dj) != (0, 0))
+                .all(|(di, dj)| distance_at(i + di, j + dj).is_none_or(|d| here.1 <= d));
+            let apart = (i - best_i).abs() > 1 || (j - best_j).abs() > 1;
+            let elsewhere = (here.0 - origin).length() > 1e-9 * reach;
+            if is_minimum && apart && elsewhere && here.1 < 0.25 * reach {
+                return Err(OracleError::Ambiguous);
             }
         }
     }
-    let Some((mut u, mut v, mut d)) = best else {
-        return Ok(None);
-    };
-    let origin = surface.evaluate(u, v)?;
-    for p in samples {
-        reach = reach.max((p - origin).length());
-    }
+    let (mut u, mut v) = (at(best_i as u32, us), at(best_j as u32, vs));
+    let mut d = samples[first].1;
     for _ in 0..60 {
         let at_uv = surface.derivatives(u, v, 1)?;
         let su = at_uv.get(1, 0).ok_or(OracleError::MissingDerivative)?;
@@ -439,7 +498,7 @@ fn round_loops(
         let at = pcurve.derivatives(t, 1)?;
         let velocity = at.get(1).ok_or(OracleError::MissingDerivative)?;
         let p = at.point();
-        let (pu, pv) = (clamped(p.u, us), clamped(p.v, vs));
+        let (pu, pv) = (within_domain(p.u, us)?, within_domain(p.v, vs)?);
         let weight = match &foot {
             Some(foot) => (pu - foot.u) * velocity.v - (pv - foot.v) * velocity.u,
             None => velocity.v,
@@ -448,6 +507,8 @@ fn round_loops(
             return Ok(0.0);
         }
         let value = |u: f64, v: f64| -> Result<f64> {
+            // A point between the nearest point and the loop's point, which can
+            // only be out of the domain by rounding.
             let at = surface.derivatives(clamped(u, us), clamped(v, vs), 1)?;
             let u_step = at.get(1, 0).ok_or(OracleError::MissingDerivative)?;
             let v_step = at.get(0, 1).ok_or(OracleError::MissingDerivative)?;
@@ -502,10 +563,13 @@ fn round_loops(
                 Some(_) => integrate(
                     from,
                     to,
-                    accuracy.1,
-                    ceiling,
-                    floor,
-                    ROUNDING.max(noise),
+                    Tol {
+                        relative: accuracy.1,
+                        ceiling,
+                        floor,
+                        noise: ROUNDING.max(noise),
+                        shortcut: foot.is_none(),
+                    },
                     &mut *inner,
                 )?,
             };
@@ -530,10 +594,13 @@ fn round_loops(
             * integrate(
                 domain.start(),
                 domain.end(),
-                accuracy.0,
-                f64::INFINITY,
-                FLOOR * size,
-                ROUNDING.max(4.0 * accuracy.1),
+                Tol {
+                    relative: accuracy.0,
+                    ceiling: f64::INFINITY,
+                    floor: FLOOR * size,
+                    noise: ROUNDING.max(4.0 * accuracy.1),
+                    shortcut: foot.is_none(),
+                },
                 &mut each,
             )?;
     }
@@ -604,14 +671,19 @@ pub fn volume(body: &Body) -> Result<f64> {
 /// The solid angle in steradians that the body covers seen from `from`, with
 /// [`BUDGET`] to do it in.
 ///
-/// 4π inside and 0 outside, to about `1e-8`, however near the surface the point
-/// is, down to about `1e-9` of the body's size: the integrand's peak at the
-/// surface's nearest point is taken out by integrating in polar coordinates
-/// about it, with a radius that follows the point's distance (see the
-/// module's notes). On a flat face of the boundary the face itself adds
-/// nothing, so the angle is the part of the sphere the rest covers: 2π on a
-/// face, π on an edge of a box, π/2 at its corner. On a curved face the
-/// integrand is singular at the point and the result is only about right.
+/// 4π inside and 0 outside: to within `1e-9` for the points of the tests that
+/// are a tenth of a mm or more from the surface, and to within `1e-5` down to
+/// `1e-7` mm from it, near a face, an edge or a corner. Nearer than that is not
+/// checked, and under about `1e-9` of the body's size the coordinates' rounding
+/// decides. The integrand's peak at the surface's nearest point is taken out by
+/// integrating in polar coordinates about it (see the module's notes). Fails
+/// with [`OracleError::Ambiguous`] where a second place of a surface is also
+/// near the point, and with [`OracleError::TimedOut`] after the budget.
+///
+/// On a flat face of the boundary the face itself adds nothing, so the angle is
+/// the part of the sphere the rest covers: 2π on a face, π on an edge of a box,
+/// π/2 at its corner. On a curved face the integrand is singular at the point
+/// and the result is only about right.
 pub fn solid_angle(body: &Body, from: &Point3) -> Result<f64> {
     solid_angle_within(body, from, BUDGET)
 }

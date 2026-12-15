@@ -290,3 +290,58 @@ fn a_point_one_ten_millionth_of_a_mm_off_a_face_is_judged_in_time() {
         near("near", angle, if inside { 4.0 * PI } else { 0.0 }, 1e-4);
     }
 }
+
+#[test]
+fn a_point_on_the_axis_of_a_tall_tube_is_refused_not_guessed() {
+    // Every point of the ring of the wall at the same height is nearest.
+    let tube = cylinder(1.0, 10.0, &world(), tolerance()).unwrap();
+    let found = solid_angle_within(&tube.body, &point(0.0, 0.0, 5.0), Duration::from_secs(20));
+    assert_eq!(found, Err(OracleError::Ambiguous));
+}
+
+/// A point in the body and one outside it, in the body's own axes, near its
+/// surface and far from it.
+fn samples() -> [Vec<([f64; 3], bool)>; 3] {
+    [
+        vec![
+            ([1.0, 1.5, 2.5], true),
+            ([1.0, 1.5, 1e-4], true),
+            ([1.0, 1.5, 6.0], false),
+            ([2.0 + 1e-4, 1.5, 2.5], false),
+        ],
+        vec![
+            ([1.9, 0.3, 1.5], true),
+            ([0.5, 0.0, 3.0 - 1e-4], true),
+            ([2.1, 0.0, 1.5], false),
+            ([0.0, 0.0, 3.0 + 1e-4], false),
+        ],
+        vec![
+            ([0.5, 0.5, 3.5], true),
+            ([3.0, 2.5, 1.0], true),
+            ([3.0, 2.5, 3.0], false),
+            ([3.0, 2.5, 4.0 + 1e-4], false),
+        ],
+    ]
+}
+
+#[test]
+fn the_solid_angle_and_membership_are_unchanged_by_a_rigid_motion() {
+    for (i, place) in placements().iter().enumerate() {
+        let to_world = |p: [f64; 3]| {
+            place.origin() + place.x_axis() * p[0] + place.y_axis() * p[1] + place.z_axis() * p[2]
+        };
+        for ((name, built), points) in solids(place).iter().zip(samples()) {
+            for (p, inside) in points {
+                let at = to_world(p);
+                let angle = solid_angle(&built.body, &at).unwrap();
+                near(
+                    &format!("{name} {i} {p:?}"),
+                    angle,
+                    if inside { 4.0 * PI } else { 0.0 },
+                    1e-5,
+                );
+                assert_eq!(contains(&built.body, &at).unwrap(), inside, "{name} {i}");
+            }
+        }
+    }
+}
