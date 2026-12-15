@@ -428,7 +428,7 @@ phase 5).
 2. **A shared helper on `Body`** that each such operator calls. More code
    before there is a second caller.
 
-**Source.** T1 (part 2); narrowed by P5-5.
+**Source.** T1 (part 2); narrowed by PR #301 (P5-5).
 
 ### A free side of a split edge still takes a p-curve
 
@@ -449,7 +449,7 @@ real p-curve and expect it kept on a side that has no face.
 3. **Refuse a free side unless its p-curve is a marker value.** Clumsy, and
    still a placeholder.
 
-**Source.** P5-5.
+**Source.** PR #301 (task P5-5).
 
 ### The geometric validity check samples
 
