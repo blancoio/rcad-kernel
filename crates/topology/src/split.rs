@@ -1,7 +1,8 @@
 //! Splitting an edge at a new vertex, and joining two edges back into one.
 //!
-//! Neither is one of Mäntylä's classic operators. MEV only grows an edge from
-//! a corner, so a vertex inside an edge needs an operator of its own. Both keep
+//! Neither is in design.md's classic set (MVFS, MEV, MEF, KEMH); SEMV and JEKV
+//! are only their usual letters. MEV only grows an edge from a corner, so a
+//! vertex inside an edge needs an operator of its own. Both keep
 //! the Euler-Poincaré formula true (V and E change together), check structure
 //! only, and either succeed or leave the body as it was.
 
@@ -28,7 +29,12 @@ type Side = (Handle<Vertex>, Option<Handle<Loop>>);
 impl Body {
     /// SEMV: splits `edge` in two at a new vertex at `position`. V+1, E+1,
     /// and nothing else changes. Returns the halfedge that starts at the new
-    /// vertex and runs the way the old curve did.
+    /// vertex and runs the way the old curve did (the direction of
+    /// `edge`'s own halfedge); the first half is that halfedge's `prev`. Unlike
+    /// [`make_edge_vertex`](Self::make_edge_vertex), which returns the
+    /// halfedge running to its new vertex, this returns the one running from
+    /// it, so it can be passed straight to
+    /// [`join_edges_kill_vertex`](Self::join_edges_kill_vertex).
     ///
     /// Both halves are new edges, with new halfedges and new IDs; the old edge
     /// and its halfedges are removed. The halves run the way the old curve
@@ -132,7 +138,10 @@ impl Body {
     /// [`split_edge_make_vertex`](Self::split_edge_make_vertex): removes the
     /// vertex `halfedge` starts at, and joins the two edges that meet there
     /// into one new edge, with new halfedges and a new ID. V-1, E-1. Returns
-    /// the new halfedge on the side of `halfedge`.
+    /// the new halfedge on the side of `halfedge`. Unlike
+    /// [`kill_edge_vertex`](Self::kill_edge_vertex), which removes the vertex
+    /// its halfedge runs to, this removes the vertex `halfedge` starts at, so
+    /// that `join(split(e))` needs no lookup.
     ///
     /// `geometry.curve` runs the way `halfedge` does: from the start of the
     /// halfedge before it to the end of `halfedge`. The new edge's own

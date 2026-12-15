@@ -17,7 +17,9 @@ pub enum TopologyError {
     /// The operation needs a loop that is a lone vertex, and this one has
     /// edges.
     LoopHasEdges,
-    /// The operation would remove a vertex that other edges still use.
+    /// The operation would remove a vertex that other edges still use, or
+    /// needs a vertex where exactly two edges meet and more than two edge
+    /// ends are there.
     VertexHasOtherEdges,
     /// The operation needs a vertex where two edges meet, and only one edge
     /// ends at this one.
