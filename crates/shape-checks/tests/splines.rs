@@ -423,6 +423,13 @@ impl Extrusion {
 }
 
 impl Surface for Extrusion {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -509,6 +516,13 @@ impl WrongSurface<'_> {
 }
 
 impl Surface for WrongSurface<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()
@@ -575,6 +589,13 @@ struct Torn<'a> {
 }
 
 impl Surface for Torn<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()

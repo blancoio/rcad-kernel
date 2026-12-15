@@ -1,11 +1,13 @@
 use crate::circle::unit_circle_derivative;
 use crate::parameter_range::check_extent;
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, RigidTransform, Surface,
+    SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::Arc;
 
 /// The lateral surface of a circular cone, or a strip of it,
 /// `S(u, v) = origin + r(v) * (cos(u) * x_axis + sin(u) * y_axis) + v * z_axis`
@@ -257,5 +259,18 @@ impl Surface for Cone {
             }
         }
         Ok(bounds)
+    }
+
+    /// Only the frame changes. The radius, half-angle, slope, domains and
+    /// the stored linear tolerance do not depend on where the cone is, so
+    /// the normal is undefined at the same parameters as before.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        }))
     }
 }

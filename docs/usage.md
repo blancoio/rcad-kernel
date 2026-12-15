@@ -595,6 +595,43 @@ assert!((back.x - 1.0).abs() < 1e-12 && back.y.abs() < 1e-12 && back.z.abs() < 1
 # Ok::<(), geometry::GeometryError>(())
 ```
 
+`Curve::moved` and `Surface::moved` return the shape moved, as the same type with
+the same parameter, domains and breaks, so `moved.evaluate(u)` is the transform
+of `shape.evaluate(u)`. P-curves are in the parameters, so they are not moved,
+and `Curve2` has no such method. Here too the only error is
+`GeometryError::Overflow`.
+
+```rust
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let world = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let circle = Circle::new(world, 2.0, ParameterRange::FULL_TURN, t)?;
+
+// A quarter turn about z, then 10 mm along x: the x axis becomes the y axis.
+let turn = RigidTransform::new(Frame::new(
+    Point3::new(10.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?);
+let moved = circle.moved(&turn)?;
+// The point at u = 0 was (2, 0, 0).
+assert_eq!(moved.evaluate(0.0)?, Point3::new(10.0, 2.0, 0.0));
+// Still a circle, with the same radius and domain.
+let moved_circle = moved.as_any().downcast_ref::<Circle>().unwrap();
+assert_eq!(moved_circle.radius(), 2.0);
+assert_eq!(moved_circle.frame().origin(), Point3::new(10.0, 0.0, 0.0));
+assert_eq!(moved.domain(), circle.domain());
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Signed areas
 
 A `SignedArea` is an area in a surface's `(u, v)` space and a `bound` on how far

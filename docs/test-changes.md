@@ -891,3 +891,29 @@ In `crates/construct/tests/sweep_boundaries.rs`, the fixtures `not_joined()` (it
 ## A shell or body meets its whole target (M1b)
 
 In `crates/topology/tests/volume.rs`, `assert_whole_best` (used by `a_volume_that_misses_its_target_carries_the_best_of_the_whole_body` and `a_shell_volume_that_misses_its_target_carries_the_best_of_the_whole_shell`) expected `ErrorNotReached` for the tetrahedron at a target of 3e-9 mm³, where two faces miss their share but the errors add up to 2.58e-9. It now expects `Ok` with the same value and error (the sum of the faces' bests) whenever that error is `<=` the target, because the whole target is met (the tetrahedron at 3e-9); otherwise (inverted at 3e-9, whose sum is 5.6e-9, and both at 1e-9) it still expects `ErrorNotReached` with a payload above the target. The inline test `a_missed_share_carries_the_sum_and_otherwise_the_sum_is_returned` in `crates/topology/src/measure.rs` is renamed `a_sum_over_the_target_carries_the_sum_and_otherwise_the_sum_is_returned`: `total` takes the target, and the case with a missed face now uses targets at, over and just under the sum. No assertion was removed.
+
+## Surface mocks and G1, `Surface::moved` — 2026-12-13
+
+`Surface` has a new required method, `moved`. Each of the fifteen test types that implement `Surface`
+gains a body of `unimplemented!("not moved in this test")`. No assertion or expected value changed.
+The types:
+
+- `Fx` in `crates/geometry/tests/curvature_boundary.rs`, `crates/geometry/tests/tangent_mismatch.rs` and
+  `crates/geometry/tests/tangent_mismatch_boundaries.rs`
+- `Cone` (a test type, not `geometry::Cone`) in `crates/geometry/tests/shapes/fixtures.rs`
+- `Pinch` in `crates/geometry/tests/undefined_normal.rs`
+- `Sphere` in `crates/nurbs/tests/curvature_boundary.rs` and `crates/nurbs/tests/tangent_mismatch.rs`
+- `Unlisted` in `crates/nurbs/tests/surface/contract.rs`
+- `Fold` in `crates/nurbs/tests/surface_creases.rs`
+- `UnrecordedSurface` in `crates/records/tests/records.rs`
+- `Extrusion`, `WrongSurface` and `Torn` in `crates/shape-checks/tests/splines.rs`
+- `AnonymousPlane` in `crates/step/tests/export.rs`
+- `Unrecorded` in `crates/topology/tests/records.rs`
+
+Bringing the branch up to date with `gpullela/dev` (2026-12-15) added three more test types that
+implement `Surface`, which landed on dev while `moved` was in review. Each gains the same
+`unimplemented!("not moved in this test")` body, and no assertion or expected value changed:
+
+- `UnknownSurface` in `crates/geometry/tests/closed_form_pcurve.rs`
+- `Sphere` (a test type, not `geometry::Sphere`) in `crates/construct/tests/ends_common/mod.rs`
+- `BadZ` in `crates/construct/tests/loft_neighbour_ported.rs`

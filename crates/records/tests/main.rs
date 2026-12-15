@@ -5,6 +5,7 @@
 //! does not run: CI checks that every file is.
 
 mod cone;
+mod moved;
 mod nurbs;
 mod records;
 mod surface;

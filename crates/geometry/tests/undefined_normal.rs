@@ -24,6 +24,13 @@ fn range(start: f64, end: f64) -> ParameterRange {
 struct Pinch;
 
 impl Surface for Pinch {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
