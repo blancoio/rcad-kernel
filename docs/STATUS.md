@@ -86,7 +86,7 @@ stands is in [usage.md](usage.md).
   pieces), sharp sections and ends at a point, tangent and curvature at a loft's
   ends (from given vectors, or from a neighbouring surface), and swept surfaces
   to a tolerance that refuse a surface that would fold. Topology: the genus
-  operator, a hole through a solid (P4-20). No operation on bodies yet. Task by task
+  operator, a hole through a solid (P4-20). No extruded, revolved, lofted or swept body is built yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
 - [ ] Phase 5, boolean operations: 2 of 44 tasks done for the first version:
   nearest point on lines, circles, ellipses, planes and cylinders (P5-4), and
