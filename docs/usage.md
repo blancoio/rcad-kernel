@@ -2874,18 +2874,27 @@ before the next, and returns the first fault as a `GeometricError::Misfit`:
 3. each edge's vertices are at the ends of its curve, at the larger of the
    vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
 4. the surface at each p-curve is at the curve, at the edge's tolerance plus
-   an allowance for rounding (`MisfitKind::PcurveOffCurve`).
+   an allowance for rounding (`MisfitKind::PcurveOffCurve`);
+5. in each loop, each p-curve ends where the next begins, at the largest of
+   the tolerances of the vertex at the corner and of the two edges
+   (`MisfitKind::PcurvesApart`). The gap in (u, v) is scaled to millimetres
+   by the surface's first derivatives at the end of the first p-curve. It is
+   not taken in space: on a cylinder, two points a whole turn apart in `u`
+   are one point in space, and the loop does not close. A seam is no such
+   gap, as each side of the loop meets the seam's p-curve on its own side.
 
 A `Misfit` has the same fields for every kind: the `entity` where it was
 noticed, the `distance` (in millimetres, or in parameter units for the first
-two kinds) and the `parameter` of the edge's curve. A comparison of positions
+two kinds) and the `parameter` of the edge's curve. For `PcurvesApart` the
+entity is the halfedge that ends at the corner, and the parameter is where it
+ends. A comparison of positions
 is strict, so a distance exactly at the tolerance is a fault; the range and the
 domain have no tolerance. Check 4 allows for rounding on top of the edge's
 tolerance: `64 * f64::EPSILON` times the largest coordinate of the curve's
 point, taken as at least 1, so about `1.4e-14` mm near the origin and `1.4e-8`
 mm at 1 km. An edge storing the next `f64` above a distance worked out another
-way, as an import stores it, then passes at the kernel's tolerance. The vertex
-check has no allowance. Checks 2 and 4 sample each smooth piece of the edge
+way, as an import stores it, then passes at the kernel's tolerance. Checks 3
+and 5 have no allowance. Checks 2 and 4 sample each smooth piece of the edge
 at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
 samples is missed. A stored tolerance over the growth limit is found by
 `validate`, so it comes back as `GeometricError::Structure` with

@@ -25,6 +25,8 @@ mod genus;
 mod genus_boundaries;
 mod geometric_edges;
 mod geometric_edges_boundaries;
+mod geometric_loops;
+mod geometric_loops_boundaries;
 mod geometric_rounding;
 mod geometric_samples;
 mod invert;
