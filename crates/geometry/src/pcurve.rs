@@ -2,7 +2,7 @@
 
 use crate::{
     Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, Line, Line2, Plane,
-    Point2, Point3, Sphere, Surface, Vector2, Vector3, Winding,
+    Point2, Point3, Sphere, Surface, Torus, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -108,6 +108,8 @@ pub fn closed_form_pcurve(
         on_cone(curve, cone)
     } else if let Some(sphere) = surface.downcast_ref::<Sphere>() {
         on_sphere(curve, sphere, tolerance)
+    } else if let Some(torus) = surface.downcast_ref::<Torus>() {
+        on_torus(curve, torus, tolerance)
     } else {
         None
     }
@@ -282,13 +284,8 @@ fn on_sphere(
     let across = normal.cross(pole).length();
     let along = normal.dot(pole);
     if tolerance.is_parallel(across.atan2(along)) {
-        let turn = if along > 0.0 { 1.0 } else { -1.0 };
         let height = (frame.origin() - axis.origin()).dot(pole);
-        let origin = Point2::new(
-            circle_start(axis, frame.x_axis()),
-            height.atan2(circle.radius()) + 0.0,
-        );
-        return shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?);
+        return about_axis(circle, axis, along, height.atan2(circle.radius()) + 0.0);
     }
     let off_centre = (frame.origin() - axis.origin()).length();
     if along.abs().atan2(across) >= tolerance.angular()
@@ -297,6 +294,64 @@ fn on_sphere(
         return None;
     }
     meridian(circle, axis, sphere.radius(), tolerance)
+}
+
+/// The p-curve along `u` at `v` of a circle about `axis`, turning with it if
+/// `along`, its axis's dot product with `axis`'s z axis, is above zero.
+fn about_axis(
+    circle: &Circle,
+    axis: &Frame,
+    along: f64,
+    v: f64,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let turn = if along > 0.0 { 1.0 } else { -1.0 };
+    let origin = Point2::new(circle_start(axis, circle.frame().x_axis()), v);
+    shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?)
+}
+
+fn on_torus(
+    curve: Shape<'_>,
+    torus: &Torus,
+    tolerance: Tolerance,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let Shape::Circle(circle) = curve else {
+        return None;
+    };
+    let axis = torus.frame();
+    let frame = circle.frame();
+    let (normal, z) = (frame.z_axis(), axis.z_axis());
+    let across = normal.cross(z).length();
+    let along = normal.dot(z);
+    let offset = frame.origin() - axis.origin();
+    if tolerance.is_parallel(across.atan2(along)) {
+        let height = offset.dot(z);
+        let v = half_open(height.atan2(circle.radius() - torus.major_radius())) + 0.0;
+        return about_axis(circle, axis, along, v);
+    }
+    if along.abs().atan2(across) >= tolerance.angular() {
+        return None;
+    }
+    // Square to the circle's plane's normal and to the axis, towards the
+    // centre: the direction of `u` in the plane, and the way that `v` turns
+    // about `normal`.
+    let outward = z.cross(normal).normalized().ok()?;
+    let s = if offset.dot(outward) < 0.0 { -1.0 } else { 1.0 };
+    let outward = outward * s;
+    let core = axis.origin() + outward * torus.major_radius();
+    if (frame.origin() - core).length().atan2(circle.radius()) >= tolerance.angular() {
+        return None;
+    }
+    let x = frame.x_axis();
+    let mut start = half_open(x.dot(z).atan2(x.dot(outward))) + 0.0;
+    let domain = circle.domain();
+    let middle = start + s * (domain.start() + domain.length() / 2.0);
+    // No turn unless the middle is more than half a turn from `v = 0`, so
+    // that `atan2`'s value is kept as it is.
+    if middle.abs() > PI {
+        start -= (middle / TAU).round() * TAU;
+    }
+    let origin = Point2::new(half_open(angle(axis, outward)), start);
+    shared(Line2::new(origin, Vector2::new(0.0, s), domain).ok()?)
 }
 
 /// The p-curve of a great circle through the poles: `u` the longitude of the
