@@ -50,11 +50,21 @@ pub struct ExportOptions {
 /// first uses them. The result depends on the body's IDs and links, and not
 /// on where its entities sit in memory.
 ///
+/// A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS` and a spline surface a
+/// `B_SPLINE_SURFACE_WITH_KNOTS`, its control points in rows along `u`. When
+/// the weights are not all equal, bit for bit, the spline is the combined
+/// instance that adds `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`; equal weights
+/// are left out, since they give the same shape. Knots are written distinct,
+/// with multiplicities. A spline is closed when its first and last control
+/// points are equal (for a surface, the first and last rows or columns,
+/// weights included), its form and knot type are `.UNSPECIFIED.`, and whether
+/// it crosses itself is `.U.`, since it is not checked.
+///
 /// Fails, before returning any text, if the body has no shell or several, if it
-/// is a solid with no volume, or
-/// if a curve or surface is not a line, circle, plane or cylinder. P-curves
-/// are not written, so they can be of any type. It does not validate the body:
-/// check [`Body::validate`] first.
+/// is a solid with no volume, or if a curve or surface is not a line, circle,
+/// spline, plane, cylinder or spline surface. P-curves are not written, so they
+/// can be of any type. It does not validate the body: check
+/// [`Body::validate`] first.
 pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, ExportError> {
     let mut shells = body.shells().iter();
     let (shell_handle, shell) = match (shells.next(), shells.next()) {
