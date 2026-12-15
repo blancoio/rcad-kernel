@@ -2814,9 +2814,9 @@ integrals along the loops. It is negative for a body turned inside out.
 
 The volume of a body or a shell and the contribution of a face are all about
 the origin of the model, so a body far from it has large terms and reports a
-larger error. Only the sum over a
-closed shell does not depend on the origin; the contribution of one face, or of
-a face on an open shell or a sheet, is not a volume. A sheet, and a solid or
+larger error. Only the sum over a closed shell does not depend on the origin;
+the contribution of one face, or of a face on an open shell or a sheet, is not
+a volume. A sheet, and a solid or
 shell with a free halfedge, has none, and `volume` and `shell_volume` fail with
 `MeasureError::NoVolume`. The options are checked first.
 
