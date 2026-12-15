@@ -162,7 +162,9 @@ fn turn_apart(a: f64, b: f64) -> f64 {
 /// A cone whose `v` domain holds `[low, high]` with a margin, without
 /// passing the apex.
 fn cone_holding(f: Frame, radius: f64, half_angle: f64, low: f64, high: f64) -> Cone {
-    let start = (low - 1.0).max(apex(radius, half_angle));
+    // An apex found by division may be a little above the true one, which
+    // the cone accepts, a nanometre past.
+    let start = (low - 1.0).max(apex(radius, half_angle) - 1e-9);
     cone(
         f,
         radius,

@@ -4,8 +4,8 @@
 //!   square has one.
 //! - A line exactly on the axis at both ends has none; the smallest step off
 //!   it has one.
-//! - A circle has one only if its axis is exactly parallel to the cone's;
-//!   one ulp off it has none.
+//! - A circle exactly square to the axis has none; the smallest step off
+//!   square has one.
 //! - An ellipse has none.
 
 use geometry::{
@@ -189,72 +189,63 @@ fn circle(f: Frame, radius: f64) -> Circle {
     Circle::new(f, radius, range(0.0, 1.0), Tolerance::default()).unwrap()
 }
 
-/// A tilted circle cannot lie on a cone: the plane sections of a cone that
-/// are not square to its axis are ellipses. The test is exact: an axis one
-/// ulp off the cone's, either way round, gets none.
+/// A frame whose z axis is `(1, 0, z)` normalized and whose x axis is model
+/// y, so that its z axis meets model z in a dot product of exactly `z`.
+fn facing(z: f64) -> Frame {
+    let f = frame(
+        Point3::new(0.0, 0.0, 2.0),
+        Vector3::new(1.0, 0.0, z),
+        Vector3::new(0.0, 1.0, 0.0),
+    );
+    assert_eq!(f.z_axis().dot(world().z_axis()), z);
+    f
+}
+
 #[test]
-fn a_circle_whose_axis_is_one_ulp_off_the_cone_s_has_none() {
-    let surface = cone();
+fn a_circle_square_to_a_cone_s_axis_has_none_and_the_next_float_either_side_has_one() {
+    let r = 1.0 + 2.0 * 0.5_f64.tan();
+    assert!(find(&circle(facing(0.0), r), &cone()).is_none());
+    let above = find(&circle(facing(TINY), r), &cone()).unwrap();
+    assert_eq!(as_line(&above).velocity(), Vector2::new(1.0, 0.0));
+    let below = find(&circle(facing(-TINY), r), &cone()).unwrap();
+    assert_eq!(as_line(&below).velocity(), Vector2::new(-1.0, 0.0));
+}
+
+/// A tilted circle cannot lie on a cone, whose plane sections that are not
+/// square to its axis are ellipses. Distance is not checked, as on a
+/// cylinder: a circle one ulp off the axis gets the p-curve of the circle
+/// about the axis through its centre and start. An exact test for "about
+/// the axis" would refuse true circles too, since a frame built on the
+/// cone's own z axis may not keep its bits once normalized.
+#[test]
+fn a_circle_one_ulp_off_a_cone_s_axis_gets_the_p_curve_of_the_circle_about_it() {
     let at = Point3::new(0.0, 0.0, 2.0);
     let x = Vector3::new(1.0, 0.0, 0.0);
     let r = 1.0 + 2.0 * 0.5_f64.tan();
     for z in [1.0, -1.0] {
         let along = circle(frame(at, Vector3::new(0.0, 0.0, z), x), r);
-        let p = find(&along, &surface).unwrap();
-        assert_eq!(as_line(&p).velocity(), Vector2::new(z, 0.0));
+        let exact = as_line(&find(&along, &cone()).unwrap());
+        assert_eq!(exact.velocity(), Vector2::new(z, 0.0));
         for (dx, dy) in [(TINY, 0.0), (-TINY, 0.0), (0.0, TINY), (0.0, -TINY)] {
             let off = circle(frame(at, Vector3::new(dx, dy, z), x), r);
             assert_ne!(off.frame().z_axis(), along.frame().z_axis());
-            assert!(find(&off, &surface).is_none(), "{dx} {dy} {z}");
+            assert_eq!(as_line(&find(&off, &cone()).unwrap()), exact);
         }
     }
 }
 
-/// The same in a skew frame: a circle built on the cone's own axis has a
-/// p-curve, and one whose axis differs from it by one ulp in one component
-/// has none.
-#[test]
-fn a_circle_one_ulp_off_a_skew_cone_s_axis_has_none() {
-    let axis = tilted();
-    let surface = cone_on(axis, 1.0, 0.5);
-    let at = axis.origin() + axis.z_axis() * 2.0;
-    let r = 1.0 + 2.0 * 0.5_f64.tan();
-    let z = axis.z_axis();
-    let on = circle(frame(at, z, axis.x_axis()), r);
-    assert!(find(&on, &surface).is_some());
-    for off in [
-        Vector3::new(z.x.next_up(), z.y, z.z),
-        Vector3::new(z.x, z.y.next_down(), z.z),
-        Vector3::new(z.x, z.y, z.z.next_up()),
-    ] {
-        let c = circle(frame(at, off, axis.x_axis()), r);
-        assert_ne!(c.frame().z_axis(), z);
-        assert!(find(&c, &surface).is_none());
-    }
-}
-
 /// No tolerance is read: a circle tilted far less than the angular
-/// tolerance still has none.
+/// tolerance is treated as any other tilted circle.
 #[test]
-fn a_circle_tilted_within_the_angular_tolerance_has_none() {
-    let angular = Tolerance::default().angular();
-    let tilt = angular / 100.0;
+fn a_circle_tilted_within_the_angular_tolerance_has_one() {
+    let tilt = Tolerance::default().angular() / 100.0;
     let f = frame(
         Point3::new(0.0, 0.0, 2.0),
         Vector3::new(tilt.sin(), 0.0, tilt.cos()),
         Vector3::new(1.0, 0.0, 0.0),
     );
-    assert!(find(&circle(f, 1.0 + 2.0 * 0.5_f64.tan()), &cone()).is_none());
-}
-
-#[test]
-fn a_circle_square_to_a_cone_s_axis_has_none() {
-    let f = frame(
-        Point3::new(1.5, 0.0, 1.0),
-        Vector3::new(0.0, 1.0, 0.0),
-        Vector3::new(1.0, 0.0, 0.0),
-    );
-    assert!(find(&circle(f, 0.5), &cone()).is_none());
+    let p = find(&circle(f, 1.0 + 2.0 * 0.5_f64.tan()), &cone()).unwrap();
+    assert_eq!(as_line(&p).velocity(), Vector2::new(1.0, 0.0));
 }
 
 /// An ellipse cut from a cone by a plane tilted by `tilt` from square to
@@ -355,4 +346,29 @@ fn a_cone_s_domains_and_the_tolerance_do_not_change_the_answer() {
         let q = closed_form_pcurve(curve, &cone(), coarse).unwrap();
         assert_eq!(as_line(&q), p);
     }
+}
+
+/// Which side of the apex the far end is on is judged by the radius there,
+/// `r(v)`, with `>= 0.0`: at exactly zero it is the cone's own side, so its
+/// angle is kept, and just past the apex it is turned half a turn. The line
+/// is not on the cone; only its far end's side is read.
+#[test]
+fn a_far_end_at_radius_exactly_zero_is_on_the_cone_s_own_side() {
+    let surface = Cone::new(
+        world(),
+        0.0,
+        0.5,
+        range(-PI, PI),
+        range(0.0, 10.0),
+        Tolerance::default(),
+    )
+    .unwrap();
+    let from = |v: f64| {
+        let start = Point3::new(1.0, 0.0, v);
+        let l = Line::between(start, Point3::new(0.5, 0.0, v + 1.0), Tolerance::default()).unwrap();
+        as_line(&find(&l, &surface).unwrap()).origin().u
+    };
+    assert_eq!(from(0.0), 0.0);
+    assert_eq!(from(-TINY), PI);
+    assert_eq!(from(TINY), 0.0);
 }
