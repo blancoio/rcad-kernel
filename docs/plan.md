@@ -1871,7 +1871,7 @@ holds.
   error; a length of exactly the tolerance, under and over.
   _Depends on: 26, G3 (ellipse)._
 
-- [ ] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
+- [x] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
   point on `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder`, and the distance.
   An angle comes back in the domain given, whatever turn it is on.
   **Oracle:** points built by moving off the shape along its normal; brute-force
