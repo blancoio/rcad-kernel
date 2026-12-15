@@ -25,6 +25,8 @@ use std::sync::Arc;
 /// | [`Circle`] about a cone's axis | [`Line2`] along `u` |
 /// | [`Circle`] of latitude on a [`Sphere`] | [`Line2`] along `u` |
 /// | [`Circle`] through a sphere's poles (a meridian) | [`Line2`] along `v` |
+/// | [`Circle`] about a [`Torus`]'s axis (a parallel) | [`Line2`] along `u` |
+/// | [`Circle`] round a torus's tube (a meridian) | [`Line2`] along `v` |
 ///
 /// - A circle on a plane turns counter-clockwise if its axis faces the
 ///   plane's normal (their dot product is above zero) and clockwise if
@@ -62,26 +64,44 @@ use std::sync::Arc;
 ///   past that. Within that arc `v` is past `π/2` and the sphere refuses to
 ///   evaluate there. A short arc across a pole within the slack is given on
 ///   the half its middle is on.
+/// - On a torus, `u` goes round the ring and `v` round the tube, from the
+///   outermost circle. A parallel's p-curve is made as a cylinder's circle's
+///   is, at `v = atan2(h, r - R)` for its centre's height `h` above the
+///   torus's centre, its radius `r` and the major radius `R`, in `(-π, π]`
+///   and `+0` rather than `-0`. A tube circle lies in a plane through the
+///   axis, centred on the core circle, the circle of radius `R` that the
+///   tube's centre follows. Its `u` is that of the plane's half that holds
+///   its centre, in `(-π, π]`, and its `v` is `θ0 + s * t`: `s` is `1` if the
+///   circle turns as `v` does and `-1` if against it, and `θ0` is the angle of
+///   the circle's x axis from the outermost circle, in `(-π, π]` and `+0`
+///   rather than `-0`, moved by the whole turns that bring the middle of the
+///   domain within half a turn of `v = 0` only when it is more than half a
+///   turn from it. So a closed tube circle whose frame is aligned with the
+///   torus's starts and ends exactly where it should. `θ0` is not put on the
+///   grid, which would move `π/2` and `π`, so a closed tube circle in a skew
+///   frame spans one turn only to rounding. A torus has no pole.
 ///
 /// `None` for a curve or surface of any other kind, for any pair outside
 /// the table (an ellipse on a cylinder or a cone is a sinusoid, which is
-/// fitted instead, and a line, an ellipse or any other circle on a sphere is
-/// fitted too), for a curve exactly square to the surface (a line along a
-/// plane's normal or square to a cylinder's or cone's axis, a circle or
-/// ellipse whose axis is square to the plane's normal or the cylinder's or
-/// cone's axis), for a line exactly on a cone's axis at both ends, and when
+/// fitted instead, and a line, an ellipse or any other circle on a sphere or
+/// a torus is fitted too; a line cannot lie on either), for a curve exactly
+/// square to the surface (a line along a plane's normal or square to a
+/// cylinder's or cone's axis, a circle or ellipse whose axis is square to the
+/// plane's normal or the cylinder's or cone's axis), for a line exactly on a cone's axis at both ends, and when
 /// the p-curve's own constructor refuses it, as [`Ellipse2::new`] does an
 /// ellipse seen nearly edge-on.
 ///
 /// On a plane, a cylinder and a cone the tests of position are exact zeros.
-/// On a sphere, where a circle has either answer, they use the angular
-/// tolerance, strictly below it as [`Tolerance::is_parallel`] has it, for a
-/// circle's normal `n`, the sphere's axis `z` and the offset `d` of the
-/// circle's centre from the sphere's:
-/// - a circle of latitude: `atan2(|n × z|, n · z)` within the tolerance of
-///   `0` or `π`, by `is_parallel`;
+/// On a sphere and a torus, where a circle has either answer, they use the
+/// angular tolerance, strictly below it as [`Tolerance::is_parallel`] has it,
+/// for a circle's normal `n` and radius `r`, and the surface's axis `z`:
+/// - a circle of latitude or a parallel: `atan2(|n × z|, n · z)` within the
+///   tolerance of `0` or `π`, by `is_parallel`;
 /// - otherwise a meridian: `atan2(|n · z|, |n × z|)` below the tolerance,
-///   and `atan2(|d|, r)` below it for the circle's radius `r`.
+///   and `atan2(|d|, r)` below it, for the offset `d` of the circle's centre
+///   from the sphere's centre, or on a torus from the point at `R` from the
+///   torus's centre along `±(z × n)`, the way that points to the circle's
+///   centre.
 ///
 /// The curve is taken to lie on the surface: how far it is from it is not
 /// checked, so a curve off the surface gets the p-curve of its projection:
@@ -89,10 +109,12 @@ use std::sync::Arc;
 /// gets that of the circle about the axis through its centre and start, and
 /// a line on a cone that of the ruling through its far end. On a sphere a
 /// circle of latitude off the axis gets that of the latitude of its centre
-/// and radius.
+/// and radius, and so does a parallel on a torus. A tube circle's radius is
+/// not read.
 /// The surface's domains are not read, so the p-curve may leave them.
-/// `tolerance` is used by [`Ellipse2::new`] and by the sphere's tests, whose
-/// pole slack takes its linear value rather than the one the sphere stores.
+/// `tolerance` is used by [`Ellipse2::new`] and by the sphere's and the
+/// torus's tests; the sphere's pole slack takes its linear value rather than
+/// the one the sphere stores.
 pub fn closed_form_pcurve(
     curve: &dyn Curve,
     surface: &dyn Surface,

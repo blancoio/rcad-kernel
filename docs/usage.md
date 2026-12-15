@@ -369,10 +369,14 @@ made as on a cylinder. On a sphere, a circle of latitude gives a `Line2` along
 `u` at its latitude, made as on a cylinder, and a meridian (a great circle
 through the poles) a `Line2` along `v` at its longitude. A meridian is split at
 the poles first: one whose domain passes a pole by more than an arc of the
-linear tolerance has none. The sphere's tests of position, latitude circle or
-meridian, use the angular tolerance. An ellipse cut obliquely from a cylinder
+linear tolerance has none. On a torus, a parallel (a circle about the axis)
+gives a `Line2` along `u` at its `v`, made as on a cylinder, and a tube circle
+(in a plane through the axis, centred on the circle the tube's centre follows)
+a `Line2` along `v` at its `u`. A torus has no pole, so a closed tube circle
+has a p-curve too. The sphere's and the torus's tests of position use the
+angular tolerance, strictly below it. An ellipse cut obliquely from a cylinder
 or a cone, any other curve on a cone, and any line, ellipse or other circle on
-a sphere has none: it is fitted. The
+a sphere or a torus has none: it is fitted. The
 curve is not checked to lie on the surface, and the surface's domains are not
 read.
 
