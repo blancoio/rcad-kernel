@@ -1697,9 +1697,10 @@ straight path, never fold. The extent is found by sampling, so a fold between
 samples can be missed.
 
 Errors, in order: no segments; the frames (`ConstructError::Frame`, the path's
-creases and start first, then each section's frame); the loft's own errors; the
-frame at each sample, which is where a Frenet sweep meets an inflection between
-sections; then the stops.
+creases and start first, then each section's frame, with `SweepFolds` checked
+at each section once its frame is found); the loft's own errors; at each sample,
+the frame, which is where a Frenet sweep meets an inflection between sections,
+then `SweepFolds`; then the stops.
 
 ```rust
 use construct::{FrameRule, SweepLimits, sweep};

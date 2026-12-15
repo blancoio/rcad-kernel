@@ -49,7 +49,7 @@ parametric feature history, then speed.
 | ✅ | NURBS curves and surfaces with knot insertion, splitting of curves, and curves fitted through or near points. Splines of all three kinds are saved and loaded. Curves are fitted to a tolerance, alone or on shared knots, with a bound between the points. Surfaces are fitted to a grid of points, on given knots or to a tolerance | Phase 3 |
 | ✅ | STEP AP242 export and import | STEP track |
 | 🚧 | Open surfaces, a tolerance per entity, spheres and tori, splines in STEP, area and volume. Done so far: free halfedges in the types, records and structure check, open shells in STEP both ways, a tolerance on vertices and edges, STEP export of splines, units and several pieces in STEP, the change report in the `kernel` crate with a join of two steps, test bodies, the cone, the torus (saved, but not yet in STEP), operators that remove faces and cap a boundary, and turning a body inside out. Started: the sphere, spline edge curves in STEP import, area and volume of faces, shells and bodies, and the winding of every loop | Shared tracks |
-| 🚧 | Extruded, revolved, lofted and swept bodies. Done so far: surfaces from curves (extruded, revolved, lofted, swept to a tolerance), planar profiles, frames along a path, and the operator that makes a hole through a solid. No operation on bodies is written | Phase 4 |
+| 🚧 | Extruded, revolved, lofted and swept bodies. Done so far: surfaces from curves (extruded, revolved, lofted, swept to a tolerance), planar profiles, frames along a path, and the operator that makes a hole through a solid. No extruded, revolved, lofted or swept body is built yet | Phase 4 |
 | 🚧 | Booleans: union, intersection and subtraction. Done so far: the nearest point on analytic shapes, and an independent measure of a body for tests. The boolean itself is not written | Phase 5 |
 | 💤 | A feature tree, tessellation | Phases 6–7 |
 
@@ -217,8 +217,9 @@ flowchart LR
 
 Phases 1, 2 and 3 and the STEP track are done (✅). Phase 4 and the shared
 tracks are in progress (🚧): phase 4 has all its tasks planned, with its
-surfaces from curves (including lofts and sweeps), planar profiles and path
-frames done and no operation on bodies yet. Phase 5 has started (🚧) with its
+surfaces from curves (including lofts and sweeps), planar profiles, path
+frames and the operator that makes a hole through a solid done, and no
+extruded, revolved, lofted or swept body built yet. Phase 5 has started (🚧) with its
 groundwork: nearest points and a measure of a body for tests; the boolean
 itself is not written.
 [docs/plan.md](docs/plan.md) lists every task and what it depends on.
