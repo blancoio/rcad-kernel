@@ -3,9 +3,9 @@
 //!
 //! Where two straight p-curves meet, they meet exactly. A circle's p-curve ends
 //! within rounding of its sine and cosine, so a join with a circle is held to
-//! [`ARC_ULPS`] instead.
+//! [`ARC_ULPS`] roundings of how far the circle reaches instead.
 
-use geometry::{Curve2, Frame, Line2, Point2, Point3, Vector3};
+use geometry::{Circle2, Frame, Point2, Point3, Vector3};
 use numeric::Tolerance;
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, half_cylinder};
 use topology::{Body, HalfEdge, Handle, LoopBoundary};
@@ -14,8 +14,8 @@ const SEED: u64 = 0x2545_F491_4F6C_DD1D;
 const CASES: usize = 200;
 const DISTANCES: [f64; 6] = [0.0, 1.0, 10.0, 100.0, 1000.0, 1e4];
 
-/// How far apart, in units of rounding of the larger coordinate, a join with a
-/// circle may be.
+/// How far apart a join with a circle may be, in roundings of the furthest the
+/// circle is from zero.
 const ARC_ULPS: f64 = 4.0;
 
 struct Rng(u64);
@@ -48,8 +48,9 @@ impl Rng {
     }
 }
 
-/// Where a halfedge's p-curve starts and ends, the way the halfedge runs.
-fn ends(body: &Body, handle: Handle<HalfEdge>) -> ([Point2; 2], bool) {
+/// Where a halfedge's p-curve starts and ends, the way the halfedge runs; and
+/// for a circle how far it reaches from zero, for a straight one 0.
+fn ends(body: &Body, handle: Handle<HalfEdge>) -> ([Point2; 2], f64) {
     let halfedge = body.halfedges().get(handle).unwrap();
     let pcurve = halfedge.pcurve().expect("a p-curve on every halfedge");
     let domain = pcurve.domain();
@@ -60,7 +61,11 @@ fn ends(body: &Body, handle: Handle<HalfEdge>) -> ([Point2; 2], bool) {
     } else {
         [at(domain.end()), at(domain.start())]
     };
-    (ends, pcurve.as_any().is::<Line2>())
+    let reach = pcurve.as_any().downcast_ref::<Circle2>().map_or(0.0, |c| {
+        let (centre, start) = (c.centre(), c.start());
+        centre.u.abs().max(centre.v.abs()) + start.u.hypot(start.v)
+    });
+    (ends, reach)
 }
 
 /// The joins of the body's loops: how many there are, and the first that is
@@ -74,17 +79,10 @@ fn joins(body: &Body) -> (usize, Option<String>) {
         let mut at = first;
         loop {
             let next = body.halfedges().get(at).unwrap().next();
-            let ([_, end], straight) = ends(body, at);
-            let ([start, _], next_straight) = ends(body, next);
+            let ([_, end], reach) = ends(body, at);
+            let ([start, _], next_reach) = ends(body, next);
             let gap = (end.u - start.u).abs().max((end.v - start.v).abs());
-            let size = [end.u, end.v, start.u, start.v]
-                .iter()
-                .fold(0.0_f64, |m, c| m.max(c.abs()));
-            let allowed = if straight && next_straight {
-                0.0
-            } else {
-                ARC_ULPS * f64::EPSILON * size
-            };
+            let allowed = ARC_ULPS * f64::EPSILON * reach.max(next_reach);
             count += 1;
             if gap > allowed {
                 let open = format!("{end:?} then {start:?}: {gap:e} apart, {allowed:e} allowed");
