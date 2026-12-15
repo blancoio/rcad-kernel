@@ -15,15 +15,15 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.4.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-fit = { path = "crates/fit", version = "0.1.0" }
-geometry = { path = "crates/geometry", version = "0.1.0" }
-numeric = { path = "crates/numeric", version = "0.1.0" }
-records = { path = "crates/records", version = "0.1.0" }
-nurbs = { path = "crates/nurbs", version = "0.1.0" }
-shape-checks = { path = "crates/shape-checks", version = "0.1.0" }
+fit = { path = "crates/fit", version = "0.4.0" }
+geometry = { path = "crates/geometry", version = "0.4.0" }
+numeric = { path = "crates/numeric", version = "0.4.0" }
+records = { path = "crates/records", version = "0.4.0" }
+nurbs = { path = "crates/nurbs", version = "0.4.0" }
+shape-checks = { path = "crates/shape-checks", version = "0.4.0" }
