@@ -433,3 +433,32 @@ fn a_tube_circle_given_with_negative_zeros_has_positive_zeros() {
         assert_on_torus(&circle, &world(), (5.0, 2.0), p.as_ref(), 1e-14);
     }
 }
+
+/// `0.0` or `-0.0`, by bit `i` of `bits`.
+fn zero(bits: u32, i: u32) -> f64 {
+    if bits >> i & 1 == 1 { -0.0 } else { 0.0 }
+}
+
+#[test]
+fn a_tube_circle_s_start_from_negative_zeros_is_pi_or_plus_zero() {
+    // Every sign of every zero in the torus's axis and the circle's frame.
+    // Some make the start's height `-0`, where `atan2` gives `-π` from the
+    // inner equator and `-0` from the outer.
+    for bits in 0..1 << 8 {
+        let z = [zero(bits, 0), zero(bits, 1), 1.0];
+        let axis = frame([0.0, 0.0, 0.0], z, [1.0, zero(bits, 2), zero(bits, 3)]);
+        let surface = whole(axis, 5.0, 2.0);
+        for s in [1.0, -1.0] {
+            let normal = [zero(bits, 4), -s, zero(bits, 5)];
+            for (x, v) in [(-1.0, PI), (1.0, 0.0)] {
+                let x = [x, zero(bits, 6), zero(bits, 7)];
+                let f = frame([5.0, 0.0, 0.0], normal, x);
+                let circle = Circle::new(f, 2.0, range(-0.5, 0.5), Tolerance::default()).unwrap();
+                let p = pcurve(&circle, &surface);
+                let start = as_line(&p).origin().v;
+                assert_eq!(start.to_bits(), v.to_bits(), "{bits:#b} {s} {x:?}");
+                assert_on_torus(&circle, &axis, (5.0, 2.0), p.as_ref(), 1e-14);
+            }
+        }
+    }
+}
