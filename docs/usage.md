@@ -3098,7 +3098,7 @@ the writer and the `ContextIds` that shapes will refer to; the doctest in the
 crate's `//!` docs shows a complete call.
 
 `export_body(&body, &options)` writes a whole body as an AP242 file. The body
-must have exactly one shell, and every edge and face must be a line, circle,
+must have a shell, and every edge and face must be a line, circle,
 spline, plane, cylinder or spline surface. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
 file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
@@ -3115,7 +3115,7 @@ entity made from a kernel entity is named `rcad:<n>` after its stable ID.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
-the body, so call `validate()` first. A body with no shell or with several, or
+the body, so call `validate()` first. A body with no shell, or
 a shape export cannot write, such as an ellipse, a cone or a torus, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
