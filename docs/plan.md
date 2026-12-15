@@ -1195,22 +1195,32 @@ Phase 4 doesn't wait for these. Phase 5 does.
     on every boolean result.
   _Depends on: B4, S2. Split volume and area if large._
 
-- [ ] **M1a. The area's error holds far from the origin.** _Must fix (GP,
+- [x] **M1a. Test bodies close their loops in (u, v).** _Must fix (GP,
   2026-12-15): first after release 4._
-  - The release-4 freeze found `area`, `shell_area` and `face_area` returning an
-    error up to 3.7 times smaller than the true one on rotated bodies about
-    1000 mm from the origin; none at 100 mm or nearer (enhancements.md,
-    "The area's error can be exceeded by a few ulps of evaluation").
-  - The bound gains a rounding term for evaluation that grows with the
-    magnitude of the evaluated points, not only with `|S_u| |S_v|`. The volume
-    gets the same check.
+  - The release-4 freeze found `area`, `shell_area` and `face_area` off from the
+    nominal area by up to 3.7 times the returned error on rotated cylinders and
+    half-cylinders about 1000 mm from the origin; none at 100 mm or nearer
+    (issue #279).
+  - The cause is in the test bodies, not in the measure. The builders gave a
+    seam or an upright a p-curve of unit speed in `v` over the domain of its
+    3D line, whose length is the distance between two placed vertices. Far from
+    the origin that length differs from the nominal height by about
+    ulp(|origin|), while the rims are at exactly `v = height`. The loop does
+    not close in (u, v), and the body that was built has another area and
+    volume than the nominal one. Measured against the body as built, the error
+    held in every case.
+  - The error's bound is not what was wrong: it gains no rounding term, and
+    crates/topology/src/measure.rs does not change.
+  - The fix: every straight edge of a test body has a 3D line whose domain is
+    its nominal length, so each p-curve ends exactly where the next one starts.
   - **Oracle:** the freeze's far-origin sweep (random rotated cylinders and
-    half-cylinders at 0, 1, 10, 100 and 1000 mm, and beyond); the returned error
-    is never below the true one.
-  - **Boundary:** origins about 100 mm and 1000 mm; targets at, just under and
-    just over what a given number of points reaches.
-  - Expected errors in existing exact-error tests may grow: log each in
-    test-changes.md.
+    half-cylinders at 0, 1, 10, 100, 1000 and 10 000 mm) against the nominal
+    area and volume: the returned error is never below how far off the value
+    is. An inverted body has the same area. Each builder's loops close in
+    (u, v) at every distance: exactly between straight p-curves, within
+    rounding of a circle's sine and cosine at an arc.
+  - What stays open is a kernel question, in enhancements.md: "A loop that does
+    not close in (u, v) is measured as given".
   _Depends on: M1's area and volume (#249, #263)._
 
 - [ ] **M1b. A shell or body meets its whole target.** _Must fix (GP,
