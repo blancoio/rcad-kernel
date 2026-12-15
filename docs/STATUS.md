@@ -183,8 +183,9 @@ stands is in [usage.md](usage.md).
 
 ## Latest numbers
 
-- TESTCOUNT tests pass with `cargo test --all-features --workspace`, as CI
-  counts them on this PR's final commit.
+- 4023 tests pass with `cargo test --all-features --workspace`: CI's
+  cargo-nextest run (3947 tests) plus the doctests (76), on 93e4e1a, the
+  development branch after #274; this PR changes only docs.
 - Freeze stress test on fa21360 (release 4; the freeze commit 7469308 adds the
   fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
   stage, plus reruns of the STEP spline round trip and a tightened genus check.
