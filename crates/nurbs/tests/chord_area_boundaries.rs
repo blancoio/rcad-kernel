@@ -10,7 +10,7 @@
 //! is not rebuilt here: `crates/geometry/tests/signed_area_boundaries.rs`
 //! holds it, at `SignedArea::winding`, which is the only place the rule lives.
 //!
-//! Oracles, all from `oracle_boundaries.py` (standard library only, exact
+//! Oracles, all from a script that was not preserved (standard library only, exact
 //! `Fraction` arithmetic, or 80-digit `Decimal` for the conic's closed form):
 //! - the weight sweep, `CONIC_SWEEP`: one rational quadratic piece with
 //!   dyadic control points (-1, 0), (0, 1), (1, 0) and weights (1, 2^k, 1).

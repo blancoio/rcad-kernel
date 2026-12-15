@@ -295,13 +295,14 @@ breaking.
 
 ### A signed area refuses some real thin loops
 
-**Limit.** `validate()` judges a loop of lines, arcs and ellipse arcs by its
-signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
+**Limit.** `validate()` judges a loop of lines, arcs, ellipse arcs and splines by
+its signed area, and refuses it with `Fault::LoopTooThin` when the area is no larger
 than its bound on rounding. A real loop thinner than that bound is refused,
 though its direction is not in doubt. The bound is conservative: it counts the
 rounding of every step, and for an arc it carries the error of `sin`, taken as
-one ulp. A loop of splines is still skipped (S8b), and a collapsed side is not
-followed along its marker (P4-19).
+one ulp. A spline whose area cannot be had at all (overflow, or weights too far
+apart) is refused the same way. A collapsed side is not followed along its
+marker (P4-19).
 
 **When it matters.** A mixed loop whose area is within about 1e-15 of the sum of
 its pieces' absolute areas, such as a lens of two very large arcs.

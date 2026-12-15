@@ -531,6 +531,28 @@ assert!((area.value() - 2.0 * PI).abs() < 1e-12);
 assert_eq!(area.winding(), Some(Winding::CounterClockwise));
 ```
 
+`NurbsCurve2::chord_area()` does the same for a spline p-curve, cut into Bézier
+pieces, and returns a `Result`: `NurbsError::Overflow` if the area is too large
+for an `f64`, and `NurbsError::WeightsTooFarApart` if a rational curve's weights
+are too far apart to bound. A parabola `(t, 2t(1 - t))` from `(0, 0)` to `(1, 0)`
+bulges to the left of its direction of travel, so its area is `-1/3`:
+
+```rust
+use geometry::{Point2, Winding};
+use nurbs::{KnotVector, NurbsCurve2};
+
+let knots = KnotVector::new(2, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0]).unwrap();
+let points = vec![
+    Point2::new(0.0, 0.0),
+    Point2::new(0.5, 1.0),
+    Point2::new(1.0, 0.0),
+];
+let arch = NurbsCurve2::new(knots, points, vec![1.0; 3]).unwrap();
+let area = arch.chord_area().unwrap();
+assert!((area.value() + 1.0 / 3.0).abs() < 1e-12);
+assert_eq!(area.winding(), Some(Winding::Clockwise));
+```
+
 ```rust
 use geometry::{Point2, SignedArea, Winding};
 
@@ -2698,12 +2720,13 @@ anticlockwise about the outward normal, and a hole clockwise. The winding is
 decided from the p-curves' (u, v) positions. A loop of straight edges is
 decided exactly; one that encloses no area, such as a face with a spur, fails
 with `Fault::DegenerateLoop`. A loop of one `Circle2` or `Ellipse2` edge is
-judged by the way it turns. Any other loop of `Line2`, `Circle2` and `Ellipse2`
-pieces, such as a slot or a half disc, is judged by its signed area with a bound
+judged by the way it turns. Any other loop of `Line2`, `Circle2`, `Ellipse2`
+and `NurbsCurve2` pieces, such as a slot or a half disc, is judged by its signed area with a bound
 on rounding: an area no larger than its bound fails with `Fault::LoopTooThin`,
 so a loop that cannot be certified is refused, never judged the wrong way. A
-loop with any other p-curve (a spline, or one with no record) and a loop with no
-edges are skipped, not failed. It does not check
+spline whose area cannot be had (overflow, or weights too far apart) counts as
+too thin. A loop with any other p-curve (or one with no record) and a loop with
+no edges are skipped, not failed. It does not check
 that edges lie on their faces' surfaces.
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if

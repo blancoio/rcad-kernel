@@ -9,7 +9,7 @@
 //! about its chord has a positive area; a parabola that bulges up while it
 //! runs left to right has a negative one.
 //!
-//! Oracles: `oracle/bezier_chord_area.py` and `oracle/chord_area_rest.py`.
+//! Oracles: Python scripts that were not preserved.
 //! Polynomial rows are exact rationals from a power-basis Green integral done
 //! in Fractions (splines are cut into Bezier pieces by Boehm insertion, also
 //! in Fractions), a different route from the spec's Bernstein double sum.
@@ -86,7 +86,7 @@ const ARCH: [(f64, f64); 3] = [(0., 0.), (1., 2.), (2., 0.)];
 const HUMP: [(f64, f64); 4] = [(0., 0.), (0., 3.), (3., 3.), (3., 0.)];
 
 /// (name, curve, oracle). Oracle names are those printed by
-/// `oracle/bezier_chord_area.py`.
+/// the oracle script, which was not preserved.
 fn polynomial_rows() -> Vec<(&'static str, NurbsCurve2, f64)> {
     vec![
         // QUADRATIC_ARCH = -4/3: the parabola's segment is 2/3 of base * height.
@@ -279,7 +279,7 @@ fn equal_weights_are_the_polynomial_case() {
 /// A deterministic source of control points: a 64-bit linear congruential
 /// generator, `s = s * 6364136223846793005 + 1442695040888963407 (mod 2^64)`,
 /// a coordinate being `(s >> 34) - 2^29` over `2^29`: a dyadic number in
-/// [-1, 1) with 30 bits. `oracle/chord_area_rest.py` repeats it exactly, so
+/// [-1, 1) with 30 bits. the oracle script (not preserved) repeated it exactly, so
 /// the oracle sees the same points.
 fn lcg_points(seed: u64, n: usize) -> Vec<(f64, f64)> {
     let mut s = seed;
@@ -311,7 +311,7 @@ fn never_wrong(got: SignedArea, oracle: f64, what: &str) {
 
 /// BEZIER_DEGREE_d for d = 1 to 25: the chord area of one Bezier piece with
 /// d + 1 control points from `lcg_points(1000 + d, d + 1)`, exact rational
-/// (`oracle/chord_area_rest.py`, Green's integral in the power basis),
+/// (oracle script not preserved, Green's integral in the power basis),
 /// rounded once to f64. Entry `d - 1`.
 const BEZIER_SWEEP: [f64; 25] = [
     0.0,
@@ -342,7 +342,7 @@ const BEZIER_SWEEP: [f64; 25] = [
 ];
 
 /// TIGHT_3: 30 degree-3 Bezier pieces, case `c` from `lcg_points(5000 + 100 * 3 + c, 4)`,
-/// exact areas rounded once to f64 (`oracle/chord_area_rest.py`).
+/// exact areas rounded once to f64 (oracle script not preserved).
 const TIGHT_3: [f64; 30] = [
     0.10127690017011536,
     0.23469244342779616,
@@ -377,7 +377,7 @@ const TIGHT_3: [f64; 30] = [
 ];
 
 /// TIGHT_7: 30 degree-7 Bezier pieces, case `c` from `lcg_points(5000 + 100 * 7 + c, 8)`,
-/// exact areas rounded once to f64 (`oracle/chord_area_rest.py`).
+/// exact areas rounded once to f64 (oracle script not preserved).
 const TIGHT_7: [f64; 30] = [
     0.8820631262655594,
     0.35066289869958317,
@@ -412,7 +412,7 @@ const TIGHT_7: [f64; 30] = [
 ];
 
 /// TIGHT_12: 30 degree-12 Bezier pieces, case `c` from `lcg_points(5000 + 100 * 12 + c, 13)`,
-/// exact areas rounded once to f64 (`oracle/chord_area_rest.py`).
+/// exact areas rounded once to f64 (oracle script not preserved).
 const TIGHT_12: [f64; 30] = [
     0.43155665697761164,
     -0.7074051965370346,
@@ -447,7 +447,7 @@ const TIGHT_12: [f64; 30] = [
 ];
 
 /// TIGHT_25: 30 degree-25 Bezier pieces, case `c` from `lcg_points(5000 + 100 * 25 + c, 26)`,
-/// exact areas rounded once to f64 (`oracle/chord_area_rest.py`).
+/// exact areas rounded once to f64 (oracle script not preserved).
 const TIGHT_25: [f64; 30] = [
     0.1962995982148605,
     0.46074877187062335,
@@ -889,7 +889,7 @@ fn a_closed_circle_is_the_whole_disc() {
 // Added by the planning lead's checklist pass. One rational quadratic piece
 // with dyadic control points (-1, 0), (0, 1), (1, 0) and weights (1, 2^k, 1):
 // every input is exact, so the oracle is the area of exactly this curve and
-// there is no slack. Oracle: `oracle/conic_chord_area.py` (the conic's area
+// there is no slack. Oracle: a script that was not preserved (the conic's area
 // over its control triangle depends only on the weight; closed forms for
 // w < 1, w = 1 and w > 1, 80-digit Decimal, cross-checked by Simpson).
 //
