@@ -1923,7 +1923,7 @@ holds.
   typed error; both sides of a seam; the ends of a domain.
   _Depends on: G3 (ellipse)._
 
-- [ ] **P5-5. Split an edge.** _Decision._ A `topology` operator that puts a
+- [x] **P5-5. Split an edge.** _Decision._ A `topology` operator that puts a
   vertex inside an edge, and its inverse. MEV only grows an edge from a corner.
   The caller gives the geometry of both halves; as in PR #14, the operator checks
   structure only. Decision: both halves are new edges with new IDs.

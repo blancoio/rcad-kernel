@@ -2560,6 +2560,7 @@ and either succeeds or leaves the body as it was. The operators are:
 | MEF / KEF | `make_edge_face` / `kill_edge_face` | Splits a face in two with a new edge, or joins two. |
 | KEMH / MEKH | `kill_edge_make_hole` / `make_edge_kill_hole` | Turns a bridge edge into a hole in a face, or joins a hole to the face's outer loop. |
 | KFMRH / MFKRH | `kill_face_make_handle` / `make_face_kill_handle` | Turns a face into a hole in another face of its shell, adding a handle (a hole through the solid), or makes a hole a face again. See [Adding a handle](#adding-a-handle). |
+| SEMV / JEKV | `split_edge_make_vertex` / `join_edges_kill_vertex` | Splits an edge in two at a new vertex, or joins the two edges at a vertex where only they meet. Both halves, and the joined edge, are new edges with new IDs. See [Splitting an edge](#splitting-an-edge). |
 | — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
 | — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. No operator joins them again. |
 
@@ -2849,6 +2850,88 @@ assert_eq!(body.faces().len(), 1);
 [`remove_faces.rs`](../crates/topology/tests/remove_faces.rs) show each
 refusal, the round trip on a box, a cylinder and a long loop, and the shells
 that fall apart.
+
+### Splitting an edge
+
+`split_edge_make_vertex` puts a new vertex inside an edge, at a position the
+caller gives, and takes the geometry of both halves: `first` from the start of
+the old curve to the new vertex, `second` from there to its end. Both halves
+are new edges, with new halfedges and new IDs, and the old edge's ID is gone;
+each half's own halfedge is on the side of the old one. It returns the
+halfedge that starts at the new vertex and runs the way the old curve did.
+A free side stays free, and the p-curve given for it is not used. Both halves
+keep the old edge's stored tolerance. Seven IDs are needed.
+
+`join_edges_kill_vertex` is its inverse. Given a halfedge, it removes the
+vertex that halfedge starts at and joins the two edges there into one new
+edge, whose curve runs the way the halfedge does. The vertex must have exactly
+two edge ends: a vertex of one edge is refused as `VertexHasOneEdge`, one of
+more as `VertexHasOtherEdges`, and a closed edge alone at its vertex as
+`ClosedEdge`. The new edge keeps the larger stored tolerance. Split then join
+gives the body back, apart from the IDs of the edges and halfedges.
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, Corner, EdgeGeometry, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(
+#     Point3::new(0.0, 0.0, 0.0),
+#     Vector3::new(0.0, 0.0, 1.0),
+#     Vector3::new(1.0, 0.0, 0.0),
+#     t,
+# )?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let range = geometry::ParameterRange::new(0.0, length)?;
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, range)?);
+#     Ok(EdgeGeometry {
+#         curve: Arc::new(Line::between(a, b, t)?),
+#         along: pcurve.clone(),
+#         against: pcurve,
+#     })
+# };
+# let corners = [
+#     Point3::new(0.0, 0.0, 0.0),
+#     Point3::new(1.0, 0.0, 0.0),
+#     Point3::new(1.0, 1.0, 0.0),
+#     Point3::new(0.0, 1.0, 0.0),
+# ];
+# let mut body = Body::new(IdSource::new());
+# let outer = body.make_vertex_face_shell(corners[0], plane)?;
+# let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+# let mut last = first;
+# for i in 1..3 {
+#     let twin = body.halfedges().get(last)?.twin();
+#     last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+# }
+# let twin = body.halfedges().get(last)?.twin();
+# body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+// The square sheet above: split its edge from corner 0 to corner 1 halfway.
+let old = body.halfedges().get(first)?.edge();
+let old_id = body.edges().id(old)?;
+let middle = Point3::new(0.5, 0.0, 0.0);
+let (a, b) = (corners[0], corners[1]);
+let onward = body.split_edge_make_vertex(old, middle, edge(a, middle)?, edge(middle, b)?)?;
+assert_eq!((body.vertices().len(), body.edges().len()), (5, 5));
+assert!(body.edges().handle(old_id).is_err());
+assert!(body.validate_structure(t).is_ok());
+
+// Join the halves again: one new edge from corner 0 to corner 1.
+let joined = body.join_edges_kill_vertex(onward, edge(a, b)?)?;
+assert_eq!((body.vertices().len(), body.edges().len()), (4, 4));
+assert_eq!(body.vertices().get(body.halfedges().get(joined)?.origin())?.position(), a);
+assert!(body.validate_structure(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/split_edge.rs`](../crates/topology/tests/split_edge.rs)
+shows the split and the join on every edge of a box and a cylinder (a seam and
+closed edges among them), on a free edge, and with too few IDs.
 
 ## Reading a body
 
