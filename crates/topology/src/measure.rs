@@ -129,9 +129,11 @@ pub enum MeasureError {
     /// The target error is negative or not finite, or `max_points` is under 8.
     InvalidOptions,
     /// The error asked for was not reached with `max_points`. This is the
-    /// best measure found, whose error is above the target. For a shell or a
+    /// best measure found: of a face, the one of smallest error over the
+    /// counts of points tried, which is above the target. For a shell or a
     /// body it is the whole: the sum of every face's best measure, at least
-    /// one of which missed its share of the target.
+    /// one of which missed its share of the target, so the sum's error can be
+    /// at or under the whole target.
     ErrorNotReached(Measure),
     /// A handle or link of the body is not live.
     Topology(TopologyError),
@@ -378,9 +380,11 @@ impl Body {
                 if !value.is_finite() || !error.is_finite() {
                     return Err(MeasureError::NonFinite);
                 }
-                best = Measure::new(value, error);
                 if error <= options.error {
-                    return Ok(best);
+                    return Ok(Measure::new(value, error));
+                }
+                if error < best.error {
+                    best = Measure::new(value, error);
                 }
             }
             previous = Some(value);
