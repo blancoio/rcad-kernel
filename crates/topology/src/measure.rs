@@ -15,7 +15,7 @@ use geometry::{Curve2, GeometryError, Surface};
 use std::fmt;
 
 /// `2^-53`, the largest relative error of one rounded operation.
-const UNIT_ROUNDOFF: f64 = 1.0 / 9_007_199_254_740_992.0;
+pub(crate) const UNIT_ROUNDOFF: f64 = 1.0 / 9_007_199_254_740_992.0;
 
 /// How many roundings a point of a surface is taken to carry: its own
 /// position is a few operations, each off by `UNIT_ROUNDOFF` of its size.

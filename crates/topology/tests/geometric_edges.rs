@@ -438,16 +438,24 @@ fn a_pcurve_moved_along_its_curve_is_off_by_the_shift() {
     );
 }
 
-// A p-curve that drifts from its curve: velocity (1, 1/16) puts it `t / 16`
-// from the curve at parameter `t`. The samples of [0, 2] are `i / 8`, so the
-// distance at sample `i` is `i / 128`. At the session tolerance 2^-6 = 1/64
-// that is under it for i = 0 and 1, and equal to it for i = 2 (t = 0.25),
-// which is the first fault: `<` makes equal a fault.
+// A p-curve that drifts from its curve: velocity (1, k) puts it `k t` from the
+// curve at parameter `t`. The samples of [0, 2] are `i / 8`. The limit is the
+// session tolerance 2^-6 plus the allowance for rounding, 64 * 2^-52 times the
+// curve's largest coordinate, 1.25 at t = 0.25: `2^-6 + 5 * 2^-48`. With
+// `k = 4` times that, the distance is under the limit for i = 0 and 1, and
+// equal to it for i = 2 (t = 0.25), which is the first fault: `<` makes equal
+// a fault.
 #[test]
 fn the_first_failing_sample_is_the_one_reported() {
+    let limit = 2f64.powi(-6) + 5.0 * 2f64.powi(-48);
     let mut parts = Parts::new(1.0, wide(1.0));
     let domain = ParameterRange::new(0.0, SIDE).unwrap();
-    let drift = Line2::new(Point2::new(1.0, 1.0), Vector2::new(1.0, 0.0625), domain).unwrap();
+    let drift = Line2::new(
+        Point2::new(1.0, 1.0),
+        Vector2::new(1.0, 4.0 * limit),
+        domain,
+    )
+    .unwrap();
     parts.sides[0].along = Arc::new(drift);
     let pillow = assemble(parts);
     assert_eq!(
@@ -455,7 +463,7 @@ fn the_first_failing_sample_is_the_one_reported() {
         misfit(
             MisfitKind::PcurveOffCurve,
             Entity::HalfEdge(pillow.along[0]),
-            0.015625,
+            limit,
             0.25
         )
     );

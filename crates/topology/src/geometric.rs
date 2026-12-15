@@ -2,6 +2,7 @@
 //! lie on their surfaces, its vertices at the ends of its curves, and its
 //! curves on its surfaces. [`Body::validate`] decides none of this.
 
+use crate::measure::UNIT_ROUNDOFF;
 use crate::validate::{at_larger, follow};
 use crate::{Body, Edge, Entity, Fault, HalfEdge, Handle, LoopBoundary, ValidationError};
 use geometry::{Curve, Curve2, ParameterRange, Point2, Surface};
@@ -158,13 +159,19 @@ impl Body {
     ///    ([`MisfitKind::PcurvesApart`]).
     ///
     /// Every comparison of positions is [`numeric::coincident`], so strictly
-    /// closer than the tolerance, decided exactly; a distance exactly at the
-    /// tolerance is a fault. A vertex against the end of a curve is compared
-    /// at the larger of the vertex's and the edge's effective tolerances, as
+    /// closer than the limit, decided exactly; a distance exactly at the limit
+    /// is a fault. A vertex against the end of a curve is compared at the
+    /// larger of the vertex's and the edge's effective tolerances, as
     /// [`validate`](Self::validate) compares two vertices. The surface at a
-    /// p-curve against the curve is compared at the edge's alone: a face has
-    /// none. An effective tolerance is the session's `tolerance`, widened to
-    /// the stored value if that is larger. The range and the domain have no
+    /// p-curve against the curve is compared at the edge's alone (a face has
+    /// none), plus an allowance for rounding: 64 units of `f64::EPSILON` times
+    /// the largest absolute coordinate of the curve's point at that sample,
+    /// taken as at least 1. The limit is that sum, rounded to nearest. The
+    /// allowance is there because a stored value can be the next `f64` above
+    /// the same distance worked out in `f64` another way, as an import stores
+    /// it; it is about `1.4e-8` mm at 1 km from the origin. A vertex gets no
+    /// allowance. An effective tolerance is the session's `tolerance`, widened
+    /// to the stored value if that is larger. The range and the domain have no
     /// tolerance: one ulp is a fault. A halfedge that is free has no p-curve
     /// and is not checked.
     ///
@@ -352,7 +359,7 @@ impl Body {
     }
 
     /// That the surface at each sample of the p-curve is at the curve, at the
-    /// edge's tolerance.
+    /// edge's tolerance plus the allowance for rounding.
     fn check_surface_at_pcurve(
         &self,
         side: &Side<'_>,
@@ -371,7 +378,10 @@ impl Body {
             ) else {
                 return Err(side.not_evaluable(t));
             };
-            match coincident(point(on_surface), point(on_curve), at) {
+            let Ok(limit) = at.with_linear_at_least(at.linear() + rounding(on_curve)) else {
+                return Err(side.not_evaluable(t));
+            };
+            match coincident(point(on_surface), point(on_curve), limit) {
                 Some(true) => {}
                 Some(false) => {
                     let gap = on_surface - on_curve;
@@ -382,6 +392,23 @@ impl Body {
         }
         Ok(())
     }
+}
+
+/// How many roundings, each [`UNIT_ROUNDOFF`] of the largest coordinate, the
+/// surface at a p-curve may be off its curve beyond the edge's tolerance:
+/// `64 * f64::EPSILON`. The check evaluates a p-curve, a surface and a curve,
+/// each a few roundings (`measure` takes a surface point as 8), and the stored
+/// value it is compared with was worked out another way.
+const ROUNDOFFS: f64 = 128.0;
+
+/// The allowance for rounding at a point of a curve: [`ROUNDOFFS`] times
+/// [`UNIT_ROUNDOFF`] times its largest absolute coordinate, at least 1. Exact,
+/// as `ROUNDOFFS * UNIT_ROUNDOFF` is a power of two.
+fn rounding(p: geometry::Point3) -> f64 {
+    let largest = [p.x, p.y, p.z]
+        .into_iter()
+        .fold(1.0_f64, |most, c| most.max(c.abs()));
+    ROUNDOFFS * UNIT_ROUNDOFF * largest
 }
 
 /// That the p-curve's range is exactly its curve's.
