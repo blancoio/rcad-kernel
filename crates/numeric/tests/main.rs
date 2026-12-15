@@ -8,6 +8,8 @@ mod coincidence;
 mod degenerate;
 mod dot_sums;
 mod dot_sums_range;
+mod growth_limit;
+mod growth_limit_boundaries;
 mod orientation;
 mod tolerance;
 mod tolerance_at_least;

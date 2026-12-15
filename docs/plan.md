@@ -724,7 +724,7 @@ The code has one `Tolerance` passed in by the caller, and
     equal to the session's and one just below it both act as the session's.
   _Depends on: B4._
 
-- [ ] **T2. Checking with mixed tolerances.** _Decisions._
+- [x] **T2. Checking with mixed tolerances.** _Decisions._
   - **Comparison.** Two vertices are compared at the larger of their
     tolerances. A vertex and the end of an edge's curve are compared at the
     larger of the vertex's and the edge's. Strict `<`, as `coincident` is now.

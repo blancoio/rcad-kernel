@@ -339,7 +339,11 @@ impl Body {
     /// solid loads. A stored tolerance on a vertex or an edge is loaded as it
     /// is, and refused with [`LoadError::InvalidTolerance`] if it is not
     /// positive and finite. That is checked as each entity is made, so before
-    /// the geometry of an edge is built and before any link is followed.
+    /// the geometry of an edge is built and before any link is followed. A
+    /// value above [`Tolerance::max_entity_linear`] of `tolerance` is refused
+    /// by the validation, as [`LoadError::Invalid`] with
+    /// [`Fault::ToleranceTooLoose`](crate::Fault::ToleranceTooLoose), after the
+    /// link checks and before coincidence.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot

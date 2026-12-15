@@ -87,7 +87,13 @@ impl Body {
     /// Fails, leaving the body as it was, with
     /// [`TopologyError::StaleHandle`] if the vertex is not in this body, or,
     /// checked second, [`TopologyError::InvalidTolerance`] if the value is
-    /// zero, negative, NaN or infinite. There is no upper limit here.
+    /// zero, negative, NaN or infinite. There is no upper limit here, because
+    /// the body does not know the session's tolerance:
+    /// [`validate`](Self::validate) and
+    /// [`validate_structure`](Self::validate_structure) refuse a value above
+    /// [`Tolerance::max_entity_linear`](numeric::Tolerance::max_entity_linear)
+    /// with [`Fault::ToleranceTooLoose`](crate::Fault::ToleranceTooLoose). So
+    /// loosening a vertex can make a valid body invalid; validate again.
     pub fn set_vertex_tolerance(
         &mut self,
         vertex: Handle<Vertex>,
