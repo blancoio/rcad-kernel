@@ -517,6 +517,26 @@ one.
 
 **Source.** S3 (part a).
 
+### The loop check's corner test has no room for rounding
+
+**Limit.** The check that the p-curves of a loop meet at each corner (S3b,
+#295) compares their gap with the bare tolerance. The p-curve check next to
+it allows a few units of rounding on top of an edge's stored value (#293);
+the corner test does not.
+
+**When it matters.** When an imported body has a p-curve that is off by its
+stored value at a corner, so the gap lands just over the tolerance through
+rounding alone. No such file has been seen; the tests of #293 keep their
+corners closed so that only the allowance decides them.
+
+**Options**
+
+1. **Give the corner test the same allowance**, scaled by the largest
+   coordinate, as the p-curve check uses. Recommended if a real file trips it.
+2. **Leave it exact**, and fix such files on import by storing a larger value.
+
+From PR #293.
+
 ## Geometry
 
 ### The curvature mismatch is a sampled maximum
