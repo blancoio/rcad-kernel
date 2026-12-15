@@ -3,6 +3,7 @@
 //! they lie on. Nothing is built yet, and no record is touched.
 
 use super::file::{self, Inst, instance, simple, stable_number};
+use super::spline::{self, Spline};
 use super::units::{Scale, read_units};
 use crate::Value;
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
@@ -49,11 +50,19 @@ pub(crate) struct Vertex {
     pub position: Point3,
 }
 
+/// The curve of an edge, as the file gives it.
+pub(crate) enum EdgeCurve {
+    /// A `LINE` or `CIRCLE`.
+    Analytic(CurveShape),
+    /// A `B_SPLINE_CURVE_WITH_KNOTS`, with `RATIONAL_B_SPLINE_CURVE` or not.
+    Spline(Spline),
+}
+
 pub(crate) struct Edge {
     pub tag: Tag,
-    /// The `LINE` or `CIRCLE`.
+    /// The `LINE`, `CIRCLE` or spline curve.
     pub curve_instance: u32,
-    pub curve: CurveShape,
+    pub curve: EdgeCurve,
     /// The vertices where the curve's parameter starts and ends. They are the
     /// same vertex for a closed edge.
     pub curve_start: usize,
@@ -487,8 +496,38 @@ impl Reader<'_> {
         let first = self.vertex(edge.reference(1)?)?;
         let second = self.vertex(edge.reference(2)?)?;
         let same_sense = edge.boolean(4)?;
-        let curve_inst = instance(self.file, edge.reference(3)?)?.one_of(&["LINE", "CIRCLE"])?;
-        let curve = if curve_inst.keyword == "LINE" {
+        let curve_id = edge.reference(3)?;
+        let curve_raw = self.file.instance(curve_id.get());
+        let curve = match curve_raw {
+            Some(raw) if spline::is_spline(raw) => {
+                EdgeCurve::Spline(spline::read(self.file, raw, self.unit)?)
+            }
+            _ => EdgeCurve::Analytic(self.analytic(curve_id)?),
+        };
+        let (curve_start, curve_end) = if same_sense {
+            (first, second)
+        } else {
+            (second, first)
+        };
+        let index = self.edges.len();
+        self.edges.push(Edge {
+            tag: Tag::of(&edge)?,
+            curve_instance: curve_id.get(),
+            curve,
+            curve_start,
+            curve_end,
+            // Set when the edges are paired.
+            along: usize::MAX,
+        });
+        self.edge_ends.push((first, second, same_sense));
+        self.edge_index.insert(id.get(), index);
+        Ok(index)
+    }
+
+    /// The `LINE` or `CIRCLE` at `id`.
+    fn analytic(&self, id: InstanceId) -> Result<CurveShape, ImportError> {
+        let curve_inst = instance(self.file, id)?.one_of(&["LINE", "CIRCLE"])?;
+        Ok(if curve_inst.keyword == "LINE" {
             let line = curve_inst.arity(3)?;
             let vector = instance(self.file, line.reference(2)?)?
                 .one_of(&["VECTOR"])?
@@ -507,25 +546,7 @@ impl Reader<'_> {
                 placement: placement(self.file, circle.reference(1)?, self.unit)?,
                 radius: circle.length(2, self.unit)?,
             }
-        };
-        let (curve_start, curve_end) = if same_sense {
-            (first, second)
-        } else {
-            (second, first)
-        };
-        let index = self.edges.len();
-        self.edges.push(Edge {
-            tag: Tag::of(&edge)?,
-            curve_instance: curve_inst.id,
-            curve,
-            curve_start,
-            curve_end,
-            // Set when the edges are paired.
-            along: usize::MAX,
-        });
-        self.edge_ends.push((first, second, same_sense));
-        self.edge_index.insert(id.get(), index);
-        Ok(index)
+        })
     }
 
     fn vertex(&mut self, id: InstanceId) -> Result<usize, ImportError> {

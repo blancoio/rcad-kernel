@@ -6,6 +6,7 @@ mod file;
 mod gaps;
 mod model;
 mod pcurves;
+mod spline;
 mod units;
 
 use crate::{ImportError, Part21File};
@@ -69,7 +70,20 @@ pub struct ImportedBody {
 /// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, or a `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or
 /// `CLOSED_SHELL`, made of the entities [`export_body`](crate::export_body)
-/// writes: lines, circles, planes and cylinders.
+/// writes: lines, circles, planes and cylinders, and spline curves on planes.
+///
+/// A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS`, or with weights its combined
+/// instance with `RATIONAL_B_SPLINE_CURVE`, of degree 25 or less (a higher one
+/// is unsupported). Knots that are not clamped are clamped, keeping the shape and
+/// the parameter. The edge takes the part of the curve from where its first
+/// vertex is on it to where its last is, with the curve's own parameters; a
+/// vertex off the curve is a gap as for any curve. A closed edge on one vertex
+/// takes the whole curve if the vertex is at an end of its domain; an unclamped
+/// closed curve with the vertex inside is restarted there over one period; a
+/// clamped one is unsupported. The p-curve on a plane keeps the curve's knots and
+/// weights ([`NurbsCurve::pcurve_on_plane`](nurbs::NurbsCurve::pcurve_on_plane)),
+/// and a spline on any other surface is unsupported. A spline the `nurbs` crate
+/// would refuse is malformed, with its reason in the detail.
 ///
 /// The file gives no p-curves, and its planes and cylinders are unbounded:
 /// each halfedge's p-curve is worked out from its edge's curve, and each
