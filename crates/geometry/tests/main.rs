@@ -11,6 +11,8 @@ mod closed_form_pcurve_bits;
 mod closed_form_pcurve_boundaries;
 mod closed_form_pcurve_cone;
 mod closed_form_pcurve_cone_boundaries;
+mod closed_form_pcurve_sphere;
+mod closed_form_pcurve_sphere_boundaries;
 mod curvature_boundary;
 mod moved_curve_boundaries;
 mod moved_curves;

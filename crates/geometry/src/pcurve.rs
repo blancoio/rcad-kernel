@@ -2,10 +2,10 @@
 
 use crate::{
     Circle, Circle2, Cone, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, Line, Line2, Plane,
-    Point2, Point3, Surface, Vector2, Vector3, Winding,
+    Point2, Point3, Sphere, Surface, Vector2, Vector3, Winding,
 };
 use numeric::Tolerance;
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
 
 /// The exact p-curve of `curve` on `surface`: the curve in the surface's
@@ -23,6 +23,8 @@ use std::sync::Arc;
 /// | [`Circle`] about a cylinder's axis | [`Line2`] along `u` |
 /// | [`Line`] on a [`Cone`] (a ruling) | [`Line2`] along `v` |
 /// | [`Circle`] about a cone's axis | [`Line2`] along `u` |
+/// | [`Circle`] of latitude on a [`Sphere`] | [`Line2`] along `u` |
+/// | [`Circle`] through a sphere's poles (a meridian) | [`Line2`] along `v` |
 ///
 /// - A circle on a plane turns counter-clockwise if its axis faces the
 ///   plane's normal (their dot product is above zero) and clockwise if
@@ -42,23 +44,55 @@ use std::sync::Arc;
 ///   and the formula puts a point half a turn from `u`: a circle there, or a
 ///   line whose far end is there, gets the `u` that matches, so the whole of
 ///   a line through the apex is on its p-curve.
+/// - On a sphere, `u` is the longitude and `v` the latitude. A circle of
+///   latitude's p-curve is made as a cylinder's circle's is, at
+///   `v = atan2(h, r)` for its centre's height `h` above the sphere's centre
+///   and its radius `r`, and `+0` rather than `-0`. A meridian's `u` is the
+///   longitude, in `(-π, π]`, of the half of the circle that the middle of
+///   its domain is on, and its `v` is `θ0 + s * t`: `s` is `1` if the circle
+///   turns towards the north pole on that half and `-1` if towards the south,
+///   and `θ0` is the angle of the circle's x axis from the equator on that
+///   half, as `atan2` gives it, moved by the whole turns that bring the
+///   middle of the domain within half a turn of the equator, and not moved
+///   at all when it is there already. So a meridian whose frame is aligned
+///   with the sphere's starts and ends exactly where it should, at a pole
+///   included. A meridian is split at the poles first: its p-curve may pass
+///   a pole by an arc of the linear tolerance, `|v| <= π/2 + linear /
+///   radius` at both ends of the domain, equal accepted, and gets `None`
+///   past that. Within that arc `v` is past `π/2` and the sphere refuses to
+///   evaluate there. A short arc across a pole within the slack is given on
+///   the half its middle is on.
 ///
 /// `None` for a curve or surface of any other kind, for any pair outside
 /// the table (an ellipse on a cylinder or a cone is a sinusoid, which is
-/// fitted instead), for a curve exactly square to the surface (a line along a
+/// fitted instead, and a line, an ellipse or any other circle on a sphere is
+/// fitted too), for a curve exactly square to the surface (a line along a
 /// plane's normal or square to a cylinder's or cone's axis, a circle or
 /// ellipse whose axis is square to the plane's normal or the cylinder's or
 /// cone's axis), for a line exactly on a cone's axis at both ends, and when
 /// the p-curve's own constructor refuses it, as [`Ellipse2::new`] does an
-/// ellipse seen nearly edge-on. The tests of position are exact zeros.
+/// ellipse seen nearly edge-on.
+///
+/// On a plane, a cylinder and a cone the tests of position are exact zeros.
+/// On a sphere, where a circle has either answer, they use the angular
+/// tolerance, strictly below it as [`Tolerance::is_parallel`] has it, for a
+/// circle's normal `n`, the sphere's axis `z` and the offset `d` of the
+/// circle's centre from the sphere's:
+/// - a circle of latitude: `atan2(|n × z|, n · z)` within the tolerance of
+///   `0` or `π`, by `is_parallel`;
+/// - otherwise a meridian: `atan2(|n · z|, |n × z|)` below the tolerance,
+///   and `atan2(|d|, r)` below it for the circle's radius `r`.
 ///
 /// The curve is taken to lie on the surface: how far it is from it is not
 /// checked, so a curve off the surface gets the p-curve of its projection:
 /// a tilted circle on a cylinder or a cone, which cannot lie on either,
 /// gets that of the circle about the axis through its centre and start, and
-/// a line on a cone that of the ruling through its far end.
+/// a line on a cone that of the ruling through its far end. On a sphere a
+/// circle of latitude off the axis gets that of the latitude of its centre
+/// and radius.
 /// The surface's domains are not read, so the p-curve may leave them.
-/// `tolerance` is used only by [`Ellipse2::new`].
+/// `tolerance` is used by [`Ellipse2::new`] and by the sphere's tests, whose
+/// pole slack takes its linear value rather than the one the sphere stores.
 pub fn closed_form_pcurve(
     curve: &dyn Curve,
     surface: &dyn Surface,
@@ -72,6 +106,8 @@ pub fn closed_form_pcurve(
         on_cylinder(curve, cylinder.frame())
     } else if let Some(cone) = surface.downcast_ref::<Cone>() {
         on_cone(curve, cone)
+    } else if let Some(sphere) = surface.downcast_ref::<Sphere>() {
+        on_sphere(curve, sphere, tolerance)
     } else {
         None
     }
@@ -223,13 +259,87 @@ fn on_cone(curve: Shape<'_>, cone: &Cone) -> Option<Arc<dyn Curve2 + Send + Sync
                 frame.x_axis() * -1.0
             };
             let origin = Point2::new(
-                on_angle_grid(half_open(angle(axis, start))) + 0.0,
+                circle_start(axis, start),
                 (frame.origin() - axis.origin()).dot(axis.z_axis()),
             );
             shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?)
         }
         Shape::Ellipse(_) => None,
     }
+}
+
+fn on_sphere(
+    curve: Shape<'_>,
+    sphere: &Sphere,
+    tolerance: Tolerance,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let Shape::Circle(circle) = curve else {
+        return None;
+    };
+    let axis = sphere.frame();
+    let frame = circle.frame();
+    let (normal, pole) = (frame.z_axis(), axis.z_axis());
+    let across = normal.cross(pole).length();
+    let along = normal.dot(pole);
+    if tolerance.is_parallel(across.atan2(along)) {
+        let turn = if along > 0.0 { 1.0 } else { -1.0 };
+        let height = (frame.origin() - axis.origin()).dot(pole);
+        let origin = Point2::new(
+            circle_start(axis, frame.x_axis()),
+            height.atan2(circle.radius()) + 0.0,
+        );
+        return shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?);
+    }
+    let off_centre = (frame.origin() - axis.origin()).length();
+    if along.abs().atan2(across) >= tolerance.angular()
+        || off_centre.atan2(circle.radius()) >= tolerance.angular()
+    {
+        return None;
+    }
+    meridian(circle, axis, sphere.radius(), tolerance)
+}
+
+/// The p-curve of a great circle through the poles: `u` the longitude of the
+/// half of the circle that the middle of its domain is on, and `v` the angle
+/// along the circle from the equator on that half, which is the latitude
+/// while it stays within a pole.
+fn meridian(
+    circle: &Circle,
+    axis: &Frame,
+    radius: f64,
+    tolerance: Tolerance,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let frame = circle.frame();
+    let pole = axis.z_axis();
+    let x = frame.x_axis();
+    // Square to the pole in the circle's plane, so that the circle turns
+    // from it towards the pole.
+    let mut equator = pole.cross(frame.z_axis()).normalized().ok()?;
+    let mut s = 1.0;
+    let domain = circle.domain();
+    let middle = domain.start() + domain.length() / 2.0;
+    let mut start = x.dot(pole).atan2(x.dot(equator)) + 0.0;
+    if (start + s * middle).cos() < 0.0 {
+        equator = equator * -1.0;
+        s = -1.0;
+        start = x.dot(pole).atan2(x.dot(equator)) + 0.0;
+    }
+    // No turn when the middle is within half a turn of the equator, so that
+    // `atan2`'s value is kept as it is.
+    start -= ((start + s * middle) / TAU).round() * TAU;
+    let limit = FRAC_PI_2 + tolerance.linear() / radius;
+    let ends = [domain.start(), domain.end()].map(|t| start + s * t);
+    if ends.iter().any(|v| v.abs() > limit) {
+        return None;
+    }
+    let origin = Point2::new(half_open(angle(axis, equator)), start);
+    shared(Line2::new(origin, Vector2::new(0.0, s), domain).ok()?)
+}
+
+/// The start of a circle's p-curve about `axis`, from its x axis: the angle
+/// in `(-π, π]`, on the grid, and `+0` rather than `-0`.
+fn circle_start(axis: &Frame, x_axis: Vector3) -> f64 {
+    on_angle_grid(half_open(angle(axis, x_axis))) + 0.0
 }
 
 /// The part of `position`'s offset from `frame`'s origin that is square to
