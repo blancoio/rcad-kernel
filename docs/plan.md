@@ -1533,7 +1533,7 @@ holds.
     tangent is an error.
   _Depends on: 25, P4-5, P4-7._
 
-- [ ] **P4-17. Swept surfaces to a tolerance.** _Decision._
+- [x] **P4-17. Swept surfaces to a tolerance.** _Decision._
   - Place the profile by the frames at some parameters, loft through them
     (P4-13), compare with the exact placement between them, and add sections
     where it is worst. Stop at the tolerance, at a budget, or when it stalls.
