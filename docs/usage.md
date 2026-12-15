@@ -2874,7 +2874,8 @@ area with a bound on rounding: an area no larger than its bound fails with
 spline whose area cannot be had (overflow, or weights too far apart) counts as
 too thin. A loop with any other p-curve (or one with no record) and a loop with
 no edges are skipped, not failed. It does not check
-that edges lie on their faces' surfaces.
+that edges lie on their faces' surfaces; `validate_geometry` does (see
+[Geometric validity](#geometric-validity)).
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
 the surface normal points out of the solid and `false` if it points in. Faces
@@ -2895,6 +2896,43 @@ face (`Fault::WireEdge`), and at most one free halfedge starts at a vertex
 (`Fault::PinchedBoundary`). Each cycle counts as one more face in the
 Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G) = 0`, in the shell
 of the face beside it. Nothing checks where a free halfedge lies.
+
+### Geometric validity
+
+`validate_geometry(tolerance)` asks what `validate` leaves out: whether the
+shapes of a body fit one another. It runs `validate` first, and returns its
+error as `GeometricError::Structure`. Then it checks, each over the whole body
+before the next, and returns the first fault as a `GeometricError::Misfit`:
+
+1. each p-curve has exactly its edge's parameter range
+   (`MisfitKind::PcurveRange`);
+2. each p-curve stays in its surface's (u, v) domain, ends included
+   (`MisfitKind::PcurveOutsideSurface`);
+3. each edge's vertices are at the ends of its curve, at the larger of the
+   vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
+4. the surface at each p-curve is at the curve, at the edge's tolerance
+   (`MisfitKind::PcurveOffCurve`).
+
+A `Misfit` has the same fields for every kind: the `entity` where it was
+noticed, the `distance` (in millimetres, or in parameter units for the first
+two kinds) and the `parameter` of the edge's curve. A comparison of positions
+is strict, so a distance exactly at the tolerance is a fault; the range and the
+domain have no tolerance. Checks 2 and 4 sample each smooth piece of the edge
+at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
+samples is missed. A stored tolerance over the growth limit is found by
+`validate`, so it comes back as `GeometricError::Structure` with
+`Fault::ToleranceTooLoose`. A face that crosses itself or another is not found:
+that is for phase 5.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+
+let t = Tolerance::default();
+let body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+assert_eq!(body.validate_geometry(t), Ok(()));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Turning a body inside out
 
@@ -3450,14 +3488,26 @@ The body is built and checked at `options.tolerance`, by default
 `IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
 A vertex or a curve off its curve or surface by strictly less is accepted as
 it is; at the tolerance or more it is an error. The result carries the
-tolerance, to pass to `validate()` later. P-curves and surface domains are
-worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity in the file has one and `ids` has given none
-of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
-Free halfedges have no entity, so no name: they get the numbers just above the
-highest name, in the order their edges are first met (or, with fresh IDs, the
-next from `ids` after every entity of the file). If no number is left above the
-highest name, the IDs are fresh.
+tolerance, to pass to `validate()` later: the tolerance the body was imported
+at and must be worked on at. The growth limit is ten times it, so a body
+imported at the default has room for a stored value up to 1e-3 mm. P-curves
+and surface domains are worked out, since the file has none. Stable IDs are
+read back from the `rcad:<n>` names when every entity in the file has one and
+`ids` has given none of them out, and are fresh from `ids` otherwise;
+`ImportedBody::ids` says which. Free halfedges have no entity, so no name: they
+get the numbers just above the highest name, in the order their edges are
+first met (or, with fresh IDs, the next from `ids` after every entity of the
+file). If no number is left above the highest name, the IDs are fresh.
+
+Each vertex and edge stores what the import measured on it, not the tolerance
+of the whole body. A vertex stores the smallest `f64` at which it coincides,
+exactly, with the point where each of its edges' curves is trimmed for it, and
+an edge stores the next `f64` above the farthest its curve is from the surface
+of a face it bounds, plus the arc its p-curve was moved round a cylinder to
+meet its neighbours. A value of 1e-5 mm, the kernel's tolerance, or less is
+not stored: the vertex or edge has `None`, so a body we wrote comes back as
+tight as it left. A vertex's gaps are on the vertex alone, not on its edges.
+Read them with `Vertex::tolerance` and `Edge::tolerance`.
 
 The `topology` crate this guide is tested from does not depend on `step`, so
 the examples of this section are marked as text here and run as doctests of
@@ -3475,6 +3525,8 @@ assert_eq!(imported.body.faces().len(), 6);
 assert_eq!(imported.ids, IdOrigin::Restored);
 assert_eq!(imported.tolerance.linear(), 1e-4);
 assert!(imported.body.validate(imported.tolerance).is_ok());
+// A file we wrote comes back with nothing stored on its vertices.
+assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
 ```
 
 A face with its other side left out gives a sheet with a boundary. This keeps

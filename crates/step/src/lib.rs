@@ -16,6 +16,8 @@
 //! assert_eq!(imported.ids, IdOrigin::Restored);
 //! assert_eq!(imported.tolerance.linear(), 1e-4);
 //! assert!(imported.body.validate(imported.tolerance).is_ok());
+//! // A file we wrote comes back with nothing stored on its vertices.
+//! assert!(imported.body.vertices().iter().all(|(_, v)| v.tolerance().is_none()));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
