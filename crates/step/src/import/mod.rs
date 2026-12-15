@@ -6,6 +6,7 @@ mod file;
 mod gaps;
 mod model;
 mod pcurves;
+mod units;
 
 use crate::{ImportError, Part21File};
 use numeric::Tolerance;
@@ -20,7 +21,8 @@ pub const IMPORT_LINEAR_TOLERANCE_MM: f64 = 1e-4;
 pub struct ImportOptions {
     /// The tolerance every curve and surface is built with, and the body is
     /// checked at. Looser than the kernel's own, because files from other
-    /// systems are less precise than the kernel that reads them.
+    /// systems are less precise than the kernel that reads them. Its linear
+    /// value is in millimetres whatever the file's length unit.
     pub tolerance: Tolerance,
 }
 
@@ -38,11 +40,14 @@ impl Default for ImportOptions {
 /// Where an imported body's stable IDs came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IdOrigin {
-    /// Read from the `rcad:<n>` names the exporter writes.
+    /// Read from the `rcad:<n>` names the exporter writes. A free halfedge
+    /// has no entity in the file, so no name: it gets the numbers just above
+    /// the highest restored one.
     Restored,
     /// Given out by the [`IdSource`] passed to [`import_body`], because an
-    /// entity had no such name, two had the same one, or the source may
-    /// already have given one of them out.
+    /// entity had no such name, two had the same one, the source may
+    /// already have given one of them out, or no number is left above the
+    /// highest name for the free halfedges.
     Fresh,
 }
 
@@ -56,6 +61,11 @@ pub struct ImportedBody {
     pub ids: IdOrigin,
 }
 
+/// Several solids, or several surface models, in one representation are one
+/// body with a shell each; a shell used by two items, or twice by one, is
+/// refused. A solid beside a sheet, or pieces in different representations,
+/// are several bodies.
+///
 /// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, or a `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or
 /// `CLOSED_SHELL`, made of the entities [`export_body`](crate::export_body)
@@ -74,9 +84,21 @@ pub struct ImportedBody {
 /// square to the axis, which does not change the shape of these surfaces and
 /// curves.
 ///
+/// An `EDGE_CURVE` used once in an `OPEN_SHELL` is a boundary edge: its
+/// other side is a free halfedge, with no loop and no p-curve, and the free
+/// halfedges are linked into the boundary cycles. Used once in a
+/// `CLOSED_SHELL`, or other than once each way elsewhere, it is refused. A
+/// vertex where two boundary cycles touch is refused as a pinched boundary.
+/// The model gives the body's kind: a `MANIFOLD_SOLID_BREP` is a solid, and
+/// a `SHELL_BASED_SURFACE_MODEL` a sheet, with or without free halfedges.
+///
 /// Stable IDs are restored from the entities' `rcad:<n>` names when every
-/// entity of the body has one, no two are the same, and `ids` has given out
-/// none of them; otherwise every entity gets a fresh ID from `ids`.
+/// entity in the file has one, no two are the same, and `ids` has given out
+/// none of them; the free halfedges, which have no entity, then get the
+/// numbers just above the highest name, in the order their edges are met in
+/// the file. Otherwise every entity gets a fresh ID from `ids`, the free
+/// halfedges after all the others, and so also above them (this includes a
+/// highest name too near `u64::MAX` for the free halfedges to follow it).
 /// [`ImportedBody::ids`] says which. Either way `ids` never gives out an ID
 /// of the body again.
 ///
@@ -84,7 +106,17 @@ pub struct ImportedBody {
 /// where its edge's curve is trimmed for it, exactly, and each edge's curve
 /// against the surface of each face it bounds. A gap strictly under the
 /// tolerance is accepted and kept as it is; one at or over it is an error.
-/// Lengths must be in millimetres.
+///
+/// Lengths are scaled from the file's length unit to millimetres as they are
+/// read: an SI metre with a prefix from exa to atto or none, or a unit
+/// converted from one, such as the inch. The options' tolerance is in
+/// millimetres whatever the file's unit. The factor of a converted unit is the
+/// one the file gives; its name is not read. The plane angle unit, radians or
+/// degrees, is read and checked but no entity the importer reads holds an
+/// angle. A file with no length unit, with several length or several plane
+/// angle units in the body's context, or with a unit the importer does not
+/// know is an error, even if it has no angle. So is a length that overflows
+/// in millimetres.
 ///
 /// Fails on the first entity the kernel cannot represent, or that does not
 /// fit the others, naming its keyword and instance number; on the first

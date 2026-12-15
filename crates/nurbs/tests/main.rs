@@ -14,6 +14,8 @@ use remove_knot::fixtures;
 mod analytic;
 mod angle_map;
 mod basis;
+mod chord_area;
+mod chord_area_boundaries;
 mod contract;
 mod creases;
 mod curvature_boundary;

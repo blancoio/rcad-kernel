@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct Vertex {
     pub(crate) position: Point3,
     pub(crate) outgoing: Option<Handle<HalfEdge>>,
+    pub(crate) tolerance: Option<f64>,
 }
 
 impl Vertex {
@@ -20,6 +21,13 @@ impl Vertex {
     /// edges yet, as in a body's first face.
     pub fn outgoing(&self) -> Option<Handle<HalfEdge>> {
         self.outgoing
+    }
+
+    /// The linear tolerance stored for this vertex, in millimetres, or `None`
+    /// if it has none and the session's tolerance applies. Set with
+    /// [`Body::set_vertex_tolerance`](crate::Body::set_vertex_tolerance).
+    pub fn tolerance(&self) -> Option<f64> {
+        self.tolerance
     }
 }
 
@@ -119,6 +127,7 @@ impl HalfEdge {
 pub struct Edge {
     pub(crate) halfedge: Handle<HalfEdge>,
     pub(crate) curve: Arc<dyn Curve + Send + Sync>,
+    pub(crate) tolerance: Option<f64>,
 }
 
 impl Edge {
@@ -130,6 +139,13 @@ impl Edge {
 
     pub fn curve(&self) -> &(dyn Curve + Send + Sync) {
         &*self.curve
+    }
+
+    /// The linear tolerance stored for this edge, in millimetres, or `None`
+    /// if it has none and the session's tolerance applies. Set with
+    /// [`Body::set_edge_tolerance`](crate::Body::set_edge_tolerance).
+    pub fn tolerance(&self) -> Option<f64> {
+        self.tolerance
     }
 }
 
@@ -166,7 +182,8 @@ pub struct Face {
     pub(crate) inner: Vec<Handle<Loop>>,
     /// Shared, because splitting a face leaves two on the same surface.
     pub(crate) surface: Arc<dyn Surface + Send + Sync>,
-    /// Whether the surface's normal, `S_u × S_v`, points out of the solid.
+    /// Whether the surface's normal, `S_u × S_v`, points out of the solid, or
+    /// for a sheet toward its front.
     pub(crate) same_sense: bool,
 }
 
@@ -189,7 +206,8 @@ impl Face {
     }
 
     /// Whether the surface's normal, `S_u × S_v`, points out of the solid
-    /// (`true`) or into it (`false`). The same as STEP's `same_sense` on
+    /// (`true`) or into it (`false`); for a sheet, toward its front (`true`)
+    /// or away from it. The same as STEP's `same_sense` on
     /// `ADVANCED_FACE`. It decides which way the face's loops must wind in
     /// (u, v): see [`Body::validate`](crate::Body::validate).
     pub fn same_sense(&self) -> bool {

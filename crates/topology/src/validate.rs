@@ -1,9 +1,12 @@
 //! Checks that a [`Body`] is well formed. The Euler operators already keep its
 //! structure so; this is a second line of defence.
 
-use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use geometry::Winding;
+use crate::{
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex,
+};
+use geometry::{Circle2, Ellipse2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
+use nurbs::NurbsCurve2;
 use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -78,6 +81,11 @@ pub enum Fault {
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
+    /// A loop with an arc or ellipse arc has a signed area no larger than the bound on its
+    /// rounding, so it is too thin to judge which way it winds.
+    LoopTooThin,
+    /// The body is a [`BodyKind::Solid`] and this edge has a free side.
+    FreeEdgeOnSolid,
 }
 
 impl fmt::Display for ValidationError {
@@ -99,6 +107,8 @@ impl fmt::Display for ValidationError {
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
+            Fault::LoopTooThin => "encloses too little area to judge its winding",
+            Fault::FreeEdgeOnSolid => "has a side with no face, but the body is a solid",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -111,33 +121,47 @@ impl std::error::Error for ValidationError {}
 
 impl Body {
     /// Checks everything [`validate_structure`](Self::validate_structure) does,
-    /// and that each loop of each face winds the right way in the face's
-    /// (u, v) space for the face's [sense](Face::same_sense): an outer loop
-    /// anticlockwise about the outward normal, and a hole clockwise. The
-    /// outward normal is `S_u × S_v` when the sense is `true`, which is
+    /// that a [`BodyKind::Solid`] has no free halfedge, and that each loop of
+    /// each face winds the right way in the face's (u, v) space for the face's
+    /// [sense](Face::same_sense): an outer loop anticlockwise about the outward
+    /// normal, and a hole clockwise. The outward normal (for a sheet, the one
+    /// toward its front) is `S_u × S_v` when the sense is `true`, which is
     /// anticlockwise in (u, v); when the sense is `false` every loop must wind
     /// the other way. Reports the first fault found.
+    ///
+    /// A solid must have no free halfedge: the edge of the first one, in
+    /// storage order, is reported with [`Fault::FreeEdgeOnSolid`], before any
+    /// winding. A sheet may have free halfedges.
     ///
     /// For finished bodies: one part-built with the Euler operators has faces
     /// with spurs, or edges whose p-curves are for another face, and no
     /// winding to judge; use `validate_structure` for those.
     ///
-    /// The winding is decided exactly, from the p-curves' (u, v) positions
-    /// alone. A loop of straight p-curves that encloses no area at its lowest
-    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
-    /// kinds of loop are skipped, without a fault, because there is nothing
+    /// A loop of straight p-curves is decided exactly, from their (u, v)
+    /// positions alone. One that encloses no area at its lowest corner, such
+    /// as a spur, fails with [`Fault::DegenerateLoop`]. A loop of one
+    /// `Circle2` or `Ellipse2` is judged by the way it turns.
+    ///
+    /// Any other loop of lines, [`Circle2`](geometry::Circle2) arcs,
+    /// [`Ellipse2`](geometry::Ellipse2) arcs and splines
+    /// ([`NurbsCurve2`](nurbs::NurbsCurve2)) is judged by its signed area: the
+    /// polygon through the starts of its pieces, plus the area between each
+    /// arc or spline and its chord, with a bound on rounding (see
+    /// [`SignedArea`](geometry::SignedArea)). An area no larger than its bound
+    /// fails with [`Fault::LoopTooThin`], so a loop is refused when it cannot
+    /// be certified, never judged the wrong way. A spline whose area cannot be
+    /// had at all, for overflow or weights too far apart, counts as too thin.
+    /// Two kinds of loop are skipped, without a fault, because there is nothing
     /// this can decide, so nothing else checks their winding:
     /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
-    ///   [`Circle2`](geometry::Circle2) or an [`Ellipse2`](geometry::Ellipse2),
-    ///   including one that cannot be saved because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2` or an `Ellipse2`,
-    ///   such as one with arcs and lines together;
+    ///   `Circle2`, an `Ellipse2` or a `NurbsCurve2`, including one that cannot
+    ///   be saved because it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// A loop of one `Circle2` or `Ellipse2` is judged by the way it turns.
     /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
+        self.check_kind()?;
         self.check_winding()
     }
 
@@ -150,6 +174,9 @@ impl Body {
     /// starts at a vertex. Each cycle of free halfedges counts as one more
     /// face in the Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G)
     /// = 0`, in the shell of the face beside it.
+    ///
+    /// Does not read the body's [kind](Body::kind), so a solid can be built, or
+    /// opened, face by face.
     ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds:
     /// the Euler operators keep a body sound in this sense at every step, but
@@ -529,6 +556,25 @@ impl Body {
         Ok(())
     }
 
+    /// That a solid has no free halfedge. Runs after the structure is checked,
+    /// so every link is live.
+    fn check_kind(&self) -> Result<(), ValidationError> {
+        if self.kind != BodyKind::Solid {
+            return Ok(());
+        }
+        match self
+            .halfedges
+            .iter()
+            .find(|(_, halfedge)| halfedge.parent_loop().is_none())
+        {
+            Some((_, free)) => Err(ValidationError {
+                fault: Fault::FreeEdgeOnSolid,
+                entity: Entity::Edge(free.edge),
+            }),
+            None => Ok(()),
+        }
+    }
+
     /// That each loop winds the way its face's sense says.
     fn check_winding(&self) -> Result<(), ValidationError> {
         for (_, face) in self.faces.iter() {
@@ -560,6 +606,8 @@ impl Body {
         let cycle = self.cycle(bound)?;
         let mut corners = Vec::with_capacity(cycle.len());
         let mut all_lines = true;
+        let mut skipped = false;
+        let mut chords = Vec::new();
         for &handle in &cycle {
             let entity = Entity::HalfEdge(handle);
             let halfedge = follow(&self.halfedges, handle, entity)?;
@@ -608,12 +656,60 @@ impl Body {
                         };
                     return Ok(Some(along(turn, edge.halfedge == handle)));
                 }
-                _ => all_lines = false,
+                Some(Curve2Record::Circle2 { .. } | Curve2Record::Ellipse2 { .. }) => {
+                    all_lines = false;
+                    let any = pcurve.as_any();
+                    let area = match (
+                        any.downcast_ref::<Circle2>(),
+                        any.downcast_ref::<Ellipse2>(),
+                    ) {
+                        (Some(circle), _) => circle.chord_area(),
+                        (_, Some(ellipse)) => ellipse.chord_area(),
+                        _ => SignedArea::ZERO,
+                    };
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                Some(Curve2Record::NurbsCurve2 { .. }) => {
+                    all_lines = false;
+                    // An area that cannot be had, for overflow or weights too
+                    // far apart, refuses: it is never misjudged.
+                    let area = pcurve
+                        .as_any()
+                        .downcast_ref::<NurbsCurve2>()
+                        .and_then(|spline| spline.chord_area().ok())
+                        .unwrap_or(SignedArea::new(f64::NAN, f64::INFINITY));
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                None => skipped = true,
             }
             corners.push([start.u, start.v]);
         }
-        if cycle.is_empty() || !all_lines {
+        if cycle.is_empty() || skipped {
             return Ok(None);
+        }
+        if !all_lines {
+            // The area of the polygon through the starts of the pieces, and
+            // of the piece between each curved one and its chord. Summed in
+            // this order, so the bound follows it.
+            let polygon: Vec<_> = corners.iter().map(|c| Point2::new(c[0], c[1])).collect();
+            let area = chords
+                .into_iter()
+                .fold(SignedArea::polygon(&polygon), SignedArea::plus);
+            return match area.winding() {
+                Some(winding) => Ok(Some(winding)),
+                None => Err(ValidationError {
+                    fault: Fault::LoopTooThin,
+                    entity,
+                }),
+            };
         }
         // For a simple polygon, the corner with the lowest v, and of those
         // the lowest u, is on the convex hull, so the polygon turns there the
@@ -1140,7 +1236,13 @@ mod tests {
             // An edge that no halfedge refers to.
             (Fault::EdgeMismatch, |body, p| {
                 let (halfedge, curve) = (p.ab, segment().curve);
-                body.edges.insert(Edge { halfedge, curve }).unwrap();
+                body.edges
+                    .insert(Edge {
+                        halfedge,
+                        curve,
+                        tolerance: None,
+                    })
+                    .unwrap();
             }),
             (Fault::VertexMismatch, |body, p| {
                 body.vertices.get_mut(p.a).unwrap().outgoing = Some(p.ba);
@@ -1154,7 +1256,11 @@ mod tests {
             // A vertex that nothing refers to.
             (Fault::VertexMismatch, |body, _| {
                 let (position, outgoing) = (point(9.0), None);
-                let vertex = Vertex { position, outgoing };
+                let vertex = Vertex {
+                    position,
+                    outgoing,
+                    tolerance: None,
+                };
                 body.vertices.insert(vertex).unwrap();
             }),
         ];

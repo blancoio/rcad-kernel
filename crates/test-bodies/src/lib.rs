@@ -26,6 +26,7 @@ mod blind_hole;
 mod block;
 mod cylinder;
 mod half_cylinder;
+pub mod measure;
 mod place;
 mod prism;
 

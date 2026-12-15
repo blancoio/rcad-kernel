@@ -4,20 +4,37 @@
 //! links far faster. A new file under `tests/` must be declared here, or it
 //! does not run: CI checks that every file is.
 
+mod area;
 mod arena;
 mod body;
+mod body_kind;
+mod body_kind_boundaries;
 mod r#box;
+mod cap_boundary;
+mod cap_boundary_boundaries;
 mod coincidence;
 mod cylinder;
 mod degenerate;
+mod entity_tolerance;
+mod entity_tolerance_boundaries;
 mod euler;
 mod examples;
 mod free_halfedges;
+mod genus;
+mod genus_boundaries;
+mod invert;
+mod invert_free;
+mod invert_operators;
 mod nurbs_records;
 mod nurbs_surface_records;
 mod records;
 mod remove_face;
 mod remove_face_boundaries;
+mod remove_faces;
+mod remove_faces_boundaries;
 mod stable_ids;
 mod validate;
+mod volume;
 mod winding;
+mod winding_arcs;
+mod winding_splines;

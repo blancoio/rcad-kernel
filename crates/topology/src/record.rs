@@ -7,10 +7,11 @@
 //! for debugging and tests only: it carries no promise that a later version
 //! of this crate can read it.
 
+use crate::body::check_tolerance;
 use crate::entities::HalfEdgeSide;
 use crate::{
-    Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
-    TopologyError, ValidationError, Vertex,
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell,
+    StableId, TopologyError, ValidationError, Vertex,
 };
 use geometry::Point3;
 use numeric::Tolerance;
@@ -26,6 +27,9 @@ pub struct BodyRecord {
     /// The last ID the body's source had given out. Loading carries on after
     /// it, so that an ID removed before saving is not given out again.
     pub last_id: Option<StableId>,
+    /// Left out of JSON for a solid, and a solid when left out.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "is_solid"))]
+    pub kind: BodyKind,
     pub vertices: Vec<VertexRecord>,
     pub halfedges: Vec<HalfEdgeRecord>,
     pub edges: Vec<EdgeRecord>,
@@ -41,6 +45,13 @@ pub struct VertexRecord {
     pub id: StableId,
     pub position: Point3,
     pub outgoing: Option<StableId>,
+    /// The vertex's linear tolerance. Left out of JSON when `None`, and `None`
+    /// when left out.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tolerance: Option<f64>,
 }
 
 /// A saved [`HalfEdge`].
@@ -76,6 +87,13 @@ pub struct EdgeRecord {
     pub id: StableId,
     pub halfedge: StableId,
     pub curve: CurveRecord,
+    /// The edge's linear tolerance. Left out of JSON when `None`, and `None`
+    /// when left out.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tolerance: Option<f64>,
 }
 
 /// A saved [`Loop`].
@@ -119,6 +137,11 @@ fn same_sense_default() -> bool {
 }
 
 #[cfg(feature = "serde")]
+fn is_solid(kind: &BodyKind) -> bool {
+    *kind == BodyKind::Solid
+}
+
+#[cfg(feature = "serde")]
 fn is_true(value: &bool) -> bool {
     *value
 }
@@ -143,6 +166,9 @@ pub enum LoadError {
     Geometry(RecordError),
     /// The body has no room for the record's entities.
     Topology(TopologyError),
+    /// A vertex or an edge has a tolerance that is not positive and finite.
+    /// Carries its ID.
+    InvalidTolerance(StableId),
     /// A halfedge has a loop and no p-curve. Carries the halfedge's ID.
     LoopWithoutPcurve(StableId),
     /// A halfedge has a p-curve and no loop. Carries the halfedge's ID.
@@ -159,6 +185,12 @@ impl fmt::Display for LoadError {
             Self::UnknownId(id) => write!(f, "no entity of the right kind has ID {id:?}"),
             Self::Geometry(error) => write!(f, "geometry: {error}"),
             Self::Topology(error) => write!(f, "topology: {error}"),
+            Self::InvalidTolerance(id) => {
+                write!(
+                    f,
+                    "entity {id:?} has a tolerance that is not positive and finite"
+                )
+            }
             Self::LoopWithoutPcurve(id) => {
                 write!(f, "halfedge {id:?} has a loop but no p-curve")
             }
@@ -217,16 +249,19 @@ impl Body {
     /// Fails with [`TopologyError::NoGeometryRecord`] if a curve or surface
     /// is of a kind the `records` crate cannot rebuild, or with
     /// [`TopologyError::StaleHandle`] if a link is dangling. A free halfedge
-    /// has no loop and no p-curve in its record.
+    /// has no loop and no p-curve in its record. The body's [kind](Self::kind)
+    /// is saved too.
     pub fn record(&self) -> Result<BodyRecord, TopologyError> {
         let no_record = TopologyError::NoGeometryRecord;
         Ok(BodyRecord {
             last_id: self.vertices.source().last(),
+            kind: self.kind,
             vertices: records(&self.vertices, |id, vertex| {
                 Ok(VertexRecord {
                     id,
                     position: vertex.position,
                     outgoing: vertex.outgoing.map(|h| self.halfedges.id(h)).transpose()?,
+                    tolerance: vertex.tolerance,
                 })
             })?,
             halfedges: records(&self.halfedges, |id, halfedge| {
@@ -252,6 +287,7 @@ impl Body {
                     id,
                     halfedge: self.halfedges.id(edge.halfedge)?,
                     curve: CurveRecord::of(&*edge.curve).ok_or(no_record)?,
+                    tolerance: edge.tolerance,
                 })
             })?,
             loops: records(&self.loops, |id, bound| {
@@ -298,7 +334,12 @@ impl Body {
     /// result must pass [`validate_structure`](Self::validate_structure) with it.
     /// Winding is not checked: a record from before faces had a sense has
     /// every sense `true`, and should still load; call
-    /// [`validate`](Self::validate) on a body that is finished.
+    /// [`validate`](Self::validate) on a body that is finished. The record's
+    /// kind is loaded, but not checked against the free halfedges, so an open
+    /// solid loads. A stored tolerance on a vertex or an edge is loaded as it
+    /// is, and refused with [`LoadError::InvalidTolerance`] if it is not
+    /// positive and finite. That is checked as each entity is made, so before
+    /// the geometry of an edge is built and before any link is followed.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot
@@ -329,10 +370,13 @@ impl Body {
         // First every entity, with its geometry but no links, so that each
         // ID has a handle to link to.
         let mut body = Body::new(ids.clone());
+        body.kind = record.kind;
         for r in &record.vertices {
+            check_tolerance(r.tolerance).map_err(|_| LoadError::InvalidTolerance(r.id))?;
             let vertex = Vertex {
                 position: r.position,
                 outgoing: None,
+                tolerance: r.tolerance,
             };
             body.vertices.insert_with_id(vertex, r.id)?;
         }
@@ -356,9 +400,11 @@ impl Body {
             body.halfedges.insert_with_id(halfedge, r.id)?;
         }
         for r in &record.edges {
+            check_tolerance(r.tolerance).map_err(|_| LoadError::InvalidTolerance(r.id))?;
             let edge = Edge {
                 halfedge: unlinked(),
                 curve: r.curve.build(tolerance)?,
+                tolerance: r.tolerance,
             };
             body.edges.insert_with_id(edge, r.id)?;
         }
