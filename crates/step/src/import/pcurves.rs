@@ -655,6 +655,8 @@ mod tests {
             ([-1.0, 0.0, -0.0], [0.0, 0.0, 1.0]),
             ([2.0, 0.0, 0.0], [1.0, 1.0, 0.0]),
             ([1.1, -0.7, 2.0], [0.9, -1.5, 2.4]),
+            // Normalized twice, this direction changes in its last bits.
+            ([-0.5, 1.25, 2.0], [0.8, -2.1, 3.6]),
         ]
         .into_iter()
         .map(|([a, b, c], [x, y, z])| (Point3::new(a, b, c), Vector3::new(x, y, z)))
