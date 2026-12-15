@@ -8,6 +8,8 @@ mod breaks;
 mod chord_area;
 mod closed_form_pcurve;
 mod closed_form_pcurve_boundaries;
+mod closed_form_pcurve_cone;
+mod closed_form_pcurve_cone_boundaries;
 mod curvature_boundary;
 mod moved_curve_boundaries;
 mod moved_curves;
