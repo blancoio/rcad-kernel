@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct Vertex {
     pub(crate) position: Point3,
     pub(crate) outgoing: Option<Handle<HalfEdge>>,
+    pub(crate) tolerance: Option<f64>,
 }
 
 impl Vertex {
@@ -21,6 +22,13 @@ impl Vertex {
     pub fn outgoing(&self) -> Option<Handle<HalfEdge>> {
         self.outgoing
     }
+
+    /// The linear tolerance stored for this vertex, in millimetres, or `None`
+    /// if it has none and the session's tolerance applies. Set with
+    /// [`Body::set_vertex_tolerance`](crate::Body::set_vertex_tolerance).
+    pub fn tolerance(&self) -> Option<f64> {
+        self.tolerance
+    }
 }
 
 /// What is on a halfedge's side of its edge.
@@ -31,12 +39,12 @@ pub(crate) enum HalfEdgeSide {
         pcurve: Arc<dyn Curve2 + Send + Sync>,
     },
     /// Nothing: the halfedge is on an open boundary.
-    #[cfg_attr(not(test), expect(dead_code, reason = "only tests make one so far"))]
     Free,
 }
 
 /// One side of an edge. It runs along the boundary of one loop, or, if it is
-/// free, along an open boundary. Nothing can make a free halfedge yet.
+/// free, along an open boundary: it has no loop and no p-curve, and its twin
+/// is on a face.
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
@@ -119,6 +127,7 @@ impl HalfEdge {
 pub struct Edge {
     pub(crate) halfedge: Handle<HalfEdge>,
     pub(crate) curve: Arc<dyn Curve + Send + Sync>,
+    pub(crate) tolerance: Option<f64>,
 }
 
 impl Edge {
@@ -130,6 +139,13 @@ impl Edge {
 
     pub fn curve(&self) -> &(dyn Curve + Send + Sync) {
         &*self.curve
+    }
+
+    /// The linear tolerance stored for this edge, in millimetres, or `None`
+    /// if it has none and the session's tolerance applies. Set with
+    /// [`Body::set_edge_tolerance`](crate::Body::set_edge_tolerance).
+    pub fn tolerance(&self) -> Option<f64> {
+        self.tolerance
     }
 }
 
@@ -166,7 +182,8 @@ pub struct Face {
     pub(crate) inner: Vec<Handle<Loop>>,
     /// Shared, because splitting a face leaves two on the same surface.
     pub(crate) surface: Arc<dyn Surface + Send + Sync>,
-    /// Whether the surface's normal, `S_u × S_v`, points out of the solid.
+    /// Whether the surface's normal, `S_u × S_v`, points out of the solid, or
+    /// for a sheet toward its front.
     pub(crate) same_sense: bool,
 }
 
@@ -189,7 +206,8 @@ impl Face {
     }
 
     /// Whether the surface's normal, `S_u × S_v`, points out of the solid
-    /// (`true`) or into it (`false`). The same as STEP's `same_sense` on
+    /// (`true`) or into it (`false`); for a sheet, toward its front (`true`)
+    /// or away from it. The same as STEP's `same_sense` on
     /// `ADVANCED_FACE`. It decides which way the face's loops must wind in
     /// (u, v): see [`Body::validate`](crate::Body::validate).
     pub fn same_sense(&self) -> bool {
@@ -197,7 +215,7 @@ impl Face {
     }
 }
 
-/// A closed set of faces forming one connected boundary.
+/// A connected set of faces; open if it has a free halfedge.
 pub struct Shell {
     pub(crate) faces: Vec<Handle<Face>>,
 }
@@ -209,7 +227,7 @@ impl Shell {
     }
 }
 
-// Inline because the public API cannot make a free halfedge.
+// Inline because the tests free a halfedge by hand.
 #[cfg(test)]
 mod tests {
     use super::*;

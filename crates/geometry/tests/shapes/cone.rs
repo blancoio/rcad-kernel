@@ -3,7 +3,7 @@
 //! `cos = 4/5`, and `tan = 5/12` has `sin = 5/13` and `cos = 12/13`. The
 //! arithmetic is written beside each test.
 
-use crate::{
+use super::{
     assert_turn_limit, custom_tolerance_cases, invalid_radii, range, tilted_frame, world_frame,
 };
 use geometry::{

@@ -1,0 +1,738 @@
+//! Area and volume by integrals on the exact shapes. A face's area is the
+//! integral of `|S_u × S_v|` over its region of (u, v), and its contribution
+//! to the volume, by the divergence theorem, that of `S · (S_u × S_v) / 3`;
+//! by Green's theorem either is a sum
+//! over the loops of the face, each an integral along its p-curves of
+//! `F(u, v) dv`, where `F` is the integral of the integrand along `u` from a
+//! reference `u₀` of the loop. Both integrals are Gauss-Legendre.
+//!
+//! A side that is collapsed to a point, at a pole or an apex, runs along a
+//! constant `v`, so `dv` is zero there and it needs no special case; a seam is
+//! two sides that cancel or add as the loop says.
+
+use crate::{Body, BodyKind, Face, HalfEdge, Handle, Loop, LoopBoundary, TopologyError};
+use geometry::{Curve2, GeometryError, Surface};
+use std::fmt;
+
+/// `2^-53`, the largest relative error of one rounded operation.
+const UNIT_ROUNDOFF: f64 = 1.0 / 9_007_199_254_740_992.0;
+
+/// How many roundings a point of a surface is taken to carry: its own
+/// position is a few operations, each off by `UNIT_ROUNDOFF` of its size.
+///
+/// The author's own estimate, not certified by a published bound: a plane or
+/// a quadric is a handful of operations, but the bound for a spline surface
+/// grows with its degree (see `docs/enhancements.md`).
+const EVALUATION_ROUNDOFFS: f64 = 8.0;
+
+/// The fewest points per piece that the first estimate uses. The count doubles
+/// until the target is met or [`MeasureOptions::max_points`] is passed.
+const FIRST_POINTS: usize = 4;
+
+/// A measured quantity and a bound on how far it can be from the exact one.
+///
+/// The error covers the quadrature, estimated from the change between a rule
+/// and one of twice the points, and the rounding in the arithmetic. It does
+/// not cover [`Curve2::evaluate`] or [`Surface::derivatives`] being a few ulps
+/// off, and for an integrand that is not a polynomial the quadrature part is
+/// an estimate and not a proof.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct Measure {
+    value: f64,
+    error: f64,
+}
+
+impl Measure {
+    pub(crate) fn new(value: f64, error: f64) -> Self {
+        Self { value, error }
+    }
+
+    /// The measured value, in mm² for an area and mm³ for a volume.
+    pub fn value(&self) -> f64 {
+        self.value
+    }
+
+    /// The achieved error: how far the exact value can be from
+    /// [`value`](Self::value), in the same unit. Never negative. The target
+    /// that was asked for is [`MeasureOptions::error`].
+    pub fn error(&self) -> f64 {
+        self.error
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self::new(self.value + other.value, self.error + other.error)
+    }
+}
+
+/// How accurately to measure, and how hard to try.
+///
+/// `Default` asks for an error of at most `1e-6` of the unit measured, with at
+/// most 1024 points per piece in each of the two integrals.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct MeasureOptions {
+    error: f64,
+    max_points: usize,
+}
+
+impl Default for MeasureOptions {
+    fn default() -> Self {
+        Self {
+            error: 1e-6,
+            max_points: 1024,
+        }
+    }
+}
+
+impl MeasureOptions {
+    /// The largest error to accept, in the unit measured. A result whose error
+    /// is `<=` this is returned; a shell or body first gives each face an equal
+    /// share, and is returned too if the faces' errors add up to no more than
+    /// the whole, whether or not each met its share. Must be finite and zero or more.
+    pub fn with_error(mut self, error: f64) -> Self {
+        self.error = error;
+        self
+    }
+
+    /// The most points per piece in each integral, at least 8. Counts of 4, 8,
+    /// 16 and so on up to this are tried, and the first estimate needs a
+    /// second, so 8 is the least that gives an error.
+    pub fn with_max_points(mut self, max_points: usize) -> Self {
+        self.max_points = max_points;
+        self
+    }
+
+    /// The target error that was set: what a result's
+    /// [`Measure::error`], the error actually achieved, must be `<=`.
+    pub fn error(&self) -> f64 {
+        self.error
+    }
+
+    /// The most points per piece that was set.
+    pub fn max_points(&self) -> usize {
+        self.max_points
+    }
+
+    fn check(&self) -> Result<()> {
+        if self.error.is_finite() && self.error >= 0.0 && self.max_points >= 2 * FIRST_POINTS {
+            Ok(())
+        } else {
+            Err(MeasureError::InvalidOptions)
+        }
+    }
+}
+
+/// Why a measure could not be made.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum MeasureError {
+    /// The target error is negative or not finite, or `max_points` is under 8.
+    InvalidOptions,
+    /// The error asked for was not reached with `max_points`. This is the
+    /// best measure found: of a face, the one of smallest error over the
+    /// counts of points tried, which is above the target. For a shell or a
+    /// body it is the whole: the sum of every face's best measure, whose
+    /// error is also above the target; a sum that meets it is returned as
+    /// `Ok`.
+    ErrorNotReached(Measure),
+    /// A handle or link of the body is not live.
+    Topology(TopologyError),
+    /// A curve or surface failed to evaluate.
+    Geometry(GeometryError),
+    /// The measure overflowed or is not a number.
+    NonFinite,
+    /// A sheet, or a shell with a free halfedge, encloses no volume.
+    NoVolume,
+}
+
+impl fmt::Display for MeasureError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::InvalidOptions => write!(
+                f,
+                "target error must be finite and zero or more, and max_points at least 8"
+            ),
+            Self::ErrorNotReached(best) => {
+                write!(f, "target error not reached; best error {}", best.error)
+            }
+            Self::Topology(e) => write!(f, "{e}"),
+            Self::Geometry(e) => write!(f, "{e}"),
+            Self::NonFinite => write!(f, "the measure is not a finite number"),
+            Self::NoVolume => write!(f, "a sheet or an open shell has no volume"),
+        }
+    }
+}
+
+impl std::error::Error for MeasureError {}
+
+impl From<TopologyError> for MeasureError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}
+
+impl From<GeometryError> for MeasureError {
+    fn from(e: GeometryError) -> Self {
+        Self::Geometry(e)
+    }
+}
+
+type Result<T> = std::result::Result<T, MeasureError>;
+
+impl Body {
+    /// The area of a face, in mm², from the integral of its surface's
+    /// `|S_u × S_v|` over its loops. Positive for a face whose loops wind the
+    /// way its [sense](Face::same_sense) says; a face whose loops wind the
+    /// other way has a negative area.
+    ///
+    /// Fails with [`MeasureError::ErrorNotReached`], carrying the best result,
+    /// if no count of points up to [`MeasureOptions::max_points`] reaches the
+    /// target error.
+    pub fn face_area(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        self.face_measure(face, options, Integrand::Area)
+    }
+
+    /// The contribution of a face to the volume, in mm³: `(1/3) ∫ p · n dA`
+    /// over the face, with `p` the point and `n` the outward normal, about the
+    /// origin of the model.
+    ///
+    /// Only the sum over a closed shell is independent of the origin, and it
+    /// is the shell's volume. A face on its own, or on an open shell or a
+    /// sheet, has a contribution that is not meaningful as a volume, and it
+    /// changes with the origin. Positive for a face whose loops wind the way
+    /// its [sense](Face::same_sense) says, as for the area: the outward
+    /// normal's side is already in the winding. Fails as
+    /// [`face_area`](Self::face_area) does.
+    pub fn face_volume(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        self.face_measure(face, options, Integrand::Volume)
+    }
+
+    /// The area of a shell: the sum of its faces', each to an equal share of
+    /// the target error. A sheet or an open shell has an area too. Returned
+    /// or failed as for [`area`](Self::area).
+    pub fn shell_area(
+        &self,
+        shell: Handle<crate::Shell>,
+        options: &MeasureOptions,
+    ) -> Result<Measure> {
+        options.check()?;
+        let faces = self.shells.get(shell)?.faces();
+        self.sum(faces.iter().copied(), faces.len(), options, Integrand::Area)
+    }
+
+    /// The volume of a shell, in mm³: the sum of its faces' contributions,
+    /// each to an equal share of the target error. Negative for a shell turned
+    /// inside out. Measured about the origin of the model, like
+    /// [`face_volume`](Self::face_volume), so that a target shared between
+    /// the faces is the same one. Fails with
+    /// [`MeasureError::NoVolume`] for a shell of a sheet, or with a free
+    /// halfedge. Returned or failed as for [`area`](Self::area).
+    pub fn shell_volume(
+        &self,
+        shell: Handle<crate::Shell>,
+        options: &MeasureOptions,
+    ) -> Result<Measure> {
+        options.check()?;
+        let faces = self.shells.get(shell)?.faces();
+        if self.kind == BodyKind::Sheet || self.is_open(faces)? {
+            return Err(MeasureError::NoVolume);
+        }
+        self.sum(
+            faces.iter().copied(),
+            faces.len(),
+            options,
+            Integrand::Volume,
+        )
+    }
+
+    /// The area of a body: the sum of its faces', each to an equal share of
+    /// the target error. The sum is returned if its error is `<=` the whole
+    /// target, even when a face missed its share. Otherwise fails with
+    /// [`MeasureError::ErrorNotReached`] carrying the sum of every face's
+    /// best, whose error is above the target; a face that cannot be measured
+    /// fails the whole.
+    pub fn area(&self, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        let faces = self.faces.iter().map(|(face, _)| face);
+        self.sum(faces, self.faces.len(), options, Integrand::Area)
+    }
+
+    /// The volume of a body, in mm³: the sum of its faces' contributions, each
+    /// to an equal share of the target error. Fails with
+    /// [`MeasureError::NoVolume`] for a sheet or a body with a free halfedge.
+    /// Returned or failed as for [`area`](Self::area).
+    pub fn volume(&self, options: &MeasureOptions) -> Result<Measure> {
+        options.check()?;
+        if self.kind == BodyKind::Sheet
+            || self
+                .halfedges
+                .iter()
+                .any(|(_, halfedge)| halfedge.parent_loop().is_none())
+        {
+            return Err(MeasureError::NoVolume);
+        }
+        let faces = self.faces.iter().map(|(face, _)| face);
+        self.sum(faces, self.faces.len(), options, Integrand::Volume)
+    }
+
+    /// The halfedges in the loops of the faces.
+    fn halfedges_of(&self, faces: &[Handle<Face>]) -> Result<Vec<Handle<HalfEdge>>> {
+        let mut found = Vec::new();
+        for &face in faces {
+            let face = self.faces.get(face)?;
+            for bound in [face.outer].into_iter().chain(face.inner.iter().copied()) {
+                let LoopBoundary::HalfEdges(first) = self.loops.get(bound)?.boundary else {
+                    continue;
+                };
+                let mut at = first;
+                loop {
+                    found.push(at);
+                    at = self.halfedges.get(at)?.next;
+                    if at == first {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(found)
+    }
+
+    /// Whether a face in the list has an edge whose other side is free.
+    fn is_open(&self, faces: &[Handle<Face>]) -> Result<bool> {
+        for halfedge in self.halfedges_of(faces)? {
+            let twin = self.halfedges.get(halfedge)?.twin;
+            if self.halfedges.get(twin)?.parent_loop().is_none() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    fn sum(
+        &self,
+        faces: impl Iterator<Item = Handle<Face>>,
+        count: usize,
+        options: &MeasureOptions,
+        integrand: Integrand,
+    ) -> Result<Measure> {
+        let share = MeasureOptions {
+            error: options.error / count.max(1) as f64,
+            ..*options
+        };
+        total(
+            faces.map(|face| self.face_measure(face, &share, integrand)),
+            options.error,
+        )
+    }
+
+    fn face_measure(
+        &self,
+        face: Handle<Face>,
+        options: &MeasureOptions,
+        integrand: Integrand,
+    ) -> Result<Measure> {
+        let face = self.faces.get(face)?;
+        let plans = [face.outer]
+            .into_iter()
+            .chain(face.inner.iter().copied())
+            .map(|bound| self.plan(bound, face.surface()))
+            .collect::<Result<Vec<_>>>()?;
+        let sense = match integrand {
+            Integrand::Area if !face.same_sense => -1.0,
+            _ => 1.0,
+        };
+
+        let mut previous: Option<f64> = None;
+        let mut best = Measure::new(0.0, f64::INFINITY);
+        let mut points = FIRST_POINTS;
+        while points <= options.max_points {
+            let rule = Rule::new(points);
+            let (mut value, mut absolute, mut reach) = (0.0, 0.0, 0.0);
+            for plan in &plans {
+                let part = plan.integrate(face.surface(), &rule, integrand)?;
+                value += part.value;
+                absolute += part.absolute;
+                reach += part.reach;
+            }
+            value *= sense;
+            if let Some(coarse) = previous {
+                let rounding = (2 * points + 32) as f64 * UNIT_ROUNDOFF * absolute
+                    + EVALUATION_ROUNDOFFS * UNIT_ROUNDOFF * reach;
+                let error = (value - coarse).abs() + rounding;
+                if !value.is_finite() || !error.is_finite() {
+                    return Err(MeasureError::NonFinite);
+                }
+                if error <= options.error {
+                    return Ok(Measure::new(value, error));
+                }
+                if error < best.error {
+                    best = Measure::new(value, error);
+                }
+            }
+            previous = Some(value);
+            points *= 2;
+        }
+        Err(MeasureError::ErrorNotReached(best))
+    }
+
+    /// The pieces of one loop to integrate along.
+    fn plan<'a>(&'a self, bound: Handle<Loop>, surface: &dyn Surface) -> Result<LoopPlan<'a>> {
+        let LoopBoundary::HalfEdges(first) = self.loops.get(bound)?.boundary else {
+            return Ok(LoopPlan::default());
+        };
+        let v_breaks = surface.v_breaks();
+        let mut pieces = Vec::new();
+        let mut at = first;
+        loop {
+            let halfedge = self.halfedges.get(at)?;
+            let pcurve = halfedge.pcurve().ok_or(TopologyError::FreeHalfEdge)?;
+            let forward = self.edges.get(halfedge.edge)?.halfedge == at;
+            pieces.push(Piece::new(pcurve, forward, &v_breaks)?);
+            at = halfedge.next;
+            if at == first {
+                break;
+            }
+        }
+        let start = pieces[0].start()?;
+        Ok(LoopPlan {
+            origin: start.u,
+            pieces,
+        })
+    }
+}
+
+/// The sum of the faces' measures. A face that misses its share adds its best;
+/// the sum is returned if its error is `<=` the whole `target`, and is
+/// otherwise [`MeasureError::ErrorNotReached`]. Any other error fails the
+/// whole at once.
+fn total(faces: impl Iterator<Item = Result<Measure>>, target: f64) -> Result<Measure> {
+    let mut total = Measure::new(0.0, 0.0);
+    let mut missed = false;
+    for measured in faces {
+        let measured = match measured {
+            Ok(measured) => measured,
+            Err(MeasureError::ErrorNotReached(best)) => {
+                missed = true;
+                best
+            }
+            Err(other) => return Err(other),
+        };
+        total = total.plus(measured);
+    }
+    if !total.value.is_finite() || !total.error.is_finite() {
+        Err(MeasureError::NonFinite)
+    } else if missed && total.error > target {
+        Err(MeasureError::ErrorNotReached(total))
+    } else {
+        Ok(total)
+    }
+}
+
+/// What is integrated over a face.
+#[derive(Clone, Copy)]
+enum Integrand {
+    /// `|S_u × S_v|`.
+    Area,
+    /// `S · (S_u × S_v) / 3`, about the origin of the model.
+    Volume,
+}
+
+impl Integrand {
+    fn at(self, surface: &dyn Surface, u: f64, v: f64) -> Result<Sum> {
+        let derivatives = surface.derivatives(u, v, 1)?;
+        let normal = match (derivatives.get(1, 0), derivatives.get(0, 1)) {
+            (Some(du), Some(dv)) => du.cross(dv),
+            _ => return Ok(Sum::default()),
+        };
+        Ok(match self {
+            Self::Area => Sum {
+                value: normal.length(),
+                absolute: normal.length(),
+                reach: 0.0,
+            },
+            Self::Volume => {
+                let p = surface.evaluate(u, v)?;
+                let terms = [p.x * normal.x, p.y * normal.y, p.z * normal.z];
+                Sum {
+                    value: terms.iter().sum::<f64>() / 3.0,
+                    absolute: terms.iter().map(|t| t.abs()).sum::<f64>() / 3.0,
+                    reach: (p.x.abs() * normal.x.abs()
+                        + p.y.abs() * normal.y.abs()
+                        + p.z.abs() * normal.z.abs())
+                        / 3.0,
+                }
+            }
+        })
+    }
+}
+
+/// The value of an integral and the sum of the magnitudes of its terms, from
+/// which rounding is bounded.
+#[derive(Clone, Copy, Default)]
+struct Sum {
+    value: f64,
+    absolute: f64,
+    /// The magnitude of the terms with the position taken from the model's
+    /// origin: the size of what evaluating the surface rounds.
+    reach: f64,
+}
+
+#[derive(Default)]
+struct LoopPlan<'a> {
+    /// The `u` that each inner integral starts from.
+    origin: f64,
+    pieces: Vec<Piece<'a>>,
+}
+
+impl LoopPlan<'_> {
+    fn integrate(&self, surface: &dyn Surface, rule: &Rule, integrand: Integrand) -> Result<Sum> {
+        let u_breaks = surface.u_breaks();
+        let mut total = Sum::default();
+        for piece in &self.pieces {
+            for &(from, to) in &piece.ranges {
+                let part = rule.integrate(from, to, |t| {
+                    let at = piece.pcurve.evaluate(t)?;
+                    let dv = piece.pcurve.derivatives(t, 1)?.get(1).map_or(0.0, |d| d.v);
+                    let (u, v) = clamp(surface, at.u, at.v);
+                    let inner = self.inner(surface, &u_breaks, rule, integrand, (u, v))?;
+                    Ok(Sum {
+                        value: piece.sign * inner.value * dv,
+                        absolute: inner.absolute * dv.abs(),
+                        reach: inner.reach * dv.abs(),
+                    })
+                })?;
+                total.value += part.value;
+                total.absolute += part.absolute;
+                total.reach += part.reach;
+            }
+        }
+        Ok(total)
+    }
+
+    /// The integral of the area element along `u` from the loop's origin to
+    /// `u`, at this `v`, split at the surface's breaks in between.
+    fn inner(
+        &self,
+        surface: &dyn Surface,
+        u_breaks: &[f64],
+        rule: &Rule,
+        integrand: Integrand,
+        (u, v): (f64, f64),
+    ) -> Result<Sum> {
+        let (low, high) = (self.origin.min(u), self.origin.max(u));
+        let direction = if u >= self.origin { 1.0 } else { -1.0 };
+        let mut cuts = vec![low];
+        cuts.extend(u_breaks.iter().copied().filter(|&b| b > low && b < high));
+        cuts.push(high);
+        let mut total = Sum::default();
+        for pair in cuts.windows(2) {
+            let part = rule.integrate(pair[0], pair[1], |s| {
+                let (s, v) = clamp(surface, s, v);
+                integrand.at(surface, s, v)
+            })?;
+            total.value += part.value;
+            total.absolute += part.absolute;
+            total.reach += part.reach;
+        }
+        total.value *= direction;
+        Ok(total)
+    }
+}
+
+/// One side of a loop: a p-curve, split where it or the surface breaks.
+struct Piece<'a> {
+    pcurve: &'a (dyn Curve2 + Send + Sync),
+    /// `-1` for a halfedge running against the p-curve's parameter.
+    sign: f64,
+    ranges: Vec<(f64, f64)>,
+}
+
+impl<'a> Piece<'a> {
+    fn new(
+        pcurve: &'a (dyn Curve2 + Send + Sync),
+        forward: bool,
+        v_breaks: &[f64],
+    ) -> Result<Self> {
+        let domain = pcurve.domain();
+        let mut cuts = vec![domain.start()];
+        cuts.extend(
+            pcurve
+                .breaks()
+                .into_iter()
+                .filter(|&t| t > domain.start() && t < domain.end()),
+        );
+        cuts.push(domain.end());
+        let mut ranges = Vec::new();
+        for pair in cuts.windows(2) {
+            let mut at = vec![pair[0]];
+            for &level in v_breaks {
+                at.extend(crossings(pcurve, pair[0], pair[1], level)?);
+            }
+            at.push(pair[1]);
+            at.sort_by(f64::total_cmp);
+            ranges.extend(at.windows(2).filter(|w| w[1] > w[0]).map(|w| (w[0], w[1])));
+        }
+        Ok(Self {
+            pcurve,
+            sign: if forward { 1.0 } else { -1.0 },
+            ranges,
+        })
+    }
+
+    /// Where a halfedge on this piece starts in (u, v).
+    fn start(&self) -> Result<geometry::Point2> {
+        let domain = self.pcurve.domain();
+        let at = if self.sign > 0.0 {
+            domain.start()
+        } else {
+            domain.end()
+        };
+        Ok(self.pcurve.evaluate(at)?)
+    }
+}
+
+/// The parameters in `[from, to]` where the p-curve's `v` crosses `level`,
+/// found by bisection in each of 16 equal steps whose ends are on opposite
+/// sides. A crossing pair inside one step, or a touch, is not found.
+fn crossings(pcurve: &dyn Curve2, from: f64, to: f64, level: f64) -> Result<Vec<f64>> {
+    const STEPS: usize = 16;
+    let side = |t: f64| -> Result<f64> { Ok(pcurve.evaluate(t)?.v - level) };
+    let mut found = Vec::new();
+    let mut a = from;
+    let mut fa = side(a)?;
+    for step in 1..=STEPS {
+        let b = from + (to - from) * step as f64 / STEPS as f64;
+        let fb = side(b)?;
+        if fa * fb < 0.0 {
+            let (mut lo, mut hi) = (a, b);
+            for _ in 0..60 {
+                let mid = 0.5 * (lo + hi);
+                if side(mid)? * fa > 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            found.push(0.5 * (lo + hi));
+        }
+        a = b;
+        fa = fb;
+    }
+    Ok(found)
+}
+
+/// The point clamped into the surface's domain: rounding can put the end of a
+/// p-curve a few ulps outside it.
+fn clamp(surface: &dyn Surface, u: f64, v: f64) -> (f64, f64) {
+    let (ud, vd) = (surface.u_domain(), surface.v_domain());
+    (u.clamp(ud.start(), ud.end()), v.clamp(vd.start(), vd.end()))
+}
+
+/// A Gauss-Legendre rule on `[-1, 1]`.
+struct Rule {
+    nodes: Vec<f64>,
+    weights: Vec<f64>,
+}
+
+impl Rule {
+    fn new(points: usize) -> Self {
+        let n = points as f64;
+        let mut nodes = Vec::with_capacity(points);
+        let mut weights = Vec::with_capacity(points);
+        for i in 0..points {
+            let mut x = (std::f64::consts::PI * (i as f64 + 0.75) / (n + 0.5)).cos();
+            let mut derivative = 1.0;
+            for _ in 0..100 {
+                let (mut previous, mut current) = (1.0, x);
+                for k in 2..=points {
+                    let k = k as f64;
+                    (previous, current) = (
+                        current,
+                        ((2.0 * k - 1.0) * x * current - (k - 1.0) * previous) / k,
+                    );
+                }
+                derivative = n * (x * current - previous) / (x * x - 1.0);
+                let step = current / derivative;
+                x -= step;
+                if step.abs() < 1e-16 {
+                    break;
+                }
+            }
+            nodes.push(x);
+            weights.push(2.0 / ((1.0 - x * x) * derivative * derivative));
+        }
+        Self { nodes, weights }
+    }
+
+    fn integrate(&self, from: f64, to: f64, mut f: impl FnMut(f64) -> Result<Sum>) -> Result<Sum> {
+        let (middle, half) = (0.5 * (from + to), 0.5 * (to - from));
+        let mut total = Sum::default();
+        for (x, w) in self.nodes.iter().zip(&self.weights) {
+            let term = f(middle + half * x)?;
+            total.value += w * half * term.value;
+            total.absolute += w * half.abs() * term.absolute;
+            total.reach += w * half.abs() * term.reach;
+        }
+        Ok(total)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn missed(value: f64, error: f64) -> Result<Measure> {
+        Err(MeasureError::ErrorNotReached(Measure::new(value, error)))
+    }
+
+    #[test]
+    fn a_sum_that_overflows_is_not_finite() {
+        let big = Ok(Measure::new(f64::MAX, 1.0));
+        assert_eq!(
+            total([big, big].into_iter(), 1.0),
+            Err(MeasureError::NonFinite)
+        );
+        let wide = Ok(Measure::new(1.0, f64::MAX));
+        assert_eq!(
+            total([wide, wide].into_iter(), 1.0),
+            Err(MeasureError::NonFinite)
+        );
+        let far = missed(f64::MAX, 1.0);
+        assert_eq!(
+            total([far, far].into_iter(), 1.0),
+            Err(MeasureError::NonFinite)
+        );
+    }
+
+    #[test]
+    fn a_face_that_fails_after_one_that_missed_fails_the_whole() {
+        for other in [
+            MeasureError::Topology(TopologyError::StaleHandle),
+            MeasureError::Geometry(GeometryError::UnsupportedDerivativeOrder {
+                requested: 3,
+                max: 2,
+            }),
+            MeasureError::NonFinite,
+        ] {
+            let faces = [missed(1.0, 1.0), Err(other), Ok(Measure::new(1.0, 0.0))];
+            assert_eq!(total(faces.into_iter(), 1.0), Err(other));
+        }
+    }
+
+    #[test]
+    fn a_sum_over_the_target_carries_the_sum_and_otherwise_the_sum_is_returned() {
+        let faces = || [Ok(Measure::new(1.0, 0.5)), missed(2.0, 0.25)];
+        let sum = Measure::new(3.0, 0.75);
+        assert_eq!(total(faces().into_iter(), 0.75), Ok(sum));
+        assert_eq!(total(faces().into_iter(), 1.0), Ok(sum));
+        assert_eq!(
+            total(faces().into_iter(), 0.75_f64.next_down()),
+            Err(MeasureError::ErrorNotReached(sum))
+        );
+        let faces = [Ok(Measure::new(1.0, 0.5)), Ok(Measure::new(2.0, 0.25))];
+        assert_eq!(total(faces.into_iter(), 1.0), Ok(Measure::new(3.0, 0.75)));
+    }
+}

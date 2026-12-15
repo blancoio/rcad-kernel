@@ -1,11 +1,16 @@
-use crate::shapes::{CurveShape, Placement, SurfaceShape, curve_shape, is_sheet, surface_shape};
+use crate::shapes::{
+    CurveShape, Placement, SplineCurve, SplineSurface, SurfaceShape, WrittenCurve, WrittenSurface,
+    curve_shape, on_one_plane, surface_shape,
+};
 use crate::{
     ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
     write_ap242_header_and_context,
 };
 use geometry::Point3;
 use std::collections::HashMap;
-use topology::{Body, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, StableId, Vertex};
+use topology::{
+    Body, BodyKind, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, StableId, Vertex,
+};
 
 /// What an exported file says about itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -26,53 +31,78 @@ pub struct ExportOptions {
 
 /// Writes `body` as an AP242 Part 21 file.
 ///
-/// One shell is one `MANIFOLD_SOLID_BREP` on a `CLOSED_SHELL`, or, if all its
-/// faces lie on a single plane or cylinder and so enclose nothing, a
-/// `SHELL_BASED_SURFACE_MODEL` on an `OPEN_SHELL`. See docs/design.md for the
-/// rest of the mapping.
+/// The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
+/// `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`. The shell of a sheet
+/// is an `OPEN_SHELL` if the body has a free halfedge and a `CLOSED_SHELL` if
+/// it has none. The faces do not choose which model, but a solid whose faces
+/// all lie on one plane has no volume and is refused: see
+/// [`ExportError::SolidWithoutVolume`]. See docs/design.md for the rest of the
+/// mapping.
 ///
 /// Every entity that comes from a kernel entity is named `rcad:` and the
 /// entity's stable ID, so that a file can be matched back to the body.
+///
+/// A solid with a free halfedge is not a valid body, and has no mapping onto
+/// an open shell: it is written as a closed solid, which it is not.
 ///
 /// Faces are written in the order of their stable IDs, and each loop from its
 /// halfedge with the lowest one. Vertices and edges are written where a face
 /// first uses them. The result depends on the body's IDs and links, and not
 /// on where its entities sit in memory.
 ///
-/// Fails, before returning any text, if the body has no shell or several, or
-/// if a curve or surface is not a line, circle, plane or cylinder. P-curves
-/// are not written, so they can be of any type. It does not validate the body:
-/// check [`Body::validate`] first.
+/// A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS` and a spline surface a
+/// `B_SPLINE_SURFACE_WITH_KNOTS`, its control points in rows along `u`. When
+/// the weights are not all equal, bit for bit, the spline is the combined
+/// instance that adds `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`; equal weights
+/// are left out, since they give the same shape. Knots are written distinct,
+/// with multiplicities. A spline is closed when its first and last control
+/// points are equal (for a surface, the first and last rows or columns,
+/// weights included), its form and knot type are `.UNSPECIFIED.`, and whether
+/// it crosses itself is `.U.`, since it is not checked.
+///
+/// A body of several shells is written as several items, one per shell in
+/// the order of the shells' IDs, in one representation.
+///
+/// Fails, before returning any text, if the body has no shell, if it is a
+/// solid with no volume, or if a curve or surface is not a line, circle,
+/// spline, plane, cylinder or spline surface. P-curves are not written, so
+/// they can be of any type. It does not validate the body: check
+/// [`Body::validate`] first.
 pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, ExportError> {
-    let mut shells = body.shells().iter();
-    let (shell_handle, shell) = match (shells.next(), shells.next()) {
-        (None, _) => return Err(ExportError::NoShell),
-        (Some(_), Some(_)) => {
-            return Err(ExportError::MultipleShells {
-                count: body.shells().len(),
-            });
+    let mut shells: Vec<ShellFaces> = Vec::new();
+    for (shell_handle, shell) in body.shells().iter() {
+        let mut faces: Vec<(StableId, Handle<Face>)> = Vec::new();
+        for &face in shell.faces() {
+            faces.push((body.faces().id(face)?, face));
         }
-        (Some(only), None) => only,
-    };
-    let shell_id = body.shells().id(shell_handle)?;
-
-    let mut faces: Vec<(StableId, Handle<Face>)> = Vec::new();
-    for &face in shell.faces() {
-        faces.push((body.faces().id(face)?, face));
+        faces.sort_by_key(|&(id, _)| id);
+        if faces.is_empty() {
+            return Err(ExportError::EmptyShell);
+        }
+        shells.push(ShellFaces {
+            handle: shell_handle,
+            id: body.shells().id(shell_handle)?,
+            faces,
+        });
     }
-    faces.sort_by_key(|&(id, _)| id);
-    if faces.is_empty() {
-        return Err(ExportError::EmptyShell);
+    if shells.is_empty() {
+        return Err(ExportError::NoShell);
     }
+    shells.sort_by_key(|s| s.id);
 
-    // Every surface is checked before anything is written, and the whole set
-    // decides whether the shell is closed.
+    // Every surface is checked before anything is written.
     let mut surfaces = Vec::new();
-    for &(id, face) in &faces {
-        let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
-        surfaces.push(shape);
+    for shell in &shells {
+        for &(id, face) in &shell.faces {
+            let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
+            surfaces.push(shape);
+        }
     }
-    let closed = !is_sheet(&surfaces);
+    let model = if body.kind() == BodyKind::Sheet {
+        Model::Surface
+    } else {
+        Model::Solid
+    };
 
     let header = Header::ap242(
         &options.description,
@@ -88,17 +118,55 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         edges: HashMap::new(),
     };
 
-    let mut face_ids = Vec::new();
-    for (&(id, face), shape) in faces.iter().zip(&surfaces) {
-        face_ids.push(out.face(id, face, shape)?);
+    let mut written = Vec::new();
+    let mut shapes = surfaces.iter();
+    for shell in &shells {
+        let mut face_ids = Vec::new();
+        for (&(id, face), shape) in shell.faces.iter().zip(shapes.by_ref()) {
+            face_ids.push(out.face(id, face, shape)?);
+        }
+        let open = match model {
+            Model::Surface => has_free_halfedge(body, shell.handle)?,
+            Model::Solid => false,
+        };
+        written.push((shell.id, face_ids, open));
     }
-    out.finish(
-        shell_id,
-        face_ids,
-        closed,
-        options.product.name.as_str(),
-        context,
-    )
+    if body.kind() != BodyKind::Sheet && on_one_plane(&surfaces, options.length_uncertainty_mm) {
+        return Err(ExportError::SolidWithoutVolume);
+    }
+    out.finish(written, model, options.product.name.as_str(), context)
+}
+
+/// The faces of one shell, by stable ID.
+struct ShellFaces {
+    handle: Handle<Shell>,
+    id: StableId,
+    faces: Vec<(StableId, Handle<Face>)>,
+}
+
+/// What the shell is written under.
+#[derive(Clone, Copy)]
+enum Model {
+    Solid,
+    Surface,
+}
+
+/// Whether any halfedge with no loop has its twin on a face of `shell`, so
+/// that the shell's faces leave an edge with nothing on its other side.
+fn has_free_halfedge(body: &Body, shell: Handle<Shell>) -> Result<bool, ExportError> {
+    for (_, h) in body.halfedges().iter() {
+        if h.parent_loop().is_some() {
+            continue;
+        }
+        let Some(bound) = body.halfedges().get(h.twin())?.parent_loop() else {
+            continue;
+        };
+        let face = body.loops().get(bound)?.face();
+        if body.faces().get(face)?.shell() == shell {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn r(id: InstanceId) -> Value {
@@ -119,6 +187,52 @@ fn unnamed() -> Value {
 fn triple(x: f64, y: f64, z: f64) -> Value {
     let real = |v: f64| Value::Real(v + 0.0);
     Value::List(vec![real(x), real(y), real(z)])
+}
+
+/// A count, such as a degree or a multiplicity. These are at most the
+/// largest degree plus one, so the saturation never happens.
+fn count(n: usize) -> Value {
+    Value::Integer(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// `.UNSPECIFIED.`, for a spline's form and its knots' type: the writer
+/// claims no special form.
+fn unspecified() -> Value {
+    Value::Enumeration("UNSPECIFIED".to_string())
+}
+
+/// The logical `.U.`: whether a spline crosses itself is not checked.
+fn unknown() -> Value {
+    Value::Enumeration("U".to_string())
+}
+
+/// Whether the weights are not all equal. Equal weights, whatever their
+/// value, give the same shape as no weights at all.
+fn rational(weights: &[f64]) -> bool {
+    weights
+        .first()
+        .is_some_and(|&first| weights.iter().any(|&w| w != first))
+}
+
+/// A flat knot list as the distinct knots and how often each is repeated.
+/// Knots are the same only when they are equal, bit for bit up to the sign
+/// of zero.
+fn distinct_knots(flat: &[f64]) -> (Value, Value) {
+    let mut knots: Vec<f64> = Vec::new();
+    let mut multiplicities: Vec<usize> = Vec::new();
+    for &k in flat {
+        match (knots.last(), multiplicities.last_mut()) {
+            (Some(&last), Some(m)) if last == k => *m += 1,
+            _ => {
+                knots.push(k);
+                multiplicities.push(1);
+            }
+        }
+    }
+    (
+        Value::List(multiplicities.into_iter().map(count).collect()),
+        Value::List(knots.into_iter().map(Value::Real).collect()),
+    )
 }
 
 struct Exporter<'a> {
@@ -179,7 +293,7 @@ impl Exporter<'_> {
         let start = self.vertex(along.origin())?;
         let end = self.vertex(back.origin())?;
         let curve = match shape {
-            CurveShape::Line { origin, direction } => {
+            WrittenCurve::Analytic(CurveShape::Line { origin, direction }) => {
                 let origin = self.point(origin)?;
                 let direction = self.direction(direction)?;
                 let vector = self
@@ -187,11 +301,12 @@ impl Exporter<'_> {
                     .add("VECTOR", &[unnamed(), r(direction), Value::Real(1.0)])?;
                 self.w.add("LINE", &[unnamed(), r(origin), r(vector)])?
             }
-            CurveShape::Circle { placement, radius } => {
+            WrittenCurve::Analytic(CurveShape::Circle { placement, radius }) => {
                 let placement = self.placement(placement)?;
                 self.w
                     .add("CIRCLE", &[unnamed(), r(placement), Value::Real(radius)])?
             }
+            WrittenCurve::Spline(spline) => self.spline_curve(&spline)?,
         };
         // The edge runs the way its curve's parameter does, so it agrees
         // with the curve.
@@ -201,6 +316,111 @@ impl Exporter<'_> {
         )?;
         self.edges.insert(edge, id);
         Ok(id)
+    }
+
+    /// The control points, each a `CARTESIAN_POINT` of its own.
+    fn control_points(&mut self, points: &[Point3]) -> Result<Vec<Value>, ExportError> {
+        let mut written = Vec::with_capacity(points.len());
+        for &p in points {
+            written.push(r(self.point(p)?));
+        }
+        Ok(written)
+    }
+
+    /// A `B_SPLINE_CURVE_WITH_KNOTS`, or the combined instance with
+    /// `RATIONAL_B_SPLINE_CURVE` if the weights are not all equal.
+    fn spline_curve(&mut self, spline: &SplineCurve) -> Result<InstanceId, ExportError> {
+        let points = self.control_points(&spline.points)?;
+        let closed = spline.points.first() == spline.points.last();
+        let (multiplicities, knots) = distinct_knots(&spline.knots);
+        let head = [
+            count(spline.degree),
+            Value::List(points),
+            unspecified(),
+            Value::bool(closed),
+            unknown(),
+        ];
+        let tail = [multiplicities, knots, unspecified()];
+        if !rational(&spline.weights) {
+            let params: Vec<Value> = [unnamed()].into_iter().chain(head).chain(tail).collect();
+            return Ok(self.w.add("B_SPLINE_CURVE_WITH_KNOTS", &params)?);
+        }
+        let weights = Value::List(spline.weights.iter().map(|&w| Value::Real(w)).collect());
+        Ok(self.w.add_complex(&[
+            ("BOUNDED_CURVE", &[]),
+            ("B_SPLINE_CURVE", &head),
+            ("B_SPLINE_CURVE_WITH_KNOTS", &tail),
+            ("CURVE", &[]),
+            ("GEOMETRIC_REPRESENTATION_ITEM", &[]),
+            ("RATIONAL_B_SPLINE_CURVE", &[weights]),
+            ("REPRESENTATION_ITEM", &[unnamed()]),
+        ])?)
+    }
+
+    /// A `B_SPLINE_SURFACE_WITH_KNOTS`, or the combined instance with
+    /// `RATIONAL_B_SPLINE_SURFACE` if the weights are not all equal. The
+    /// control points are written as a list of rows along `u`, each a list
+    /// along `v`.
+    fn spline_surface(&mut self, spline: &SplineSurface) -> Result<InstanceId, ExportError> {
+        // A built surface has at least `degree + 1` points along `v`; the
+        // floor of one only keeps `chunks` from being given zero.
+        let columns = spline
+            .v_knots
+            .len()
+            .saturating_sub(spline.v_degree + 1)
+            .max(1);
+        let points = self.control_points(&spline.points)?;
+        let rows: Vec<Value> = points
+            .chunks(columns)
+            .map(|row| Value::List(row.to_vec()))
+            .collect();
+        let grid: Vec<(&[Point3], &[f64])> = spline
+            .points
+            .chunks(columns)
+            .zip(spline.weights.chunks(columns))
+            .collect();
+        let u_closed = grid.first() == grid.last();
+        let v_closed = grid
+            .iter()
+            .all(|(p, w)| p.first() == p.last() && w.first() == w.last());
+        let (u_multiplicities, u_knots) = distinct_knots(&spline.u_knots);
+        let (v_multiplicities, v_knots) = distinct_knots(&spline.v_knots);
+        let head = [
+            count(spline.u_degree),
+            count(spline.v_degree),
+            Value::List(rows),
+            unspecified(),
+            Value::bool(u_closed),
+            Value::bool(v_closed),
+            unknown(),
+        ];
+        let tail = [
+            u_multiplicities,
+            v_multiplicities,
+            u_knots,
+            v_knots,
+            unspecified(),
+        ];
+        if !rational(&spline.weights) {
+            let params: Vec<Value> = [unnamed()].into_iter().chain(head).chain(tail).collect();
+            return Ok(self.w.add("B_SPLINE_SURFACE_WITH_KNOTS", &params)?);
+        }
+        let weights = Value::List(
+            spline
+                .weights
+                .chunks(columns)
+                .map(|row| Value::List(row.iter().map(|&w| Value::Real(w)).collect()))
+                .collect(),
+        );
+        Ok(self.w.add_complex(&[
+            ("BOUNDED_SURFACE", &[]),
+            ("B_SPLINE_SURFACE", &head),
+            ("B_SPLINE_SURFACE_WITH_KNOTS", &tail),
+            ("GEOMETRIC_REPRESENTATION_ITEM", &[]),
+            ("RATIONAL_B_SPLINE_SURFACE", &[weights]),
+            ("REPRESENTATION_ITEM", &[unnamed()]),
+            ("SURFACE", &[]),
+        ])?)
     }
 
     /// The halfedges of a loop in order, starting from the one with the
@@ -271,7 +491,7 @@ impl Exporter<'_> {
         &mut self,
         id: StableId,
         face: Handle<Face>,
-        surface: &SurfaceShape,
+        surface: &WrittenSurface,
     ) -> Result<InstanceId, ExportError> {
         let record = self.body.faces().get(face)?;
         let mut inner = record.inner_loops().to_vec();
@@ -293,18 +513,19 @@ impl Exporter<'_> {
                 .w
                 .add("FACE_BOUND", &[unnamed(), r(hole), Value::bool(true)])?));
         }
-        let surface = match *surface {
-            SurfaceShape::Plane(placement) => {
-                let placement = self.placement(placement)?;
+        let surface = match surface {
+            WrittenSurface::Analytic(SurfaceShape::Plane(placement)) => {
+                let placement = self.placement(*placement)?;
                 self.w.add("PLANE", &[unnamed(), r(placement)])?
             }
-            SurfaceShape::Cylinder { placement, radius } => {
-                let placement = self.placement(placement)?;
+            WrittenSurface::Analytic(SurfaceShape::Cylinder { placement, radius }) => {
+                let placement = self.placement(*placement)?;
                 self.w.add(
                     "CYLINDRICAL_SURFACE",
-                    &[unnamed(), r(placement), Value::Real(radius)],
+                    &[unnamed(), r(placement), Value::Real(*radius)],
                 )?
             }
+            WrittenSurface::Spline(spline) => self.spline_surface(spline)?,
         };
         Ok(self.w.add(
             "ADVANCED_FACE",
@@ -317,31 +538,36 @@ impl Exporter<'_> {
         )?)
     }
 
-    /// The shell, the solid or surface model on it, and their link to the
-    /// product.
+    /// The shells, the solids or surface models on them, and their link to
+    /// the product. Each shell is written with the IDs of its faces and
+    /// whether it is open.
     fn finish(
         mut self,
-        shell_id: StableId,
-        faces: Vec<InstanceId>,
-        closed: bool,
+        shells: Vec<(StableId, Vec<InstanceId>, bool)>,
+        model: Model,
         product_name: &str,
         context: ContextIds,
     ) -> Result<String, ExportError> {
-        let faces = Value::List(faces.into_iter().map(r).collect());
-        let (item, representation) = if closed {
-            let shell = self.w.add("CLOSED_SHELL", &[name(shell_id), faces])?;
-            let solid = self.w.add(
-                "MANIFOLD_SOLID_BREP",
-                &[Value::string(product_name), r(shell)],
-            )?;
-            (solid, "ADVANCED_BREP_SHAPE_REPRESENTATION")
-        } else {
-            let shell = self.w.add("OPEN_SHELL", &[name(shell_id), faces])?;
-            let model = self.w.add(
-                "SHELL_BASED_SURFACE_MODEL",
-                &[Value::string(product_name), Value::List(vec![r(shell)])],
-            )?;
-            (model, "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
+        let mut items = Vec::new();
+        for (shell_id, faces, open) in shells {
+            let faces = Value::List(faces.into_iter().map(r).collect());
+            let keyword = if open { "OPEN_SHELL" } else { "CLOSED_SHELL" };
+            let shell = self.w.add(keyword, &[name(shell_id), faces])?;
+            let item = match model {
+                Model::Solid => self.w.add(
+                    "MANIFOLD_SOLID_BREP",
+                    &[Value::string(product_name), r(shell)],
+                )?,
+                Model::Surface => self.w.add(
+                    "SHELL_BASED_SURFACE_MODEL",
+                    &[Value::string(product_name), Value::List(vec![r(shell)])],
+                )?,
+            };
+            items.push(r(item));
+        }
+        let representation = match model {
+            Model::Solid => "ADVANCED_BREP_SHAPE_REPRESENTATION",
+            Model::Surface => "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
         };
         let origin = Placement {
             origin: Point3::new(0.0, 0.0, 0.0),
@@ -353,7 +579,7 @@ impl Exporter<'_> {
             representation,
             &[
                 Value::string(product_name),
-                Value::List(vec![r(item), r(origin)]),
+                Value::List(items.into_iter().chain([r(origin)]).collect()),
                 r(context.representation_context),
             ],
         )?;

@@ -1,9 +1,12 @@
 //! Checks that a [`Body`] is well formed. The Euler operators already keep its
 //! structure so; this is a second line of defence.
 
-use crate::{Body, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex};
-use geometry::Winding;
+use crate::{
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, Vertex,
+};
+use geometry::{Circle2, Ellipse2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
+use nurbs::NurbsCurve2;
 use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -42,6 +45,14 @@ pub enum Fault {
     /// Following `next` from a loop's halfedge does not visit exactly the
     /// loop's halfedges, or `prev` does not lead back.
     LoopNotClosed,
+    /// A free halfedge is not followed by a free halfedge that points back
+    /// to it, so its cycle does not close.
+    BoundaryNotClosed,
+    /// Both sides of an edge are free, so no face has it.
+    WireEdge,
+    /// More than one free halfedge starts at a vertex: two open boundaries
+    /// touch there, or one touches itself.
+    PinchedBoundary,
     /// A halfedge is not its twin's twin, or is its own.
     TwinNotReciprocal,
     /// An edge and a pair of twins do not refer to each other.
@@ -60,16 +71,26 @@ pub enum Fault {
     /// A shell is empty, is in several parts, or shares an edge with another.
     ShellNotConnected,
     /// The vertex is coincident with two others that are not coincident with
-    /// each other.
+    /// each other, each pair compared at the larger of its two tolerances (a
+    /// vertex's own is the session's, or its stored value if that is larger).
     CoincidenceNotTransitive,
     /// The vertex has a NaN or infinite coordinate.
     NonFinitePosition,
+    /// The linear tolerance stored on the vertex or edge is above the growth
+    /// limit, [`Tolerance::max_entity_linear`] of the tolerance the body is
+    /// checked with.
+    ToleranceTooLoose,
     /// A loop winds the wrong way in its face's (u, v) space for the face's
     /// sense: an outer loop must run anticlockwise about the outward normal,
     /// and a hole clockwise.
     WrongLoopWinding,
     /// A loop of straight p-curves encloses no area, so it has no winding.
     DegenerateLoop,
+    /// A loop with an arc or ellipse arc has a signed area no larger than the bound on its
+    /// rounding, so it is too thin to judge which way it winds.
+    LoopTooThin,
+    /// The body is a [`BodyKind::Solid`] and this edge has a free side.
+    FreeEdgeOnSolid,
 }
 
 impl fmt::Display for ValidationError {
@@ -78,6 +99,9 @@ impl fmt::Display for ValidationError {
             Fault::DanglingHandle => "refers to an entity that does not exist",
             Fault::OwnerMismatch => "disagrees with its owner",
             Fault::LoopNotClosed => "is not in a closed loop",
+            Fault::BoundaryNotClosed => "is not in a closed cycle of free halfedges",
+            Fault::WireEdge => "and its twin are both free, so the edge has no face",
+            Fault::PinchedBoundary => "starts more than one free halfedge",
             Fault::TwinNotReciprocal => "is not its twin's twin",
             Fault::EdgeMismatch => "edge and halfedges disagree",
             Fault::InconsistentWinding => "does not run opposite to its twin",
@@ -86,8 +110,11 @@ impl fmt::Display for ValidationError {
             Fault::NonManifoldVertex => "has faces in more than one fan",
             Fault::ShellNotConnected => "is not one connected shell",
             Fault::NonFinitePosition => "has a NaN or infinite coordinate",
+            Fault::ToleranceTooLoose => "has a tolerance looser than the growth limit allows",
             Fault::WrongLoopWinding => "winds the wrong way for its face's sense",
             Fault::DegenerateLoop => "encloses no area, so has no winding",
+            Fault::LoopTooThin => "encloses too little area to judge its winding",
+            Fault::FreeEdgeOnSolid => "has a side with no face, but the body is a solid",
             Fault::CoincidenceNotTransitive => {
                 "is coincident with two vertices that are not coincident"
             }
@@ -100,39 +127,80 @@ impl std::error::Error for ValidationError {}
 
 impl Body {
     /// Checks everything [`validate_structure`](Self::validate_structure) does,
-    /// and that each loop of each face winds the right way in the face's
-    /// (u, v) space for the face's [sense](Face::same_sense): an outer loop
-    /// anticlockwise about the outward normal, and a hole clockwise. The
-    /// outward normal is `S_u × S_v` when the sense is `true`, which is
+    /// that a [`BodyKind::Solid`] has no free halfedge, and that each loop of
+    /// each face winds the right way in the face's (u, v) space for the face's
+    /// [sense](Face::same_sense): an outer loop anticlockwise about the outward
+    /// normal, and a hole clockwise. The outward normal (for a sheet, the one
+    /// toward its front) is `S_u × S_v` when the sense is `true`, which is
     /// anticlockwise in (u, v); when the sense is `false` every loop must wind
     /// the other way. Reports the first fault found.
+    ///
+    /// A solid must have no free halfedge: the edge of the first one, in
+    /// storage order, is reported with [`Fault::FreeEdgeOnSolid`], before any
+    /// winding. A sheet may have free halfedges.
     ///
     /// For finished bodies: one part-built with the Euler operators has faces
     /// with spurs, or edges whose p-curves are for another face, and no
     /// winding to judge; use `validate_structure` for those.
     ///
-    /// The winding is decided exactly, from the p-curves' (u, v) positions
-    /// alone. A loop of straight p-curves that encloses no area at its lowest
-    /// corner, such as a spur, fails with [`Fault::DegenerateLoop`]. Three
-    /// kinds of loop are skipped, without a fault, because there is nothing
+    /// A loop of straight p-curves is decided exactly, from their (u, v)
+    /// positions alone. One that encloses no area at its lowest corner, such
+    /// as a spur, fails with [`Fault::DegenerateLoop`]. A loop of one
+    /// `Circle2` or `Ellipse2` is judged by the way it turns.
+    ///
+    /// Any other loop of lines, [`Circle2`](geometry::Circle2) arcs,
+    /// [`Ellipse2`](geometry::Ellipse2) arcs and splines
+    /// ([`NurbsCurve2`](nurbs::NurbsCurve2)) is judged by its signed area: the
+    /// polygon through the starts of its pieces, plus the area between each
+    /// arc or spline and its chord, with a bound on rounding (see
+    /// [`SignedArea`](geometry::SignedArea)). An area no larger than its bound
+    /// fails with [`Fault::LoopTooThin`], so a loop is refused when it cannot
+    /// be certified, never judged the wrong way. A spline whose area cannot be
+    /// had at all, for overflow or weights too far apart, counts as too thin.
+    /// Two kinds of loop are skipped, without a fault, because there is nothing
     /// this can decide, so nothing else checks their winding:
     /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
-    ///   [`Circle2`](geometry::Circle2) or an [`Ellipse2`](geometry::Ellipse2),
-    ///   including one that cannot be saved because it has no record;
-    /// - a loop of several p-curves where any is a `Circle2` or an `Ellipse2`,
-    ///   such as one with arcs and lines together;
+    ///   `Circle2`, an `Ellipse2` or a `NurbsCurve2`, including one that cannot
+    ///   be saved because it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
-    /// A loop of one `Circle2` or `Ellipse2` is judged by the way it turns.
     /// Does not check curves, p-curves or surfaces against one another.
     pub fn validate(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
         self.validate_structure(tolerance)?;
+        self.check_kind()?;
         self.check_winding()
     }
 
     /// Checks every link between entities, the Euler-Poincaré formula for each
-    /// shell, and that coincidence of vertices within `tolerance` is
-    /// transitive. Reports the first fault found.
+    /// shell, that the tolerance stored on each vertex and edge is within the
+    /// growth limit, and that coincidence of vertices is transitive. Reports
+    /// the first fault found.
+    ///
+    /// A stored tolerance above [`Tolerance::max_entity_linear`] of `tolerance`
+    /// fails with [`Fault::ToleranceTooLoose`], at that vertex or edge. Every
+    /// vertex is checked in storage order, then every edge, so a too-loose edge
+    /// stored first still comes after a too-loose vertex. This runs after the
+    /// positions are known to be finite and before coincidence, which reads
+    /// the stored values. A value at the limit passes. The setters keep no
+    /// upper limit, because a body does not know the session's tolerance, so
+    /// loosening an entity can make a valid body invalid: validate again.
+    ///
+    /// Two vertices coincide when they are strictly closer than the larger of
+    /// their effective tolerances: the session's `tolerance`, widened to the
+    /// stored value of the vertex if that is larger. An edge's stored value
+    /// does not change this. If a vertex coincides with two others that do not
+    /// coincide with each other, the fault is [`Fault::CoincidenceNotTransitive`]
+    /// at the first such vertex, loosest first and, among equal tolerances, in
+    /// storage order. With one tolerance throughout, that is storage order.
+    ///
+    /// A free halfedge (see [`HalfEdge`]) must be in a closed cycle of free
+    /// halfedges, its twin must be on a face, and at most one free halfedge
+    /// starts at a vertex. Each cycle of free halfedges counts as one more
+    /// face in the Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G)
+    /// = 0`, in the shell of the face beside it.
+    ///
+    /// Does not read the body's [kind](Body::kind), so a solid can be built, or
+    /// opened, face by face.
     ///
     /// Does not check curves, p-curves or surfaces, or which way a loop winds:
     /// the Euler operators keep a body sound in this sense at every step, but
@@ -145,10 +213,12 @@ impl Body {
         self.check_loops()?;
         self.check_edges()?;
         self.check_euler_poincare()?;
+        self.check_pinched_boundaries()?;
         self.check_fans()?;
         self.check_shells_connected()?;
         self.check_finite()?;
-        self.check_coincidence(tolerance)
+        let effective = self.check_tolerances(tolerance)?;
+        self.check_coincidence(&effective)
     }
 
     fn check_handles(&self) -> Result<(), ValidationError> {
@@ -257,6 +327,13 @@ impl Body {
         for (handle, halfedge) in self.halfedges.iter() {
             let entity = Entity::HalfEdge(handle);
             let next = follow(&self.halfedges, halfedge.next, entity)?;
+            if halfedge.parent_loop().is_none() {
+                // `next` then maps the free halfedges one to one into
+                // themselves, so they fall into closed cycles.
+                let closed = next.parent_loop().is_none() && next.prev == handle;
+                require(closed, Fault::BoundaryNotClosed, entity)?;
+                continue;
+            }
             let closed = visited.contains(&handle) && next.prev == handle;
             require(closed, Fault::LoopNotClosed, entity)?;
         }
@@ -273,6 +350,9 @@ impl Body {
             let twin = follow(&self.halfedges, halfedge.twin, entity)?;
             let reciprocal = twin.twin == handle && halfedge.twin != handle;
             require(reciprocal, Fault::TwinNotReciprocal, entity)?;
+
+            let wire = halfedge.parent_loop().is_none() && twin.parent_loop().is_none();
+            require(!wire, Fault::WireEdge, entity)?;
 
             let edge = follow(&self.edges, halfedge.edge, entity)?;
             let paired = twin.edge == halfedge.edge
@@ -303,11 +383,41 @@ impl Body {
         Ok(())
     }
 
-    /// `V - E + F - (L - F) - 2(S - G) = 0` for each shell, where the number
-    /// of handles `G` is not stored and may be any whole number from 0.
+    /// `V - E + F + B - (L - F) - 2(S - G) = 0` for each shell, where the
+    /// number of handles `G` is not stored and may be any whole number from 0,
+    /// and `B` is the number of cycles of free halfedges.
     fn check_euler_poincare(&self) -> Result<(), ValidationError> {
+        // A free halfedge is counted in the shell of the face beside it, and
+        // a cycle in the shell of its first halfedge in storage order.
+        let mut free: HashMap<Handle<Shell>, (usize, usize)> = HashMap::new();
+        let mut seen = HashSet::new();
+        for (handle, halfedge) in self.halfedges.iter() {
+            if halfedge.parent_loop().is_some() {
+                continue;
+            }
+            let entity = Entity::HalfEdge(handle);
+            let twin = follow(&self.halfedges, halfedge.twin, entity)?;
+            let Some(beside) = twin.parent_loop() else {
+                return Err(ValidationError {
+                    fault: Fault::WireEdge,
+                    entity,
+                });
+            };
+            let face = follow(&self.loops, beside, entity)?.face;
+            let shell = follow(&self.faces, face, entity)?.shell;
+            let counts = free.entry(shell).or_insert((0, 0));
+            counts.0 += 1;
+            if seen.insert(handle) {
+                counts.1 += 1;
+                let mut at = halfedge.next;
+                while seen.insert(at) {
+                    at = follow(&self.halfedges, at, entity)?.next;
+                }
+            }
+        }
         for (handle, shell) in self.shells.iter() {
             let entity = Entity::Shell(handle);
+            let (open, cycles) = free.get(&handle).copied().unwrap_or((0, 0));
             let (mut loops, mut halfedges) = (0, 0);
             let mut vertices = HashSet::new();
             for &face in &shell.faces {
@@ -324,12 +434,27 @@ impl Body {
                     }
                 }
             }
-            // Twice V + 2F and twice E + L + 2, which keeps everything whole
-            // and positive. The first is smaller by 4G.
-            let gained = 2 * vertices.len() + 4 * shell.faces.len();
-            let lost = halfedges + 2 * loops + 4;
+            // Twice V + 2F + B and twice E + L + 2, which keeps everything
+            // whole and positive. The first is smaller by 4G.
+            let gained = 2 * vertices.len() + 4 * shell.faces.len() + 2 * cycles;
+            let lost = halfedges + open + 2 * loops + 4;
             let holds = gained <= lost && (lost - gained) % 4 == 0;
             require(holds, Fault::EulerPoincare, entity)?;
+        }
+        Ok(())
+    }
+
+    /// That at most one free halfedge starts at each vertex.
+    fn check_pinched_boundaries(&self) -> Result<(), ValidationError> {
+        let mut starting_at = HashMap::new();
+        for (_, halfedge) in self.halfedges.iter() {
+            if halfedge.parent_loop().is_none() {
+                *starting_at.entry(halfedge.origin).or_insert(0) += 1;
+            }
+        }
+        for (handle, _) in self.vertices.iter() {
+            let single = starting_at.get(&handle).is_none_or(|&count| count <= 1);
+            require(single, Fault::PinchedBoundary, Entity::Vertex(handle))?;
         }
         Ok(())
     }
@@ -400,35 +525,111 @@ impl Body {
         Ok(())
     }
 
-    /// That every vertex's coincident neighbours are coincident with each
-    /// other; the first vertex in storage order where they are not is the
-    /// fault.
+    /// That each stored tolerance, if any, is at most the growth limit under
+    /// `tolerance`: every vertex in storage order, then every edge. A value
+    /// that is not positive and finite is refused too, though neither the
+    /// setters nor a record can make one.
     ///
-    /// Vertices at the same position have the same neighbours, so only the
-    /// first at each position is checked. Call a position *simplicial* when its
-    /// coincident neighbours are all coincident with each other. Once `s` is
-    /// found simplicial, a neighbour `c` of `s` is simplicial exactly when it
-    /// has as many neighbours as `s`: `c` is coincident with all of `s`'s
+    /// Gives each vertex's effective tolerance, in storage order: the session's
+    /// widened to the vertex's stored value by
+    /// [`Tolerance::with_linear_at_least`], which is the session's itself, bit
+    /// for bit, when there is none or it is not larger.
+    fn check_tolerances(&self, tolerance: Tolerance) -> Result<Vec<Tolerance>, ValidationError> {
+        let limit = tolerance.max_entity_linear();
+        let within = |stored: Option<f64>| match stored {
+            None => true,
+            Some(x) => x > 0.0 && x.is_finite() && x <= limit,
+        };
+        let mut effective = Vec::new();
+        for (handle, vertex) in self.vertices.iter() {
+            let entity = Entity::Vertex(handle);
+            require(within(vertex.tolerance), Fault::ToleranceTooLoose, entity)?;
+            effective.push(match vertex.tolerance {
+                None => tolerance,
+                // `within` has passed `x`, so this cannot fail; the error arm
+                // is defence in depth, not a path the API can reach.
+                Some(x) => tolerance
+                    .with_linear_at_least(x)
+                    .map_err(|_| ValidationError {
+                        fault: Fault::ToleranceTooLoose,
+                        entity,
+                    })?,
+            });
+        }
+        for (handle, edge) in self.edges.iter() {
+            let entity = Entity::Edge(handle);
+            require(within(edge.tolerance), Fault::ToleranceTooLoose, entity)?;
+        }
+        Ok(effective)
+    }
+
+    /// That every vertex's coincident neighbours are coincident with each
+    /// other. `effective` is each vertex's tolerance, in storage order (see
+    /// `check_tolerances`). A pair is coincident at the larger of its two (see
+    /// [`at_larger`]), strictly. The fault is at the first vertex where they
+    /// are not, taking vertices loosest first, ties in storage order; with one
+    /// tolerance that is storage order.
+    ///
+    /// Vertices at the same position with the same tolerance have the same
+    /// neighbours, so only the first of each is checked. Vertices at one
+    /// position with different tolerances are coincident with each other, and
+    /// are kept apart. Call an entry *simplicial* when its coincident
+    /// neighbours are all coincident with each other. Once `s` is found
+    /// simplicial, a neighbour `c` of `s` is simplicial exactly when it has as
+    /// many neighbours as `s`: `c` is coincident with all of `s`'s
     /// neighbourhood, so its own includes it, and if `c` is simplicial its
-    /// neighbourhood, which includes `s`, is inside `s`'s. So only positions no
-    /// simplicial position has covered are checked pair by pair. Those are
-    /// pairwise at least the tolerance apart, so no point is within the
-    /// tolerance of more than 27 of them (disjoint balls of half the tolerance
-    /// inside one of one and a half), and the pairwise checks cost at most 27
-    /// times the coincident pairs, plus one for the position at fault. Every
+    /// neighbourhood, which includes `s`, is inside `s`'s. This is a fact about
+    /// any symmetric relation, so it does not need the radii to be equal. So
+    /// only entries no simplicial entry has covered are checked pair by pair.
+    ///
+    /// The cost of those checks stays a constant times the coincident pairs
+    /// because of the order. An entry `m` is checked pair by pair only if no
+    /// entry before it was simplicial with `m` as a neighbour, so none of its
+    /// neighbours was handled before it; with the loosest first, each neighbour
+    /// `a` of `m` then has a tolerance `r_a <= r_m` and lies within `r_m` of
+    /// it. Two such entries `m` and `m'` that share the neighbour `a` are not
+    /// coincident with each other, or the earlier of them, found simplicial,
+    /// would have covered the later. So they are at least `max(r_m, r_m')`
+    /// apart, which is more than either distance to `a`. Then `m m'` is the
+    /// longest side of the triangle `a m m'`, and the angle at `a` is over 60
+    /// degrees. Seen from `a`, at most 12 such entries fit (and one only, if
+    /// one is at `a`), so each pairwise check is paid for by a bounded number
+    /// of coincident pairs. Taken in storage order instead, one loose vertex
+    /// could be next to as many as `(r_a / r_m)^3` tight entries that are all
+    /// apart from one another. The grid below is as wide as the loosest vertex
+    /// needs, which the growth limit bounds, so a query near a loose vertex can
+    /// visit up to 1000 times the candidates it would with one tolerance. Every
     /// decision is still `coincides_with`.
-    fn check_coincidence(&self, tolerance: Tolerance) -> Result<(), ValidationError> {
-        let mut positions = HashSet::new();
-        let (handles, points): (Vec<_>, Vec<_>) = self
+    fn check_coincidence(&self, effective: &[Tolerance]) -> Result<(), ValidationError> {
+        struct Entry {
+            handle: Handle<Vertex>,
+            point: geometry::Point3,
+            tolerance: Tolerance,
+        }
+        let mut seen = HashSet::new();
+        let mut entries: Vec<Entry> = self
             .vertices
             .iter()
-            .filter(|(_, v)| positions.insert(position_key(v.position)))
-            .map(|(h, v)| (h, v.position))
-            .unzip();
-        let grid = Grid::new(&points, tolerance.linear());
-        let coincident = |a: usize, b: usize| points[a].coincides_with(points[b], tolerance);
-        // For a position next to a simplicial one, how many neighbours that
-        // one has.
+            .zip(effective)
+            .filter(|((_, v), t)| seen.insert((position_key(v.position), t.linear().to_bits())))
+            .map(|((handle, v), &tolerance)| Entry {
+                handle,
+                point: v.position,
+                tolerance,
+            })
+            .collect();
+        // Loosest first; the sort is stable, so ties keep storage order.
+        entries.sort_by(|a, b| b.tolerance.linear().total_cmp(&a.tolerance.linear()));
+        let points: Vec<_> = entries.iter().map(|e| e.point).collect();
+        // The loosest comes first. With no vertex there is nothing to find.
+        let widest = entries.first().map_or(0.0, |e| e.tolerance.linear());
+        let grid = Grid::new(&points, widest);
+        let coincident = |a: usize, b: usize| {
+            let at = at_larger(entries[a].tolerance, entries[b].tolerance);
+            points[a].coincides_with(points[b], at)
+        };
+        // For an entry next to a simplicial one, how many neighbours that one
+        // has.
         let mut covered: Vec<Option<usize>> = vec![None; points.len()];
         let mut near = Vec::new();
         for (middle, &point) in points.iter().enumerate() {
@@ -445,7 +646,7 @@ impl Body {
                     .enumerate()
                     .all(|(i, &a)| near[i + 1..].iter().all(|&b| coincident(a, b))),
             };
-            let entity = Entity::Vertex(handles[middle]);
+            let entity = Entity::Vertex(entries[middle].handle);
             require(simplicial, Fault::CoincidenceNotTransitive, entity)?;
             if covered[middle].is_none() {
                 for &b in &near {
@@ -454,6 +655,25 @@ impl Body {
             }
         }
         Ok(())
+    }
+
+    /// That a solid has no free halfedge. Runs after the structure is checked,
+    /// so every link is live.
+    fn check_kind(&self) -> Result<(), ValidationError> {
+        if self.kind != BodyKind::Solid {
+            return Ok(());
+        }
+        match self
+            .halfedges
+            .iter()
+            .find(|(_, halfedge)| halfedge.parent_loop().is_none())
+        {
+            Some((_, free)) => Err(ValidationError {
+                fault: Fault::FreeEdgeOnSolid,
+                entity: Entity::Edge(free.edge),
+            }),
+            None => Ok(()),
+        }
     }
 
     /// That each loop winds the way its face's sense says.
@@ -487,6 +707,8 @@ impl Body {
         let cycle = self.cycle(bound)?;
         let mut corners = Vec::with_capacity(cycle.len());
         let mut all_lines = true;
+        let mut skipped = false;
+        let mut chords = Vec::new();
         for &handle in &cycle {
             let entity = Entity::HalfEdge(handle);
             let halfedge = follow(&self.halfedges, handle, entity)?;
@@ -535,12 +757,60 @@ impl Body {
                         };
                     return Ok(Some(along(turn, edge.halfedge == handle)));
                 }
-                _ => all_lines = false,
+                Some(Curve2Record::Circle2 { .. } | Curve2Record::Ellipse2 { .. }) => {
+                    all_lines = false;
+                    let any = pcurve.as_any();
+                    let area = match (
+                        any.downcast_ref::<Circle2>(),
+                        any.downcast_ref::<Ellipse2>(),
+                    ) {
+                        (Some(circle), _) => circle.chord_area(),
+                        (_, Some(ellipse)) => ellipse.chord_area(),
+                        _ => SignedArea::ZERO,
+                    };
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                Some(Curve2Record::NurbsCurve2 { .. }) => {
+                    all_lines = false;
+                    // An area that cannot be had, for overflow or weights too
+                    // far apart, refuses: it is never misjudged.
+                    let area = pcurve
+                        .as_any()
+                        .downcast_ref::<NurbsCurve2>()
+                        .and_then(|spline| spline.chord_area().ok())
+                        .unwrap_or(SignedArea::new(f64::NAN, f64::INFINITY));
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                None => skipped = true,
             }
             corners.push([start.u, start.v]);
         }
-        if cycle.is_empty() || !all_lines {
+        if cycle.is_empty() || skipped {
             return Ok(None);
+        }
+        if !all_lines {
+            // The area of the polygon through the starts of the pieces, and
+            // of the piece between each curved one and its chord. Summed in
+            // this order, so the bound follows it.
+            let polygon: Vec<_> = corners.iter().map(|c| Point2::new(c[0], c[1])).collect();
+            let area = chords
+                .into_iter()
+                .fold(SignedArea::polygon(&polygon), SignedArea::plus);
+            return match area.winding() {
+                Some(winding) => Ok(Some(winding)),
+                None => Err(ValidationError {
+                    fault: Fault::LoopTooThin,
+                    entity,
+                }),
+            };
         }
         // For a simple polygon, the corner with the lowest v, and of those
         // the lowest u, is on the convex hull, so the polygon turns there the
@@ -643,8 +913,18 @@ fn position_key(p: geometry::Point3) -> [u64; 3] {
     [bits(p.x), bits(p.y), bits(p.z)]
 }
 
+/// The tolerance a pair is compared at: the larger of the two linear values,
+/// which is one of them, not a sum and not rounded. Symmetric. The angular
+/// value is not used. A vertex and the end of an edge's curve are compared the
+/// same way, at the larger of the vertex's and the edge's.
+fn at_larger(a: Tolerance, b: Tolerance) -> Tolerance {
+    if b.linear() > a.linear() { b } else { a }
+}
+
 /// Points in cells of a grid `2 * linear` wide, to find those that could be
 /// closer than `linear` to a point: those in the same or neighbouring cells.
+/// `linear` is the largest tolerance of any vertex, so that two points closer
+/// than the larger of their two are at most a cell apart.
 ///
 /// Two points closer than `linear` are at most one cell apart on each axis.
 /// Where a coordinate is under `2^52 * linear`, dividing it by the cell width
@@ -1067,7 +1347,13 @@ mod tests {
             // An edge that no halfedge refers to.
             (Fault::EdgeMismatch, |body, p| {
                 let (halfedge, curve) = (p.ab, segment().curve);
-                body.edges.insert(Edge { halfedge, curve }).unwrap();
+                body.edges
+                    .insert(Edge {
+                        halfedge,
+                        curve,
+                        tolerance: None,
+                    })
+                    .unwrap();
             }),
             (Fault::VertexMismatch, |body, p| {
                 body.vertices.get_mut(p.a).unwrap().outgoing = Some(p.ba);
@@ -1081,7 +1367,11 @@ mod tests {
             // A vertex that nothing refers to.
             (Fault::VertexMismatch, |body, _| {
                 let (position, outgoing) = (point(9.0), None);
-                let vertex = Vertex { position, outgoing };
+                let vertex = Vertex {
+                    position,
+                    outgoing,
+                    tolerance: None,
+                };
                 body.vertices.insert(vertex).unwrap();
             }),
         ];
@@ -1368,24 +1658,18 @@ mod tests {
     }
 
     // One face whose whole outer boundary is open. It is a sound disc with a
-    // lone vertex in it: V = 3, E = 2, F = 1, L = 2 and one boundary cycle.
-    // Refused until there are rules for such cycles. They should accept it,
-    // and replace this expectation.
+    // lone vertex in it: V = 3, E = 2, F = 1, L = 2 and one boundary cycle, so
+    // twice the formula has 12 on each side.
     #[test]
-    fn a_cycle_of_free_halfedges_is_refused_for_now() {
-        let mut entity = None;
+    fn a_cycle_of_free_halfedges_is_accepted() {
         let found = fault_after(|body, p| {
             for side in [p.ab, p.ba] {
                 let side = twin(body, side);
                 free(body, side);
             }
             remove_other_face(body, p);
-            // The first free halfedge in storage order.
-            entity = Some(Entity::HalfEdge(twin(body, p.ab)));
         });
-        let found = found.unwrap();
-        assert_eq!(found.fault, Fault::LoopNotClosed);
-        assert_eq!(Some(found.entity), entity);
+        assert_eq!(found, None);
     }
 
     #[test]

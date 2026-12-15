@@ -1,7 +1,7 @@
 //! The checks that every `Surface` must pass, on surfaces with breaks and with
 //! a pole, at very different sizes and parameter scales.
 
-use crate::fixtures::*;
+use super::fixtures::*;
 use geometry::{
     BoundingBox, GeometryError, ParameterRange, Point3, Side, Surface, SurfaceDerivatives, Vector3,
 };

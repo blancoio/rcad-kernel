@@ -1,0 +1,313 @@
+//! The nearest point on a line, circle, ellipse, plane or cylinder to a point.
+//!
+//! Each shape gets an inherent `nearest_point` rather than a method of
+//! [`Curve`] or [`Surface`], whose implementors outside this crate would
+//! otherwise stop compiling.
+
+use crate::{
+    Circle, Curve, Cylinder, Ellipse, Frame, GeometryError, Line, ParameterRange, Plane, Point3,
+    Surface,
+};
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+/// The point of a curve nearest to a given point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct CurveNearest {
+    /// The parameter of the nearest point, inside the curve's domain.
+    pub parameter: f64,
+    /// The distance from the given point to the nearest point, in millimetres.
+    pub distance: f64,
+}
+
+/// The point of a surface nearest to a given point.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct SurfaceNearest {
+    /// The first parameter of the nearest point, inside the surface's `u` domain.
+    pub u: f64,
+    /// The second parameter of the nearest point, inside the surface's `v` domain.
+    pub v: f64,
+    /// The distance from the given point to the nearest point, in millimetres.
+    pub distance: f64,
+}
+
+/// The coordinates of `p` in `frame`, or an error if `p` or the result is not
+/// finite.
+fn local(frame: &Frame, p: Point3) -> Result<(f64, f64, f64), GeometryError> {
+    if !p.is_finite() {
+        return Err(GeometryError::NonFinitePoint);
+    }
+    let d = p - frame.origin();
+    let c = (
+        d.dot(frame.x_axis()),
+        d.dot(frame.y_axis()),
+        d.dot(frame.z_axis()),
+    );
+    if c.0.is_finite() && c.1.is_finite() && c.2.is_finite() {
+        Ok(c)
+    } else {
+        Err(GeometryError::Overflow)
+    }
+}
+
+fn clamp(value: f64, domain: ParameterRange) -> f64 {
+    value.max(domain.start()).min(domain.end())
+}
+
+fn finite(distance: f64) -> Result<f64, GeometryError> {
+    if distance.is_finite() {
+        Ok(distance)
+    } else {
+        Err(GeometryError::Overflow)
+    }
+}
+
+/// The angle congruent to `angle` modulo a turn that lies in `domain`, if any.
+fn shift_into(angle: f64, domain: ParameterRange) -> Option<f64> {
+    let shifted = domain.start() + (angle - domain.start()).rem_euclid(TAU);
+    (shifted <= domain.end()).then_some(shifted)
+}
+
+/// The angle in `domain` with the least `distance` among the congruent
+/// `feet` that fit in it and the two ends of the domain; ties go to the
+/// earlier feet, then the start.
+fn best_angle(
+    feet: &[f64],
+    domain: ParameterRange,
+    distance: impl Fn(f64) -> f64,
+) -> Result<(f64, f64), GeometryError> {
+    let mut best = (domain.start(), f64::INFINITY);
+    let inside = feet.iter().filter_map(|&f| shift_into(f, domain));
+    for u in inside.chain([domain.start(), domain.end()]) {
+        let d = distance(u);
+        if d < best.1 {
+            best = (u, d);
+        }
+    }
+    finite(best.1)?;
+    Ok(best)
+}
+
+impl Line {
+    /// The point of the segment nearest to `p`: the foot of the perpendicular,
+    /// clamped to the domain.
+    ///
+    /// Fails with [`GeometryError::NonFinitePoint`] if `p` is not finite, and
+    /// with [`GeometryError::Overflow`] if a result is too large for an `f64`.
+    pub fn nearest_point(&self, p: Point3) -> Result<CurveNearest, GeometryError> {
+        if !p.is_finite() {
+            return Err(GeometryError::NonFinitePoint);
+        }
+        let along = (p - self.origin()).dot(self.direction());
+        let parameter = clamp(finite(along)?, self.domain());
+        let foot = self.origin() + self.direction() * parameter;
+        let distance = finite((p - foot).length())?;
+        Ok(CurveNearest {
+            parameter,
+            distance,
+        })
+    }
+}
+
+impl Plane {
+    /// The point of the rectangle nearest to `p`: the foot of the
+    /// perpendicular with each parameter clamped to its domain.
+    ///
+    /// Fails with [`GeometryError::NonFinitePoint`] if `p` is not finite, and
+    /// with [`GeometryError::Overflow`] if a result is too large for an `f64`.
+    pub fn nearest_point(&self, p: Point3) -> Result<SurfaceNearest, GeometryError> {
+        let (x, y, z) = local(self.frame(), p)?;
+        let u = clamp(x, self.u_domain());
+        let v = clamp(y, self.v_domain());
+        let distance = finite((x - u).hypot(y - v).hypot(z))?;
+        Ok(SurfaceNearest { u, v, distance })
+    }
+}
+
+/// The point of a circle of `radius` in `domain` nearest to the point at
+/// `(x, y)` in its plane and `z` above it.
+fn nearest_on_circle(
+    radius: f64,
+    domain: ParameterRange,
+    (x, y, z): (f64, f64, f64),
+    tolerance: Tolerance,
+    p: Point3,
+) -> Result<(f64, f64), GeometryError> {
+    if x.hypot(y) <= tolerance.linear() {
+        return Err(GeometryError::AmbiguousNearest { point: p });
+    }
+    best_angle(&[y.atan2(x)], domain, |u| {
+        (radius * u.cos() - x).hypot(radius * u.sin() - y).hypot(z)
+    })
+}
+
+impl Circle {
+    /// The point of the circle or arc nearest to `p`.
+    ///
+    /// The parameter is the angle in the domain, shifted by whole turns if
+    /// need be; on an arc, a point whose own angle is outside the domain gets
+    /// the nearer end.
+    ///
+    /// Fails with
+    /// - [`GeometryError::NonFinitePoint`] if `p` is not finite;
+    /// - [`GeometryError::AmbiguousNearest`] if `p` is within the linear
+    ///   tolerance of the circle's axis, distance exactly the tolerance
+    ///   included, where every point of the circle is as near;
+    /// - [`GeometryError::Overflow`] if a result is too large for an `f64`.
+    pub fn nearest_point(
+        &self,
+        p: Point3,
+        tolerance: Tolerance,
+    ) -> Result<CurveNearest, GeometryError> {
+        let c = local(self.frame(), p)?;
+        let (parameter, distance) =
+            nearest_on_circle(self.radius(), self.domain(), c, tolerance, p)?;
+        Ok(CurveNearest {
+            parameter,
+            distance,
+        })
+    }
+}
+
+impl Cylinder {
+    /// The point of the cylinder nearest to `p`: the angle as for
+    /// [`Circle::nearest_point`], the height of `p` along the axis clamped to
+    /// the `v` domain.
+    ///
+    /// Fails with
+    /// - [`GeometryError::NonFinitePoint`] if `p` is not finite;
+    /// - [`GeometryError::AmbiguousNearest`] if `p` is within the linear
+    ///   tolerance of the axis, distance exactly the tolerance included;
+    /// - [`GeometryError::Overflow`] if a result is too large for an `f64`.
+    pub fn nearest_point(
+        &self,
+        p: Point3,
+        tolerance: Tolerance,
+    ) -> Result<SurfaceNearest, GeometryError> {
+        let (x, y, z) = local(self.frame(), p)?;
+        let v = clamp(z, self.v_domain());
+        let (u, _) = nearest_on_circle(self.radius(), self.u_domain(), (x, y, 0.0), tolerance, p)?;
+        let (r, ring) = (self.radius(), (u.cos(), u.sin()));
+        let distance = finite((r * ring.0 - x).hypot(r * ring.1 - y).hypot(z - v))?;
+        Ok(SurfaceNearest { u, v, distance })
+    }
+}
+
+/// How many cells the search for the extrema of the slope of the distance uses.
+const CELLS: usize = 64;
+
+/// The root of `f` between `lo` and `hi`, where `f` changes sign, by bisection.
+fn bisect(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64) -> f64 {
+    let rising = f(lo) < 0.0;
+    for _ in 0..200 {
+        let mid = 0.5 * (lo + hi);
+        if mid <= lo || mid >= hi {
+            break;
+        }
+        if (f(mid) < 0.0) == rising {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// The angles in `[0, TAU]` at which the distance from `(x, y)` to the
+/// ellipse with radii `a` and `b` is stationary: the roots of its slope
+/// `g(u) = -(a^2 - b^2) sin u cos u + a x sin u - b y cos u`, at most four.
+///
+/// `g` is a trigonometric polynomial of degree two, so its own slope has at
+/// most four roots too. They are found by bisection in the cells of a fixed
+/// grid where the slope changes sign, and split the circle into pieces on
+/// which `g` is monotone, so that a root of `g` is a sign change between the
+/// ends of a piece, found by bisection again. A minimum is a root where `g`
+/// goes from negative to positive; the maxima found along with it are real
+/// points of the ellipse, so offering them as candidates does no harm.
+fn stationary_angles(a: f64, b: f64, x: f64, y: f64) -> ([f64; 8], usize) {
+    let k = a * a - b * b;
+    let slope = |u: f64| -k * u.sin() * u.cos() + a * x * u.sin() - b * y * u.cos();
+    let curve = |u: f64| -k * (2.0 * u).cos() + a * x * u.cos() + b * y * u.sin();
+    let mut breaks = [0.0; 16];
+    let mut n_breaks = 1;
+    let cell = TAU / CELLS as f64;
+    for i in 0..CELLS {
+        let (lo, hi) = (i as f64 * cell, (i + 1) as f64 * cell);
+        let (f_lo, f_hi) = (curve(lo), curve(hi));
+        if (f_lo < 0.0) != (f_hi < 0.0) && n_breaks < breaks.len() - 1 {
+            breaks[n_breaks] = bisect(curve, lo, hi);
+            n_breaks += 1;
+        }
+    }
+    breaks[n_breaks] = TAU;
+    n_breaks += 1;
+    let mut roots = ([0.0; 8], 0);
+    let mut push = |u: f64| {
+        if roots.1 < roots.0.len() {
+            roots.0[roots.1] = u;
+            roots.1 += 1;
+        }
+    };
+    for pair in breaks[..n_breaks].windows(2) {
+        let (lo, hi) = (pair[0], pair[1]);
+        let (g_lo, g_hi) = (slope(lo), slope(hi));
+        if g_lo == 0.0 {
+            push(lo);
+        } else if (g_lo < 0.0) != (g_hi < 0.0) && g_hi != 0.0 {
+            push(bisect(slope, lo, hi));
+        }
+    }
+    if slope(TAU) == 0.0 {
+        push(TAU);
+    }
+    roots
+}
+
+impl Ellipse {
+    /// The point of the ellipse or arc nearest to `p`.
+    ///
+    /// The distance to the ellipse is stationary at the points whose normal
+    /// passes through `p`, at most four of them. They are found as the roots
+    /// of the derivative of the squared distance in the ellipse's own angle,
+    /// each root bracketed and bisected to full precision. The nearest of
+    /// those that fit the domain, shifted by whole turns, and of the two ends
+    /// of an arc, is the answer, so an arc whose best interior point is not
+    /// the global one is still right.
+    ///
+    /// Fails with
+    /// - [`GeometryError::NonFinitePoint`] if `p` is not finite;
+    /// - [`GeometryError::AmbiguousNearest`] if two points of the ellipse are
+    ///   equally near: `p` within the linear tolerance of the centre, or
+    ///   within it of the major axis strictly inside the segment of that axis
+    ///   between the two centres of curvature of the vertices, distance
+    ///   exactly the tolerance included;
+    /// - [`GeometryError::Overflow`] if a result is too large for an `f64`.
+    pub fn nearest_point(
+        &self,
+        p: Point3,
+        tolerance: Tolerance,
+    ) -> Result<CurveNearest, GeometryError> {
+        let (x, y, z) = local(self.frame(), p)?;
+        let (a, b) = (self.x_radius(), self.y_radius());
+        let tol = tolerance.linear();
+        let reach = (a * a - b * b).abs() / a.max(b);
+        let on_major_axis = if a >= b {
+            y.abs() <= tol && x.abs() < reach
+        } else {
+            x.abs() <= tol && y.abs() < reach
+        };
+        if x.hypot(y) <= tol || on_major_axis {
+            return Err(GeometryError::AmbiguousNearest { point: p });
+        }
+        let (feet, count) = stationary_angles(a, b, x, y);
+        let (parameter, distance) = best_angle(&feet[..count], self.domain(), |u| {
+            (a * u.cos() - x).hypot(b * u.sin() - y).hypot(z)
+        })?;
+        Ok(CurveNearest {
+            parameter,
+            distance,
+        })
+    }
+}

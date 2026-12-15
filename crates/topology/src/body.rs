@@ -1,5 +1,21 @@
 use crate::{Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, Shell, TopologyError, Vertex};
 
+/// Whether a body is meant to enclose a volume. It is stated when the body is
+/// built, and the body's free halfedges are the fact it is checked against: see
+/// [`Body::validate`]. Neither is worked out from the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub enum BodyKind {
+    /// Encloses a volume, so has no free halfedge. Each face's sense says which
+    /// way is out.
+    #[default]
+    Solid,
+    /// A surface with no inside. It may have free halfedges or none. Each
+    /// face's sense says which side is the front.
+    Sheet,
+}
+
 /// The topology of one model: a store for each entity type.
 ///
 /// Other crates can only read it. Changes go through Euler operators, which
@@ -18,10 +34,19 @@ pub struct Body {
     pub(crate) loops: Entities<Loop>,
     pub(crate) faces: Entities<Face>,
     pub(crate) shells: Entities<Shell>,
+    pub(crate) kind: BodyKind,
+}
+
+/// Whether a stored tolerance, if there is one, is positive and finite.
+pub(crate) fn check_tolerance(tolerance: Option<f64>) -> Result<(), TopologyError> {
+    match tolerance {
+        Some(value) if !(value > 0.0 && value.is_finite()) => Err(TopologyError::InvalidTolerance),
+        _ => Ok(()),
+    }
 }
 
 impl Body {
-    /// A body with no entities, which takes their IDs from `ids`.
+    /// A solid with no entities, which takes their IDs from `ids`.
     ///
     /// Pass a clone of the same [`IdSource`] to every body of a model.
     pub fn new(ids: IdSource) -> Self {
@@ -32,7 +57,67 @@ impl Body {
             loops: Entities::new(ids.clone()),
             faces: Entities::new(ids.clone()),
             shells: Entities::new(ids),
+            kind: BodyKind::Solid,
         }
+    }
+
+    /// Whether the body is a solid or a sheet. [`Body::new`] makes a solid.
+    pub fn kind(&self) -> BodyKind {
+        self.kind
+    }
+
+    /// Sets the kind, which only [`validate`](Self::validate) reads. It checks
+    /// nothing and cannot fail, so a solid can be built face by face with its
+    /// kind set first. No operator changes the kind.
+    pub fn set_kind(&mut self, kind: BodyKind) {
+        self.kind = kind;
+    }
+
+    /// Stores a linear tolerance, in millimetres, on a vertex, or clears it
+    /// with `None`. A vertex with none uses the session's tolerance. A stored
+    /// value acts as the session's, or as a larger value, once combined with
+    /// it by [`Tolerance::with_linear_at_least`](numeric::Tolerance::with_linear_at_least):
+    /// one below the session's is stored as given and has no effect.
+    ///
+    /// Only the vertex changes: not its edges, and not its ID. No operator
+    /// splits an edge or merges two entities today. One that does must copy
+    /// the value to both pieces of a split, and keep the larger value of a
+    /// merge.
+    ///
+    /// Fails, leaving the body as it was, with
+    /// [`TopologyError::StaleHandle`] if the vertex is not in this body, or,
+    /// checked second, [`TopologyError::InvalidTolerance`] if the value is
+    /// zero, negative, NaN or infinite. There is no upper limit here, because
+    /// the body does not know the session's tolerance:
+    /// [`validate`](Self::validate) and
+    /// [`validate_structure`](Self::validate_structure) refuse a value above
+    /// [`Tolerance::max_entity_linear`](numeric::Tolerance::max_entity_linear)
+    /// with [`Fault::ToleranceTooLoose`](crate::Fault::ToleranceTooLoose). So
+    /// loosening a vertex can make a valid body invalid; validate again.
+    pub fn set_vertex_tolerance(
+        &mut self,
+        vertex: Handle<Vertex>,
+        tolerance: Option<f64>,
+    ) -> Result<(), TopologyError> {
+        let vertex = self.vertices.get_mut(vertex)?;
+        check_tolerance(tolerance)?;
+        vertex.tolerance = tolerance;
+        Ok(())
+    }
+
+    /// Stores a linear tolerance on an edge, or clears it with `None`. It is
+    /// kept apart from the tolerances of the edge's vertices, and follows the
+    /// same rules as [`set_vertex_tolerance`](Self::set_vertex_tolerance),
+    /// including its errors and what a split or a merge must do with it.
+    pub fn set_edge_tolerance(
+        &mut self,
+        edge: Handle<Edge>,
+        tolerance: Option<f64>,
+    ) -> Result<(), TopologyError> {
+        let edge = self.edges.get_mut(edge)?;
+        check_tolerance(tolerance)?;
+        edge.tolerance = tolerance;
+        Ok(())
     }
 
     pub fn vertices(&self) -> &Entities<Vertex> {
@@ -121,6 +206,7 @@ mod tests {
             .insert(Vertex {
                 position,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let face = body.faces.next_handle().unwrap();
@@ -190,6 +276,7 @@ mod tests {
             .insert(Vertex {
                 position: END,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let edge = body.edges.next_handle().unwrap();
@@ -213,6 +300,7 @@ mod tests {
             .insert(Edge {
                 halfedge: there,
                 curve: Arc::new(line),
+                tolerance: None,
             })
             .unwrap();
         body.vertices.get_mut(start).unwrap().outgoing = Some(there);
@@ -262,6 +350,7 @@ mod tests {
             .insert(Vertex {
                 position: top,
                 outgoing: None,
+                tolerance: None,
             })
             .unwrap();
         let edge = body.edges.next_handle().unwrap();
@@ -287,6 +376,7 @@ mod tests {
             .insert(Edge {
                 halfedge: up,
                 curve: Arc::new(seam),
+                tolerance: None,
             })
             .unwrap();
 

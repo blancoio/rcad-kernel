@@ -7,10 +7,11 @@
 //! for debugging and tests only: it carries no promise that a later version
 //! of this crate can read it.
 
+use crate::body::check_tolerance;
 use crate::entities::HalfEdgeSide;
 use crate::{
-    Body, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell, StableId,
-    TopologyError, ValidationError, Vertex,
+    Body, BodyKind, Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, LoopBoundary, Shell,
+    StableId, TopologyError, ValidationError, Vertex,
 };
 use geometry::Point3;
 use numeric::Tolerance;
@@ -26,6 +27,9 @@ pub struct BodyRecord {
     /// The last ID the body's source had given out. Loading carries on after
     /// it, so that an ID removed before saving is not given out again.
     pub last_id: Option<StableId>,
+    /// Left out of JSON for a solid, and a solid when left out.
+    #[cfg_attr(feature = "serde", serde(default, skip_serializing_if = "is_solid"))]
+    pub kind: BodyKind,
     pub vertices: Vec<VertexRecord>,
     pub halfedges: Vec<HalfEdgeRecord>,
     pub edges: Vec<EdgeRecord>,
@@ -41,6 +45,13 @@ pub struct VertexRecord {
     pub id: StableId,
     pub position: Point3,
     pub outgoing: Option<StableId>,
+    /// The vertex's linear tolerance. Left out of JSON when `None`, and `None`
+    /// when left out.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tolerance: Option<f64>,
 }
 
 /// A saved [`HalfEdge`].
@@ -53,8 +64,20 @@ pub struct HalfEdgeRecord {
     pub next: StableId,
     pub prev: StableId,
     pub edge: StableId,
-    pub parent_loop: StableId,
-    pub pcurve: Curve2Record,
+    /// The loop this halfedge is in, or `None` for a free halfedge. It is
+    /// `Some` exactly when `pcurve` is. Left out of JSON when `None`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub parent_loop: Option<StableId>,
+    /// The p-curve on that loop's face, or `None` for a free halfedge. Left
+    /// out of JSON when `None`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub pcurve: Option<Curve2Record>,
 }
 
 /// A saved [`Edge`].
@@ -64,6 +87,13 @@ pub struct EdgeRecord {
     pub id: StableId,
     pub halfedge: StableId,
     pub curve: CurveRecord,
+    /// The edge's linear tolerance. Left out of JSON when `None`, and `None`
+    /// when left out.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub tolerance: Option<f64>,
 }
 
 /// A saved [`Loop`].
@@ -107,6 +137,11 @@ fn same_sense_default() -> bool {
 }
 
 #[cfg(feature = "serde")]
+fn is_solid(kind: &BodyKind) -> bool {
+    *kind == BodyKind::Solid
+}
+
+#[cfg(feature = "serde")]
 fn is_true(value: &bool) -> bool {
     *value
 }
@@ -131,6 +166,13 @@ pub enum LoadError {
     Geometry(RecordError),
     /// The body has no room for the record's entities.
     Topology(TopologyError),
+    /// A vertex or an edge has a tolerance that is not positive and finite.
+    /// Carries its ID.
+    InvalidTolerance(StableId),
+    /// A halfedge has a loop and no p-curve. Carries the halfedge's ID.
+    LoopWithoutPcurve(StableId),
+    /// A halfedge has a p-curve and no loop. Carries the halfedge's ID.
+    PcurveWithoutLoop(StableId),
     /// The entities link up into a body that does not pass
     /// [`validate_structure`](Body::validate_structure).
     Invalid(ValidationError),
@@ -143,6 +185,18 @@ impl fmt::Display for LoadError {
             Self::UnknownId(id) => write!(f, "no entity of the right kind has ID {id:?}"),
             Self::Geometry(error) => write!(f, "geometry: {error}"),
             Self::Topology(error) => write!(f, "topology: {error}"),
+            Self::InvalidTolerance(id) => {
+                write!(
+                    f,
+                    "entity {id:?} has a tolerance that is not positive and finite"
+                )
+            }
+            Self::LoopWithoutPcurve(id) => {
+                write!(f, "halfedge {id:?} has a loop but no p-curve")
+            }
+            Self::PcurveWithoutLoop(id) => {
+                write!(f, "halfedge {id:?} has a p-curve but no loop")
+            }
             Self::Invalid(error) => write!(f, "invalid body: {error}"),
         }
     }
@@ -193,23 +247,24 @@ impl Body {
     /// rebuilds it.
     ///
     /// Fails with [`TopologyError::NoGeometryRecord`] if a curve or surface
-    /// is of a kind the `records` crate cannot rebuild, with
-    /// [`TopologyError::StaleHandle`] if a link is dangling, or with
-    /// [`TopologyError::FreeHalfEdge`] if a halfedge is free, which a record
-    /// cannot hold yet.
+    /// is of a kind the `records` crate cannot rebuild, or with
+    /// [`TopologyError::StaleHandle`] if a link is dangling. A free halfedge
+    /// has no loop and no p-curve in its record. The body's [kind](Self::kind)
+    /// is saved too.
     pub fn record(&self) -> Result<BodyRecord, TopologyError> {
         let no_record = TopologyError::NoGeometryRecord;
         Ok(BodyRecord {
             last_id: self.vertices.source().last(),
+            kind: self.kind,
             vertices: records(&self.vertices, |id, vertex| {
                 Ok(VertexRecord {
                     id,
                     position: vertex.position,
                     outgoing: vertex.outgoing.map(|h| self.halfedges.id(h)).transpose()?,
+                    tolerance: vertex.tolerance,
                 })
             })?,
             halfedges: records(&self.halfedges, |id, halfedge| {
-                let pcurve = halfedge.pcurve().ok_or(TopologyError::FreeHalfEdge)?;
                 Ok(HalfEdgeRecord {
                     id,
                     origin: self.vertices.id(halfedge.origin)?,
@@ -217,8 +272,14 @@ impl Body {
                     next: self.halfedges.id(halfedge.next)?,
                     prev: self.halfedges.id(halfedge.prev)?,
                     edge: self.edges.id(halfedge.edge)?,
-                    parent_loop: self.loops.id(halfedge.require_loop()?)?,
-                    pcurve: Curve2Record::of(pcurve).ok_or(no_record)?,
+                    parent_loop: halfedge
+                        .parent_loop()
+                        .map(|bound| self.loops.id(bound))
+                        .transpose()?,
+                    pcurve: halfedge
+                        .pcurve()
+                        .map(|pcurve| Curve2Record::of(pcurve).ok_or(no_record))
+                        .transpose()?,
                 })
             })?,
             edges: records(&self.edges, |id, edge| {
@@ -226,6 +287,7 @@ impl Body {
                     id,
                     halfedge: self.halfedges.id(edge.halfedge)?,
                     curve: CurveRecord::of(&*edge.curve).ok_or(no_record)?,
+                    tolerance: edge.tolerance,
                 })
             })?,
             loops: records(&self.loops, |id, bound| {
@@ -272,7 +334,16 @@ impl Body {
     /// result must pass [`validate_structure`](Self::validate_structure) with it.
     /// Winding is not checked: a record from before faces had a sense has
     /// every sense `true`, and should still load; call
-    /// [`validate`](Self::validate) on a body that is finished.
+    /// [`validate`](Self::validate) on a body that is finished. The record's
+    /// kind is loaded, but not checked against the free halfedges, so an open
+    /// solid loads. A stored tolerance on a vertex or an edge is loaded as it
+    /// is, and refused with [`LoadError::InvalidTolerance`] if it is not
+    /// positive and finite. That is checked as each entity is made, so before
+    /// the geometry of an edge is built and before any link is followed. A
+    /// value above [`Tolerance::max_entity_linear`] of `tolerance` is refused
+    /// by the validation, as [`LoadError::Invalid`] with
+    /// [`Fault::ToleranceTooLoose`](crate::Fault::ToleranceTooLoose), after the
+    /// link checks and before coincidence.
     ///
     /// `ids` is advanced past every ID in the record, so it never gives one
     /// of them out again. It should be a new source, or one whose IDs cannot
@@ -303,10 +374,13 @@ impl Body {
         // First every entity, with its geometry but no links, so that each
         // ID has a handle to link to.
         let mut body = Body::new(ids.clone());
+        body.kind = record.kind;
         for r in &record.vertices {
+            check_tolerance(r.tolerance).map_err(|_| LoadError::InvalidTolerance(r.id))?;
             let vertex = Vertex {
                 position: r.position,
                 outgoing: None,
+                tolerance: r.tolerance,
             };
             body.vertices.insert_with_id(vertex, r.id)?;
         }
@@ -317,17 +391,24 @@ impl Body {
                 next: unlinked(),
                 prev: unlinked(),
                 edge: unlinked(),
-                side: HalfEdgeSide::OnFace {
-                    parent_loop: unlinked(),
-                    pcurve: r.pcurve.build(tolerance)?,
+                side: match (r.parent_loop, &r.pcurve) {
+                    (Some(_), Some(pcurve)) => HalfEdgeSide::OnFace {
+                        parent_loop: unlinked(),
+                        pcurve: pcurve.build(tolerance)?,
+                    },
+                    (None, None) => HalfEdgeSide::Free,
+                    (Some(_), None) => return Err(LoadError::LoopWithoutPcurve(r.id)),
+                    (None, Some(_)) => return Err(LoadError::PcurveWithoutLoop(r.id)),
                 },
             };
             body.halfedges.insert_with_id(halfedge, r.id)?;
         }
         for r in &record.edges {
+            check_tolerance(r.tolerance).map_err(|_| LoadError::InvalidTolerance(r.id))?;
             let edge = Edge {
                 halfedge: unlinked(),
                 curve: r.curve.build(tolerance)?,
+                tolerance: r.tolerance,
             };
             body.edges.insert_with_id(edge, r.id)?;
         }
@@ -368,7 +449,10 @@ impl Body {
             let next = find(&body.halfedges, r.next)?;
             let prev = find(&body.halfedges, r.prev)?;
             let edge = find(&body.edges, r.edge)?;
-            let parent_loop = find(&body.loops, r.parent_loop)?;
+            let parent_loop = match r.parent_loop {
+                Some(id) => Some(find(&body.loops, id)?),
+                None => None,
+            };
             let handle = find(&body.halfedges, r.id)?;
             let halfedge = body.halfedges.get_mut(handle)?;
             halfedge.origin = origin;
@@ -376,7 +460,9 @@ impl Body {
             halfedge.next = next;
             halfedge.prev = prev;
             halfedge.edge = edge;
-            halfedge.set_loop(parent_loop)?;
+            if let Some(parent_loop) = parent_loop {
+                halfedge.set_loop(parent_loop)?;
+            }
         }
         for r in &record.edges {
             let halfedge = find(&body.halfedges, r.halfedge)?;
@@ -429,7 +515,7 @@ impl Body {
     }
 }
 
-// Inline because the public API cannot make a free halfedge.
+// Inline because the tests free a halfedge by hand.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -437,7 +523,7 @@ mod tests {
     use crate::euler::tests::{plane, segment};
 
     #[test]
-    fn a_body_with_a_free_halfedge_has_no_record() {
+    fn the_record_of_a_free_halfedge_has_no_loop_and_no_pcurve() {
         let mut body = Body::new(IdSource::new());
         let start = Point3::new(0.0, 0.0, 0.0);
         let end = Point3::new(1.0, 0.0, 0.0);
@@ -445,13 +531,30 @@ mod tests {
         let made = body
             .make_edge_vertex(Corner::LoneVertex(outer), end, segment())
             .unwrap();
-        assert!(body.record().is_ok());
+        let twin = body.halfedges.get(made).unwrap().twin;
+        let record = body.record().unwrap();
+        assert!(record.halfedges.iter().all(|h| h.parent_loop.is_some()));
+        assert!(record.halfedges.iter().all(|h| h.pcurve.is_some()));
+
         body.halfedges.get_mut(made).unwrap().side = HalfEdgeSide::Free;
-        assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
+        let record = body.record().unwrap();
+        let of = |h| {
+            let id = body.halfedges.id(h).unwrap();
+            record
+                .halfedges
+                .iter()
+                .find(|r| r.id == id)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(of(made).parent_loop, None);
+        assert_eq!(of(made).pcurve, None);
+        assert!(of(twin).parent_loop.is_some());
+        assert!(of(twin).pcurve.is_some());
     }
 
     #[test]
-    fn a_free_halfedge_is_reported_before_other_faults_on_it() {
+    fn a_free_halfedge_with_a_dangling_edge_is_reported_as_stale() {
         let mut body = Body::new(IdSource::new());
         let start = Point3::new(0.0, 0.0, 0.0);
         let end = Point3::new(1.0, 0.0, 0.0);
@@ -463,6 +566,6 @@ mod tests {
         halfedge.side = HalfEdgeSide::Free;
         let edge = halfedge.edge;
         body.edges.remove(edge).unwrap();
-        assert_eq!(body.record(), Err(TopologyError::FreeHalfEdge));
+        assert_eq!(body.record(), Err(TopologyError::StaleHandle));
     }
 }

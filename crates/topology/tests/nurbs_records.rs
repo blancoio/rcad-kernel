@@ -6,7 +6,9 @@ use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsError};
 use records::{Curve2Record, CurveRecord, RecordError};
 use std::sync::Arc;
-use topology::{Body, BodyRecord, Corner, EdgeGeometry, IdSource, LoadError};
+use topology::{
+    Body, BodyRecord, Corner, EdgeGeometry, Entity, Fault, IdSource, LoadError, ValidationError,
+};
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -85,6 +87,15 @@ fn load(record: &BodyRecord) -> Result<Body, LoadError> {
     Body::from_record(record, IdSource::new(), tolerance())
 }
 
+/// The verdict on the spur: its loop's area cannot be computed.
+fn too_thin(body: &Body) -> Result<(), ValidationError> {
+    let bound = body.faces().iter().next().unwrap().1.outer_loop();
+    Err(ValidationError {
+        fault: Fault::LoopTooThin,
+        entity: Entity::Loop(bound),
+    })
+}
+
 fn bits(values: &[f64]) -> Vec<u64> {
     values.iter().map(|v| v.to_bits()).collect()
 }
@@ -136,23 +147,23 @@ fn assert_pcurve_is_given(record: &Curve2Record) {
 fn a_body_with_spline_geometry_saves_and_loads() {
     let body = body();
     assert_eq!(body.validate_structure(tolerance()), Ok(()));
-    assert_eq!(body.validate(tolerance()), Ok(()));
+    assert_eq!(body.validate(tolerance()), too_thin(&body));
     let saved = body.record().unwrap();
     assert_eq!(saved.edges.len(), 1);
     assert_eq!(saved.halfedges.len(), 2);
     assert_curve_is_given(&saved.edges[0].curve);
     for halfedge in &saved.halfedges {
-        assert_pcurve_is_given(&halfedge.pcurve);
+        assert_pcurve_is_given(halfedge.pcurve.as_ref().unwrap());
     }
 
     let loaded = load(&saved).unwrap();
     assert_eq!(loaded.validate_structure(tolerance()), Ok(()));
-    assert_eq!(loaded.validate(tolerance()), Ok(()));
+    assert_eq!(loaded.validate(tolerance()), too_thin(&loaded));
     let again = loaded.record().unwrap();
     assert_eq!(again, saved);
     assert_curve_is_given(&again.edges[0].curve);
     for halfedge in &again.halfedges {
-        assert_pcurve_is_given(&halfedge.pcurve);
+        assert_pcurve_is_given(halfedge.pcurve.as_ref().unwrap());
     }
 }
 
@@ -182,7 +193,7 @@ fn a_bad_weight_in_the_file_is_refused() {
 #[test]
 fn a_bad_weight_in_a_p_curve_is_refused() {
     let mut record = body().record().unwrap();
-    match &mut record.halfedges[0].pcurve {
+    match record.halfedges[0].pcurve.as_mut().unwrap() {
         Curve2Record::NurbsCurve2 { weights, .. } => weights[1] = 0.0,
         other => panic!("not a spline record: {other:?}"),
     }

@@ -1,6 +1,6 @@
 //! Small bodies built with the Euler operators. The box and the cylinder are
-//! from the `test-bodies` crate; the sheet stays here until open surfaces can
-//! be built, because it has a face on each side.
+//! from the `test-bodies` crate; the sheet is a two-sided square with its back
+//! face removed, and the two-sided square is kept for what still reads it.
 //!
 //! Shared by the `make_bodies` example, which writes them as JSON, and by
 //! `tests/examples.rs`, which checks that they still give the checked-in
@@ -10,7 +10,7 @@ use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector
 use numeric::Tolerance;
 use std::error::Error;
 use std::sync::Arc;
-use topology::{Body, Corner, EdgeGeometry, IdSource};
+use topology::{Body, BodyKind, Corner, EdgeGeometry, Face, Handle, IdSource};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -23,6 +23,11 @@ pub const ALL: [(&str, Build); 3] = [
     ("box", unit_box),
     ("cylinder", cylinder),
 ];
+
+/// The bodies kept as fixtures that no longer belong to the corpus: files
+/// written before the sheet had one side must still load.
+#[allow(dead_code)]
+pub const TWO_SIDED: [(&str, Build); 1] = [("two_sided_square", two_sided_square)];
 
 fn tolerance() -> Tolerance {
     Tolerance::default()
@@ -49,9 +54,25 @@ fn line_pcurve(start: Point3, end: Point3, a: Point2, b: Point2) -> Result<Arc<L
     )?))
 }
 
-/// A unit square in the plane `z = 0`: one face on each side, sharing four
-/// edges. The same as in docs/usage.md.
+/// A unit square in the plane `z = 0`: one face, facing up, with four free
+/// edges. It is a sheet. The same as in docs/usage.md.
 pub fn square_sheet() -> Result<Body> {
+    let (mut body, back) = two_sided()?;
+    body.remove_face(back)?;
+    body.set_kind(BodyKind::Sheet);
+    Ok(body)
+}
+
+/// A unit square in the plane `z = 0`: one face on each side, sharing four
+/// edges. This is what the sheet was before it had one side, and what the
+/// Euler operators pass through on the way to it.
+#[allow(dead_code)]
+pub fn two_sided_square() -> Result<Body> {
+    Ok(two_sided()?.0)
+}
+
+/// The two-sided square, and its back face.
+fn two_sided() -> Result<(Body, Handle<Face>)> {
     let x = Vector3::new(1.0, 0.0, 0.0);
     let z = Vector3::new(0.0, 0.0, 1.0);
     let plane = plane(Point3::new(0.0, 0.0, 0.0), z, x, 10.0)?;
@@ -95,7 +116,7 @@ pub fn square_sheet() -> Result<Body> {
     let back = back.ok_or("the back of the sheet has no face")?;
     let back = body.loops().get(back)?.face();
     body.set_face_sense(back, false)?;
-    Ok(body)
+    Ok((body, back))
 }
 
 /// The unit box from the origin to (1, 1, 1).

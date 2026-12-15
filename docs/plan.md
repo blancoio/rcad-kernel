@@ -10,7 +10,7 @@ can't be reviewed properly is worse than a task not done.
 
 Implement from `docs/design.md` and the papers it cites. Do not copy code
 or comments from other CAD kernels. Their design *rationale* is fair game
-and often valuable — restate it in your own words in `docs/decisions.md`
+and often valuable — restate it in your own words in `docs/decisions/`
 with attribution when it informs a choice here.
 
 ---
@@ -50,13 +50,13 @@ with attribution when it informs a choice here.
   The curved primitives. Cylinder introduces a **seam** (parameter space
   wraps in u) — decide and document in the PR whether seams are represented
   explicitly (OpenCascade-style) or avoided (ACIS-style). This decision
-  outlives the task, so record it in `docs/decisions.md`.
+  outlives the task, so record it in `docs/decisions/`.
   _Depends on: 4._
 
 - [x] **6. `topology`: arena storage and halfedge types.**
   Generational-index arenas (one per entity type) for `Vertex`, `HalfEdge`,
   `Edge`, `Loop`, `Face`, `Shell`. Two decisions to make explicitly and
-  record in `docs/decisions.md`: whether `Edge` is a distinct arena type or
+  record in `docs/decisions/`: whether `Edge` is a distinct arena type or
   folded into `HalfEdge.twin`, and whether p-curves live on `HalfEdge`
   directly or in a side table. No operations yet — structure only.
   _Depends on: 1._
@@ -67,7 +67,7 @@ with attribution when it informs a choice here.
   domain, evaluation and derivatives to at least order 2, and line and
   circle implementors: enough for every edge of the box and the cylinder
   (tasks 12 and 13). Decide whether a p-curve must share its 3D edge curve's
-  parameterization, and record it in `docs/decisions.md`. Attach p-curves to
+  parameterization, and record it in `docs/decisions/`. Attach p-curves to
   halfedges where task 6 decided they live. Tests check that p-curves mapped
   through `Plane` and `Cylinder` land on the matching 3D curves within
   tolerance, including both sides of the seam.
@@ -249,7 +249,7 @@ decided exactly from the coordinates, but it stays non-transitive, so
 
 - [x] **19. Audit the remaining `f64` comparisons.**
   List every comparison in `geometry` and `topology` that decides something,
-  and record in decisions.md which side of task 15's line each falls on:
+  and record in `docs/decisions/` which side of task 15's line each falls on:
   exact predicate, or tolerant modeling and why. Fix any that should have
   moved. Docs plus small fixes; if a fix is large, split it out as its own
   task.
@@ -291,7 +291,7 @@ on that:
 
 Every task names an oracle that shares no code with the implementation. Papers
 and books cited by the research were recalled from memory, not opened, so check
-each against the text before it is cited in decisions.md.
+each against the text before it is cited in `docs/decisions/`.
 
 Neither `nurbs` nor `fit` depends on `topology` or on phase 2. The owner
 allowed phase 3 to start before phase 2 finishes (2026-12-12).
@@ -592,7 +592,7 @@ with boundaries, where `B` is the number of boundary cycles.
   - Breaking change to `topology`'s public API; flag it.
   _Depends on: 23a (to avoid a conflict, not for anything in it)._
 
-- [ ] **B2. Free halfedges in records and `validate_structure()`.**
+- [x] **B2. Free halfedges in records and `validate_structure()`.**
   - **Records:** `HalfEdgeRecord`'s loop and p-curve become optional and are
     left out when absent, so existing JSON is unchanged. One without the other
     is a load error.
@@ -611,7 +611,7 @@ with boundaries, where `B` is the number of boundary cycles.
     pass, two fail.
   _Depends on: B1._
 
-- [ ] **B3. Operators that remove and add a face at a boundary.** _Decision._
+- [x] **B3. Operators that remove and add a face at a boundary.** _Decision._
   - `remove_face`: the face goes, and its outer loop becomes a boundary cycle.
     `F−1, L−1, B+1`.
   - `cap_boundary`: the inverse. It takes the new face's geometry and one
@@ -644,7 +644,7 @@ with boundaries, where `B` is the number of boundary cycles.
     the count checked in the test rather than by `validate()`.
   _Depends on: B2._
 
-- [ ] **B4. Body kind.** _Decisions._
+- [x] **B4. Body kind.** _Decisions._
   - `BodyKind { Solid, Sheet }`, non-exhaustive, on `Body`. A new body is a
     solid; `Body::set_kind` changes it. In records, left out for a solid, so
     existing JSON is unchanged and old bodies load as solids.
@@ -659,7 +659,7 @@ with boundaries, where `B` is the number of boundary cycles.
     of B2. One free edge is the boundary case: a solid fails with exactly one.
   _Depends on: B3._
 
-- [ ] **B5. STEP: read open shells with boundary edges.** _Decision._
+- [x] **B5. STEP: read open shells with boundary edges.** _Decision._
   - An edge used once in an `OPEN_SHELL` gets a free twin. `pair_twins` in
     `crates/step/src/import/model.rs` refuses it today (`EdgeNotPaired`).
   - An edge used once in a `CLOSED_SHELL` is still refused, naming it.
@@ -675,7 +675,7 @@ with boundaries, where `B` is the number of boundary cycles.
     counts by hand.
   _Depends on: B2, B4._
 
-- [ ] **B6. STEP: write by kind and boundary.**
+- [x] **B6. STEP: write by kind and boundary.**
   - Kind picks the model: a solid is a `MANIFOLD_SOLID_BREP`, a sheet a
     `SHELL_BASED_SURFACE_MODEL`.
   - Free edges pick the shell: `CLOSED_SHELL` without any, `OPEN_SHELL` with.
@@ -704,7 +704,7 @@ with boundaries, where `B` is the number of boundary cycles.
 The code has one `Tolerance` passed in by the caller, and
 `ImportedBody::tolerance` for a whole imported body.
 
-- [ ] **T1. Storage, setters and records.** _Decisions._
+- [x] **T1. Storage, setters and records.** _Decisions._
   - `Vertex` and `Edge` each hold an optional linear tolerance in mm. None
     means the session's. The value used is the larger of the two.
   - `Body::set_vertex_tolerance` and `set_edge_tolerance` take a positive
@@ -724,7 +724,7 @@ The code has one `Tolerance` passed in by the caller, and
     equal to the session's and one just below it both act as the session's.
   _Depends on: B4._
 
-- [ ] **T2. Checking with mixed tolerances.** _Decisions._
+- [x] **T2. Checking with mixed tolerances.** _Decisions._
   - **Comparison.** Two vertices are compared at the larger of their
     tolerances. A vertex and the end of an edge's curve are compared at the
     larger of the vertex's and the edge's. Strict `<`, as `coincident` is now.
@@ -794,7 +794,7 @@ The code has one `Tolerance` passed in by the caller, and
     return one. Adding it later would reopen every operation.
   _Depends on: S0._
 
-- [ ] **S1. Invert a body.** _Decision._
+- [x] **S1. Invert a body.** _Decision._
   - Turn a solid inside out in one step: flip every face's sense and reverse
     every loop. Flipping the sense alone fails `validate()` with
     `WrongLoopWinding`.
@@ -857,7 +857,7 @@ The code has one `Tolerance` passed in by the caller, and
     powers of two so the distances are exact.
   _Depends on: T2. S3b after S3a._
 
-- [ ] **S4. STEP: write splines.**
+- [x] **S4. STEP: write splines.**
   - `B_SPLINE_CURVE_WITH_KNOTS` and `B_SPLINE_SURFACE_WITH_KNOTS`. With
     weights not all equal, the combined instance that adds
     `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`.
@@ -1014,7 +1014,7 @@ Rules for every shape in this track:
     each pole (`V=2, E=1, F=1`). It needs the marker (P4-18, P4-19).
   _Depends on: G5 (its decision)._
 
-- [ ] **G7. `Torus`.** _Decision._
+- [x] **G7. `Torus`.** _Decision._
   - Frame, major and minor radius, two angles. Both directions can have a
     seam: a whole torus is `V=1, E=2, F=1`, genus 1.
   - Where the domain reaches the inner part, the minor radius is below the major
@@ -1086,7 +1086,7 @@ Rules for every shape in this track:
 
 ### X. STEP files
 
-- [ ] **X2. Units.**
+- [x] **X2. Units.**
   - Length: every SI prefix, and units defined by a conversion, such as the
     inch. Angle: radians and degrees. Today only the millimetre is accepted,
     and the angle unit isn't read.
@@ -1195,15 +1195,59 @@ Phase 4 doesn't wait for these. Phase 5 does.
     on every boolean result.
   _Depends on: B4, S2. Split volume and area if large._
 
+- [x] **M1a. Test bodies close their loops in (u, v).** _Must fix (GP,
+  2026-12-15): first after release 4._
+  - The release-4 freeze found `area`, `shell_area` and `face_area` off from the
+    nominal area by up to 3.7 times the returned error on rotated cylinders and
+    half-cylinders about 1000 mm from the origin; none at 100 mm or nearer
+    (issue #279).
+  - The cause is in the test bodies, not in the measure. The builders gave a
+    seam or an upright a p-curve of unit speed in `v` over the domain of its
+    3D line, whose length is the distance between two placed vertices. Far from
+    the origin that length differs from the nominal height by about
+    ulp(|origin|), while the rims are at exactly `v = height`. The loop does
+    not close in (u, v), and the body that was built has another area and
+    volume than the nominal one. Measured against the body as built, the error
+    held in every case.
+  - The error's bound is not what was wrong: it gains no rounding term, and
+    crates/topology/src/measure.rs does not change.
+  - The fix: every straight edge of a test body has a 3D line whose domain is
+    its nominal length, so each p-curve ends exactly where the next one starts.
+  - **Oracle:** the freeze's far-origin sweep (random rotated cylinders and
+    half-cylinders at 0, 1, 10, 100, 1000 and 10 000 mm) against the nominal
+    area and volume: the returned error is never below how far off the value
+    is. An inverted body has the same area. Each builder's loops close in
+    (u, v) at every distance: exactly between straight p-curves, within
+    rounding of a circle's sine and cosine at an arc.
+  - What stays open is a kernel question, in enhancements.md: "A loop that does
+    not close in (u, v) is measured as given".
+  _Depends on: M1's area and volume (#249, #263)._
+
+- [x] **M1b. A shell or body meets its whole target.** _Must fix (GP,
+  2026-12-15): first after release 4._
+  - Today each face gets an equal share of the target, and the shell or body
+    fails with `ErrorNotReached` if one face misses its share, even when the
+    summed error meets the whole target (enhancements.md, "A shell or body can
+    miss its target with an error that meets it").
+  - Return `Ok` when the summed error meets the whole target. Then a result
+    whose error is `<=` the target is always returned, and an `ErrorNotReached`
+    payload is always above it.
+  - A behaviour change: calls that failed may succeed. Say so in the changelog
+    and usage.md.
+  - **Oracle:** the freeze's tetrahedron at 3e-9 mm³; bodies whose faces
+    converge at very different rates.
+  - **Boundary:** a summed error exactly at, just under and just over the target.
+  _Depends on: M1's area and volume (#249, #263)._
+
 - [ ] **S8. Winding of every loop.** _Decisions. Two PRs._
   Checked in the code: `winding()` in `validate.rs` judges loops of `Line2`,
   and a single `Circle2`. It returns "can't judge" for anything else, and the
   body passes. Phase 4's caps have spline p-curves, and most faces a boolean
   makes mix lines and arcs.
-  - **S8a: lines, arcs and ellipses.** Signed area in `(u, v)`, closed form for
+  - [x] **S8a: lines, arcs and ellipses.** Signed area in `(u, v)`, closed form for
     each piece, with a bound on rounding. An area `<=` its bound is a fault:
     too thin to judge.
-  - **S8b: splines.** The same by quadrature on each Bézier piece: exact up to
+  - [x] **S8b: splines.** The same by quadrature on each Bézier piece: exact up to
     rounding for polynomial pieces with enough points. Rational pieces carry a
     bound from their derivatives.
   - Straight-sided loops keep today's exact rule.
@@ -1247,7 +1291,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     below, the error.
   _Depends on: M1, S1, S3._
 
-- [ ] **V2. STEP: several pieces, both ways.**
+- [x] **V2. STEP: several pieces, both ways.**
   - Several outer shells are several `MANIFOLD_SOLID_BREP`s in one
     representation. Import reads them as one body with several shells.
   - Several `SHELL_BASED_SURFACE_MODEL` shells the same way, as a sheet.
@@ -1384,7 +1428,7 @@ holds.
     own plane is an error.
   _Depends on: 23a, 27, P4-1._
 
-- [ ] **P4-8. Surfaces of revolution.** _Decision._
+- [x] **P4-8. Surfaces of revolution.** _Decision._
   - For a curve in a plane through the axis, up to a full turn. A line parallel
     to the axis gives a `Cylinder`, a perpendicular one a `Plane`, anything else
     an exact rational surface. Spline parameters round the axis are P4-1's.
@@ -1401,7 +1445,7 @@ holds.
     error; a curve that crosses the axis is an error.
   _Depends on: 27, P4-1, P4-7._
 
-- [ ] **P4-9. Planar profiles.** _Decision._
+- [x] **P4-9. Planar profiles.** _Decision._
   - A type for one outer loop and any number of holes, each a closed ring of
     curves in one plane. It finds the plane, splits at creases (P4-5), joins the
     ends, turns loops the right way round, and gives each curve's p-curve on the
@@ -1422,7 +1466,7 @@ holds.
     clockwise input is reversed.
   _Depends on: P4-1, P4-2, P4-5, P4-7._
 
-- [ ] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
+- [x] **P4-10. Compatible sections, and ruled surfaces.** _Decision._
   - Give several curves one domain, one degree (P4-4) and one knot vector. The
     parameters change, so the *stored* edge curves are the changed ones and
     their p-curves follow them. No existing body is touched.
@@ -1438,7 +1482,7 @@ holds.
     knots stay within `MAX_KNOT`; an open section with a closed one is an error.
   _Depends on: 27, P4-4, P4-7._
 
-- [ ] **P4-11. Lining up sections.** _Decision._
+- [x] **P4-11. Lining up sections.** _Decision._
   - Check that all sections have the same number of segments. Turn them the same
     way round. For closed sections, choose the start that gives the least twist:
     among the segment starts, or along the curve when the section is one smooth
@@ -1453,7 +1497,7 @@ holds.
   - **Boundaries:** counts of `n` and `n + 1` give the named error.
   _Depends on: P4-2, P4-9 for orientation, P4-10._
 
-- [ ] **P4-12. Splitting sections at matching points.** _Decision._
+- [x] **P4-12. Splitting sections at matching points.** _Decision._
   - The caller gives, for each section, the same number of points in order, each
     a segment and a parameter. The helper cuts every section there, so that the
     counts are equal.
@@ -1472,7 +1516,7 @@ holds.
     order are an error.
   _Depends on: P4-2, P4-5, P4-11._
 
-- [ ] **P4-13. Lofted surfaces.** _Decision._
+- [x] **P4-13. Lofted surfaces.** _Decision._
   - Interpolate compatible sections across `v`, in weighted coordinates, with
     the degree `min(3, sections - 1)` unless the caller chooses. Every section
     is a curve of the result, to rounding. The first and last rows of control
@@ -1490,7 +1534,7 @@ holds.
     under the linear tolerance apart are an error.
   _Size uncertain: depends on 31._ _Depends on: 31, P4-10._
 
-- [ ] **P4-14. Sharp sections, and ends at a point.**
+- [x] **P4-14. Sharp sections, and ends at a point.**
   - A sharp flag on an inner section makes two lofts that share that section.
     On the first or last section the flag is an error, not ignored.
   - The first or last section may be a point. It becomes a row of equal control
@@ -1503,7 +1547,7 @@ holds.
     sections; a point as an inner section is an error.
   _Depends on: P4-6, P4-13._
 
-- [ ] **P4-15. Tangent and curvature at a loft's ends.**
+- [x] **P4-15. Tangent and curvature at a loft's ends.**
   - Prescribe the first and second `v` derivatives at the first and last
     section, through task 31's end constraints with the weight's derivatives set
     to zero. A helper takes them from a neighbouring surface.
@@ -1515,7 +1559,7 @@ holds.
   - The measured bounds go to the owner before design.md states one.
   _Depends on: 29, 31, P4-6, P4-13._
 
-- [ ] **P4-16. Frames along a path.** _Decision._
+- [x] **P4-16. Frames along a path.** _Decision._
   - Rotation-minimising by double reflection (Wang, Jüttler, Zheng and Liu,
     2008), fixed direction, and Frenet.
   - The samples are fixed by the path alone: per smooth piece, by a stated rule.
@@ -1533,7 +1577,7 @@ holds.
     tangent is an error.
   _Depends on: 25, P4-5, P4-7._
 
-- [ ] **P4-17. Swept surfaces to a tolerance.** _Decision._
+- [x] **P4-17. Swept surfaces to a tolerance.** _Decision._
   - Place the profile by the frames at some parameters, loft through them
     (P4-13), compare with the exact placement between them, and add sections
     where it is worst. Stop at the tolerance, at a budget, or when it stalls.
@@ -1604,7 +1648,7 @@ holds.
   _Depends on: S3 (geometric validity check), T1, T2 (vertex tolerance and
   checking with mixed tolerances), P4-18._
 
-- [ ] **P4-20. A hole through a solid: the genus operator.** _Decision._
+- [x] **P4-20. A hole through a solid: the genus operator.** _Decision._
   - Mäntylä's operator that removes a face and makes its loop a hole in another
     face of the same shell, which adds a handle, and its inverse. Given p-curves
     for the loop on its new surface, as `make_edge_face` is.
@@ -1871,7 +1915,7 @@ holds.
   error; a length of exactly the tolerance, under and over.
   _Depends on: 26, G3 (ellipse)._
 
-- [ ] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
+- [x] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
   point on `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder`, and the distance.
   An angle comes back in the domain given, whatever turn it is on.
   **Oracle:** points built by moving off the shape along its normal; brute-force
@@ -1920,7 +1964,7 @@ holds.
   genus operator: that is P4-20's.
   _Depends on: P5-1._
 
-- [ ] **P5-9. Measure a body, in test support.** The integral of a function over a
+- [x] **P5-9. Measure a body, in test support.** The integral of a function over a
   face: by Green's theorem, around its loops in (u, v). From it come volume, area
   and the solid angle seen from a point, which is 4π inside and 0 outside and so
   tells membership. Uses shape evaluation and nothing from `intersect` or

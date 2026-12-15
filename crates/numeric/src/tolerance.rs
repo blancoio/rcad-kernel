@@ -3,11 +3,12 @@ use std::fmt;
 
 /// A per-entity linear/angular precision, not a global constant.
 ///
-/// Individual edges and vertices may eventually carry a looser `Tolerance`
-/// than the session default (Parasolid/ACIS-style tolerant modeling; the
-/// kernel does not implement this yet) — see docs/design.md's Tolerance model,
-/// Tier 2. Keeping this a value rather than a constant means that can be
-/// added later without touching call sites.
+/// Individual edges and vertices may carry a looser linear value than the
+/// session default (Parasolid/ACIS-style tolerant modeling) — see
+/// docs/design.md's Tolerance model, Tier 2. Such a value is a plain `f64`,
+/// and [`Tolerance::with_linear_at_least`] combines it with the session's
+/// `Tolerance`. Keeping this a value rather than a constant means call sites
+/// do not change.
 ///
 /// # Dynamic range
 ///
@@ -30,6 +31,22 @@ use std::fmt;
 /// parallelism). Raw precision is a floor to stay away from, not a target
 /// to design against — features spaced only a few multiples of tolerance
 /// apart are one rounding error away from misclassification.
+///
+/// # Growth limit
+///
+/// The value stored on a vertex or an edge may be larger than the session's,
+/// but not without bound: it must be at most
+/// [`max_entity_linear`](Tolerance::max_entity_linear), which is
+/// [`GROWTH_LIMIT`](Tolerance::GROWTH_LIMIT) times the session's linear value.
+/// The limit sits well inside the 100x guard band above, so a loosened entity
+/// does not reach geometry that was kept clear of it. The topology crate's
+/// `validate` and `validate_structure` refuse a larger stored value.
+///
+/// The limit is the `f64` product, rounded to nearest, and a stored value is
+/// compared with it as plain `f64`. For a decimal session value that
+/// product can be one step under the decimal ten times: with a linear value
+/// of `1e-6` the limit is `9.999999999999999e-6`, so the literal `1e-5` is
+/// above it. With `1e-5` the product is exactly the literal `1e-4`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tolerance {
     linear: f64,
@@ -40,7 +57,7 @@ pub struct Tolerance {
 ///
 /// Local to `numeric` rather than a shared kernel-wide error type: this was
 /// the first fallible API in the codebase, and each crate has since kept its
-/// own error type (see docs/decisions.md, PR #18).
+/// own error type (see docs/decisions/before-initial-commit-2.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToleranceError {
     /// A linear or angular value was not a positive, finite number.
@@ -60,6 +77,11 @@ impl fmt::Display for ToleranceError {
 impl std::error::Error for ToleranceError {}
 
 impl Tolerance {
+    /// How many times the session's linear tolerance the value stored on a
+    /// vertex or an edge may be. See
+    /// [`max_entity_linear`](Self::max_entity_linear).
+    pub const GROWTH_LIMIT: f64 = 10.0;
+
     /// Constructs a `Tolerance`, rejecting non-positive or non-finite
     /// values (negative, zero, NaN, or infinite) for either field.
     pub fn new(linear: f64, angular: f64) -> Result<Self, ToleranceError> {
@@ -68,6 +90,44 @@ impl Tolerance {
         } else {
             Err(ToleranceError::NotPositiveFinite)
         }
+    }
+
+    /// This tolerance with its linear value raised to `linear`, if that is
+    /// larger. The angular value is kept.
+    ///
+    /// The comparison is strict: a `linear` equal to or below this one gives
+    /// back `self` bit for bit, and a larger one is used exactly as given. So
+    /// the result's linear value is always one of the two inputs, and the
+    /// order of several calls does not matter.
+    ///
+    /// Used to widen the session's tolerance by the stored value of a vertex
+    /// or an edge.
+    ///
+    /// # Errors
+    ///
+    /// [`ToleranceError::NotPositiveFinite`] if `linear` is zero (either
+    /// sign), negative, NaN or infinite. This is checked before the
+    /// comparison, so an invalid value below this tolerance is still an error.
+    pub fn with_linear_at_least(self, linear: f64) -> Result<Self, ToleranceError> {
+        if !is_positive_finite(linear) {
+            return Err(ToleranceError::NotPositiveFinite);
+        }
+        if linear > self.linear {
+            Ok(Self { linear, ..self })
+        } else {
+            Ok(self)
+        }
+    }
+
+    /// The largest linear tolerance a vertex or an edge may store under this
+    /// session tolerance: [`GROWTH_LIMIT`](Self::GROWTH_LIMIT) times
+    /// [`linear`](Self::linear), rounded to nearest in `f64`. A stored value
+    /// passes when it is `<=` this, so one exactly equal to it does.
+    ///
+    /// The angular value does not matter. Where the product overflows the
+    /// result is `+inf`, and then every finite value passes.
+    pub fn max_entity_linear(&self) -> f64 {
+        Self::GROWTH_LIMIT * self.linear
     }
 
     /// The linear precision, in millimetres.
@@ -100,7 +160,7 @@ impl Tolerance {
     /// `[-PI, PI]` — e.g. an `atan2` result — with no wraparound
     /// normalization) is within angular tolerance of parallel (`0`) or
     /// antiparallel (`PI`). A direction and its reverse are the same line
-    /// for most CAD purposes (see docs/decisions.md, PR #18).
+    /// for most CAD purposes (see docs/decisions/before-initial-commit-2.md).
     pub fn is_parallel(&self, angle: f64) -> bool {
         let magnitude = angle.abs();
         magnitude < self.angular || (magnitude - PI).abs() < self.angular
