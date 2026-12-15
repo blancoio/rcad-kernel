@@ -1,4 +1,5 @@
-//! Export refuses a spline by name, and does not read p-curves at all.
+//! Export writes spline curves and surfaces (S4), and does not read p-curves
+//! at all.
 
 use crate::corpus;
 
@@ -9,7 +10,7 @@ use geometry::{
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve, NurbsCurve2, NurbsSurface};
 use std::sync::Arc;
-use step::{ExportError, ShapeKind, export_body};
+use step::export_body;
 use topology::{Body, BodyKind, Corner, EdgeGeometry, IdSource, StableId};
 
 fn plane() -> Arc<dyn Surface + Send + Sync> {
@@ -86,20 +87,11 @@ fn body(
 
 #[test]
 fn a_nurbs_curve_edge_is_unsupported_and_named() {
-    let (body, edge) = body(Arc::new(spline()), Arc::new(spline2()));
-    let error = export_body(&body, &corpus::options("t")).unwrap_err();
-    assert_eq!(
-        error,
-        ExportError::Unsupported {
-            kind: ShapeKind::Curve,
-            shape: "NurbsCurve",
-            id: edge
-        }
-    );
-    let text = error.to_string();
-    for part in ["curve", "edge", "NurbsCurve", &edge.get().to_string()] {
-        assert!(text.contains(part), "{text:?} lacks {part:?}");
-    }
+    let (mut body, edge) = body(Arc::new(spline()), Arc::new(spline2()));
+    body.set_kind(BodyKind::Sheet);
+    let text = export_body(&body, &corpus::options("t")).unwrap();
+    assert_eq!(text.matches("=B_SPLINE_CURVE_WITH_KNOTS(").count(), 1);
+    assert!(text.contains(&format!("=EDGE_CURVE('rcad:{}',", edge.get())));
 }
 
 #[test]
@@ -145,19 +137,9 @@ fn sheet_on_spline() -> (Body, StableId) {
 #[test]
 fn a_nurbs_surface_face_is_unsupported_and_named() {
     let (body, face) = sheet_on_spline();
-    let error = export_body(&body, &corpus::options("t")).unwrap_err();
-    assert_eq!(
-        error,
-        ExportError::Unsupported {
-            kind: ShapeKind::Surface,
-            shape: "NurbsSurface",
-            id: face
-        }
-    );
-    let text = error.to_string();
-    for part in ["surface of face", "NurbsSurface", &face.get().to_string()] {
-        assert!(text.contains(part), "{text:?} lacks {part:?}");
-    }
+    let text = export_body(&body, &corpus::options("t")).unwrap();
+    assert_eq!(text.matches("=B_SPLINE_SURFACE_WITH_KNOTS(").count(), 1);
+    assert!(text.contains(&format!("=ADVANCED_FACE('rcad:{}',", face.get())));
 }
 
 #[test]
@@ -174,14 +156,7 @@ fn a_body_with_a_spline_edge_and_surface_names_the_face() {
     };
     body.make_edge_vertex(Corner::LoneVertex(lone), end(), geometry)
         .unwrap();
-    let (handle, _) = body.faces().iter().next().unwrap();
-    let face = body.faces().id(handle).unwrap();
-    assert_eq!(
-        export_body(&body, &corpus::options("t")).unwrap_err(),
-        ExportError::Unsupported {
-            kind: ShapeKind::Surface,
-            shape: "NurbsSurface",
-            id: face
-        }
-    );
+    let text = export_body(&body, &corpus::options("t")).unwrap();
+    assert_eq!(text.matches("=B_SPLINE_CURVE_WITH_KNOTS(").count(), 1);
+    assert_eq!(text.matches("=B_SPLINE_SURFACE_WITH_KNOTS(").count(), 1);
 }

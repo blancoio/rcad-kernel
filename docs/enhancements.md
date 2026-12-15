@@ -2758,3 +2758,49 @@ one `ConstructError` variant.
 **Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
 
 **Source.** M1 part 2 (volume), PR #PRNUM.
+
+
+## Nearest point on an ellipse can miss a pair of stationary points near a cusp
+
+**What.** `Ellipse::nearest_point` finds the stationary points of the squared distance from the sign changes of its second derivative on a 64-cell grid of the full turn, then bisects. A minimum and maximum of that derivative falling inside one cell are missed, which can only happen for a point within a hair of a cusp of the evolute, or for an ellipse very nearly a circle.
+
+**When it matters.** An arc of a nearly circular ellipse whose best interior foot is one of the missed points, for a point close to an evolute cusp. The distance error there is third order in the offset from the cusp.
+
+**Options**
+1. **Keep the grid and document it.** Recommended until a case shows it.
+2. **Solve the quartic for the stationary points in closed form** (the standard reduction of the foot-point condition to a quartic), with a root polish, so no point can be missed.
+3. **Refine the grid adaptively** where the second derivative is small.
+
+**Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
+
+**Source.** P5-4 (nearest point).
+
+
+## STEP spline flags are conservative
+
+**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
+
+**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
+
+**Options**
+1. **Leave them.** Recommended until a reader is found that needs them.
+2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
+3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
+
+**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
+
+**Source.** S4, PR #259.
+
+## The fold check samples the profile's reach and the path
+
+**What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
+
+**When it matters.** A bend that peaks between samples, or a profile curve with several local maxima of its reach within one knot span.
+
+**Options**
+1. **Keep the sampling.** Recommended until a case shows a fold missed.
+2. **Find the maximum exactly,** by Bezier decomposition and the roots of the derivative of the reach.
+
+**Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
+
+**Source.** P4-17 part 2, PR #261.

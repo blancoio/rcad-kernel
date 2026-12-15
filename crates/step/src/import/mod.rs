@@ -61,6 +61,11 @@ pub struct ImportedBody {
     pub ids: IdOrigin,
 }
 
+/// Several solids, or several surface models, in one representation are one
+/// body with a shell each; a shell used by two items, or twice by one, is
+/// refused. A solid beside a sheet, or pieces in different representations,
+/// are several bodies.
+///
 /// Builds the one body in `file`: a `MANIFOLD_SOLID_BREP` on a
 /// `CLOSED_SHELL`, or a `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or
 /// `CLOSED_SHELL`, made of the entities [`export_body`](crate::export_body)

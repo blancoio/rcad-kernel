@@ -857,7 +857,7 @@ The code has one `Tolerance` passed in by the caller, and
     powers of two so the distances are exact.
   _Depends on: T2. S3b after S3a._
 
-- [ ] **S4. STEP: write splines.**
+- [x] **S4. STEP: write splines.**
   - `B_SPLINE_CURVE_WITH_KNOTS` and `B_SPLINE_SURFACE_WITH_KNOTS`. With
     weights not all equal, the combined instance that adds
     `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`.
@@ -1247,7 +1247,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     below, the error.
   _Depends on: M1, S1, S3._
 
-- [ ] **V2. STEP: several pieces, both ways.**
+- [x] **V2. STEP: several pieces, both ways.**
   - Several outer shells are several `MANIFOLD_SOLID_BREP`s in one
     representation. Import reads them as one body with several shells.
   - Several `SHELL_BASED_SURFACE_MODEL` shells the same way, as a sheet.
@@ -1533,7 +1533,7 @@ holds.
     tangent is an error.
   _Depends on: 25, P4-5, P4-7._
 
-- [ ] **P4-17. Swept surfaces to a tolerance.** _Decision._
+- [x] **P4-17. Swept surfaces to a tolerance.** _Decision._
   - Place the profile by the frames at some parameters, loft through them
     (P4-13), compare with the exact placement between them, and add sections
     where it is worst. Stop at the tolerance, at a budget, or when it stalls.
@@ -1871,7 +1871,7 @@ holds.
   error; a length of exactly the tolerance, under and over.
   _Depends on: 26, G3 (ellipse)._
 
-- [ ] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
+- [x] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
   point on `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder`, and the distance.
   An angle comes back in the domain given, whatever turn it is on.
   **Oracle:** points built by moving off the shape along its normal; brute-force

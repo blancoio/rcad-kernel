@@ -272,6 +272,11 @@ pub enum ConstructError {
         tolerance: f64,
         sections: usize,
     },
+    /// A swept surface would fold: at path parameter `parameter` the profile
+    /// reaches `extent_ratio` times the radius of curvature of the path toward
+    /// its centre, and a ratio of 1 or more makes the surface degenerate. The
+    /// ratio is the largest one found, at the lowest parameter checked first.
+    SweepFolds { parameter: f64, extent_ratio: f64 },
 }
 
 impl From<GeometryError> for ConstructError {
@@ -539,6 +544,14 @@ impl fmt::Display for ConstructError {
                 f,
                 "the sweep stopped ({reason}) at {sections} sections with a sampled error of \
                  {achieved}, above the tolerance {tolerance}"
+            ),
+            Self::SweepFolds {
+                parameter,
+                extent_ratio,
+            } => write!(
+                f,
+                "the swept surface folds at path parameter {parameter}: the profile reaches \
+                 {extent_ratio} times the radius of curvature toward the centre of the bend"
             ),
             Self::MatchPointListCount { sections, lists } => write!(
                 f,
