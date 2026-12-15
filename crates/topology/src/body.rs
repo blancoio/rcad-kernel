@@ -79,10 +79,11 @@ impl Body {
     /// it by [`Tolerance::with_linear_at_least`](numeric::Tolerance::with_linear_at_least):
     /// one below the session's is stored as given and has no effect.
     ///
-    /// Only the vertex changes: not its edges, and not its ID. No operator
-    /// splits an edge or merges two entities today. One that does must copy
-    /// the value to both pieces of a split, and keep the larger value of a
-    /// merge.
+    /// Only the vertex changes: not its edges, and not its ID. An operator
+    /// that splits an entity copies the value to both pieces, and one that
+    /// merges two keeps the larger value, as
+    /// [`split_edge_make_vertex`](Self::split_edge_make_vertex) and
+    /// [`join_edges_kill_vertex`](Self::join_edges_kill_vertex) do for edges.
     ///
     /// Fails, leaving the body as it was, with
     /// [`TopologyError::StaleHandle`] if the vertex is not in this body, or,

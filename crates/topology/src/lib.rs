@@ -17,6 +17,7 @@ mod handle;
 mod invert;
 mod measure;
 mod record;
+mod split;
 mod stable_id;
 mod store;
 mod validate;

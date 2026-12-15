@@ -839,8 +839,7 @@ fn spur(edges_at_b: usize) -> (Body, Handle<HalfEdge>) {
         .make_edge_vertex(Corner::Before(ba), c, segment(b, c))
         .unwrap();
     if edges_at_b == 3 {
-        let cb = twin(&body, bc);
-        body.make_edge_vertex(Corner::Before(cb), d, segment(b, d))
+        body.make_edge_vertex(Corner::Before(ba), d, segment(b, d))
             .unwrap();
     }
     (body, bc)
