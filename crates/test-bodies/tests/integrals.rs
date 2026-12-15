@@ -4,7 +4,10 @@
 use geometry::{Frame, Point3, Vector3};
 use numeric::Tolerance;
 use std::f64::consts::{PI, TAU};
-use test_bodies::measure::{area, contains, face_integral, solid_angle, volume};
+use std::time::Duration;
+use test_bodies::measure::{
+    OracleError, area, contains, face_integral, solid_angle, solid_angle_within, volume,
+};
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, world};
 use topology::MeasureOptions;
 
@@ -215,47 +218,75 @@ fn a_point_on_a_flat_boundary_gets_the_fraction_the_body_covers() {
     }
 }
 
-#[test]
-fn just_inside_and_just_outside_a_face_edge_and_corner() {
+/// Each point is `d` from a face, an edge or a corner, inside or outside. The
+/// angle is within 1e-5 of 4π or 0, and so is on the right side of 2π.
+fn check_near_the_box(d: f64) {
     let boxed = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap();
-    for d in [1e-3, 1e-6, 1e-9] {
-        let inside = [
-            point(1.0, 1.5, d),
-            point(d, 1.5, 2.5),
-            point(d, d, 2.5),
-            point(d, d, d),
-            point(2.0 - d, 3.0 - d, 5.0 - d),
-        ];
-        let outside = [
-            point(1.0, 1.5, -d),
-            point(-d, 1.5, 2.5),
-            point(-d, -d, 2.5),
-            point(-d, -d, -d),
-            point(2.0 + d, 3.0 + d, 5.0 + d),
-        ];
-        for p in inside {
-            assert!(contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
-            near(
-                "inside",
-                solid_angle(&boxed.body, &p).unwrap(),
-                4.0 * PI,
-                1e-2,
-            );
-        }
-        for p in outside {
-            assert!(!contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
-            near("outside", solid_angle(&boxed.body, &p).unwrap(), 0.0, 1e-2);
-        }
+    let inside = [
+        point(1.0, 1.5, d),
+        point(d, 1.5, 2.5),
+        point(d, d, 2.5),
+        point(d, d, d),
+        point(2.0 - d, 3.0 - d, 5.0 - d),
+    ];
+    let outside = [
+        point(1.0, 1.5, -d),
+        point(-d, 1.5, 2.5),
+        point(-d, -d, 2.5),
+        point(-d, -d, -d),
+        point(2.0 + d, 3.0 + d, 5.0 + d),
+    ];
+    for p in inside {
+        let angle = solid_angle(&boxed.body, &p).unwrap();
+        near(&format!("{p:?} at {d}"), angle, 4.0 * PI, 1e-5);
+        assert!(contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
     }
+    for p in outside {
+        let angle = solid_angle(&boxed.body, &p).unwrap();
+        near(&format!("{p:?} at {d}"), angle, 0.0, 1e-5);
+        assert!(!contains(&boxed.body, &p).unwrap(), "{p:?} at {d}");
+    }
+}
+
+#[test]
+fn a_thousandth_of_a_mm_inside_and_outside_a_face_edge_and_corner() {
+    check_near_the_box(1e-3);
+}
+
+#[test]
+fn a_ten_millionth_of_a_mm_inside_and_outside_a_face_edge_and_corner() {
+    check_near_the_box(1e-7);
 }
 
 #[test]
 fn just_inside_and_just_outside_a_curved_wall() {
     let tube = cylinder(2.0, 3.0, &world(), tolerance()).unwrap();
-    for d in [1e-3, 1e-6] {
+    for d in [1e-3, 1e-7] {
         assert!(contains(&tube.body, &point(2.0 - d, 0.0, 1.5)).unwrap());
         assert!(!contains(&tube.body, &point(2.0 + d, 0.0, 1.5)).unwrap());
         assert!(contains(&tube.body, &point(0.0, 2.0 - d, 1.5)).unwrap());
         assert!(!contains(&tube.body, &point(0.0, -2.0 - d, 1.5)).unwrap());
+    }
+}
+
+#[test]
+fn a_point_that_runs_out_of_time_is_an_error_and_not_a_hang() {
+    let boxed = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap();
+    let found = solid_angle_within(&boxed.body, &point(1.0, 1.5, 2.5), Duration::ZERO);
+    assert_eq!(found, Err(OracleError::TimedOut));
+}
+
+#[test]
+fn a_point_one_ten_millionth_of_a_mm_off_a_face_is_judged_in_time() {
+    let boxed = block([2.0, 3.0, 5.0], &world(), tolerance()).unwrap();
+    let budget = Duration::from_secs(20);
+    for (p, inside) in [
+        (point(1.0, 1.5, 1e-7), true),
+        (point(1.0, 1.5, -1e-7), false),
+        (point(2.0 - 1e-7, 1.5, 2.5), true),
+        (point(2.0 + 1e-7, 1.5, 2.5), false),
+    ] {
+        let angle = solid_angle_within(&boxed.body, &p, budget).unwrap();
+        near("near", angle, if inside { 4.0 * PI } else { 0.0 }, 1e-4);
     }
 }

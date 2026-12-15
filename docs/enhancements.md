@@ -2758,3 +2758,20 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
 
 **Source.** P5-4 (nearest point).
+
+## Test support
+
+### The solid-angle oracle near the surface (test-bodies `measure`)
+
+**What.** `solid_angle` takes out the peak of its field with polar coordinates about the surface's nearest point to the query point, found from the best of a 17 × 17 grid of samples and polished by Gauss-Newton. This is accurate to about `1e-6` (relative to 4π) for a box or a cylinder down to a distance of `1e-7` mm. Three limits remain. First, on a surface with several local minima of the distance (a thin torus, a point between two sheets of a spline) the grid may pick the foot of one sheet while the peak is on another; the peak is then not removed, and the integral may be slow or end with `OracleError::TimedOut` after the 60 s budget (not tried). Second, a point nearer than about `1e-9` of the body's size is under the rounding of the coordinates, and the angle there is rounding. Third, for a point on a curved face the integrand is singular at the point and the result is only about right. A debug build takes 0.3 to 2 s a point.
+
+**When it matters.** Phase-5 tests whose points lie at the tolerance from a spline or a torus; a boolean test that asks for many points.
+
+**Options**
+1. **Keep it and document it.** Recommended until a test needs a surface of that kind.
+2. **Take out the peak of every local minimum of the distance**, from all grid cells whose sample is a local minimum, splitting the radial rule at each.
+3. **Split on the surface's own faces' bounding boxes** and take the closed-form solid angle of a planar polygon where a face is flat.
+
+**Cost.** Option 2 is a contained change in `measure.rs`: the foot becomes a list and each is a piece of the inner integral. Option 3 adds a second code path.
+
+**Source.** P5-9 (measure a body, in test support).
