@@ -2730,7 +2730,7 @@ one `ConstructError` variant.
 
 ## Area error is an estimate, and surface breaks inside a p-curve can be missed
 
-**What.** The error of `face_area` is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
+**What.** The error of `face_area`, and of `face_volume`, is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
 
 **When it matters.** A NURBS face whose p-curve crosses a knot line twice within one sixteenth of a piece, or an integrand with a sharp feature that two successive counts of points agree on by chance.
 
@@ -2741,7 +2741,23 @@ one `ConstructError` variant.
 
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
-**Source.** M1 part 1 (area), PR #249.
+**Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #263).
+
+
+## Volume far from the origin loses accuracy, and the evaluation bound is not certified
+
+**Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
+
+**When it matters.** A body far from the origin with a tight target, and a high-degree spline face.
+
+**Options**
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. Recommended.
+2. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+3. **Leave it as it is.**
+
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
+
+**Source.** M1 part 2 (volume), PR #263.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp

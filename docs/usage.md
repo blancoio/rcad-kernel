@@ -2803,7 +2803,33 @@ assert!((area.value() - 22.0).abs() <= area.error());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Volume is not here yet.
+### Volume
+
+`body.volume(&options)`, `body.shell_volume(shell, &options)` and
+`body.face_volume(face, &options)` give the volume of a body and of a shell, in
+mm³, and the contribution of a face. They take the same `MeasureOptions` and
+give the same `Measure` and errors as the area. The volume is the sum over the
+faces of `(1/3) ∫ p · n dA`, by the divergence theorem, taken as the same
+integrals along the loops. It is negative for a body turned inside out.
+
+The volume of a body or a shell and the contribution of a face are all about
+the origin of the model, so a body far from it has large terms and reports a
+larger error. Only the sum over a closed shell does not depend on the origin;
+the contribution of one face, or of a face on an open shell or a sheet, is not
+a volume. A sheet, and a solid or
+shell with a free halfedge, has none, and `volume` and `shell_volume` fail with
+`MeasureError::NoVolume`. The options are checked first.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::MeasureOptions;
+
+let made = block([1.0, 2.0, 3.0], &world(), Tolerance::default())?;
+let volume = made.body.volume(&MeasureOptions::default().with_error(1e-9))?;
+assert!((volume.value() - 6.0).abs() <= volume.error());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Body kind
 
