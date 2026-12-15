@@ -2928,3 +2928,17 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Cost.** Option 1 is one test module in `rational_area.rs`, a few dozen lines.
 
 **Source.** Release-4 freeze mutation checks on `fa21360` (mut-2, mut-5, mut-11); the mutants and the probe are kept outside the repository.
+
+## Two sweep checks at an exact tie have no test
+
+**What.** In `crates/construct/src/sweep.rs`, `nearest < tolerance.linear()` (line 229, whether a section is added) and `error <= reference / 2.0` (line 189, whether the stall counter resets) behave differently only when the two sides are equal to the last bit. Changing either comparison (`<` to `<=`, `<=` to `<`) leaves every test passing. Both are computed values (a profile-to-profile distance after rotations and square roots, and a measured sweep error), so the public API cannot set up the tie, and the checks sit inline in `sweep()` with no seam for a unit test. Four other surviving mutants in this run (`rational_area.rs:195`, `step` `import/spline.rs:196`, `sweep.rs:304` and `sweep.rs:221`) were shown to be equivalent, so they need nothing.
+
+**When it matters.** Only if a later change moves one of these comparisons on purpose or by accident; the effect is one more or one fewer section, or a stall counted one step earlier, at an exact float tie.
+
+**Options**
+1. **Leave it.** Recommended: the tie cannot happen through the public API, and the choice of `<` or `<=` at it changes nothing a caller can see.
+2. **Extract each condition into a small private function** (for example `improved(error, reference)`) and pin it with an inline `#[cfg(test)]` test exactly at, just under and just over the boundary.
+
+**Cost.** Option 2 is two small functions and two inline tests in `sweep.rs`.
+
+**Source.** Release-4 freeze mutation checks on `7469308` (mut-27, mut-29); the mutants and logs are kept outside the repository.

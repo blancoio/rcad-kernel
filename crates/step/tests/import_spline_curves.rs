@@ -929,3 +929,18 @@ fn a_clamped_closed_curve_with_its_vertex_inside_is_unsupported_by_name() {
         other => panic!("{other:?}"),
     }
 }
+
+// A knot repeated more than degree + 1 times is refused by the multiplicity
+// check itself, not later by the curve's constructor.
+#[test]
+fn a_multiplicity_over_the_degree_plus_one_is_refused_for_that_reason() {
+    let mut too_many = collinear();
+    too_many.multiplicities = vec![4, 4];
+    match refused(&sheet_with(&too_many)) {
+        ImportError::Malformed { detail, .. } => assert!(
+            detail.contains("knot multiplicity of 4"),
+            "refused for another reason: {detail}"
+        ),
+        other => panic!("expected Malformed, got {other:?}"),
+    }
+}
