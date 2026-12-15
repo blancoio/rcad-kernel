@@ -198,7 +198,10 @@ fn point(file: &Part21File, v: &Value) -> Point3 {
     };
     let instance = file.instance(id.get()).unwrap();
     assert_eq!(instance.parts[0].keyword, "CARTESIAN_POINT");
-    let xyz: Vec<f64> = list(&instance.parts[0].params[1]).iter().map(real).collect();
+    let xyz: Vec<f64> = list(&instance.parts[0].params[1])
+        .iter()
+        .map(real)
+        .collect();
     Point3::new(xyz[0], xyz[1], xyz[2])
 }
 
@@ -418,7 +421,11 @@ fn the_golden_surface_has_the_kernels_numbers() {
     );
     // Three rows along u, two points each along v: v runs fastest in the
     // kernel, and the inner lists of the file.
-    let rows: Vec<Vec<Point3>> = kernel.control_points().chunks(2).map(<[_]>::to_vec).collect();
+    let rows: Vec<Vec<Point3>> = kernel
+        .control_points()
+        .chunks(2)
+        .map(<[_]>::to_vec)
+        .collect();
     let weights: Vec<Vec<f64>> = kernel.weights().chunks(2).map(<[_]>::to_vec).collect();
     assert_eq!(written.points, rows);
     assert_eq!(written.weights, weights);
@@ -491,9 +498,7 @@ fn flat(curve: &NurbsCurve) -> Arc<dyn Curve2 + Send + Sync> {
         .iter()
         .map(|p| Point2::new(p.x, p.y))
         .collect();
-    Arc::new(
-        NurbsCurve2::new(curve.knots().clone(), points, curve.weights().to_vec()).unwrap(),
-    )
+    Arc::new(NurbsCurve2::new(curve.knots().clone(), points, curve.weights().to_vec()).unwrap())
 }
 
 /// A sheet of one edge, the curve, from its start, on the plane `z = 0`. A
@@ -668,7 +673,10 @@ fn surface_of(weights: Vec<f64>, closed_in_u: bool) -> NurbsSurface {
 /// before `id`, three rows of three.
 fn rows_before(id: u32) -> String {
     let refs = refs_before(id, 9);
-    let rows: Vec<String> = refs.chunks(3).map(|r| format!("({})", r.join(","))).collect();
+    let rows: Vec<String> = refs
+        .chunks(3)
+        .map(|r| format!("({})", r.join(",")))
+        .collect();
     format!("({})", rows.join(","))
 }
 
@@ -702,7 +710,10 @@ fn the_rows_of_a_surface_run_along_u() {
     for (u, v) in [(0.0, 0.0), (0.5, 1.0), (1.5, 3.0), (2.0, 4.0)] {
         let ours = eval_surface(&written, u, v);
         let theirs = surface.point_at(u, v).unwrap();
-        assert!(distance(ours, theirs) <= bound(3, 8.0, 1.0), "at ({u}, {v})");
+        assert!(
+            distance(ours, theirs) <= bound(3, 8.0, 1.0),
+            "at ({u}, {v})"
+        );
     }
 }
 
@@ -710,7 +721,10 @@ fn the_rows_of_a_surface_run_along_u() {
 fn a_spline_surface_with_equal_weights_other_than_one_is_not_rational() {
     let text = export(&sheet_on(surface_of(vec![2.0; 9], false)), "t");
     let (_, line) = line_of(&text, "B_SPLINE_SURFACE_WITH_KNOTS");
-    assert!(line.contains("=B_SPLINE_SURFACE_WITH_KNOTS('',1,2,"), "{line}");
+    assert!(
+        line.contains("=B_SPLINE_SURFACE_WITH_KNOTS('',1,2,"),
+        "{line}"
+    );
     assert!(!text.contains("RATIONAL"));
 }
 

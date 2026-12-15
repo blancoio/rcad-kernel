@@ -1,5 +1,6 @@
 use crate::shapes::{
-    CurveShape, Placement, SurfaceShape, curve_shape, on_one_plane, surface_shape,
+    CurveShape, Placement, SplineCurve, SplineSurface, SurfaceShape, WrittenCurve, WrittenSurface,
+    curve_shape, on_one_plane, surface_shape,
 };
 use crate::{
     ContextIds, ExportError, Header, InstanceId, Part21Writer, ProductSpec, Value,
@@ -158,6 +159,52 @@ fn triple(x: f64, y: f64, z: f64) -> Value {
     Value::List(vec![real(x), real(y), real(z)])
 }
 
+/// A count, such as a degree or a multiplicity. These are at most the
+/// largest degree plus one, so the saturation never happens.
+fn count(n: usize) -> Value {
+    Value::Integer(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// `.UNSPECIFIED.`, for a spline's form and its knots' type: the writer
+/// claims no special form.
+fn unspecified() -> Value {
+    Value::Enumeration("UNSPECIFIED".to_string())
+}
+
+/// The logical `.U.`: whether a spline crosses itself is not checked.
+fn unknown() -> Value {
+    Value::Enumeration("U".to_string())
+}
+
+/// Whether the weights are not all equal. Equal weights, whatever their
+/// value, give the same shape as no weights at all.
+fn rational(weights: &[f64]) -> bool {
+    weights
+        .first()
+        .is_some_and(|&first| weights.iter().any(|&w| w != first))
+}
+
+/// A flat knot list as the distinct knots and how often each is repeated.
+/// Knots are the same only when they are equal, bit for bit up to the sign
+/// of zero.
+fn distinct_knots(flat: &[f64]) -> (Value, Value) {
+    let mut knots: Vec<f64> = Vec::new();
+    let mut multiplicities: Vec<usize> = Vec::new();
+    for &k in flat {
+        match (knots.last(), multiplicities.last_mut()) {
+            (Some(&last), Some(m)) if last == k => *m += 1,
+            _ => {
+                knots.push(k);
+                multiplicities.push(1);
+            }
+        }
+    }
+    (
+        Value::List(multiplicities.into_iter().map(count).collect()),
+        Value::List(knots.into_iter().map(Value::Real).collect()),
+    )
+}
+
 struct Exporter<'a> {
     body: &'a Body,
     w: Part21Writer,
@@ -216,7 +263,7 @@ impl Exporter<'_> {
         let start = self.vertex(along.origin())?;
         let end = self.vertex(back.origin())?;
         let curve = match shape {
-            CurveShape::Line { origin, direction } => {
+            WrittenCurve::Analytic(CurveShape::Line { origin, direction }) => {
                 let origin = self.point(origin)?;
                 let direction = self.direction(direction)?;
                 let vector = self
@@ -224,11 +271,12 @@ impl Exporter<'_> {
                     .add("VECTOR", &[unnamed(), r(direction), Value::Real(1.0)])?;
                 self.w.add("LINE", &[unnamed(), r(origin), r(vector)])?
             }
-            CurveShape::Circle { placement, radius } => {
+            WrittenCurve::Analytic(CurveShape::Circle { placement, radius }) => {
                 let placement = self.placement(placement)?;
                 self.w
                     .add("CIRCLE", &[unnamed(), r(placement), Value::Real(radius)])?
             }
+            WrittenCurve::Spline(spline) => self.spline_curve(&spline)?,
         };
         // The edge runs the way its curve's parameter does, so it agrees
         // with the curve.
@@ -238,6 +286,111 @@ impl Exporter<'_> {
         )?;
         self.edges.insert(edge, id);
         Ok(id)
+    }
+
+    /// The control points, each a `CARTESIAN_POINT` of its own.
+    fn control_points(&mut self, points: &[Point3]) -> Result<Vec<Value>, ExportError> {
+        let mut written = Vec::with_capacity(points.len());
+        for &p in points {
+            written.push(r(self.point(p)?));
+        }
+        Ok(written)
+    }
+
+    /// A `B_SPLINE_CURVE_WITH_KNOTS`, or the combined instance with
+    /// `RATIONAL_B_SPLINE_CURVE` if the weights are not all equal.
+    fn spline_curve(&mut self, spline: &SplineCurve) -> Result<InstanceId, ExportError> {
+        let points = self.control_points(&spline.points)?;
+        let closed = spline.points.first() == spline.points.last();
+        let (multiplicities, knots) = distinct_knots(&spline.knots);
+        let head = [
+            count(spline.degree),
+            Value::List(points),
+            unspecified(),
+            Value::bool(closed),
+            unknown(),
+        ];
+        let tail = [multiplicities, knots, unspecified()];
+        if !rational(&spline.weights) {
+            let params: Vec<Value> = [unnamed()].into_iter().chain(head).chain(tail).collect();
+            return Ok(self.w.add("B_SPLINE_CURVE_WITH_KNOTS", &params)?);
+        }
+        let weights = Value::List(spline.weights.iter().map(|&w| Value::Real(w)).collect());
+        Ok(self.w.add_complex(&[
+            ("BOUNDED_CURVE", &[]),
+            ("B_SPLINE_CURVE", &head),
+            ("B_SPLINE_CURVE_WITH_KNOTS", &tail),
+            ("CURVE", &[]),
+            ("GEOMETRIC_REPRESENTATION_ITEM", &[]),
+            ("RATIONAL_B_SPLINE_CURVE", &[weights]),
+            ("REPRESENTATION_ITEM", &[unnamed()]),
+        ])?)
+    }
+
+    /// A `B_SPLINE_SURFACE_WITH_KNOTS`, or the combined instance with
+    /// `RATIONAL_B_SPLINE_SURFACE` if the weights are not all equal. The
+    /// control points are written as a list of rows along `u`, each a list
+    /// along `v`.
+    fn spline_surface(&mut self, spline: &SplineSurface) -> Result<InstanceId, ExportError> {
+        // A built surface has at least `degree + 1` points along `v`; the
+        // floor of one only keeps `chunks` from being given zero.
+        let columns = spline
+            .v_knots
+            .len()
+            .saturating_sub(spline.v_degree + 1)
+            .max(1);
+        let points = self.control_points(&spline.points)?;
+        let rows: Vec<Value> = points
+            .chunks(columns)
+            .map(|row| Value::List(row.to_vec()))
+            .collect();
+        let grid: Vec<(&[Point3], &[f64])> = spline
+            .points
+            .chunks(columns)
+            .zip(spline.weights.chunks(columns))
+            .collect();
+        let u_closed = grid.first() == grid.last();
+        let v_closed = grid
+            .iter()
+            .all(|(p, w)| p.first() == p.last() && w.first() == w.last());
+        let (u_multiplicities, u_knots) = distinct_knots(&spline.u_knots);
+        let (v_multiplicities, v_knots) = distinct_knots(&spline.v_knots);
+        let head = [
+            count(spline.u_degree),
+            count(spline.v_degree),
+            Value::List(rows),
+            unspecified(),
+            Value::bool(u_closed),
+            Value::bool(v_closed),
+            unknown(),
+        ];
+        let tail = [
+            u_multiplicities,
+            v_multiplicities,
+            u_knots,
+            v_knots,
+            unspecified(),
+        ];
+        if !rational(&spline.weights) {
+            let params: Vec<Value> = [unnamed()].into_iter().chain(head).chain(tail).collect();
+            return Ok(self.w.add("B_SPLINE_SURFACE_WITH_KNOTS", &params)?);
+        }
+        let weights = Value::List(
+            spline
+                .weights
+                .chunks(columns)
+                .map(|row| Value::List(row.iter().map(|&w| Value::Real(w)).collect()))
+                .collect(),
+        );
+        Ok(self.w.add_complex(&[
+            ("BOUNDED_SURFACE", &[]),
+            ("B_SPLINE_SURFACE", &head),
+            ("B_SPLINE_SURFACE_WITH_KNOTS", &tail),
+            ("GEOMETRIC_REPRESENTATION_ITEM", &[]),
+            ("RATIONAL_B_SPLINE_SURFACE", &[weights]),
+            ("REPRESENTATION_ITEM", &[unnamed()]),
+            ("SURFACE", &[]),
+        ])?)
     }
 
     /// The halfedges of a loop in order, starting from the one with the
@@ -308,7 +461,7 @@ impl Exporter<'_> {
         &mut self,
         id: StableId,
         face: Handle<Face>,
-        surface: &SurfaceShape,
+        surface: &WrittenSurface,
     ) -> Result<InstanceId, ExportError> {
         let record = self.body.faces().get(face)?;
         let mut inner = record.inner_loops().to_vec();
@@ -330,18 +483,19 @@ impl Exporter<'_> {
                 .w
                 .add("FACE_BOUND", &[unnamed(), r(hole), Value::bool(true)])?));
         }
-        let surface = match *surface {
-            SurfaceShape::Plane(placement) => {
-                let placement = self.placement(placement)?;
+        let surface = match surface {
+            WrittenSurface::Analytic(SurfaceShape::Plane(placement)) => {
+                let placement = self.placement(*placement)?;
                 self.w.add("PLANE", &[unnamed(), r(placement)])?
             }
-            SurfaceShape::Cylinder { placement, radius } => {
-                let placement = self.placement(placement)?;
+            WrittenSurface::Analytic(SurfaceShape::Cylinder { placement, radius }) => {
+                let placement = self.placement(*placement)?;
                 self.w.add(
                     "CYLINDRICAL_SURFACE",
-                    &[unnamed(), r(placement), Value::Real(radius)],
+                    &[unnamed(), r(placement), Value::Real(*radius)],
                 )?
             }
+            WrittenSurface::Spline(spline) => self.spline_surface(spline)?,
         };
         Ok(self.w.add(
             "ADVANCED_FACE",
