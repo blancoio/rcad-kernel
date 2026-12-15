@@ -184,8 +184,8 @@ stands is in [usage.md](usage.md).
 ## Latest numbers
 
 - 4023 tests pass with `cargo test --all-features --workspace`: CI's
-  cargo-nextest run (3947 tests) plus the doctests (76), on 93e4e1a, the
-  development branch after #274; this PR changes only docs.
+  cargo-nextest run (3947 tests) plus the doctests (76), on this PR's final
+  commit (the same count as on 93e4e1a, the development branch after #274).
 - Freeze stress test on fa21360 (release 4; the freeze commit 7469308 adds the
   fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
   stage, plus reruns of the STEP spline round trip and a tightened genus check.
@@ -196,7 +196,7 @@ stands is in [usage.md](usage.md).
   (VA-1), and the sign of one term of the rational area bound is untested
   (mut-11). Mutation of `chord_area`: 14 mutants; mut-2 and mut-5 equivalent.
   Rerun on the freeze commit 7469308: mutation of the release's other new
-  code (`rational_area`, `validate`, `measure`, STEP spline reading, `sweep`):
+  code (`chord_area`, `rational_area`, `validate`, `measure`, STEP spline reading, `sweep`):
   18 mutants, 11 killed, 7 survived, 1 skipped. Confirmed and fixed: mut-21, a
   knot multiplicity above the degree plus one had no test (#274). Equivalent:
   mut-10, mut-23, mut-26, mut-28. Recorded in enhancements.md as untestable:
