@@ -94,6 +94,17 @@ pub trait Curve {
     /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
 
+    /// The part of this curve over `range`, with the parameter unchanged:
+    /// the result evaluates to the same point as `self` at every `u` in
+    /// `range`.
+    ///
+    /// Provisional name and shape, pending the owner's answer; this stub
+    /// always fails.
+    fn part(&self, range: ParameterRange, tol: Tolerance) -> Result<Box<dyn Curve>, GeometryError> {
+        let _ = (range, tol);
+        Err(GeometryError::NonFinitePoint)
+    }
+
     /// This curve as `&dyn Any`, which is `self`. The `records` crate
     /// downcasts it to the curves it can save, and a curve it does not know
     /// has no record. Implementors write `self`, so they must be `'static`.

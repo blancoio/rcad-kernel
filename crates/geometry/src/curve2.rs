@@ -66,6 +66,15 @@ pub trait Curve2 {
         self.tangent_from(t, default_side(self.domain(), t), tol)
     }
 
+    /// The part of this p-curve over `range`, with the parameter unchanged.
+    ///
+    /// Provisional name and shape, pending the owner's answer; this stub
+    /// always fails.
+    fn part(&self, range: ParameterRange) -> Result<Box<dyn Curve2>, GeometryError> {
+        let _ = range;
+        Err(GeometryError::NonFinitePoint)
+    }
+
     /// This p-curve as `&dyn Any`, which is `self`. The `records` crate
     /// downcasts it to the p-curves it can save, and one it does not know has
     /// no record. Implementors write `self`, so they must be `'static`.

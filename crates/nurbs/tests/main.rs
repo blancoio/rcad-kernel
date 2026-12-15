@@ -21,6 +21,7 @@ mod creases;
 mod curvature_boundary;
 mod curve;
 mod curve2;
+mod curve_part;
 mod derivatives;
 mod elevate_degree;
 mod first_knot;

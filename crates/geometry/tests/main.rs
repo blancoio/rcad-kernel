@@ -9,6 +9,7 @@ mod chord_area;
 mod closed_form_pcurve;
 mod closed_form_pcurve_boundaries;
 mod curvature_boundary;
+mod curve_part;
 mod nearest_point;
 mod nearest_point_boundaries;
 mod normal_curvatures;
