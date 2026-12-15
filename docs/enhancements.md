@@ -2821,3 +2821,17 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a contained change in `measure.rs`: the foot becomes a list and each is a piece of the inner integral. Option 3 adds a second code path.
 
 **Source.** P5-9 (measure a body, in test support).
+
+## Loft end and neighbour tests lost cases when they were condensed
+
+**What.** Four loft-end tests on `gpullela/dev` check fewer cases than their originals on the abandoned branch `aws/loft-end-neighbour`. `the_vectors_scale_with_the_radius_over_six_orders_of_magnitude` checks only T1 at one latitude; the original also checked T2, three latitudes and agreement between the extreme radii. `across_scaled_by_a_power_of_two…` lost its plane case. `an_across_that_is_zero_or_not_finite_is_invalid_direction` lost the signed-zero and mixed-infinity cases. `a_slanted_across_on_a_plane…` lost its two-piece case and the check that vectors agree at joints. Dev also has no Display test for `PathCountMismatch` or `SectionOffSurface`.
+
+**When it matters.** A change to the end-vector code that breaks only T2, a sign of zero, or a joint between pieces would not be caught.
+
+**Options**
+1. **Add the dropped cases as new tests**, leaving the existing tests as they are. Recommended: tests only, cheap.
+2. **Leave it.**
+
+**Cost.** One test file in `crates/construct/tests/`; the originals are in `/data/rcad/scratch/branch-cleanup-2026-12-15/unmerged-2026-12-15.bundle`.
+
+**Source.** PR #PRNUM (loft-end-neighbour test salvage).
