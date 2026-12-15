@@ -27,6 +27,7 @@ mod first_knot;
 mod insert_knot;
 mod join;
 mod knot_vector;
+mod pcurve_on_plane;
 #[path = "remove_knot/main.rs"]
 mod remove_knot;
 mod reverse;
