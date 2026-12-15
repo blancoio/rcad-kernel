@@ -973,6 +973,38 @@ parts of G4 add their rows.
 
 **Source.** G4 part 1 (PR #252).
 
+### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
+
+**Limit.** Import calls `closed_form_pcurve`, but the seam walk
+(`cylinder_domain`, `fit_turn`) and the circle edge domains still round to
+2^-47 rad with import's own `GRID`, since `geometry`'s is private. An inline
+test in `crates/step/src/import/pcurves.rs` checks that a circle's p-curve
+starts on import's grid. To call the function before the surfaces' domains
+are known, import builds each shape with a stand-in domain and a unit radius
+at the kernel's tolerance, and scales a circle's start by its radius after.
+Two refusals moved from the halfedge's record to the p-curve, where they
+read as `CurveOffSurface`: a p-curve whose origin or centre overflows `f64`,
+and a circle on a plane whose x axis is exactly along the plane's normal
+while its own axis is not exactly square to it. Neither is likely in a
+real file; no test has either.
+
+**When it matters.** If the grid changes in one copy only, closed circles on
+cylinders stop spanning exactly one turn of the face's domain. The stand-ins
+matter only if `closed_form_pcurve` starts reading domains or radii it does
+not read now.
+
+**Options**
+
+1. **Make the grid public in `geometry`** (`ANGLE_GRID`, `on_angle_grid`),
+   and import uses it. Recommended once G8 moves the seam walk, which needs
+   it there too. The owner kept these private on #252, so it is his call.
+2. **Leave both copies,** with the test that ties them.
+
+**Cost.** Option 1 is two public names and deleting import's copy and its
+two grid tests.
+
+**Source.** G4 part 2.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
