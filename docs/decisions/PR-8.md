@@ -41,3 +41,4 @@ Other crates get only shared references to a body's arenas, and entity fields
 are crate-private. Rejected: public setters, which would allow wiring handles
 outside Euler operators.
 
+Edit (2026-12-15): Sources (lines as of ebcd628): https://github.com/oakprow-labs/rcad-kernel/pull/8; `Edge` and its curve: crates/topology/src/entities.rs:127; `twin`: entities.rs:50; halfedge along the curve: entities.rs:134; p-curve in `HalfEdgeSide`: entities.rs:35-39; Parasolid attaching SP-curves to fins and OpenCascade p-curves: docs/design.md:253-255; design.md:233 and :264 (halfedge over radial-edge); `LoopBoundary`: entities.rs:170; `Arc<dyn ...>` fields: entities.rs:39, 129; generation retirement: arena.rs:94-96; `insert` returns Result: arena.rs:71; `Handle` fields: handle.rs:31-33; global state rule: design.md:588-589; shared-reference accessors: body.rs:123-143. Rejected alternatives are the author's own, no source.
