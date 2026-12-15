@@ -1195,15 +1195,15 @@ Phase 4 doesn't wait for these. Phase 5 does.
     on every boolean result.
   _Depends on: B4, S2. Split volume and area if large._
 
-- [x] **S8. Winding of every loop.** _Decisions. Two PRs._
+- [ ] **S8. Winding of every loop.** _Decisions. Two PRs._
   Checked in the code: `winding()` in `validate.rs` judges loops of `Line2`,
   and a single `Circle2`. It returns "can't judge" for anything else, and the
   body passes. Phase 4's caps have spline p-curves, and most faces a boolean
   makes mix lines and arcs.
-  - **S8a: lines, arcs and ellipses.** Signed area in `(u, v)`, closed form for
+  - [x] **S8a: lines, arcs and ellipses.** Signed area in `(u, v)`, closed form for
     each piece, with a bound on rounding. An area `<=` its bound is a fault:
     too thin to judge.
-  - **S8b: splines.** The same by quadrature on each Bézier piece: exact up to
+  - [x] **S8b: splines.** The same by quadrature on each Bézier piece: exact up to
     rounding for polynomial pieces with enough points. Rational pieces carry a
     bound from their derivatives.
   - Straight-sided loops keep today's exact rule.
