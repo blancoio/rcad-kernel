@@ -2878,3 +2878,18 @@ one `ConstructError` variant.
 **Cost.** One test file in `crates/construct/tests/`; the originals are on the branch `aws/loft-end-neighbour` (tip `aafc8614f96486b4a7dfa947c3ea06cbe24d33db`).
 
 **Source.** PR #265 (loft-end-neighbour test salvage).
+
+## One term of the rational area bound has no test that would catch a wrong sign
+
+**What.** In `crates/nurbs/src/rational_area.rs`, `data_error` adds a derivative-radius term into the bound. Flipping its sign makes the bound about 27% smaller, and every test still passes. On a 4-span rational quadratic with an area of about 3.07, the bound drops from 9.06e-14 to 6.57e-14 while the value is unchanged. The sign is right as written, since the radii add, so this is a test gap, not a bug. Two other surviving mutants in `chord_area.rs` (the span-count filter, and `<=` against `<` in the weight check) were shown to be equivalent, so they need nothing.
+
+**When it matters.** A change that wrongly shrinks this term would give an area bound that is too small by a few units in the last place, and no test would fail.
+
+**Options**
+1. **An inline `#[cfg(test)]` unit test of the bound's terms.** Call `data_error` on a fixed piece and compare each term with a hand-computed value. Recommended: the public API cannot reach the difference, because the true error, a few ulps, sits far below the bound, and the bound is mostly the quadrature remainder.
+2. **A black-box test against a high-precision reference** with a near-tight bound. That needs exact or extended-precision arithmetic, because an f64 reference is as noisy as the gap.
+3. **Leave it.**
+
+**Cost.** Option 1 is one test module in `rational_area.rs`, a few dozen lines.
+
+**Source.** Release-4 freeze mutation checks on `fa21360` (mut-2, mut-5, mut-11); the mutants and the probe are kept outside the repository.
