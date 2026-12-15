@@ -1247,7 +1247,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     below, the error.
   _Depends on: M1, S1, S3._
 
-- [ ] **V2. STEP: several pieces, both ways.**
+- [x] **V2. STEP: several pieces, both ways.**
   - Several outer shells are several `MANIFOLD_SOLID_BREP`s in one
     representation. Import reads them as one body with several shells.
   - Several `SHELL_BASED_SURFACE_MODEL` shells the same way, as a sheet.
@@ -1871,7 +1871,7 @@ holds.
   error; a length of exactly the tolerance, under and over.
   _Depends on: 26, G3 (ellipse)._
 
-- [ ] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
+- [x] **P5-4. Nearest point on analytic shapes.** The parameters of the nearest
   point on `Line`, `Circle`, `Ellipse`, `Plane` and `Cylinder`, and the distance.
   An angle comes back in the domain given, whatever turn it is on.
   **Oracle:** points built by moving off the shape along its normal; brute-force

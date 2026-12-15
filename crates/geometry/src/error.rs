@@ -1,4 +1,4 @@
-use crate::{ParameterRange, Side};
+use crate::{ParameterRange, Point3, Side};
 use std::f64::consts::FRAC_PI_2;
 use std::fmt;
 
@@ -66,6 +66,9 @@ pub enum GeometryError {
     /// Two surfaces meant to share a boundary were `gap` mm apart at this
     /// parameter, which is not strictly less than the tolerance.
     BoundaryGap { parameter: f64, gap: f64 },
+    /// Several points of a shape are equally near `point`, as for a point on
+    /// the axis of a cylinder or circle, or at the centre of an ellipse.
+    AmbiguousNearest { point: Point3 },
 }
 
 impl fmt::Display for GeometryError {
@@ -148,6 +151,11 @@ impl fmt::Display for GeometryError {
             Self::BoundaryGap { parameter, gap } => write!(
                 f,
                 "the two sides of the boundary are {gap} mm apart at parameter {parameter}"
+            ),
+            Self::AmbiguousNearest { point } => write!(
+                f,
+                "several points are equally near ({}, {}, {})",
+                point.x, point.y, point.z
             ),
         }
     }

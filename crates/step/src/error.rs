@@ -79,8 +79,8 @@ pub enum ExportError {
     Step(StepError),
     /// The body has no shell, so there is nothing to write.
     NoShell,
-    /// The body has more than one shell. A body with voids has no mapping
-    /// yet.
+    /// The body has more than one shell. No longer returned: a body of several
+    /// shells is written as several items.
     MultipleShells { count: usize },
     /// The body's shell has no faces.
     EmptyShell,
@@ -180,8 +180,7 @@ pub enum ImportError {
     /// The file has more than one body, at these instances. One import makes
     /// one body.
     MultipleBodies { instances: Vec<u32> },
-    /// The surface model at `instance` has more than one shell. A body is
-    /// imported with one shell, as it is exported.
+    /// The surface model at `instance` lists the same shell more than once.
     MultipleShells { instance: u32 },
     /// An entity the kernel cannot represent. A complex instance is named by
     /// all its parts, separated by spaces.
@@ -230,7 +229,7 @@ impl fmt::Display for ImportError {
                 write!(f, "the file has several bodies: {}", list.join(", "))
             }
             Self::MultipleShells { instance } => {
-                write!(f, "#{instance} has several shells, and a body has one")
+                write!(f, "#{instance} lists a shell more than once")
             }
             Self::Unsupported { keyword, instance } => {
                 write!(

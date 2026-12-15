@@ -9,7 +9,7 @@ use crate::{
 use geometry::Point3;
 use std::collections::HashMap;
 use topology::{
-    Body, BodyKind, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, StableId, Vertex,
+    Body, BodyKind, Edge, Face, HalfEdge, Handle, Loop, LoopBoundary, Shell, StableId, Vertex,
 };
 
 /// What an exported file says about itself.
@@ -60,47 +60,48 @@ pub struct ExportOptions {
 /// weights included), its form and knot type are `.UNSPECIFIED.`, and whether
 /// it crosses itself is `.U.`, since it is not checked.
 ///
-/// Fails, before returning any text, if the body has no shell or several, if it
-/// is a solid with no volume, or if a curve or surface is not a line, circle,
-/// spline, plane, cylinder or spline surface. P-curves are not written, so they
-/// can be of any type. It does not validate the body: check
+/// A body of several shells is written as several items, one per shell in
+/// the order of the shells' IDs, in one representation.
+///
+/// Fails, before returning any text, if the body has no shell, if it is a
+/// solid with no volume, or if a curve or surface is not a line, circle,
+/// spline, plane, cylinder or spline surface. P-curves are not written, so
+/// they can be of any type. It does not validate the body: check
 /// [`Body::validate`] first.
 pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, ExportError> {
-    let mut shells = body.shells().iter();
-    let (shell_handle, shell) = match (shells.next(), shells.next()) {
-        (None, _) => return Err(ExportError::NoShell),
-        (Some(_), Some(_)) => {
-            return Err(ExportError::MultipleShells {
-                count: body.shells().len(),
-            });
+    let mut shells: Vec<ShellFaces> = Vec::new();
+    for (shell_handle, shell) in body.shells().iter() {
+        let mut faces: Vec<(StableId, Handle<Face>)> = Vec::new();
+        for &face in shell.faces() {
+            faces.push((body.faces().id(face)?, face));
         }
-        (Some(only), None) => only,
-    };
-    let shell_id = body.shells().id(shell_handle)?;
-
-    let mut faces: Vec<(StableId, Handle<Face>)> = Vec::new();
-    for &face in shell.faces() {
-        faces.push((body.faces().id(face)?, face));
+        faces.sort_by_key(|&(id, _)| id);
+        if faces.is_empty() {
+            return Err(ExportError::EmptyShell);
+        }
+        shells.push(ShellFaces {
+            handle: shell_handle,
+            id: body.shells().id(shell_handle)?,
+            faces,
+        });
     }
-    faces.sort_by_key(|&(id, _)| id);
-    if faces.is_empty() {
-        return Err(ExportError::EmptyShell);
+    if shells.is_empty() {
+        return Err(ExportError::NoShell);
     }
+    shells.sort_by_key(|s| s.id);
 
     // Every surface is checked before anything is written.
     let mut surfaces = Vec::new();
-    for &(id, face) in &faces {
-        let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
-        surfaces.push(shape);
+    for shell in &shells {
+        for &(id, face) in &shell.faces {
+            let shape = surface_shape(body.faces().get(face)?.surface(), id)?;
+            surfaces.push(shape);
+        }
     }
     let model = if body.kind() == BodyKind::Sheet {
         Model::Surface
     } else {
         Model::Solid
-    };
-    let open = match model {
-        Model::Surface => has_free_halfedge(body),
-        Model::Solid => false,
     };
 
     let header = Header::ap242(
@@ -117,21 +118,30 @@ pub fn export_body(body: &Body, options: &ExportOptions) -> Result<String, Expor
         edges: HashMap::new(),
     };
 
-    let mut face_ids = Vec::new();
-    for (&(id, face), shape) in faces.iter().zip(&surfaces) {
-        face_ids.push(out.face(id, face, shape)?);
+    let mut written = Vec::new();
+    let mut shapes = surfaces.iter();
+    for shell in &shells {
+        let mut face_ids = Vec::new();
+        for (&(id, face), shape) in shell.faces.iter().zip(shapes.by_ref()) {
+            face_ids.push(out.face(id, face, shape)?);
+        }
+        let open = match model {
+            Model::Surface => has_free_halfedge(body, shell.handle)?,
+            Model::Solid => false,
+        };
+        written.push((shell.id, face_ids, open));
     }
     if body.kind() != BodyKind::Sheet && on_one_plane(&surfaces, options.length_uncertainty_mm) {
         return Err(ExportError::SolidWithoutVolume);
     }
-    out.finish(
-        shell_id,
-        face_ids,
-        model,
-        open,
-        options.product.name.as_str(),
-        context,
-    )
+    out.finish(written, model, options.product.name.as_str(), context)
+}
+
+/// The faces of one shell, by stable ID.
+struct ShellFaces {
+    handle: Handle<Shell>,
+    id: StableId,
+    faces: Vec<(StableId, Handle<Face>)>,
 }
 
 /// What the shell is written under.
@@ -141,12 +151,22 @@ enum Model {
     Surface,
 }
 
-/// Whether any halfedge of the body has no loop, so the faces leave an edge
-/// with nothing on its other side.
-fn has_free_halfedge(body: &Body) -> bool {
-    body.halfedges()
-        .iter()
-        .any(|(_, h)| h.parent_loop().is_none())
+/// Whether any halfedge with no loop has its twin on a face of `shell`, so
+/// that the shell's faces leave an edge with nothing on its other side.
+fn has_free_halfedge(body: &Body, shell: Handle<Shell>) -> Result<bool, ExportError> {
+    for (_, h) in body.halfedges().iter() {
+        if h.parent_loop().is_some() {
+            continue;
+        }
+        let Some(bound) = body.halfedges().get(h.twin())?.parent_loop() else {
+            continue;
+        };
+        let face = body.loops().get(bound)?.face();
+        if body.faces().get(face)?.shell() == shell {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn r(id: InstanceId) -> Value {
@@ -518,35 +538,36 @@ impl Exporter<'_> {
         )?)
     }
 
-    /// The shell, the solid or surface model on it, and their link to the
-    /// product.
+    /// The shells, the solids or surface models on them, and their link to
+    /// the product. Each shell is written with the IDs of its faces and
+    /// whether it is open.
     fn finish(
         mut self,
-        shell_id: StableId,
-        faces: Vec<InstanceId>,
+        shells: Vec<(StableId, Vec<InstanceId>, bool)>,
         model: Model,
-        open: bool,
         product_name: &str,
         context: ContextIds,
     ) -> Result<String, ExportError> {
-        let faces = Value::List(faces.into_iter().map(r).collect());
-        let shell_keyword = if open { "OPEN_SHELL" } else { "CLOSED_SHELL" };
-        let shell = self.w.add(shell_keyword, &[name(shell_id), faces])?;
-        let (item, representation) = match model {
-            Model::Solid => {
-                let solid = self.w.add(
+        let mut items = Vec::new();
+        for (shell_id, faces, open) in shells {
+            let faces = Value::List(faces.into_iter().map(r).collect());
+            let keyword = if open { "OPEN_SHELL" } else { "CLOSED_SHELL" };
+            let shell = self.w.add(keyword, &[name(shell_id), faces])?;
+            let item = match model {
+                Model::Solid => self.w.add(
                     "MANIFOLD_SOLID_BREP",
                     &[Value::string(product_name), r(shell)],
-                )?;
-                (solid, "ADVANCED_BREP_SHAPE_REPRESENTATION")
-            }
-            Model::Surface => {
-                let model = self.w.add(
+                )?,
+                Model::Surface => self.w.add(
                     "SHELL_BASED_SURFACE_MODEL",
                     &[Value::string(product_name), Value::List(vec![r(shell)])],
-                )?;
-                (model, "MANIFOLD_SURFACE_SHAPE_REPRESENTATION")
-            }
+                )?,
+            };
+            items.push(r(item));
+        }
+        let representation = match model {
+            Model::Solid => "ADVANCED_BREP_SHAPE_REPRESENTATION",
+            Model::Surface => "MANIFOLD_SURFACE_SHAPE_REPRESENTATION",
         };
         let origin = Placement {
             origin: Point3::new(0.0, 0.0, 0.0),
@@ -558,7 +579,7 @@ impl Exporter<'_> {
             representation,
             &[
                 Value::string(product_name),
-                Value::List(vec![r(item), r(origin)]),
+                Value::List(items.into_iter().chain([r(origin)]).collect()),
                 r(context.representation_context),
             ],
         )?;
