@@ -68,3 +68,5 @@ mod split_sections_errors;
 mod sweep;
 mod sweep_boundaries;
 mod sweep_errors;
+mod sweep_fold_boundaries;
+mod sweep_folds;

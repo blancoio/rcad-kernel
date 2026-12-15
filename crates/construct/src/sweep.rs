@@ -6,7 +6,7 @@
 use crate::loft::loft_at;
 use crate::{ConstructError, FrameRule, INITIAL_STEPS_PER_PIECE, Loft, PathFrames};
 use fit::FitTolerance;
-use geometry::{Curve, Frame, Point3};
+use geometry::{Curve, Frame, Point3, Side};
 use numeric::Tolerance;
 use nurbs::NurbsCurve;
 use std::fmt;
@@ -154,6 +154,7 @@ pub fn sweep(
     let frames = PathFrames::new(path, rule, tolerance)?;
     let domain = path.domain();
     let start = frames.frame_at(domain.start())?;
+    let folds = FoldCheck::new(path, profile, &start)?;
 
     let mut layout = Layout {
         parameters: initial_parameters(path),
@@ -163,6 +164,7 @@ pub fn sweep(
     };
     for (k, &t) in layout.parameters.iter().enumerate() {
         let frame = frames.frame_at(t)?;
+        folds.check(t, &frame)?;
         layout.curves.push(if k == 0 {
             profile.to_vec()
         } else {
@@ -180,7 +182,7 @@ pub fn sweep(
     let mut sections_at_reset = initial;
     loop {
         let loft = loft_at(&layout.curves, &layout.v(), tolerance)?;
-        let measured = layout.measure(&loft, &frames, &start)?;
+        let measured = layout.measure(&loft, &frames, &start, &folds)?;
         let sections = layout.parameters.len();
         if added == 0 {
             reference = measured.error;
@@ -220,6 +222,7 @@ pub fn sweep(
             return Err(not_met(SweepStop::Stalled));
         }
         let frame = frames.frame_at(middle)?;
+        folds.check(middle, &frame)?;
         let curves = place(profile, &start, &frame)?;
         let nearest = distance(&curves, &layout.curves[measured.span])
             .min(distance(&curves, &layout.curves[measured.span + 1]));
@@ -229,6 +232,152 @@ pub fn sweep(
         layout.insert(measured.span + 1, middle, curves, frame);
         added += 1;
     }
+}
+
+/// The number of points per knot span at which the profile's reach is sampled
+/// before the best of them is refined.
+const REACH_SAMPLES: usize = 32;
+
+/// The refinement steps of the golden section that follows the sampling.
+const REACH_REFINEMENTS: usize = 60;
+
+/// The test for a fold of the swept surface.
+///
+/// The derivative of the surface along the path is `|C'| (1 - d . K) T` plus
+/// parts square to `T`, `d` being the offset of a profile point from the path
+/// and `K` the path's curvature vector. It vanishes where `d . K = 1`, so the
+/// surface folds where the profile reaches that far toward the centre of
+/// curvature. The profile is held in the start frame's coordinates, which every
+/// placement keeps.
+struct FoldCheck<'a> {
+    path: &'a dyn Curve,
+    breaks: Vec<f64>,
+    /// The profile's segments in the start frame's coordinates.
+    local: Vec<NurbsCurve>,
+}
+
+impl<'a> FoldCheck<'a> {
+    fn new(
+        path: &'a dyn Curve,
+        profile: &[NurbsCurve],
+        start: &Frame,
+    ) -> Result<Self, ConstructError> {
+        let local = profile
+            .iter()
+            .map(|curve| {
+                let points = curve
+                    .control_points()
+                    .iter()
+                    .map(|&p| {
+                        let c = to_local(start, p);
+                        Point3::new(c[0], c[1], c[2])
+                    })
+                    .collect();
+                NurbsCurve::new(curve.knots().clone(), points, curve.weights().to_vec())
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            path,
+            breaks: path.breaks(),
+            local,
+        })
+    }
+
+    /// Fails with `SweepFolds` if the profile placed by `frame` at `t` reaches
+    /// the radius of curvature (`>= 1`). At a break of the path the larger of
+    /// the two one-sided curvatures counts.
+    fn check(&self, t: f64, frame: &Frame) -> Result<(), ConstructError> {
+        let sides: &[Option<Side>] = if self.breaks.contains(&t) {
+            &[Some(Side::Before), Some(Side::After)]
+        } else {
+            &[None]
+        };
+        for &side in sides {
+            let derivatives = match side {
+                Some(side) => self.path.derivatives_from(t, 2, side)?,
+                None => self.path.derivatives(t, 2)?,
+            };
+            let (Some(d1), Some(d2)) = (derivatives.get(1), derivatives.get(2)) else {
+                continue;
+            };
+            let speed_squared = d1.dot(d1);
+            if speed_squared == 0.0 {
+                continue;
+            }
+            let curvature = d1.cross(d2).cross(d1) * (1.0 / (speed_squared * speed_squared));
+            let toward = [
+                frame.x_axis().dot(curvature),
+                frame.y_axis().dot(curvature),
+                frame.z_axis().dot(curvature),
+            ];
+            let mut ratio = f64::NEG_INFINITY;
+            for curve in &self.local {
+                ratio = ratio.max(reach(curve, toward)?);
+            }
+            if ratio >= 1.0 {
+                return Err(ConstructError::SweepFolds {
+                    parameter: t,
+                    extent_ratio: ratio,
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The largest value of `p . toward` over the points `p` of `curve`: sampled in
+/// every knot span, the best samples refined by a golden section.
+fn reach(curve: &NurbsCurve, toward: [f64; 3]) -> Result<f64, ConstructError> {
+    let value = |u: f64| -> Result<f64, ConstructError> {
+        let p = curve.point_at(u)?;
+        Ok(p.x * toward[0] + p.y * toward[1] + p.z * toward[2])
+    };
+    let domain = curve.domain();
+    let mut cuts = vec![domain.start()];
+    cuts.extend(
+        curve
+            .knots()
+            .as_slice()
+            .iter()
+            .copied()
+            .filter(|&k| domain.start() < k && k < domain.end()),
+    );
+    cuts.push(domain.end());
+    cuts.dedup();
+    let mut best = f64::NEG_INFINITY;
+    for span in cuts.windows(2) {
+        let (a, b) = (span[0], span[1]);
+        let at = |i: usize| match i {
+            0 => a,
+            REACH_SAMPLES => b,
+            _ => a + (b - a) * (i as f64 / REACH_SAMPLES as f64),
+        };
+        let mut values = Vec::with_capacity(REACH_SAMPLES + 1);
+        for i in 0..=REACH_SAMPLES {
+            values.push(value(at(i))?);
+        }
+        for (i, &v) in values.iter().enumerate() {
+            best = best.max(v);
+            let rises = i == 0 || values[i - 1] <= v;
+            let falls = i == REACH_SAMPLES || values[i + 1] <= v;
+            if i == 0 || i == REACH_SAMPLES || !(rises && falls) {
+                continue;
+            }
+            let (mut low, mut high) = (at(i - 1), at(i + 1));
+            let ratio = 0.5 * (5.0_f64.sqrt() - 1.0);
+            for _ in 0..REACH_REFINEMENTS {
+                let x1 = high - ratio * (high - low);
+                let x2 = low + ratio * (high - low);
+                if value(x1)? < value(x2)? {
+                    low = x1;
+                } else {
+                    high = x2;
+                }
+            }
+            best = best.max(value(0.5 * (low + high))?);
+        }
+    }
+    Ok(best)
 }
 
 /// The sections placed so far, and the frames at them and at their spans'
@@ -274,6 +423,7 @@ impl Layout {
         loft: &Loft,
         frames: &PathFrames<'_>,
         start: &Frame,
+        folds: &FoldCheck<'_>,
     ) -> Result<Measured, ConstructError> {
         let piece = &loft.pieces()[0];
         let first = self.parameters[0];
@@ -308,11 +458,11 @@ impl Layout {
             let sample_frames = match self.samples[span] {
                 Some(found) => found,
                 None => {
-                    let found = [
-                        frames.frame_at(times[0])?,
-                        frames.frame_at(times[1])?,
-                        frames.frame_at(times[2])?,
-                    ];
+                    let mut found = [*start; 3];
+                    for (slot, &t) in found.iter_mut().zip(&times) {
+                        *slot = frames.frame_at(t)?;
+                        folds.check(t, slot)?;
+                    }
                     self.samples[span] = Some(found);
                     found
                 }
