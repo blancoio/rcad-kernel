@@ -783,3 +783,7 @@ renaming them `a_nurbs_curve_edge_is_written`,
 `Sheet`, since a solid of one flat face is refused as having no volume. The
 refusal by name is still tested for the ellipse, cone and torus. What is
 written is tested exactly in `crates/step/tests/export_splines.rs`.
+
+## Profiles of the sweep ordering tests are scaled down (P4-17 part 2)
+
+In `crates/construct/tests/sweep_boundaries.rs`, the fixtures `not_joined()` (its y coordinates scaled by 1/100 and moved from x = 0, the centre of the unit arc, to x = 0.5) and `offset_profile()` (scaled by 1/100) are changed. The fold check of P4-17 part 2 refuses them on their paths: their swept surfaces were degenerate or folded (`not_joined` reaches the centre of the unit arc, a ratio of exactly 1; on the other paths the ratios are 90, 1.84 and 15). Four tests failed with `SweepFolds`: `the_profile_that_is_not_joined_is_refused_on_a_smooth_path`, `a_loft_error_comes_before_the_frame_error_of_a_sample`, `a_loft_error_comes_before_the_fixed_direction_error_of_a_sample` and `frenet_at_an_inflection_that_only_a_sample_hits_is_refused_at_that_sample`. No assertion, expected parameter or ordering changed, and each test keeps its intent. Other tests using the two fixtures are unaffected.

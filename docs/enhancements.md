@@ -2774,3 +2774,17 @@ one `ConstructError` variant.
 **Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
 
 **Source.** S4, PR #259.
+
+## The fold check samples the profile's reach and the path
+
+**What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
+
+**When it matters.** A bend that peaks between samples, or a profile curve with several local maxima of its reach within one knot span.
+
+**Options**
+1. **Keep the sampling.** Recommended until a case shows a fold missed.
+2. **Find the maximum exactly,** by Bezier decomposition and the roots of the derivative of the reach.
+
+**Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
+
+**Source.** P4-17 part 2, PR #261.

@@ -401,8 +401,8 @@ fn a_split_that_leaves_a_section_just_over_the_linear_tolerance_is_allowed() {
 /// A profile of two segments that do not meet.
 fn not_joined() -> Vec<NurbsCurve> {
     vec![
-        segment([0.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
-        segment([0.0, 2.0, 0.0], [0.0, 3.0, 0.0]),
+        segment([0.5, 0.0, 0.0], [0.5, 0.01, 0.0]),
+        segment([0.5, 0.02, 0.0], [0.5, 0.03, 0.0]),
     ]
 }
 
@@ -493,7 +493,7 @@ fn inflection_between_sections() -> NurbsCurve {
 }
 
 fn offset_profile() -> Vec<NurbsCurve> {
-    vec![segment([0.0, 0.0, 0.0], [0.0, 0.5, 0.5])]
+    vec![segment([0.0, 0.0, 0.0], [0.0, 0.005, 0.005])]
 }
 
 #[test]
