@@ -2721,9 +2721,9 @@ decided from the p-curves' (u, v) positions. A loop of straight edges is
 decided exactly; one that encloses no area, such as a face with a spur, fails
 with `Fault::DegenerateLoop`. A loop of one `Circle2` or `Ellipse2` edge is
 judged by the way it turns. Any other loop of `Line2`, `Circle2`, `Ellipse2`
-and `NurbsCurve2` pieces, such as a slot or a half disc, is judged by its signed area with a bound
-on rounding: an area no larger than its bound fails with `Fault::LoopTooThin`,
-so a loop that cannot be certified is refused, never judged the wrong way. A
+and `NurbsCurve2` pieces, such as a slot or a half disc, is judged by its signed
+area with a bound on rounding: an area no larger than its bound fails with
+`Fault::LoopTooThin`, so a loop that cannot be certified is refused, never judged the wrong way. A
 spline whose area cannot be had (overflow, or weights too far apart) counts as
 too thin. A loop with any other p-curve (or one with no record) and a loop with
 no edges are skipped, not failed. It does not check
