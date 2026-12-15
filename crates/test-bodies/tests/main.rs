@@ -8,5 +8,6 @@
 pub mod measure;
 
 mod bodies;
+mod closure;
 mod dev_only;
 mod integrals;
