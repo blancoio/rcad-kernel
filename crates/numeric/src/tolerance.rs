@@ -5,9 +5,8 @@ use std::fmt;
 ///
 /// Individual edges and vertices may carry a looser linear value than the
 /// session default (Parasolid/ACIS-style tolerant modeling) — see
-/// docs/design.md's Tolerance model, Tier 2. The topology crate stores that
-/// value as a plain `f64` on each vertex and edge, and
-/// [`Tolerance::with_linear_at_least`] combines it with the session's
+/// docs/design.md's Tolerance model, Tier 2. Such a value is a plain `f64`,
+/// and [`Tolerance::with_linear_at_least`] combines it with the session's
 /// `Tolerance`. Keeping this a value rather than a constant means call sites
 /// do not change.
 ///
@@ -58,7 +57,7 @@ pub struct Tolerance {
 ///
 /// Local to `numeric` rather than a shared kernel-wide error type: this was
 /// the first fallible API in the codebase, and each crate has since kept its
-/// own error type (see docs/decisions.md, PR #18).
+/// own error type (see docs/decisions/before-initial-commit-2.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToleranceError {
     /// A linear or angular value was not a positive, finite number.
@@ -161,7 +160,7 @@ impl Tolerance {
     /// `[-PI, PI]` — e.g. an `atan2` result — with no wraparound
     /// normalization) is within angular tolerance of parallel (`0`) or
     /// antiparallel (`PI`). A direction and its reverse are the same line
-    /// for most CAD purposes (see docs/decisions.md, PR #18).
+    /// for most CAD purposes (see docs/decisions/before-initial-commit-2.md).
     pub fn is_parallel(&self, angle: f64) -> bool {
         let magnitude = angle.abs();
         magnitude < self.angular || (magnitude - PI).abs() < self.angular

@@ -1,5 +1,7 @@
 use crate::circle::unit_circle_derivative;
-use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
+use crate::{
+    Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, SignedArea, Vector2,
+};
 use numeric::Tolerance;
 use std::any::Any;
 
@@ -81,6 +83,14 @@ impl Ellipse2 {
     /// The vector from the centre to the point at `t = π/2`.
     pub fn quarter(&self) -> Vector2 {
         self.quarter
+    }
+
+    /// The signed area between the arc and its chord, as for
+    /// [`Circle2::chord_area`](crate::Circle2::chord_area): the area scales by
+    /// `start x quarter`, so it is negative for an ellipse that turns
+    /// clockwise.
+    pub fn chord_area(&self) -> SignedArea {
+        SignedArea::segment(self.start, self.quarter, self.domain.length())
     }
 }
 

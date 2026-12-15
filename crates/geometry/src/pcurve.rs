@@ -1,0 +1,230 @@
+//! The exact p-curve of a curve on a surface, where one has a closed form.
+
+use crate::{
+    Circle, Circle2, Curve, Curve2, Cylinder, Ellipse, Ellipse2, Frame, Line, Line2, Plane, Point2,
+    Point3, Surface, Vector2, Vector3, Winding,
+};
+use numeric::Tolerance;
+use std::sync::Arc;
+
+/// The exact p-curve of `curve` on `surface`: the curve in the surface's
+/// `(u, v)` at the curve's own parameter, so that `surface(p(t))` is
+/// `curve(t)` for every `t` in the curve's domain, up to rounding. The
+/// p-curve's domain is the curve's. `None` if there is no closed form.
+///
+/// The shapes are found through [`Curve::as_any`] and [`Surface::as_any`].
+/// Downcast the result through [`Curve2::as_any`] to read its parts.
+///
+/// | Curve on surface | P-curve |
+/// |---|---|
+/// | [`Line`], [`Circle`], [`Ellipse`] on a [`Plane`] | [`Line2`], [`Circle2`], [`Ellipse2`] |
+/// | [`Line`] along a [`Cylinder`]'s axis | [`Line2`] along `v` |
+/// | [`Circle`] about a cylinder's axis | [`Line2`] along `u` |
+///
+/// - A circle on a plane turns counter-clockwise if its axis faces the
+///   plane's normal (their dot product is above zero) and clockwise if
+///   against it. An ellipse stays an [`Ellipse2`] even with equal radii.
+/// - On a cylinder, `u` is the angle about the axis from the frame's x axis
+///   and `v` the height. A ruling's `u` is in `(-π, π]`. A circle's p-curve
+///   has velocity exactly `(1, 0)` if its axis faces the cylinder's and
+///   `(-1, 0)` if against it, and starts on a grid of 2^-47 rad, so that the
+///   p-curve of a closed circle whose domain starts on the grid spans
+///   exactly one turn in `f64`, and fits a `u` domain of exactly one turn.
+///
+/// `None` for a curve or surface of any other kind, for any pair outside
+/// the table (an ellipse on a cylinder is a sinusoid, which is fitted
+/// instead), for a curve exactly square to the surface (a line along a
+/// plane's normal or square to a cylinder's axis, a circle or ellipse whose
+/// axis is square to the plane's normal or the cylinder's axis: the test is
+/// an exact zero), and when the p-curve's own constructor refuses it, as
+/// [`Ellipse2::new`] does an ellipse seen nearly edge-on.
+///
+/// The curve is taken to lie on the surface: how far it is from it is not
+/// checked, so a curve off the surface gets the p-curve of its projection.
+/// The surface's domains are not read, so the p-curve may leave them.
+/// `tolerance` is used only by [`Ellipse2::new`].
+pub fn closed_form_pcurve(
+    curve: &dyn Curve,
+    surface: &dyn Surface,
+    tolerance: Tolerance,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    let curve = Shape::of(curve)?;
+    let surface = surface.as_any();
+    if let Some(plane) = surface.downcast_ref::<Plane>() {
+        on_plane(curve, plane.frame(), tolerance)
+    } else if let Some(cylinder) = surface.downcast_ref::<Cylinder>() {
+        on_cylinder(curve, cylinder.frame())
+    } else {
+        None
+    }
+}
+
+/// The kinds of curve that have rows.
+#[derive(Clone, Copy)]
+enum Shape<'a> {
+    Line(&'a Line),
+    Circle(&'a Circle),
+    Ellipse(&'a Ellipse),
+}
+
+impl<'a> Shape<'a> {
+    fn of(curve: &'a dyn Curve) -> Option<Self> {
+        let any = curve.as_any();
+        if let Some(line) = any.downcast_ref::<Line>() {
+            Some(Self::Line(line))
+        } else if let Some(circle) = any.downcast_ref::<Circle>() {
+            Some(Self::Circle(circle))
+        } else {
+            any.downcast_ref::<Ellipse>().map(Self::Ellipse)
+        }
+    }
+}
+
+/// `offset` in the plane's `(u, v)`.
+fn in_plane(plane: &Frame, offset: Vector3) -> Vector2 {
+    Vector2::new(offset.dot(plane.x_axis()), offset.dot(plane.y_axis()))
+}
+
+fn point(plane: &Frame, position: Point3) -> Point2 {
+    let offset = in_plane(plane, position - plane.origin());
+    Point2::new(offset.u, offset.v)
+}
+
+fn on_plane(
+    curve: Shape<'_>,
+    plane: &Frame,
+    tolerance: Tolerance,
+) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    match curve {
+        Shape::Line(line) => {
+            let velocity = in_plane(plane, line.direction());
+            if velocity == Vector2::ZERO {
+                return None;
+            }
+            let origin = point(plane, line.origin());
+            shared(Line2::new(origin, velocity, line.domain()).ok()?)
+        }
+        Shape::Circle(circle) => {
+            let frame = circle.frame();
+            let facing = frame.z_axis().dot(plane.z_axis());
+            if facing == 0.0 {
+                return None;
+            }
+            let winding = if facing > 0.0 {
+                Winding::CounterClockwise
+            } else {
+                Winding::Clockwise
+            };
+            let start = in_plane(plane, frame.x_axis()) * circle.radius();
+            let centre = point(plane, frame.origin());
+            shared(Circle2::new(centre, start, winding, circle.domain()).ok()?)
+        }
+        Shape::Ellipse(ellipse) => {
+            let frame = ellipse.frame();
+            if frame.z_axis().dot(plane.z_axis()) == 0.0 {
+                return None;
+            }
+            let start = in_plane(plane, frame.x_axis()) * ellipse.x_radius();
+            let quarter = in_plane(plane, frame.y_axis()) * ellipse.y_radius();
+            let centre = point(plane, frame.origin());
+            let domain = ellipse.domain();
+            shared(Ellipse2::new(centre, start, quarter, domain, tolerance).ok()?)
+        }
+    }
+}
+
+fn on_cylinder(curve: Shape<'_>, axis: &Frame) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    match curve {
+        Shape::Line(line) => {
+            let rise = line.direction().dot(axis.z_axis());
+            if rise == 0.0 {
+                return None;
+            }
+            let offset = line.origin() - axis.origin();
+            let origin = Point2::new(angle(axis, offset), offset.dot(axis.z_axis()));
+            shared(Line2::new(origin, Vector2::new(0.0, rise), line.domain()).ok()?)
+        }
+        Shape::Circle(circle) => {
+            let frame = circle.frame();
+            let facing = frame.z_axis().dot(axis.z_axis());
+            if facing == 0.0 {
+                return None;
+            }
+            let turn = if facing > 0.0 { 1.0 } else { -1.0 };
+            let origin = Point2::new(
+                on_angle_grid(angle(axis, frame.x_axis())),
+                (frame.origin() - axis.origin()).dot(axis.z_axis()),
+            );
+            shared(Line2::new(origin, Vector2::new(turn, 0.0), circle.domain()).ok()?)
+        }
+        Shape::Ellipse(_) => None,
+    }
+}
+
+fn shared(pcurve: impl Curve2 + Send + Sync + 'static) -> Option<Arc<dyn Curve2 + Send + Sync>> {
+    Some(Arc::new(pcurve))
+}
+
+/// The angle of `offset` about `frame`'s z axis, from its x axis, in
+/// `(-π, π]`. Negative zero is made zero, so that a domain starts at `0.0`.
+fn angle(frame: &Frame, offset: Vector3) -> f64 {
+    offset.dot(frame.y_axis()).atan2(offset.dot(frame.x_axis())) + 0.0
+}
+
+/// The step to which the angles of circles are rounded: 2^-47 rad, about
+/// 7e-15 rad, which moves a point on a circle of a kilometre by under 1e-8
+/// mm. The `f64` nearest 2π is a whole number of these steps, and so is any
+/// angle under 32 rad in size that is a sum of them, exactly. So a closed
+/// circle's p-curve on a cylinder spans exactly `TAU`, and a domain of one
+/// turn that starts on the grid holds it.
+const ANGLE_GRID: f64 = 1.0 / (1u64 << 47) as f64;
+
+/// `x` rounded to the nearest multiple of [`ANGLE_GRID`], half a step away
+/// from zero.
+fn on_angle_grid(x: f64) -> f64 {
+    (x / ANGLE_GRID).round() * ANGLE_GRID
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::TAU;
+
+    #[test]
+    fn a_turn_is_a_whole_number_of_grid_steps() {
+        let steps = TAU / ANGLE_GRID;
+        assert_eq!(steps, steps.round());
+        assert_eq!(on_angle_grid(TAU), TAU);
+    }
+
+    #[test]
+    fn grid_values_add_exactly() {
+        for a in [-3.0, -0.3, 0.0, 1e-9, 2.5, 3.1] {
+            let t0 = on_angle_grid(a);
+            let t1 = t0 + TAU;
+            assert_eq!(t1 - t0, TAU);
+            for o in [-3.1, -1.0, 0.7, 3.0] {
+                let o = on_angle_grid(o);
+                assert_eq!((o + t1) - (o + t0), TAU);
+                assert_eq!((o - t0) - (o - t1), TAU);
+            }
+        }
+    }
+
+    #[test]
+    fn half_a_step_rounds_away_from_zero() {
+        let step = ANGLE_GRID;
+        // (steps to the half-way point, below it, at it, above it)
+        for (half, below, at, above) in [
+            (0.5, 0.0, 1.0, 1.0),
+            (7.5, 7.0, 8.0, 8.0),
+            (-0.5, -1.0, -1.0, 0.0),
+            (-2.5, -3.0, -3.0, -2.0),
+        ] {
+            let x = half * step;
+            assert_eq!(on_angle_grid(x.next_down()), below * step, "{half}");
+            assert_eq!(on_angle_grid(x), at * step, "{half}");
+            assert_eq!(on_angle_grid(x.next_up()), above * step, "{half}");
+        }
+    }
+}

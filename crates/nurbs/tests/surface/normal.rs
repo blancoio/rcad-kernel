@@ -1,7 +1,7 @@
 //! The unit normal, where it is undefined, and the kernel's own rule for a
 //! degenerate point, `checked_normal`.
 
-use crate::fixtures::*;
+use super::fixtures::*;
 use geometry::{GeometryError, NormalScale, Point3, Side, Surface, Vector3, normal_is_undefined};
 use nurbs::NurbsSurface;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, SQRT_2};

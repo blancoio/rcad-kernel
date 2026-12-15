@@ -398,6 +398,75 @@ expects no fault. The comments "Inline because the public API cannot make a
 free halfedge" in `entities.rs` and `record.rs` now say that the
 tests free a halfedge by hand. No other assertion was removed or weakened.
 
+## The `axis_distance` tests of `Torus` (G7 part 1) — 2026-12-13
+
+PRs #181 to #189 (P4-16, P4-8, P4-9 and G7 parts 1 to 3) changed no test that
+was on `main`: the only edit to an existing test file is three added `mod` lines
+in `crates/geometry/tests/shapes/main.rs`. One test changed inside its own PR
+(#187), after it was first committed and before it was merged:
+`axis_distance_answers_at_both_ends_of_the_v_domain` and
+`axis_distance_is_refused_just_outside_the_v_domain` in
+`crates/geometry/tests/shapes/torus_new.rs` built a torus with major radius 1,
+minor radius 2 and `v` in `[1.5, 2.5]`. That patch passes through the axis
+(the distance from it is `1 + 2 cos v`, about -0.6 at `v = 2.5`), so
+`Torus::new` rightly refused it and the tests' `unwrap()` failed. The domain is
+now `[-1.0, 1.0]` and the middle value `0.0`, an outer patch that stays off the
+axis. The assertions are the same, and the refusal of a torus that reaches its
+axis is pinned by its own tests.
+
+## Path frames at the step limit — 2026-12-13
+
+In `crates/construct/tests/path_frames_boundaries.rs`, the comment in
+`a_path_that_needs_more_steps_than_the_limit_is_refused` said that no path can
+be built to land exactly on `MAX_STEPS` steps, so only the refusal was tested.
+That was wrong: a line cut by breaks into `MAX_STEPS / INITIAL_STEPS_PER_PIECE`
+pieces takes exactly the initial steps on each, so exactly `MAX_STEPS`. The
+comment now points to the new test
+`exactly_max_steps_is_accepted_and_one_piece_more_is_refused`, which does that.
+Only the comment changed; no assertion was removed or weakened.
+
+## One test binary per crate — 2026-12-13
+
+Every crate's integration tests now build as one test binary: the crate's
+`Cargo.toml` sets `autotests = false` and names `tests/main.rs` as its only
+`[[test]]`, and `tests/main.rs` declares each former test file as a module
+(`mod circle;`, `#[path = "shapes/main.rs"] mod shapes;` for a former
+directory binary, `mod r#box;` for `topology/tests/box.rs`). No test body,
+assertion, expected value or test name changed; the full path of each test is
+now its former binary's name followed by its former path, for example
+`construct_tests` `circle::a_circle_seen_as_a_line_is_refused_as_its_spline_is`
+instead of `circle` `a_circle_seen_as_a_line_is_refused_as_its_spline_is`.
+Under nextest the topology `box` tests show as `r#box::...`.
+
+Only wiring lines changed in the existing files:
+
+- Helpers that several files included are declared once in `tests/main.rs`,
+  and each file's `mod common;` / `mod support;` / `mod arcs;` /
+  `mod measure;` / `#[path = ...] mod bodies;` / `#[path = ...] mod corpus;`
+  became `use crate::common;` and so on (construct, fit, nurbs, test-bodies,
+  step). The two `#[path = "profile_support/mod.rs"] mod support;` lines in
+  construct became `use crate::profile_support as support;`.
+- In the former directory binaries (`geometry/tests/shapes`,
+  `nurbs/tests/remove_knot`, `nurbs/tests/surface`), `use crate::...` became
+  `use super::...`, since their `main.rs` is no longer the crate root.
+- `nurbs/tests/remove_knot/extremes.rs` names `crate::fixtures::change` in a
+  test body. Rather than edit the body, `remove_knot/main.rs` makes
+  `fixtures` `pub` and `nurbs/tests/main.rs` re-exports it as
+  `use remove_knot::fixtures;`.
+
+Under plain `cargo test` the tests of a crate now share one process.
+`many_vertices_at_one_point_validate_quickly` and the other timing tests in
+`topology/tests/coincidence.rs` measure wall time, so they now run beside
+more tests at once; under nextest, which CI uses, each test still runs in its
+own process.
+
+## Task G7, the torus record — 2026-12-13
+
+`SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
+the helper `frame` in `moved_cylinders_import_and_round_trip` matches every
+surface record, so its arm for planes, cylinders and cones also takes `Torus`:
+the test has only cylinders. No assertion or expected value changed.
+
 ## Operators at a boundary (B3) — 2026-12-13
 
 In `crates/topology/tests/euler.rs`, the helper `check` and the test
@@ -427,11 +496,47 @@ In `crates/topology/tests/euler.rs`, the helper `check` and the test
 
 No assertion was removed or weakened.
 
+## The genus operator (P4-20) — 2026-12-13
+
+In `crates/topology/tests/euler.rs`, the helpers `check`, `check_fans`, `add`
+and `join`, and the test `random_sequences_of_all_operators_keep_every_invariant`,
+change:
+
+- **`check` and `check_fans`** counted `V - E + F + B - (L - F) - 2S = 0`, with
+  no handle possible. Each is now a one-line call of `check_genus` and
+  `check_fans_genus`, which take the genus `G` and count
+  `V - E + F + B - (L - F) - 2(S - G) = 0`. `check(body)` is `check_genus(body, 0)`
+  and `check_fans(body)` is `check_fans_genus(body, 0)`, so every existing
+  caller asserts exactly what it did. `add` and `join` are likewise
+  `add_genus` and `join_genus` with the genus 0.
+- **The chains** gain operator 8, `kill_face_make_handle` on a random halfedge
+  and face (half the calls naming a face of the halfedge's own shell, one call
+  in three with p-curves of the wrong number), and operator 9,
+  `make_face_kill_handle` on a random halfedge (half the calls on a hole). The
+  result of each is predicted in the test from the rules, with its own walk of
+  the faces for `ShellWouldSplit`. The chain tracks the genus it has built and
+  passes it to `check_fans_genus` after every call. The operator is now drawn
+  from 10, not 8, so every seed runs a different sequence than before. There
+  are 200 seeds, up from 60, so that each of the four newest operators
+  succeeds more than 50 times. The existing assertion that every operator
+  succeeds more than 50 times now covers all 10.
+- **Teardown** takes every handle back before the old teardown runs: by
+  `make_face_kill_handle` on any hole the test predicts it accepts, by joining
+  a hole that none accepts, and, when no hole is left and the genus is above 0,
+  by merging faces and by `kill_edge_make_hole` on an edge with both sides in
+  one loop. The tracked genus must reach 0, and then the old teardown runs
+  unchanged.
+
+No assertion was removed or weakened.
+
 ## Body kind (B4) — 2026-12-13
 
 - **`crates/topology/tests/free_halfedges.rs`**: `Table::record` gains
   `kind: BodyKind::Solid` in its `BodyRecord`, because the record has a new
   field. No assertion changed.
+- **`crates/topology/tests/invert_free.rs`** (from dev, met in the merge of
+  dev into this branch): `Table::record` gains `kind: BodyKind::Solid` in its
+  `BodyRecord` for the same reason. No assertion changed.
 - **`crates/topology/tests/remove_face.rs`**: three asserts said that an open
   box or an open cylinder passes `validate()` (the size sweep in
   `size_does_not_matter_and_neither_does_the_length_of_a_loop`, and the two in
@@ -446,7 +551,7 @@ No assertion was removed or weakened.
 ## Tolerance on vertices and edges (T1) — 2026-12-13
 
 - **`crates/topology/tests/free_halfedges.rs`, `body_kind.rs` and
-  `body_kind_boundaries.rs`**: each `VertexRecord` and `EdgeRecord` literal
+  `body_kind_boundaries.rs`, `invert_free.rs`**: each `VertexRecord` and `EdgeRecord` literal
   gains `tolerance: None`, because the records have a new field. No assertion
   changed.
 
@@ -502,3 +607,251 @@ setter and JSON-only assertion is as it was.
 
 No assertion was removed. Those that expected a load of a value above 1e-4 to
 succeed are the ones now expecting `ToleranceTooLoose`.
+
+## Open shells in STEP (B5) — 2026-12-13
+
+Both changes are in `crates/step/tests/import.rs`.
+
+- **`every_imported_body_is_a_solid`** is renamed `the_model_gives_the_kind`.
+  It said that until B5 every import is a solid, the sheet and a closed shell
+  in a surface model included. The kind now comes from the model: the box and
+  the cylinder (`MANIFOLD_SOLID_BREP`) are solids, and the square sheet and the
+  box in a `SHELL_BASED_SURFACE_MODEL` are sheets. The solids' assertion is
+  unchanged; the other two expected `Solid` and now expect `Sheet`.
+- **`an_edge_not_used_once_each_way_fails`**, second case: one face on an
+  `OPEN_SHELL` now imports, as a one-sided sheet with four free halfedges, so
+  it is no longer an error. The same edit on a `CLOSED_SHELL` still gives
+  `EdgeNotPaired { instance: 23 }`, and the test now asserts that, and that the
+  `OPEN_SHELL` form imports as a sheet with four free halfedges. The first
+  case (both faces on one loop) is unchanged.
+
+## P4-11, lining up sections — 2026-12-14
+
+`line_up_counts::square_closing_at`, the fixture of the closing-distance
+boundary tests, now has side 4, not 2. The test
+`a_closing_distance_one_ulp_under_the_linear_tolerance_is_closed` failed at
+`linear = 0.5`: the section's area (3.5) is below `perimeter * linear` (about
+4.28), so the pair was refused with `NoOrientation`, as the documented rule
+says, before the closure was ever compared. The code is right and the fixture
+was wrong: it had enough area only for the smaller tolerances. With side 4 the
+area (15) is above `perimeter * linear` (about 8.27) at every tolerance in
+`LINEARS`. No assertion was changed or weakened; the closing distances, the
+tolerances and the expected errors are the same.
+
+`LineUpOptions`, `LinedUp`, `SectionChange` and `StartMove` are now
+`#[non_exhaustive]` (owner's decision, 2026-12-14), so the tests, which are an
+external crate, can no longer build them with struct literals or match
+`StartMove` without a wildcard arm. Touched, with no assertion weakened and no
+expected value changed:
+
+- `LineUpOptions { as_given: true }` is now
+  `LineUpOptions::default().with_as_given(true)` in `common/section_limits.rs`,
+  `line_up_closed.rs`, `line_up_smooth.rs` and `line_up_properties.rs`.
+- Every `SectionChange { turned, start }` literal used as an expected value is
+  now `SectionChange::new(turned, start)`, with the same two values, in
+  `common/section_limits.rs`, `line_up_closed.rs`, `line_up_closed_boundaries.rs`,
+  `line_up_counts.rs`, `line_up_open.rs`, `line_up_properties.rs`,
+  `line_up_smooth.rs` and `line_up_smooth_boundaries.rs`.
+- `line_up_properties.rs`: the `StartMove::Parameter(_) => unreachable!()` arm
+  of `shift` is now `_ => unreachable!()`; it still fails on any `Parameter`.
+- New: `line_up_api.rs` pins the public shape (default, setter, `new`, wildcard
+  match).
+
+## Loft types marked non-exhaustive
+
+`LoftOptions` and `Loft` are `#[non_exhaustive]`, so the tests, an external
+crate, cannot build `LoftOptions` with a struct literal. The option helpers now
+use `LoftOptions::default()` with `with_degree` and `with_parameterization`: in
+`crates/construct/tests/loft.rs` (`options`), `loft_errors.rs` (`with`),
+`loft_boundaries.rs` (`with_degree`, `uniform`) and `loft_properties.rs`
+(`scaling_leaves_the_parameters_alone_for_every_parameterization`). They build
+the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_sharp.rs` (`degree1` and three inline options) and
+`loft_sharp_boundaries.rs` (`with_degree`, `uniform2`) get the same rewrite.
+They build the same options as before; no assertion or expected value changed.
+
+`crates/construct/tests/loft_point.rs` (the parameterization loop in the
+point-section test) and `loft_point_boundaries.rs` (`run_degree` and the
+uniform degree-2 helper) get the same rewrite. They build the same options as
+before; no assertion or expected value changed.
+
+## A loft is one `Loft` made of pieces
+
+`loft_sections` returns one `Loft`, and `Loft::pieces()` gives its `LoftPiece`s.
+The four fields that were on `Loft` (`surfaces`, `parameters`, `sections`,
+`collapsed`) are now on `LoftPiece`, with the same meaning for each piece. A
+loft with no sharp section is one piece. The tests are rewritten to the new
+shape; no assertion was weakened and no expected value changed. Every piece's
+surfaces, parameters, sections and collapsed sides are still checked exactly as
+before.
+
+- `crates/construct/tests/loft.rs`, `loft_boundaries.rs`, `loft_joints.rs`,
+  `loft_properties.rs`, `loft_segments.rs`: a result of `loft` is read through
+  `pieces()[0]` (`l.surfaces` becomes `l.pieces()[0].surfaces`, and likewise for
+  the other three fields). In `loft.rs` (`the_result_has_one_surface_per_segment_and_the_sections_as_given`) and
+  `loft_segments.rs` (`a_loft_of_joined_sections_is_unchanged_by_the_snapping`) the piece is bound to a local so
+  that clippy's `needless_range_loop` stays quiet; the loops are unchanged.
+- `crates/construct/tests/loft_sharp.rs`, `loft_sharp_boundaries.rs`:
+  `loft_sections` gives a `Loft` where it gave a `Vec<Loft>`. The helpers
+  (`run`, `run_degree`) return `loft.pieces().to_vec()`, and the helpers that
+  took `&[Loft]` or `&Loft` take `&[LoftPiece]` or `&LoftPiece`. The tests that
+  asserted `got.len() == 1` (`assert_is_the_plain_loft`) now assert
+  `got.pieces().len() == 1`. The tests that compare two results piece by piece
+  (reversal, translation, scaling) iterate `pieces()`.
+- `crates/construct/tests/loft_point.rs`, `loft_point_boundaries.rs`: the same
+  rewrite, including `assert_eq!(l.len(), 1)` becoming `l.pieces().len()`, and
+  the helpers `assert_cone`, `assert_row_is_point` and `section_distances`
+  taking `&LoftPiece`.
+- `docs/usage.md`: the `loft` and `loft_sections` doctests read the pieces.
+
+New tests: `crates/construct/tests/loft_pieces.rs`.
+
+## `CollapsedSides` marked non-exhaustive
+
+`CollapsedSides` is `#[non_exhaustive]` (a breaking change; owner decision
+2026-12-14), so the tests, an external crate, cannot build it with a struct
+literal. The `collapsed` helpers in `crates/construct/tests/loft_point.rs` and
+`loft_point_boundaries.rs` now call `CollapsedSides::new(v_start, v_end)`. They
+build the same value as before; no assertion or expected value changed. New
+tests: `crates/construct/tests/collapsed_sides.rs`.
+
+## X2 units — 2026-12-14
+
+`a_file_in_metres_is_unsupported_by_its_unit` in
+`crates/step/tests/import_gaps.rs` pinned the one-unit rule that X2 removes: a
+metre is now read. It is renamed `a_length_unit_the_importer_does_not_know_is_unsupported_by_its_unit`
+and keeps its assertion exactly: the file is refused with `Unsupported` whose
+keyword is `LENGTH_UNIT NAMED_UNIT SI_UNIT`, at instance 10. Only the input
+changed, from `SI_UNIT($,.METRE.)` to `SI_UNIT(.FOO.,.METRE.)`, a unit that is
+still not known. The metre file is now covered by `a_metre_is_a_thousand_millimetres_exactly`
+in `crates/step/tests/import_units.rs`. No other test changed.
+
+## B7: the sheet has one side
+
+`square_sheet` is now a one-sided sheet (one face, four free halfedges, kind
+`Sheet`). The two-sided body keeps its builder as `two_sided_square`, and its
+JSON fixtures and STEP file are kept under that name, unchanged byte for byte
+(`two_sided_square.json`, `two_sided_square_split.json`,
+`golden/two_sided_square.stp`), so that earlier files are still tested as
+loading. `is_sheet` and `can_enclose_alone` are gone: the model follows the
+body's kind, and the shell follows the free halfedges. No assertion was
+weakened; each change is a body repointed, or an expected value that the
+design changes.
+
+- `crates/topology/tests/examples.rs`: `COUNTS` gains the two kept fixtures and
+  the sheet's counts become (4, 4, 1) and (4, 5, 2) (the new fixtures). The
+  tests that edit or split the old fixture now read `two_sided_square`
+  (`sheet_value`); splitting the old fixture is kept as its own test. New:
+  `the_sheet_has_one_face_and_four_free_halfedges` and others.
+- `crates/topology/tests/body_kind.rs`
+  (`every_fixture_loads_with_its_kind_and_is_written_back_byte_for_byte`):
+  was "every fixture loads as a solid". The two sheet fixtures now load as
+  sheets with a kind key; every other fixture is checked as before. The
+  fixture count is 6.
+- `crates/topology/tests/entity_tolerance.rs`: the fixture count is 6, and
+  `a_fixture_with_values_added_writes_them_last_in_each_object` reads
+  `two_sided_square`, whose ids it names.
+- `crates/step/tests/import*.rs`: `SHEET` and `corpus("square_sheet")` are the
+  two-sided file and `corpus("two_sided_square")`. The assertions are the same.
+- `crates/step/tests/export.rs`: `the_sheet_has_four_corners_four_edges_and_two_faces`
+  and `the_sheet_has_one_face_each_way` now export the two-sided square with
+  its kind set to `Sheet` (the two-sided square is a closed shell now, so the
+  shell counts are `CLOSED_SHELL` 1 and `OPEN_SHELL` 0; every other count and
+  assertion is the same). New:
+  `the_one_sided_sheet_has_four_corners_four_edges_and_one_face` and
+  `the_sheet_has_one_face_and_it_faces_up`. In
+  `an_open_shell_is_a_shell_based_surface_model_...` the shell holds one face
+  and not two. `corpus_bodies()` leaves out the one-sided sheet (its free
+  halfedges are not written, so the "each edge used twice" tests do not apply)
+  and adds the two-sided square as a sheet, so what those tests covered before
+  is still covered. `the_sheet_matches_its_golden_file` reads the regenerated
+  one-sided `golden/square_sheet.stp`.
+- `crates/step/tests/export.rs`, `a_loop_of_one_vertex_is_a_vertex_loop` and
+  `a_hole_is_a_face_bound_after_the_outer_bound`: their bodies are flat solids
+  with no free halfedge, which `is_sheet` wrote as an `OPEN_SHELL`. They are set
+  to kind `Sheet`, and expect `CLOSED_SHELL` 1 and `OPEN_SHELL` 0, which is what
+  no free halfedge gives.
+- `crates/step/tests/export_by_kind.rs`:
+  `a_two_sided_sheet_stays_a_surface_model_on_an_open_shell` (it held "until
+  B7", and compared with the old golden for kinds Solid and Sheet) becomes
+  `a_two_sided_sheet_is_a_surface_model_on_a_closed_shell`, for kind `Sheet`
+  only. The same two-sided body as a `Solid` is a solid brep, and is refused
+  by the next step.
+- `docs/usage.md` and the `step` crate doc point at `two_sided_square.stp`.
+
+New golden: `crates/step/tests/golden/square_sheet.stp` is the one-sided
+square.
+
+## B7: a solid with no volume is refused
+
+`ExportError::SolidWithoutVolume` is returned for a solid whose faces all lie
+on one plane. The check runs after the faces are written, so a body with a
+curve export cannot write still gets that error first. These tests built flat
+solids and now set the kind to `Sheet`; no assertion changed:
+
+- `crates/step/tests/export.rs`, `slot_reuse_does_not_change_the_output_order`.
+- `crates/step/tests/nurbs.rs`,
+  `spline_p_curves_are_not_written_and_change_nothing`.
+
+New tests: `crates/step/tests/export_flat_solid.rs`.
+
+## Loops of arcs and lines are judged (S8a)
+
+In `crates/topology/tests/winding.rs`, `a_loop_of_an_arc_and_a_line_is_not_judged`
+and `a_loop_of_half_an_ellipse_and_a_line_is_not_judged` asserted that a half
+disc passes `validate()` with every combination of its two faces' senses,
+because a loop of an arc and a line was skipped. `validate()` now judges it by
+signed area, so they are renamed `..._is_judged` and share
+`assert_half_disk_is_judged`. It expects `Ok(())` only where each face's sense
+says how its loop winds (the face of the arc's halfedge winds as the arc turns,
+the other face the other way), and `WrongLoopWinding` at the first face in the
+arena that has the wrong one. The same four sense combinations and both turns
+are checked. The assertion is stricter, not weaker: of each four sense
+combinations, three used to pass and now fail.
+
+## A body of several shells is written (V2)
+
+In `crates/step/tests/export.rs`, `a_body_with_two_shells_is_refused` asserted
+`ExportError::MultipleShells { count: 2 }`. Plan task V2 makes export write
+a body of several shells as several items of one representation, so that
+error is no longer returned for it. The body the test builds, two shells of
+one lone-vertex face each on the plane z = 0, is still refused, but as a solid
+with no volume: `ExportError::SolidWithoutVolume`. The test keeps its name and now asserts
+that. The body is unchanged. Writing several shells is tested in
+`crates/step/tests/several_pieces.rs`.
+
+## A spline spur is judged too thin (S8b)
+
+In `crates/topology/tests/nurbs_records.rs`,
+`a_body_with_spline_geometry_saves_and_loads` asserted
+`body.validate(tolerance()) == Ok(())` before saving and
+`loaded.validate(tolerance()) == Ok(())` after loading. Both now expect
+`Fault::LoopTooThin` on the face's outer loop. The `validate_structure`
+checks and the rest of the test are unchanged.
+
+The body is one spline edge used on both sides, a spur, with weights 5e-324
+and `f64::MAX`. It passed only because loops with a spline were skipped. S8b
+judges them, and a loop whose area cannot be computed (weights too far apart,
+or overflow) counts as too thin. GP approved this on 2026-12-15. A straight
+spur in the same place is already refused as `DegenerateLoop`.
+
+## Splines are written (S4)
+
+In `crates/step/tests/nurbs.rs`, three tests asserted that export refuses a
+spline with `ExportError::Unsupported`: `a_nurbs_curve_edge_is_unsupported_and_named`,
+`a_nurbs_surface_face_is_unsupported_and_named` and
+`a_body_with_a_spline_edge_and_surface_names_the_face`. S4 is the task that
+removes that refusal, so they now check that the same bodies are written, with
+one `B_SPLINE_CURVE_WITH_KNOTS` or `B_SPLINE_SURFACE_WITH_KNOTS` each, under
+the edge's or face's name. They keep their names until the owner approves
+renaming them `a_nurbs_curve_edge_is_written`,
+`a_nurbs_surface_face_is_written` and
+`a_body_with_a_spline_edge_and_surface_is_written`. The curve's body is set to
+`Sheet`, since a solid of one flat face is refused as having no volume. The
+refusal by name is still tested for the ellipse, cone and torus. What is
+written is tested exactly in `crates/step/tests/export_splines.rs`.
+
+## Profiles of the sweep ordering tests are scaled down (P4-17 part 2)
+
+In `crates/construct/tests/sweep_boundaries.rs`, the fixtures `not_joined()` (its y coordinates scaled by 1/100 and moved from x = 0, the centre of the unit arc, to x = 0.5) and `offset_profile()` (scaled by 1/100) are changed. The fold check of P4-17 part 2 refuses them on their paths: their swept surfaces were degenerate or folded (`not_joined` reaches the centre of the unit arc, a ratio of exactly 1; on the other paths the ratios are 90, 1.84 and 15). Four tests failed with `SweepFolds`: `the_profile_that_is_not_joined_is_refused_on_a_smooth_path`, `a_loft_error_comes_before_the_frame_error_of_a_sample`, `a_loft_error_comes_before_the_fixed_direction_error_of_a_sample` and `frenet_at_an_inflection_that_only_a_sample_hits_is_refused_at_that_sample`. No assertion, expected parameter or ordering changed, and each test keeps its intent. Other tests using the two fixtures are unaffected.

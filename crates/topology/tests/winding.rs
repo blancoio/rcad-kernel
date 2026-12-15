@@ -669,11 +669,49 @@ fn arc(winding: Winding, domain: ParameterRange) -> EdgeGeometry {
     }
 }
 
-// A loop of lines and arcs is not judged (see enhancements.md): an arc's
-// own turning does not say how the loop winds. So a half disk passes whatever
-// its faces' senses are.
+// A loop of lines and arcs is judged by its signed area. A half disk winds as
+// its arc turns for the face of the arc's halfedge, and the other way for the
+// other face, so each face passes only with the sense that says so; the first
+// face in the arena with the wrong one is reported.
+fn assert_half_disk_is_judged(
+    mut body: Body,
+    curved: Handle<HalfEdge>,
+    made: Handle<HalfEdge>,
+    turn: Winding,
+    what: &str,
+) {
+    let faces = [face_of(&body, made), face_of(&body, twin(&body, made))];
+    let opposite = match turn {
+        Winding::CounterClockwise => Winding::Clockwise,
+        Winding::Clockwise => Winding::CounterClockwise,
+    };
+    let turns = [
+        (face_of(&body, curved), turn),
+        (face_of(&body, twin(&body, curved)), opposite),
+    ];
+    for senses in [[true, true], [true, false], [false, true], [false, false]] {
+        for (face, sense) in faces.into_iter().zip(senses) {
+            body.set_face_sense(face, sense).unwrap();
+        }
+        let wrong = body.faces().iter().find_map(|(handle, face)| {
+            let (_, turn) = turns.into_iter().find(|&(f, _)| f == handle).unwrap();
+            let wanted = if face.same_sense() {
+                Winding::CounterClockwise
+            } else {
+                Winding::Clockwise
+            };
+            (turn != wanted).then(|| face.outer_loop())
+        });
+        let expected = match wrong {
+            Some(bound) => wrong_winding(bound),
+            None => Ok(()),
+        };
+        assert_eq!(body.validate(tolerance()), expected, "{what} {senses:?}");
+    }
+}
+
 #[test]
-fn a_loop_of_an_arc_and_a_line_is_not_judged() {
+fn a_loop_of_an_arc_and_a_line_is_judged() {
     for winding in [Winding::CounterClockwise, Winding::Clockwise] {
         let half = ParameterRange::new(0.0, std::f64::consts::PI).unwrap();
         let (start, end) = (uv(2.0, 0.0), uv(-2.0, 0.0));
@@ -687,13 +725,7 @@ fn a_loop_of_an_arc_and_a_line_is_not_judged() {
         let made = body
             .make_edge_face(from, to, segment(end, start), None)
             .unwrap();
-        let faces = [face_of(&body, made), face_of(&body, twin(&body, made))];
-        for senses in [[true, true], [true, false], [false, true], [false, false]] {
-            for (face, sense) in faces.into_iter().zip(senses) {
-                body.set_face_sense(face, sense).unwrap();
-            }
-            assert_eq!(body.validate(tolerance()), Ok(()), "{winding:?} {senses:?}");
-        }
+        assert_half_disk_is_judged(body, curved, made, winding, &format!("{winding:?}"));
     }
 }
 
@@ -849,9 +881,9 @@ fn an_ellipse_says_which_of_its_faces_is_reversed() {
     }
 }
 
-// An arc and a line together are not judged, as for a circle.
+// An arc and a line together are judged, as for a circle.
 #[test]
-fn a_loop_of_half_an_ellipse_and_a_line_is_not_judged() {
+fn a_loop_of_half_an_ellipse_and_a_line_is_judged() {
     for sign in [1.0, -1.0] {
         let half = ParameterRange::new(0.0, std::f64::consts::PI).unwrap();
         let (start, end) = (uv(2.0, 0.0), uv(-2.0, 0.0));
@@ -886,13 +918,12 @@ fn a_loop_of_half_an_ellipse_and_a_line_is_not_judged() {
         let made = body
             .make_edge_face(from, to, segment(end, start), None)
             .unwrap();
-        let faces = [face_of(&body, made), face_of(&body, twin(&body, made))];
-        for senses in [[true, true], [true, false], [false, true], [false, false]] {
-            for (face, sense) in faces.into_iter().zip(senses) {
-                body.set_face_sense(face, sense).unwrap();
-            }
-            assert_eq!(body.validate(tolerance()), Ok(()), "{sign} {senses:?}");
-        }
+        let turn = if sign > 0.0 {
+            Winding::CounterClockwise
+        } else {
+            Winding::Clockwise
+        };
+        assert_half_disk_is_judged(body, curved, made, turn, &format!("{sign}"));
     }
 }
 

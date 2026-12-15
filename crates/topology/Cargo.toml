@@ -4,10 +4,12 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 geometry.workspace = true
 numeric.workspace = true
+nurbs.workspace = true
 records.workspace = true
 serde = { version = "1", features = ["derive"], optional = true }
 
@@ -18,7 +20,6 @@ serde = ["dep:serde", "geometry/serde", "records/serde"]
 # For the examples in docs/usage.md, which run as doctests of this crate.
 construct = { path = "../construct", version = "0.1.0" }
 fit = { path = "../fit", version = "0.1.0" }
-nurbs.workspace = true
 serde_json = { version = "1", features = ["float_roundtrip"] }
 test-bodies = { path = "../test-bodies", version = "0.1.0" }
 
@@ -29,3 +30,8 @@ required-features = ["serde"]
 [[example]]
 name = "modify"
 required-features = ["serde"]
+
+[[test]]
+name = "topology_tests"
+path = "tests/main.rs"
+harness = true
