@@ -34,6 +34,7 @@ mod remove_faces;
 mod remove_faces_boundaries;
 mod stable_ids;
 mod validate;
+mod volume;
 mod winding;
 mod winding_arcs;
 mod winding_splines;

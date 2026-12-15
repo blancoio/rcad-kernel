@@ -2731,7 +2731,7 @@ one `ConstructError` variant.
 
 ## Area error is an estimate, and surface breaks inside a p-curve can be missed
 
-**What.** The error of `face_area` is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
+**What.** The error of `face_area`, and of `face_volume`, is the change between a Gauss-Legendre rule and one of twice the points, plus a bound on rounding. It is exact for polynomial integrands, and for others it is an estimate, not a proof. The surface's `v` breaks are found along each p-curve by bisection in 16 steps: two crossings of one break within one step, or a touch, are missed, and the error then reports poor convergence. The bound on rounding does not cover `evaluate` and `derivatives` being a few ulps off.
 
 **When it matters.** A NURBS face whose p-curve crosses a knot line twice within one sixteenth of a piece, or an integrand with a sharp feature that two successive counts of points agree on by chance.
 
@@ -2742,7 +2742,23 @@ one `ConstructError` variant.
 
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
-**Source.** M1 part 1 (area), PR #249.
+**Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #263).
+
+
+## Volume far from the origin loses accuracy, and the evaluation bound is not certified
+
+**Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
+
+**When it matters.** A body far from the origin with a tight target, and a high-degree spline face.
+
+**Options**
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. Recommended.
+2. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+3. **Leave it as it is.**
+
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
+
+**Source.** M1 part 2 (volume), PR #263.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
@@ -2759,3 +2775,50 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a contained change inside `nearest_point.rs`, with the existing brute-force tests as the oracle.
 
 **Source.** P5-4 (nearest point).
+
+
+## STEP spline flags are conservative
+
+**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
+
+**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
+
+**Options**
+1. **Leave them.** Recommended until a reader is found that needs them.
+2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
+3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
+
+**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
+
+**Source.** S4, PR #259.
+
+## The fold check samples the profile's reach and the path
+
+**What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
+
+**When it matters.** A bend that peaks between samples, or a profile curve with several local maxima of its reach within one knot span.
+
+**Options**
+1. **Keep the sampling.** Recommended until a case shows a fold missed.
+2. **Find the maximum exactly,** by Bezier decomposition and the roots of the derivative of the reach.
+
+**Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
+
+**Source.** P4-17 part 2, PR #261.
+
+## Test support
+
+### The solid-angle oracle near the surface (test-bodies `measure`)
+
+**What.** `solid_angle` takes out the peak of its field with polar coordinates about the surface's nearest point to the query point, found from the best of a 17 × 17 grid of samples and polished by Gauss-Newton. The tests check it to within `1e-5` of 4π or 0 for a box and a cylinder down to a distance of `1e-7` mm (measured: under `1e-7`). Three limits remain. First, a surface with several local minima of the distance near the point (a thin torus, a point between two sheets of a spline, a point on the axis of a tall tube) has peaks the rule does not take out. The 17 × 17 grid finds a second local minimum nearer than a quarter of the surface's size and the oracle fails with `OracleError::Ambiguous`, and so refuses, instead of guessing. A minimum that falls between grid samples is not seen (not tried), and can then give a wrong angle, not only a timeout. Second, a point nearer than about `1e-9` of the body's size is under the rounding of the coordinates, and the angle there is rounding (and `1e-7` mm is the nearest the tests check). Third, for a point on a curved face the integrand is singular at the point and the result is only about right. A debug build takes 0.3 to 2 s a point.
+
+**When it matters.** Phase-5 tests whose points lie at the tolerance from a spline or a torus; a boolean test that asks for many points.
+
+**Options**
+1. **Keep it and document it.** Recommended until a test needs a surface of that kind.
+2. **Take out the peak of every local minimum of the distance**, from all grid cells whose sample is a local minimum, splitting the radial rule at each.
+3. **Split on the surface's own faces' bounding boxes** and take the closed-form solid angle of a planar polygon where a face is flat.
+
+**Cost.** Option 2 is a contained change in `measure.rs`: the foot becomes a list and each is a piece of the inner integral. Option 3 adds a second code path.
+
+**Source.** P5-9 (measure a body, in test support).

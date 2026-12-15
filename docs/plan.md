@@ -857,7 +857,7 @@ The code has one `Tolerance` passed in by the caller, and
     powers of two so the distances are exact.
   _Depends on: T2. S3b after S3a._
 
-- [ ] **S4. STEP: write splines.**
+- [x] **S4. STEP: write splines.**
   - `B_SPLINE_CURVE_WITH_KNOTS` and `B_SPLINE_SURFACE_WITH_KNOTS`. With
     weights not all equal, the combined instance that adds
     `RATIONAL_B_SPLINE_CURVE` or `_SURFACE`.
@@ -1533,7 +1533,7 @@ holds.
     tangent is an error.
   _Depends on: 25, P4-5, P4-7._
 
-- [ ] **P4-17. Swept surfaces to a tolerance.** _Decision._
+- [x] **P4-17. Swept surfaces to a tolerance.** _Decision._
   - Place the profile by the frames at some parameters, loft through them
     (P4-13), compare with the exact placement between them, and add sections
     where it is worst. Stop at the tolerance, at a budget, or when it stalls.
@@ -1920,7 +1920,7 @@ holds.
   genus operator: that is P4-20's.
   _Depends on: P5-1._
 
-- [ ] **P5-9. Measure a body, in test support.** The integral of a function over a
+- [x] **P5-9. Measure a body, in test support.** The integral of a function over a
   face: by Green's theorem, around its loops in (u, v). From it come volume, area
   and the solid angle seen from a point, which is 4π inside and 0 outside and so
   tells membership. Uses shape evaluation and nothing from `intersect` or

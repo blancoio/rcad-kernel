@@ -2826,7 +2826,33 @@ assert!((area.value() - 22.0).abs() <= area.error());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Volume is not here yet.
+### Volume
+
+`body.volume(&options)`, `body.shell_volume(shell, &options)` and
+`body.face_volume(face, &options)` give the volume of a body and of a shell, in
+mm³, and the contribution of a face. They take the same `MeasureOptions` and
+give the same `Measure` and errors as the area. The volume is the sum over the
+faces of `(1/3) ∫ p · n dA`, by the divergence theorem, taken as the same
+integrals along the loops. It is negative for a body turned inside out.
+
+The volume of a body or a shell and the contribution of a face are all about
+the origin of the model, so a body far from it has large terms and reports a
+larger error. Only the sum over a closed shell does not depend on the origin;
+the contribution of one face, or of a face on an open shell or a sheet, is not
+a volume. A sheet, and a solid or
+shell with a free halfedge, has none, and `volume` and `shell_volume` fail with
+`MeasureError::NoVolume`. The options are checked first.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::MeasureOptions;
+
+let made = block([1.0, 2.0, 3.0], &world(), Tolerance::default())?;
+let volume = made.body.volume(&MeasureOptions::default().with_error(1e-9))?;
+assert!((volume.value() - 6.0).abs() <= volume.error());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Body kind
 
@@ -3121,8 +3147,8 @@ the writer and the `ContextIds` that shapes will refer to; the doctest in the
 crate's `//!` docs shows a complete call.
 
 `export_body(&body, &options)` writes a whole body as an AP242 file. The body
-must have exactly one shell, and every edge and face must be a line, circle,
-plane or cylinder. `ExportOptions` carries the product,
+must have a shell, and every edge and face must be a line, circle,
+spline, plane, cylinder or spline surface. `ExportOptions` carries the product,
 the time stamp and the uncertainty, so the same body always gives the same
 file. The body's kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
 `CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
@@ -3138,10 +3164,18 @@ entity made from a kernel entity is named `rcad:<n>` after its stable ID.
 
 A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
 for each hole, on a plane or a cylinder alike. `export_body` does not validate
-the body, so call `validate()` first. A body with no shell or with several, or
-a shape export cannot write, such as an ellipse, a cone, a torus, or a NURBS curve or surface, fails with an `ExportError`
+the body, so call `validate()` first. A body with no shell, or
+a shape export cannot write, such as an ellipse, a cone or a torus, fails with an `ExportError`
 before any text is returned: `Unsupported` names the type and the edge or face.
 A NURBS p-curve is not written, so it does not stop the export.
+
+A `NurbsCurve` edge is a `B_SPLINE_CURVE_WITH_KNOTS` and a `NurbsSurface` face a
+`B_SPLINE_SURFACE_WITH_KNOTS`, with the control points in rows along `u`. Knots
+are written distinct with multiplicities, where the kernel keeps a flat list.
+When the weights are not all equal the spline is the combined instance with
+`RATIONAL_B_SPLINE_CURVE` or `RATIONAL_B_SPLINE_SURFACE`; equal weights, of any
+value, are left out. `crates/step/tests/golden/quarter_cylinder.stp` is a quarter
+cylinder patch written this way. `import_body` does not read splines yet.
 
 ## Reading STEP
 
