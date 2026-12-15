@@ -996,12 +996,20 @@ or lens. Straight loops keep the exact rule and are not affected.
 exactly square to the surface, and a p-curve its constructor refuses. It does
 not check that the curve lies on the surface: a curve off it gets the p-curve
 of its projection (a ruling's angle and height, a circle's centre and start
-direction). On a cylinder the radius and a circle's centre are not read.
+direction). On a cylinder the radius and a circle's centre are not read. On a
+cone (G4 part 3) the same holds: a circle tilted off the axis gets the p-curve
+of the circle about the axis through its centre and start, and a line that is
+not a ruling gets that of the ruling through its far end. An exact test for
+"about the axis" or "is a ruling" is not possible there. Normalizing some
+unit axes again changes their last bits (one of eight skew axes tried,
+`(-0.3, 0.8, -0.2)`), so every circle whose frame is built on such a cone's own
+z axis would be refused; and a true ruling's direction in a skew frame is
+coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
 "this curve is not on this surface" checks the distance itself, as STEP
-import's gap check does. Cones, spheres and tori give `None` until the later
-parts of G4 add their rows.
+import's gap check does. Spheres and tori give `None` until the last part of
+G4 adds their rows.
 
 **Options**
 
@@ -1015,7 +1023,34 @@ parts of G4 add their rows.
 **Cost.** Option 1 is a new function and error type in
 `crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
 
-**Source.** G4 part 1 (PR #252).
+**Source.** G4 part 1 (PR #252); the cone, G4 part 3.
+
+### A cylinder ruling's angle can be `-π`, and a circle's start `-0`
+
+**Limit.** On a cylinder, `closed_form_pcurve` gives a ruling the angle
+`atan2(y, x) + 0.0`, which is `-π`, not `π`, when `y` is a negative zero and
+`x` is negative (a line at `(-1, -0.0, -2)` on a cylinder about model z), so
+the documented range `(-π, π]` does not hold there. A circle's start is
+rounded to the angle grid after the `+ 0.0`, so a start angle of about
+`-1e-17` comes out as `-0.0`. The cone rows map `-π` to `π` and add `0.0`
+after the rounding; the cylinder rows are left as they are, since STEP
+import's copy computes the same bits and part 2 (PR #294) switches import to
+this function without changing a result.
+
+**When it matters.** A caller that builds a domain from the start, or
+compares the angle with `π`, sees `-π` or `-0.0` on these inputs. Both name the
+same point, so nothing is placed wrongly.
+
+**Options**
+
+1. **Apply the cone's two fixes to the cylinder rows** once part 2 has merged,
+   with import's tests and golden files as the check that nothing else moved.
+   Recommended.
+2. **Leave them,** and say in the doc that the range is `[-π, π]`.
+
+**Cost.** Two lines in `crates/geometry/src/pcurve.rs` and a test each.
+
+**Source.** G4 part 3.
 
 ### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
 
