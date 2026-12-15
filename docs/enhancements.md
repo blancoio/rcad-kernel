@@ -2741,7 +2741,7 @@ one `ConstructError` variant.
 
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
-**Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #PRNUM).
+**Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #263).
 
 
 ## Volume far from the origin loses accuracy, and the evaluation bound is not certified
@@ -2757,7 +2757,7 @@ one `ConstructError` variant.
 
 **Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
 
-**Source.** M1 part 2 (volume), PR #PRNUM.
+**Source.** M1 part 2 (volume), PR #263.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
