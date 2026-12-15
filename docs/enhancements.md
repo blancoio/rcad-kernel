@@ -1017,6 +1017,42 @@ parts of G4 add their rows.
 
 **Source.** G4 part 1 (PR #252).
 
+### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
+
+**Limit.** Import calls `closed_form_pcurve`, but the seam walk
+(`cylinder_domain`, `fit_turn`) and the circle edge domains still round to
+2^-47 rad with import's own `GRID`, since `geometry`'s is private. An inline
+test in `crates/step/src/import/pcurves.rs` checks that a circle's p-curve
+starts on import's grid. To call the function before the surfaces' domains
+are known, import builds each shape with a stand-in domain and a unit radius
+at the kernel's tolerance, and scales a circle's start by its radius after.
+Two refusals moved to the p-curve, where they read as `CurveOffSurface`
+before the gaps are measured. A line or circle whose p-curve on a plane has
+an origin or centre past `f64` was refused by its halfedge's record as
+`Geometry { keyword: "ORIENTED_EDGE", error: NonFinitePoint }`. A circle
+whose start on a plane is zero in `f64` (its x axis square to both of the
+plane's axes, its own axis not exactly square to the normal) was refused by
+the gaps (as `VertexOffCurve` in the test). Neither is likely in a real file;
+`crates/step/tests/import_moved_refusals.rs` pins both. The same overflow
+of a height on a cylinder was not measured.
+
+**When it matters.** If the grid changes in one copy only, closed circles on
+cylinders stop spanning exactly one turn of the face's domain. The stand-ins
+matter only if `closed_form_pcurve` starts reading domains or radii it does
+not read now.
+
+**Options**
+
+1. **Make the grid public in `geometry`** (`ANGLE_GRID`, `on_angle_grid`),
+   and import uses it. Recommended once G8 moves the seam walk, which needs
+   it there too. The owner kept these private on #252, so it is his call.
+2. **Leave both copies,** with the test that ties them.
+
+**Cost.** Option 1 is two public names and deleting import's copy and its
+two grid tests.
+
+**Source.** G4 part 2.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks
