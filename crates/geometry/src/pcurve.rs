@@ -87,9 +87,9 @@ use std::sync::Arc;
 /// a torus is fitted too; a line cannot lie on either), for a curve exactly
 /// square to the surface (a line along a plane's normal or square to a
 /// cylinder's or cone's axis, a circle or ellipse whose axis is square to the
-/// plane's normal or the cylinder's or cone's axis), for a line exactly on a cone's axis at both ends, and when
-/// the p-curve's own constructor refuses it, as [`Ellipse2::new`] does an
-/// ellipse seen nearly edge-on.
+/// plane's normal or the cylinder's or cone's axis), for a line exactly on a
+/// cone's axis at both ends, and when the p-curve's own constructor refuses
+/// it, as [`Ellipse2::new`] does an ellipse seen nearly edge-on.
 ///
 /// On a plane, a cylinder and a cone the tests of position are exact zeros.
 /// On a sphere and a torus, where a circle has either answer, they use the
