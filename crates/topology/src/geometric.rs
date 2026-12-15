@@ -2,6 +2,7 @@
 //! lie on their surfaces, its vertices at the ends of its curves, and its
 //! curves on its surfaces. [`Body::validate`] decides none of this.
 
+use crate::measure::UNIT_ROUNDOFF;
 use crate::validate::{at_larger, follow};
 use crate::{Body, Edge, Entity, Fault, HalfEdge, Handle, ValidationError};
 use geometry::{Curve, Curve2, ParameterRange, Point2, Surface};
@@ -281,18 +282,21 @@ impl Body {
     }
 }
 
-/// How many units of `f64::EPSILON`, per unit of the largest coordinate, the
-/// surface at a p-curve may be off its curve beyond the edge's tolerance.
-const ROUNDINGS: f64 = 64.0;
+/// How many roundings, each [`UNIT_ROUNDOFF`] of the largest coordinate, the
+/// surface at a p-curve may be off its curve beyond the edge's tolerance:
+/// `64 * f64::EPSILON`. The check evaluates a p-curve, a surface and a curve,
+/// each a few roundings (`measure` takes a surface point as 8), and the stored
+/// value it is compared with was worked out another way.
+const ROUNDOFFS: f64 = 128.0;
 
-/// The allowance for rounding at a point of a curve: [`ROUNDINGS`] times
-/// `f64::EPSILON` times its largest absolute coordinate, at least 1. Exact, as
-/// `ROUNDINGS * f64::EPSILON` is a power of two.
+/// The allowance for rounding at a point of a curve: [`ROUNDOFFS`] times
+/// [`UNIT_ROUNDOFF`] times its largest absolute coordinate, at least 1. Exact,
+/// as `ROUNDOFFS * UNIT_ROUNDOFF` is a power of two.
 fn rounding(p: geometry::Point3) -> f64 {
     let largest = [p.x, p.y, p.z]
         .into_iter()
         .fold(1.0_f64, |most, c| most.max(c.abs()));
-    ROUNDINGS * f64::EPSILON * largest
+    ROUNDOFFS * UNIT_ROUNDOFF * largest
 }
 
 /// That the p-curve's range is exactly its curve's.
