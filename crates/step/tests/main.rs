@@ -31,6 +31,7 @@ mod reader;
 mod reader_malformed;
 mod reader_roundtrip;
 mod reals;
+mod several_pieces;
 mod strings;
 mod usage;
 mod values;
