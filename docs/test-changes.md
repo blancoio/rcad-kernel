@@ -768,6 +768,21 @@ with no volume: `ExportError::SolidWithoutVolume`. The test keeps its name and n
 that. The body is unchanged. Writing several shells is tested in
 `crates/step/tests/several_pieces.rs`.
 
+## A spline spur is judged too thin (S8b)
+
+In `crates/topology/tests/nurbs_records.rs`,
+`a_body_with_spline_geometry_saves_and_loads` asserted
+`body.validate(tolerance()) == Ok(())` before saving and
+`loaded.validate(tolerance()) == Ok(())` after loading. Both now expect
+`Fault::LoopTooThin` on the face's outer loop. The `validate_structure`
+checks and the rest of the test are unchanged.
+
+The body is one spline edge used on both sides, a spur, with weights 5e-324
+and `f64::MAX`. It passed only because loops with a spline were skipped. S8b
+judges them, and a loop whose area cannot be computed (weights too far apart,
+or overflow) counts as too thin. GP approved this on 2026-12-15. A straight
+spur in the same place is already refused as `DegenerateLoop`.
+
 ## Splines are written (S4)
 
 In `crates/step/tests/nurbs.rs`, three tests asserted that export refuses a

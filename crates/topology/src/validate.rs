@@ -6,6 +6,7 @@ use crate::{
 };
 use geometry::{Circle2, Ellipse2, Point2, SignedArea, Winding};
 use numeric::{Sign, Tolerance, orient2d};
+use nurbs::NurbsCurve2;
 use records::Curve2Record;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -141,18 +142,20 @@ impl Body {
     /// as a spur, fails with [`Fault::DegenerateLoop`]. A loop of one
     /// `Circle2` or `Ellipse2` is judged by the way it turns.
     ///
-    /// Any other loop of lines, [`Circle2`](geometry::Circle2) arcs and
-    /// [`Ellipse2`](geometry::Ellipse2) arcs is judged by its signed area: the
-    /// polygon through the starts of its pieces, plus the area between each arc
-    /// and its chord, with a bound on rounding (see
+    /// Any other loop of lines, [`Circle2`](geometry::Circle2) arcs,
+    /// [`Ellipse2`](geometry::Ellipse2) arcs and splines
+    /// ([`NurbsCurve2`](nurbs::NurbsCurve2)) is judged by its signed area: the
+    /// polygon through the starts of its pieces, plus the area between each
+    /// arc or spline and its chord, with a bound on rounding (see
     /// [`SignedArea`](geometry::SignedArea)). An area no larger than its bound
     /// fails with [`Fault::LoopTooThin`], so a loop is refused when it cannot
-    /// be certified, never judged the wrong way. Two kinds of loop are skipped,
-    /// without a fault, because there is nothing this can decide, so nothing
-    /// else checks their winding:
+    /// be certified, never judged the wrong way. A spline whose area cannot be
+    /// had at all, for overflow or weights too far apart, counts as too thin.
+    /// Two kinds of loop are skipped, without a fault, because there is nothing
+    /// this can decide, so nothing else checks their winding:
     /// - a loop with any p-curve other than a [`Line2`](geometry::Line2), a
-    ///   `Circle2` or an `Ellipse2`, including one that cannot be saved because
-    ///   it has no record;
+    ///   `Circle2`, an `Ellipse2` or a `NurbsCurve2`, including one that cannot
+    ///   be saved because it has no record;
     /// - the lone vertex of a loop with no edges, which has no extent.
     ///
     /// Does not check curves, p-curves or surfaces against one another.
@@ -670,7 +673,22 @@ impl Body {
                         area.reversed()
                     });
                 }
-                _ => skipped = true,
+                Some(Curve2Record::NurbsCurve2 { .. }) => {
+                    all_lines = false;
+                    // An area that cannot be had, for overflow or weights too
+                    // far apart, refuses: it is never misjudged.
+                    let area = pcurve
+                        .as_any()
+                        .downcast_ref::<NurbsCurve2>()
+                        .and_then(|spline| spline.chord_area().ok())
+                        .unwrap_or(SignedArea::new(f64::NAN, f64::INFINITY));
+                    chords.push(if edge.halfedge == handle {
+                        area
+                    } else {
+                        area.reversed()
+                    });
+                }
+                None => skipped = true,
             }
             corners.push([start.u, start.v]);
         }
