@@ -363,7 +363,10 @@ or `None` where there is no closed form. A line, circle or ellipse on a plane
 gives a `Line2`, `Circle2` or `Ellipse2`. A line along a cylinder's axis gives
 a `Line2` along `v`, and a circle about the axis a `Line2` along `u`, whose
 start angle is rounded to 2^-47 rad so that a closed circle spans exactly one
-turn. An ellipse cut obliquely from a cylinder has none: it is fitted. The
+turn. On a cone, a ruling gives a `Line2` along `v`, its `u` taken from the
+end farther from the axis, and a circle about the axis a `Line2` along `u`,
+made as on a cylinder. An ellipse cut obliquely from a cylinder or a cone, or
+any other curve on a cone, has none: it is fitted. The
 curve is not checked to lie on the surface, and the surface's domains are not
 read.
 
