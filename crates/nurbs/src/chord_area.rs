@@ -335,9 +335,9 @@ impl NurbsCurve2 {
     /// with [`NurbsError::WeightsTooFarApart`] if the weights are rational and
     /// the smallest is under `2^-500` of the largest rounded down to a power
     /// of two (so the ratio that fails is between `2^-501` and `2^-500`), or
-    /// the largest is not
-    /// between `2^-970` and `2^970`, or the rounding of the cuts could move a
-    /// weight past zero. A finite curve never fails with
+    /// the largest is outside `[2^-973, 2^968)`: `2^-973` itself is accepted
+    /// and `2^968` is not. Or the rounding of the cuts could move a weight
+    /// past zero. A finite curve never fails with
     /// [`NurbsError::NonFinitePoint`].
     pub fn chord_area(&self) -> Result<SignedArea, NurbsError> {
         let weights = self.weights();
