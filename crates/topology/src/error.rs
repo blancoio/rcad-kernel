@@ -75,6 +75,9 @@ pub enum TopologyError {
     NoGeometryRecord,
     /// A tolerance is not positive and finite.
     InvalidTolerance,
+    /// A move would put a coordinate at or past the dynamic range from the
+    /// origin, or a shape is too large to move.
+    TooFarFromOrigin,
 }
 
 impl fmt::Display for TopologyError {
@@ -114,6 +117,7 @@ impl fmt::Display for TopologyError {
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
             Self::InvalidTolerance => write!(f, "tolerance must be positive and finite"),
+            Self::TooFarFromOrigin => write!(f, "the move would go past the dynamic range"),
         }
     }
 }

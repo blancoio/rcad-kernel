@@ -1164,7 +1164,7 @@ Phase 4 doesn't wait for these. Phase 5 does.
     transform then its inverse returns the points within a stated error.
   _Depends on: 23a._
 
-- [ ] **G2. Transform a body.**
+- [x] **G2. Transform a body.**
   - `Body::transform` moves every vertex, curve and surface. Same structure,
     IDs, kind, tolerances and p-curves. If a shape fails, the body is
     unchanged.

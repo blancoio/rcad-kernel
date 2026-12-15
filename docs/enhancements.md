@@ -3259,3 +3259,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is two small functions and two inline tests in `sweep.rs`.
 
 **Source.** Release-4 freeze mutation checks on `7469308` (mut-27, mut-29); the mutants and logs are kept outside the repository.
+
+## Body::transform checks only vertices against the dynamic range
+
+**What.** `Body::transform` refuses a move that puts a vertex coordinate at or past `1e11` times the linear tolerance, but does not hold curves or surfaces to that limit. A face whose surface bulges well past its vertices (a large spherical cap, a spline face), or an edge whose curve does, can end up partly past the limit while every vertex is inside it.
+
+**When it matters.** Only for a body within about its own size of the limit (1 km at the default tolerance), with a face or edge reaching past its vertices. The rounding there is still four digits under the tolerance at the limit, so it is a loss of guard band, not of correctness.
+
+**Options**
+1. **Check each moved edge's curve over its domain with `Curve::bounding_box`.** Recommended: curves end at their vertices, so the box is close; a circle's box is its whole circle, which can refuse a little early.
+2. **Also check each face's surface box.** A surface's domain can run well past its faces (a test body's cap plane reaches twice its radius), so this would refuse bodies that are in range; it needs the face's own extent, which no function gives yet.
+3. **Leave it.**
+
+**Cost.** Option 1 is a few lines in `crates/topology/src/transform.rs` and boundary tests with an arc at the limit.
+
+**Source.** PR #300 (task G2, `Body::transform`).

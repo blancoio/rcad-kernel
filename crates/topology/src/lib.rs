@@ -20,6 +20,7 @@ mod record;
 mod split;
 mod stable_id;
 mod store;
+mod transform;
 mod validate;
 
 pub use arena::Arena;

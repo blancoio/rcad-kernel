@@ -46,6 +46,8 @@ mod stable_ids;
 mod tolerance_growth;
 mod tolerance_growth_boundaries;
 mod tolerance_growth_order_boundaries;
+mod transform;
+mod transform_boundaries;
 mod validate;
 mod volume;
 mod winding;

@@ -19,7 +19,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, `ruled_surface` joins two of them with straight lines, `loft` fits a surface through a row of sections, `loft_sections` splits one at its sharp sections, and `loft_with_ends` also sets its tangent and curvature at the first and last. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles), [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces), [Lofts](#lofts), [Sharp sections](#sharp-sections) and [Tangent and curvature at a loft's ends](#tangent-and-curvature-at-a-lofts-ends). |
-| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
+| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `invert` and `transform`, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
@@ -2549,8 +2549,9 @@ assert!(ends.second.is_some());
 
 ## Building a body
 
-Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out)),
-a body changes only through its Euler operators. Each one checks its input
+Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out))
+and `transform` (see [Moving a body](#moving-a-body)), a body changes only
+through its Euler operators. Each one checks its input
 and either succeeds or leaves the body as it was. The operators are:
 
 | Operator | Method | Does |
@@ -3091,6 +3092,64 @@ for face in faces {
     body.set_face_sense(face, !sense)?;
 }
 assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Moving a body
+
+`body.transform(&transform, tolerance)` moves every vertex, curve and surface
+by a `RigidTransform` (see [Moving things](#moving-things)). The structure,
+every handle and ID, the kind, the tolerances stored on vertices and edges and
+the p-curves all stay as they were: a rigid move keeps each shape's parameter.
+Faces that shared a surface still share one. The identity gives the body back
+bit for bit.
+
+The body must stay inside the dynamic range of the tolerance model: every
+coordinate of every moved vertex must be strictly less than
+`1e11 * tolerance.linear()` from the origin, which is `1000000.0000000001` mm
+for the default tolerance. Exactly at that value is refused. The limit is on
+where the body lands, not on the translation, so a body far out can be turned
+about its own centre. A body that would land at or past it, or a curve or
+surface too large to move, is `TopologyError::TooFarFromOrigin`, and the body
+is left as it was: every moved shape is made before any is stored.
+
+```rust
+use geometry::{Frame, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::TopologyError;
+
+let t = Tolerance::default();
+let mut body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+let corners = |body: &topology::Body| -> Vec<Point3> {
+    body.vertices().iter().map(|(_, v)| v.position()).collect()
+};
+let before = corners(&body);
+
+// 10 mm along x and a quarter turn about z: (x, y, z) goes to (10 - y, x, z).
+let go = RigidTransform::new(Frame::new(
+    Point3::new(10.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?);
+body.transform(&go, t)?;
+for (p, q) in before.iter().zip(corners(&body)) {
+    assert_eq!(q, Point3::new(10.0 - p.y, p.x, p.z));
+}
+assert!(body.validate(t).is_ok());
+assert!(body.validate_geometry(t).is_ok());
+
+// Too far: nothing moves.
+let record = body.record()?;
+let away = RigidTransform::new(Frame::new(
+    Point3::new(2e6, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?);
+assert_eq!(body.transform(&away, t), Err(TopologyError::TooFarFromOrigin));
+assert_eq!(body.record()?, record);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
