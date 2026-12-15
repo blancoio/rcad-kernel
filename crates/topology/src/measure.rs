@@ -10,12 +10,16 @@
 //! constant `v`, so `dv` is zero there and it needs no special case; a seam is
 //! two sides that cancel or add as the loop says.
 
-use crate::{Body, BodyKind, Face, Handle, Loop, LoopBoundary, TopologyError};
+use crate::{Body, BodyKind, Face, HalfEdge, Handle, Loop, LoopBoundary, TopologyError};
 use geometry::{Curve2, GeometryError, Surface};
 use std::fmt;
 
 /// `2^-53`, the largest relative error of one rounded operation.
 const UNIT_ROUNDOFF: f64 = 1.0 / 9_007_199_254_740_992.0;
+
+/// How many roundings a point of a surface is taken to carry: its own
+/// position is a few operations, each off by `UNIT_ROUNDOFF` of its size.
+const EVALUATION_ROUNDOFFS: f64 = 8.0;
 
 /// The fewest points per piece that the first estimate uses. The count doubles
 /// until the target is met or [`MeasureOptions::max_points`] is passed.
@@ -194,7 +198,7 @@ impl Body {
     /// [`face_area`](Self::face_area) does.
     pub fn face_volume(&self, face: Handle<Face>, options: &MeasureOptions) -> Result<Measure> {
         options.check()?;
-        self.face_measure(face, options, Integrand::Volume)
+        self.face_measure(face, options, Integrand::Volume([0.0; 3]))
     }
 
     /// The area of a shell: the sum of its faces', each to an equal share of
@@ -211,8 +215,11 @@ impl Body {
 
     /// The volume of a shell, in mm³: the sum of its faces' contributions,
     /// each to an equal share of the target error. Negative for a shell turned
-    /// inside out. Fails with [`MeasureError::NoVolume`] for a shell of a
-    /// sheet, or with a free halfedge.
+    /// inside out. Measured about the point of the box round the shell's
+    /// vertices nearest the model's origin, which gives the same volume as the
+    /// origin for a closed shell, with terms the size of the shell. Fails with
+    /// [`MeasureError::NoVolume`] for a shell of a sheet, or with a free
+    /// halfedge.
     pub fn shell_volume(
         &self,
         shell: Handle<crate::Shell>,
@@ -223,11 +230,12 @@ impl Body {
         if self.kind == BodyKind::Sheet || self.is_open(faces)? {
             return Err(MeasureError::NoVolume);
         }
+        let centre = self.centre(self.halfedges_of(faces)?.into_iter())?;
         self.sum(
             faces.iter().copied(),
             faces.len(),
             options,
-            Integrand::Volume,
+            Integrand::Volume(centre),
         )
     }
 
@@ -253,11 +261,36 @@ impl Body {
             return Err(MeasureError::NoVolume);
         }
         let faces = self.faces.iter().map(|(face, _)| face);
-        self.sum(faces, self.faces.len(), options, Integrand::Volume)
+        let centre = self.centre(self.halfedges.iter().map(|(halfedge, _)| halfedge))?;
+        self.sum(faces, self.faces.len(), options, Integrand::Volume(centre))
     }
 
-    /// Whether a face in the list has an edge whose other side is free.
-    fn is_open(&self, faces: &[Handle<Face>]) -> Result<bool> {
+    /// The point of the box round the origins of the halfedges that is nearest
+    /// the model's origin, which is the origin if it is in the box: where the
+    /// volume is measured from, so that the terms are the size of the body
+    /// and not of its distance from the origin.
+    fn centre(&self, halfedges: impl Iterator<Item = Handle<HalfEdge>>) -> Result<[f64; 3]> {
+        let (mut low, mut high) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for halfedge in halfedges {
+            let at = self
+                .vertices
+                .get(self.halfedges.get(halfedge)?.origin)?
+                .position();
+            for (i, x) in [at.x, at.y, at.z].into_iter().enumerate() {
+                low[i] = low[i].min(x);
+                high[i] = high[i].max(x);
+            }
+        }
+        Ok(if low[0] <= high[0] {
+            [0, 1, 2].map(|i| 0.0_f64.clamp(low[i], high[i]))
+        } else {
+            [0.0; 3]
+        })
+    }
+
+    /// The halfedges in the loops of the faces.
+    fn halfedges_of(&self, faces: &[Handle<Face>]) -> Result<Vec<Handle<HalfEdge>>> {
+        let mut found = Vec::new();
         for &face in faces {
             let face = self.faces.get(face)?;
             for bound in [face.outer].into_iter().chain(face.inner.iter().copied()) {
@@ -266,15 +299,23 @@ impl Body {
                 };
                 let mut at = first;
                 loop {
-                    let halfedge = self.halfedges.get(at)?;
-                    if self.halfedges.get(halfedge.twin)?.parent_loop().is_none() {
-                        return Ok(true);
-                    }
-                    at = halfedge.next;
+                    found.push(at);
+                    at = self.halfedges.get(at)?.next;
                     if at == first {
                         break;
                     }
                 }
+            }
+        }
+        Ok(found)
+    }
+
+    /// Whether a face in the list has an edge whose other side is free.
+    fn is_open(&self, faces: &[Handle<Face>]) -> Result<bool> {
+        for halfedge in self.halfedges_of(faces)? {
+            let twin = self.halfedges.get(halfedge)?.twin;
+            if self.halfedges.get(twin)?.parent_loop().is_none() {
+                return Ok(true);
             }
         }
         Ok(false)
@@ -320,15 +361,17 @@ impl Body {
         let mut points = FIRST_POINTS;
         while points <= options.max_points {
             let rule = Rule::new(points);
-            let (mut value, mut absolute) = (0.0, 0.0);
+            let (mut value, mut absolute, mut reach) = (0.0, 0.0, 0.0);
             for plan in &plans {
                 let part = plan.integrate(face.surface(), &rule, integrand)?;
                 value += part.value;
                 absolute += part.absolute;
+                reach += part.reach;
             }
             value *= sense;
             if let Some(coarse) = previous {
-                let rounding = (2 * points + 32) as f64 * UNIT_ROUNDOFF * absolute;
+                let rounding = (2 * points + 32) as f64 * UNIT_ROUNDOFF * absolute
+                    + EVALUATION_ROUNDOFFS * UNIT_ROUNDOFF * reach;
                 let error = (value - coarse).abs() + rounding;
                 if !value.is_finite() || !error.is_finite() {
                     return Err(MeasureError::NonFinite);
@@ -375,8 +418,8 @@ impl Body {
 enum Integrand {
     /// `|S_u × S_v|`.
     Area,
-    /// `S · (S_u × S_v) / 3`.
-    Volume,
+    /// `(S - c) · (S_u × S_v) / 3`, about the point `c`.
+    Volume([f64; 3]),
 }
 
 impl Integrand {
@@ -390,13 +433,22 @@ impl Integrand {
             Self::Area => Sum {
                 value: normal.length(),
                 absolute: normal.length(),
+                reach: 0.0,
             },
-            Self::Volume => {
+            Self::Volume(c) => {
                 let p = surface.evaluate(u, v)?;
-                let terms = [p.x * normal.x, p.y * normal.y, p.z * normal.z];
+                let terms = [
+                    (p.x - c[0]) * normal.x,
+                    (p.y - c[1]) * normal.y,
+                    (p.z - c[2]) * normal.z,
+                ];
                 Sum {
                     value: terms.iter().sum::<f64>() / 3.0,
                     absolute: terms.iter().map(|t| t.abs()).sum::<f64>() / 3.0,
+                    reach: (p.x.abs() * normal.x.abs()
+                        + p.y.abs() * normal.y.abs()
+                        + p.z.abs() * normal.z.abs())
+                        / 3.0,
                 }
             }
         })
@@ -409,6 +461,9 @@ impl Integrand {
 struct Sum {
     value: f64,
     absolute: f64,
+    /// The magnitude of the terms with the position taken from the model's
+    /// origin: the size of what evaluating the surface rounds.
+    reach: f64,
 }
 
 #[derive(Default)]
@@ -432,10 +487,12 @@ impl LoopPlan<'_> {
                     Ok(Sum {
                         value: piece.sign * inner.value * dv,
                         absolute: inner.absolute * dv.abs(),
+                        reach: inner.reach * dv.abs(),
                     })
                 })?;
                 total.value += part.value;
                 total.absolute += part.absolute;
+                total.reach += part.reach;
             }
         }
         Ok(total)
@@ -464,6 +521,7 @@ impl LoopPlan<'_> {
             })?;
             total.value += part.value;
             total.absolute += part.absolute;
+            total.reach += part.reach;
         }
         total.value *= direction;
         Ok(total)
@@ -602,6 +660,7 @@ impl Rule {
             let term = f(middle + half * x)?;
             total.value += w * half * term.value;
             total.absolute += w * half.abs() * term.absolute;
+            total.reach += w * half.abs() * term.reach;
         }
         Ok(total)
     }

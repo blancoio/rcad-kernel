@@ -2742,3 +2742,18 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a bound on `|S_u x S_v|` derivatives for each surface type; option 3 waits for phase 5.
 
 **Source.** M1 part 1 (area), PR #249. Also volume (M1 part 2, PR #PRNUM).
+
+
+## `face_volume` far from the origin loses accuracy
+
+**Limit.** `face_volume` is about the origin of the model, so its terms are the size of the face's distance from it, and its rounding bound grows with it: about 4 to 12 times the error at 1000 mm that the same face has when measured about a point near it. `volume` and `shell_volume` measure about the point of their vertices' box nearest the origin and do not have this.
+
+**When it matters.** A caller that sums `face_volume` itself, or reads one face's contribution, on a body far from the origin.
+
+**Options**
+1. **An optional reference point in `MeasureOptions`,** used by `face_volume` and defaulting to the origin. Recommended.
+2. **Leave it as it is:** the origin is the documented reference.
+
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody.
+
+**Source.** M1 part 2 (volume), PR #PRNUM.
