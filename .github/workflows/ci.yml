@@ -13,8 +13,8 @@ on:
 
 # A new push to a PR, or to a bot branch, cancels its run still in progress.
 # Required checks are named check and deny; on a push they are named
-# "push check" and "push deny", so a push run skipped for an open PR never
-# stands in for the PR's own.
+# "push check" and "push deny" (a skipped one shows its name unevaluated),
+# so a push run skipped for an open PR never stands in for the PR's own.
 concurrency:
   group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref) || github.sha }}
   cancel-in-progress: true
