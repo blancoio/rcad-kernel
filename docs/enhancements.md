@@ -2787,4 +2787,4 @@ one `ConstructError` variant.
 
 **Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
 
-**Source.** P4-17 part 2, PR #PRNUM.
+**Source.** P4-17 part 2, PR #261.
