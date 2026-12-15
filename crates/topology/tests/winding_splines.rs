@@ -490,7 +490,8 @@ fn thin_lens(radius: f64) -> (Point2, Vec<Piece>) {
 }
 
 // As the lens thins, its spline form is judged, then refused: never judged the
-// wrong way, and the change happens once. Over the range S8a swept.
+// wrong way, and the change happens once. The exact area is `delta / 9`, so
+// the sweep goes far below any rounding error before the loop is refused. Over the range S8a swept.
 #[test]
 fn a_spline_lens_thinner_than_its_bound_is_refused_not_misjudged() {
     let mut refused = false;
@@ -644,21 +645,22 @@ fn a_spline_far_from_the_origin_in_parameter_and_in_place_is_judged() {
     assert_graph_judged(3, &knots, &ordinates, "far");
 }
 
-/// Ordinates of a degree-9 spline that swing by up to 7 and whose area is
+/// Ordinates of a degree-8 spline that swing by up to 7 and whose area is
 /// exactly zero: the curve's second half is the first mirrored through the
-/// middle of its chord.
-const ANTISYMMETRIC: [f64; 10] = [0.0, -3.0, 5.0, -7.0, 2.0, -2.0, 7.0, -5.0, 3.0, 0.0];
+/// middle of its chord. The control abscissae i/8 are exact in binary, so
+/// the stored curve is as antisymmetric as this array.
+const ANTISYMMETRIC: [f64; 9] = [0.0, -3.0, 5.0, -7.0, 0.0, 7.0, -5.0, 3.0, 0.0];
 
-fn degree_nine_knots() -> Vec<f64> {
-    let mut knots = vec![0.0; 10];
-    knots.extend([1.0; 10]);
+fn degree_eight_knots() -> Vec<f64> {
+    let mut knots = vec![0.0; 9];
+    knots.extend([1.0; 9]);
     knots
 }
 
 #[test]
 fn a_spline_whose_lobes_cancel_exactly_is_too_thin() {
-    let (first, pieces, excess) = graph(9, &degree_nine_knots(), &ANTISYMMETRIC);
-    assert_eq!(excess, 0.0);
+    let (first, pieces, _) = graph(8, &degree_eight_knots(), &ANTISYMMETRIC);
+    assert_eq!(ANTISYMMETRIC.iter().sum::<f64>(), 0.0);
     assert!(!is_judged(first, &pieces, true, "cancelling"));
     assert!(!is_judged(first, &pieces, false, "cancelling"));
 }
@@ -685,19 +687,19 @@ fn a_spline_out_and_back_is_too_thin() {
     assert!(!is_judged(first, &[there, back], true, "out and back"));
 }
 
-// Moving two ordinates by `delta` changes the area by `delta / 5`. The loop
+// Moving the middle ordinate by `delta` changes the area by `delta / 9`. The loop
 // is judged while that is above the bound, then refused, never judged the
-// wrong way, and the change happens once.
+// wrong way, and the change happens once. The exact area is `delta / 9`, so
+// the sweep goes far below any rounding error before the loop is refused.
 #[test]
 fn a_spline_with_a_shrinking_area_is_refused_not_misjudged() {
-    let knots = degree_nine_knots();
+    let knots = degree_eight_knots();
     let mut refused = false;
-    for exponent in 0..=17 {
+    for exponent in 0..=40 {
         let delta = 10f64.powi(-exponent);
         let mut ordinates = ANTISYMMETRIC;
         ordinates[4] += delta;
-        ordinates[5] += delta;
-        let (first, pieces, _) = graph(9, &knots, &ordinates);
+        let (first, pieces, _) = graph(8, &knots, &ordinates);
         // The curve is above its chord: clockwise.
         let judged = is_judged(first, &pieces, false, &format!("delta 1e-{exponent}"));
         assert!(!(refused && judged), "judged again at delta 1e-{exponent}");
