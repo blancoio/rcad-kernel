@@ -35,14 +35,6 @@ fn world() -> Frame {
     )
 }
 
-fn tilted() -> Frame {
-    frame(
-        Point3::new(10.0, -20.0, 30.0),
-        Vector3::new(1.0, 2.0, 3.0),
-        Vector3::new(1.0, 0.0, 0.0),
-    )
-}
-
 fn cone_on(f: Frame, radius: f64, half_angle: f64) -> Cone {
     Cone::new(
         f,
