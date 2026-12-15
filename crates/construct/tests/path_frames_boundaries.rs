@@ -79,6 +79,13 @@ impl Helix {
 }
 
 impl Curve for Helix {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
@@ -110,6 +117,13 @@ struct Fragile {
 }
 
 impl Curve for Fragile {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.inner.domain()
     }
@@ -249,6 +263,13 @@ struct Cracked {
 }
 
 impl Curve for Cracked {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.inner.domain()
     }
@@ -591,6 +612,13 @@ impl Cut {
 }
 
 impl Curve for Cut {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.inner.domain()
     }

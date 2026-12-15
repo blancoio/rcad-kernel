@@ -640,6 +640,13 @@ enum Stall {
 }
 
 impl Curve for Stall {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 2.0).unwrap()
     }

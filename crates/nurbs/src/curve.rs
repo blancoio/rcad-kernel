@@ -1,9 +1,11 @@
 use crate::shared::{Coords, Core, Derivatives};
 use crate::{KnotVector, NurbsError};
 use geometry::{
-    BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Side, Vector3,
+    BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, RigidTransform,
+    Side, Vector3,
 };
 use std::any::Any;
+use std::sync::Arc;
 
 impl Coords<3> for Point3 {
     fn to_array(self) -> [f64; 3] {
@@ -207,6 +209,19 @@ impl Curve for NurbsCurve {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         control_box(self.core.points())
+    }
+
+    /// Each control point is moved and the weights and knots are kept, which
+    /// moves a rational curve exactly: its points are weighted averages of
+    /// the control points, and a rigid move commutes with those. The only
+    /// error is [`GeometryError::Overflow`].
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            core: self.core.map_points(|p| transform.apply_point(*p))?,
+        }))
     }
 }
 

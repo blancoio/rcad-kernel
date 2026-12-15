@@ -291,6 +291,13 @@ fn an_oblique_ellipse_on_a_cylinder_has_no_closed_form() {
 struct Unknown(Line);
 
 impl Curve for Unknown {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.0.domain()
     }

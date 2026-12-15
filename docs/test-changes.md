@@ -460,6 +460,38 @@ Under plain `cargo test` the tests of a crate now share one process.
 more tests at once; under nextest, which CI uses, each test still runs in its
 own process.
 
+## Curve mocks and G1, `Curve::moved` — 2026-12-13
+
+`Curve` has a new required method, `moved`. Each of the twelve test types that implement `Curve` gains
+a body of `unimplemented!("not moved in this test")`, since none of their tests moves a shape. No
+assertion or expected value changed. The types:
+
+- `Kinked` in `crates/geometry/tests/breaks.rs`
+- `Flat<T>` in `crates/geometry/tests/shapes/curve2.rs`
+- `Helix` in `crates/geometry/tests/shapes/fixtures.rs`
+- `Poly` and `Corner` in `crates/geometry/tests/tangent.rs`
+- `Flat` and `Unbroken` in `crates/nurbs/tests/contract.rs`
+- `Stall` in `crates/nurbs/tests/creases.rs`
+- `Unrecorded` in `crates/records/tests/records.rs`
+- `Spline` and `Wrong` in `crates/shape-checks/tests/splines.rs`
+- `Anonymous` in `crates/step/tests/export.rs`
+
+Bringing the branch up to date with `gpullela/dev` added nine more test types that implement `Curve`
+in construct's tests, which landed on dev while `moved` was in review. Each gains the same
+`unimplemented!("not moved in this test")` body, and no assertion or expected value changed:
+
+- `Helix` in `crates/construct/tests/frames_pointwise.rs`
+- `Parabola` and `Cusp` in `crates/construct/tests/frames_pointwise_boundaries.rs`
+- `Fake` in `crates/construct/tests/frames_pointwise_thresholds.rs`
+- `Helix` in `crates/construct/tests/path_frames.rs`
+- `Helix`, `Fragile`, `Cracked` and `Cut` in `crates/construct/tests/path_frames_boundaries.rs`
+
+A later update from `gpullela/dev` (2026-12-15) added two more, which get the same body, with no
+assertion or expected value changed:
+
+- `Helix` in `crates/construct/tests/sweep.rs`
+- `Unknown` in `crates/geometry/tests/closed_form_pcurve.rs`
+
 ## Task G7, the torus record — 2026-12-13
 
 `SurfaceRecord` has a new variant, `Torus`. In `crates/step/tests/import_seam.rs`,
