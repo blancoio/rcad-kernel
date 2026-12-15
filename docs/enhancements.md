@@ -2749,16 +2749,51 @@ one `ConstructError` variant.
 
 **Limit.** `volume`, `shell_volume` and `face_volume` integrate `S · (S_u x S_v) / 3` about the origin of the model, so the terms are the size of the body's distance from it and so is the rounding bound: a tetrahedron 1000 mm out cannot reach a target of 1e-9 mm3. The error also has a term of 8 roundings of `|S| |n|` for evaluating the surface; the 8 is the author's own, not certified, and a spline of high degree needs more (Higham's gamma_n grows with the number of operations, and the de Casteljau and de Boor evaluations with the degree).
 
-**When it matters.** A body far from the origin with a tight target, and a high-degree spline face.
+The cancellation is in the absolute error, so it hurts a small body most. The integer tetrahedron with corners (419, 764, -88), (451, 838, -79), (422, 763, -71), (422, 765, -75) has a volume of exactly 3 mm3, but its faces contribute about ±2e4 mm3 each, and their best errors are 7.7e-10, 1.1e-9, 3.4e-11 and 6.9e-10 mm3, about 2.6e-9 in all. A target of 1e-9 mm3 fails with `ErrorNotReached`, whose best measure is 3.000000000015 with an error of 2.6e-9; a target of 3e-9 fails too, since two faces miss their share of 7.5e-10, though the sum is under it. More points do not help, since the rounding bound grows with them.
+
+**When it matters.** A body far from the origin with a tight target, above all a small one whose volume is far below its faces' terms, and a high-degree spline face.
 
 **Options**
-1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. Recommended.
-2. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
-3. **Leave it as it is.**
+1. **A reference point in `MeasureOptions`, used by faces, shells and the body alike,** so the target is still shared equally and the volume is the same. A caller would pass a point near the body, such as the centre of its bounding box. Recommended.
+2. **Measure each shell and body about its own bounding-box centre without being asked.** Gives the accuracy with no change for callers, but `face_volume` is documented as about the origin of the model, and a shell's target would no longer be the sum of its faces' (PR #263 tried a per-shell point and rejected it for that).
+3. **A degree-dependent rounding bound for evaluating splines,** from a published analysis, in place of the 8.
+4. **Leave it as it is.**
 
-**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 needs the degree from `Surface`.
+**Cost.** Option 1 is a setter and a getter on `MeasureOptions`, which is `#[non_exhaustive]`, so it breaks nobody. Option 2 changes what `face_volume` returns. Option 3 needs the degree from `Surface`.
 
-**Source.** M1 part 2 (volume), PR #263.
+**Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
+
+
+## The area's error can be exceeded by a few ulps of evaluation
+
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area.
+
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor of a small face. The excess seen is about 1e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
+
+**Options**
+1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does.
+2. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
+3. **Leave it and keep the documented exclusion.**
+
+**Cost.** Option 1 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 2 is a method on `Surface`.
+
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed.
+
+
+## A shell or body can miss its target with an error that meets it
+
+**Limit.** `area`, `volume`, `shell_area` and `shell_volume` give each face an equal share of the target and fail with `ErrorNotReached` if any face misses its share, even when the faces' best errors add up to no more than the whole target. On the stress run's tetrahedron, at a target of 3e-9 mm3, two faces miss their share of 7.5e-10 but the errors sum to 2.58e-9, and `volume` fails with a payload whose error meets the target.
+
+**When it matters.** A body whose faces differ widely in how well they converge, measured at a target near what they reach; a caller then gets an error where the result met what it asked for.
+
+**Options**
+1. **Return `Ok` when the summed error meets the whole target,** whether or not each face met its share. Recommended: the result then follows "a result whose error is `<=` the target is returned", and the payload of `ErrorNotReached` is always above the target. It changes which calls succeed, so it is a behaviour change to make outside a freeze.
+2. **Share the target by what each face reaches,** measuring again with the slack that the faces under their share leave. More calls succeed, at the cost of a second pass.
+3. **Leave it,** as documented on `ErrorNotReached` and in usage.md.
+
+**Cost.** Option 1 is the final test in `total()` in crates/topology/src/measure.rs and the docs of `MeasureOptions::with_error`; the tests that pin `ErrorNotReached` for a shell or body would change. Option 2 is a second loop in `sum()`.
+
+**Source.** Release-4 stress run (finding VA-2), PR #271.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp

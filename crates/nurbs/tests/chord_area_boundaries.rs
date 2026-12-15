@@ -637,3 +637,40 @@ fn the_weight_limit_is_two_to_the_minus_500_after_scaling() {
     assert!(!far(pow2(501).next_down()), "just under 2^501");
     assert!(far(pow2(501)), "2^501");
 }
+
+/// A conic whose end weights are the largest, the middle one half of them.
+fn conic_topped_at(top: f64) -> NurbsCurve2 {
+    curve(
+        2,
+        uniform_clamped(2, 1),
+        &[(-1., 0.), (0., 1.), (1., 0.)],
+        &[top, top / 2.0, top],
+    )
+}
+
+/// The largest weight must have a biased exponent from 50 to 1990, both
+/// included: `[2^-973, 2^968)`. The same conic at any scale inside has the
+/// area of weights `1, 1/2, 1`.
+#[test]
+fn the_largest_weight_is_accepted_from_two_to_the_minus_973_up_to_under_two_to_the_968() {
+    let reference = conic_topped_at(1.0).chord_area().unwrap();
+    for top in [pow2(967), pow2(-973)] {
+        assert_eq!(
+            conic_topped_at(top).chord_area(),
+            Ok(reference),
+            "largest weight {top:e}"
+        );
+    }
+    let just_under = conic_topped_at(pow2(968).next_down()).chord_area().unwrap();
+    assert!(
+        (just_under.value() - reference.value()).abs() <= just_under.bound() + reference.bound(),
+        "{just_under:?} against {reference:?}"
+    );
+    for top in [pow2(968), pow2(-973).next_down()] {
+        assert_eq!(
+            conic_topped_at(top).chord_area(),
+            Err(NurbsError::WeightsTooFarApart),
+            "largest weight {top:e}"
+        );
+    }
+}
