@@ -2874,7 +2874,7 @@ gives the body back, apart from the IDs of the edges and halfedges.
 # use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
 # use numeric::Tolerance;
 # use std::sync::Arc;
-# use topology::{Body, Corner, EdgeGeometry, IdSource};
+# use topology::{Body, BodyKind, Corner, EdgeGeometry, IdSource};
 # let t = Tolerance::default();
 # let frame = Frame::new(
 #     Point3::new(0.0, 0.0, 0.0),
@@ -2902,6 +2902,7 @@ gives the body back, apart from the IDs of the edges and halfedges.
 #     Point3::new(0.0, 1.0, 0.0),
 # ];
 # let mut body = Body::new(IdSource::new());
+# body.set_kind(BodyKind::Sheet);
 # let outer = body.make_vertex_face_shell(corners[0], plane)?;
 # let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
 # let mut last = first;
@@ -2910,8 +2911,12 @@ gives the body back, apart from the IDs of the edges and halfedges.
 #     last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
 # }
 # let twin = body.halfedges().get(last)?.twin();
-# body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
-// The square sheet above: split its edge from corner 0 to corner 1 halfway.
+# let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+# let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+# let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
+# body.set_face_sense(back, false)?;
+// The square sheet above, with its back face turned: split its edge from
+// corner 0 to corner 1 halfway.
 let old = body.halfedges().get(first)?.edge();
 let old_id = body.edges().id(old)?;
 let middle = Point3::new(0.5, 0.0, 0.0);
@@ -2919,13 +2924,13 @@ let (a, b) = (corners[0], corners[1]);
 let onward = body.split_edge_make_vertex(old, middle, edge(a, middle)?, edge(middle, b)?)?;
 assert_eq!((body.vertices().len(), body.edges().len()), (5, 5));
 assert!(body.edges().handle(old_id).is_err());
-assert!(body.validate_structure(t).is_ok());
+assert!(body.validate(t).is_ok());
 
 // Join the halves again: one new edge from corner 0 to corner 1.
 let joined = body.join_edges_kill_vertex(onward, edge(a, b)?)?;
 assert_eq!((body.vertices().len(), body.edges().len()), (4, 4));
 assert_eq!(body.vertices().get(body.halfedges().get(joined)?.origin())?.position(), a);
-assert!(body.validate_structure(t).is_ok());
+assert!(body.validate(t).is_ok());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -3287,9 +3292,10 @@ therefore above it. With `1e-5` the limit is exactly the literal `1e-4`.
 
 `validate()` compares vertices at the larger of their two effective tolerances
 (see [Coincidence](#coincidence)): the session's, widened to the stored value
-if that is larger. No operator splits an edge or merges two entities.
-One that does must copy the value of a split edge to both pieces, and keep the
-larger value of a merge.
+if that is larger. An operator that splits an entity copies the value to both
+pieces, and one that merges two keeps the larger value, as
+`split_edge_make_vertex` and `join_edges_kill_vertex` do for edges (see
+[Splitting an edge](#splitting-an-edge)). No operator merges vertices yet.
 
 A record keeps the values. In JSON a vertex or an edge writes `"tolerance"` as
 its last key, and leaves it out when `None`; a record without the key has

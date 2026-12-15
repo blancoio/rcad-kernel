@@ -411,23 +411,45 @@ the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
-### No operator splits an edge or merges entities
+### No operator merges vertices
 
 **Limit.** The rule for a split (copy the edge's value to both pieces) and for
 a merge (keep the larger value) is written in the setters' docs and in
-usage.md. No operator does either today, so nothing applies the rule and no
-test checks it.
+usage.md. The edge split and join of P5-5 apply it to edges, with tests. No
+operator merges two vertices, or splits one, so nothing applies the rule to
+vertex tolerances yet.
 
-**When it matters.** When an operator that splits an edge or merges vertices
-or edges is added (phases 4 and 5).
+**When it matters.** When an operator that merges vertices is added (sewing,
+phase 5).
 
 **Options**
 
 1. **Apply the rule in that operator, with tests of both cases.** Recommended.
 2. **A shared helper on `Body`** that each such operator calls. More code
-   before there is a caller.
+   before there is a second caller.
 
-**Source.** T1 (part 2).
+**Source.** T1 (part 2); narrowed by P5-5.
+
+### A free side of a split edge still takes a p-curve
+
+**Limit.** `split_edge_make_vertex` and `join_edges_kill_vertex` take an
+`EdgeGeometry` for each new edge, which always has both p-curves. On a free
+side the p-curve given is not used, so a caller must pass a placeholder that
+is silently dropped.
+
+**When it matters.** When callers find the placeholder confusing, or pass a
+real p-curve and expect it kept on a side that has no face.
+
+**Options**
+
+1. **Leave it, documented.** Recommended while every caller has both
+   p-curves at hand (P5-24 splits edges of whole faces).
+2. **Optional p-curves in a new geometry type** for these operators. A new
+   public type, and two ways to describe an edge's geometry.
+3. **Refuse a free side unless its p-curve is a marker value.** Clumsy, and
+   still a placeholder.
+
+**Source.** P5-5.
 
 ### The geometric validity check samples
 
