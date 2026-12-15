@@ -2832,3 +2832,34 @@ one `ConstructError` variant.
 **Cost.** Option 2 is a rational root finder, as for the fold check above.
 
 **Source.** S5.
+
+## Test support
+
+### The solid-angle oracle near the surface (test-bodies `measure`)
+
+**What.** `solid_angle` takes out the peak of its field with polar coordinates about the surface's nearest point to the query point, found from the best of a 17 × 17 grid of samples and polished by Gauss-Newton. The tests check it to within `1e-5` of 4π or 0 for a box and a cylinder down to a distance of `1e-7` mm (measured: under `1e-7`). Three limits remain. First, a surface with several local minima of the distance near the point (a thin torus, a point between two sheets of a spline, a point on the axis of a tall tube) has peaks the rule does not take out. The 17 × 17 grid finds a second local minimum nearer than a quarter of the surface's size and the oracle fails with `OracleError::Ambiguous`, and so refuses, instead of guessing. A minimum that falls between grid samples is not seen (not tried), and can then give a wrong angle, not only a timeout. Second, a point nearer than about `1e-9` of the body's size is under the rounding of the coordinates, and the angle there is rounding (and `1e-7` mm is the nearest the tests check). Third, for a point on a curved face the integrand is singular at the point and the result is only about right. A debug build takes 0.3 to 2 s a point.
+
+**When it matters.** Phase-5 tests whose points lie at the tolerance from a spline or a torus; a boolean test that asks for many points.
+
+**Options**
+1. **Keep it and document it.** Recommended until a test needs a surface of that kind.
+2. **Take out the peak of every local minimum of the distance**, from all grid cells whose sample is a local minimum, splitting the radial rule at each.
+3. **Split on the surface's own faces' bounding boxes** and take the closed-form solid angle of a planar polygon where a face is flat.
+
+**Cost.** Option 2 is a contained change in `measure.rs`: the foot becomes a list and each is a piece of the inner integral. Option 3 adds a second code path.
+
+**Source.** P5-9 (measure a body, in test support).
+
+## Loft end and neighbour tests lost cases when they were condensed
+
+**What.** Four loft-end tests on `gpullela/dev` check fewer cases than their originals on the abandoned branch `aws/loft-end-neighbour`. `the_vectors_scale_with_the_radius_over_six_orders_of_magnitude` checks only T1 at one latitude; the original also checked T2, three latitudes and agreement between the extreme radii. `across_scaled_by_a_power_of_two…` lost its plane case. `an_across_that_is_zero_or_not_finite_is_invalid_direction` lost the signed-zero and mixed-infinity cases. `a_slanted_across_on_a_plane…` lost its two-piece case and the check that vectors agree at joints. Dev also has no Display test for `PathCountMismatch` or `SectionOffSurface`.
+
+**When it matters.** A change to the end-vector code that breaks only T2, a sign of zero, or a joint between pieces would not be caught.
+
+**Options**
+1. **Add the dropped cases as new tests**, leaving the existing tests as they are. Recommended: tests only, cheap.
+2. **Leave it.**
+
+**Cost.** One test file in `crates/construct/tests/`; the originals are on the branch `aws/loft-end-neighbour` (tip `aafc8614f96486b4a7dfa947c3ea06cbe24d33db`).
+
+**Source.** PR #265 (loft-end-neighbour test salvage).

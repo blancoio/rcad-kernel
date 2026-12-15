@@ -1920,7 +1920,7 @@ holds.
   genus operator: that is P4-20's.
   _Depends on: P5-1._
 
-- [ ] **P5-9. Measure a body, in test support.** The integral of a function over a
+- [x] **P5-9. Measure a body, in test support.** The integral of a function over a
   face: by Green's theorem, around its loops in (u, v). From it come volume, area
   and the solid angle seen from a point, which is 4π inside and 0 outside and so
   tells membership. Uses shape evaluation and nothing from `intersect` or
