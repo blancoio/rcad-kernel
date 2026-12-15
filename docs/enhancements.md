@@ -2780,6 +2780,22 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed.
 
 
+## A shell or body can miss its target with an error that meets it
+
+**Limit.** `area`, `volume`, `shell_area` and `shell_volume` give each face an equal share of the target and fail with `ErrorNotReached` if any face misses its share, even when the faces' best errors add up to no more than the whole target. On the stress run's tetrahedron, at a target of 3e-9 mm3, two faces miss their share of 7.5e-10 but the errors sum to 2.58e-9, and `volume` fails with a payload whose error meets the target.
+
+**When it matters.** A body whose faces differ widely in how well they converge, measured at a target near what they reach; a caller then gets an error where the result met what it asked for.
+
+**Options**
+1. **Return `Ok` when the summed error meets the whole target,** whether or not each face met its share. Recommended: the result then follows "a result whose error is `<=` the target is returned", and the payload of `ErrorNotReached` is always above the target. It changes which calls succeed, so it is a behaviour change to make outside a freeze.
+2. **Share the target by what each face reaches,** measuring again with the slack that the faces under their share leave. More calls succeed, at the cost of a second pass.
+3. **Leave it,** as documented on `ErrorNotReached` and in usage.md.
+
+**Cost.** Option 1 is the final test in `total()` in crates/topology/src/measure.rs and the docs of `MeasureOptions::with_error`; the tests that pin `ErrorNotReached` for a shell or body would change. Option 2 is a second loop in `sum()`.
+
+**Source.** Release-4 stress run (finding VA-2), PR #271.
+
+
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
 
 **What.** `Ellipse::nearest_point` finds the stationary points of the squared distance from the sign changes of its second derivative on a 64-cell grid of the full turn, then bisects. A minimum and maximum of that derivative falling inside one cell are missed, which can only happen for a point within a hair of a cusp of the evolute, or for an ellipse very nearly a circle.

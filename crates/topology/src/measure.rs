@@ -321,26 +321,7 @@ impl Body {
             error: options.error / count.max(1) as f64,
             ..*options
         };
-        let mut total = Measure::new(0.0, 0.0);
-        let mut missed = false;
-        for face in faces {
-            let measured = match self.face_measure(face, &share, integrand) {
-                Ok(measured) => measured,
-                Err(MeasureError::ErrorNotReached(best)) => {
-                    missed = true;
-                    best
-                }
-                Err(other) => return Err(other),
-            };
-            total = total.plus(measured);
-        }
-        if !total.value.is_finite() || !total.error.is_finite() {
-            Err(MeasureError::NonFinite)
-        } else if missed {
-            Err(MeasureError::ErrorNotReached(total))
-        } else {
-            Ok(total)
-        }
+        total(faces.map(|face| self.face_measure(face, &share, integrand)))
     }
 
     fn face_measure(
@@ -416,6 +397,32 @@ impl Body {
             origin: start.u,
             pieces,
         })
+    }
+}
+
+/// The sum of the faces' measures. A face that misses its share adds its best
+/// and makes the whole [`MeasureError::ErrorNotReached`]; any other error
+/// fails the whole at once.
+fn total(faces: impl Iterator<Item = Result<Measure>>) -> Result<Measure> {
+    let mut total = Measure::new(0.0, 0.0);
+    let mut missed = false;
+    for measured in faces {
+        let measured = match measured {
+            Ok(measured) => measured,
+            Err(MeasureError::ErrorNotReached(best)) => {
+                missed = true;
+                best
+            }
+            Err(other) => return Err(other),
+        };
+        total = total.plus(measured);
+    }
+    if !total.value.is_finite() || !total.error.is_finite() {
+        Err(MeasureError::NonFinite)
+    } else if missed {
+        Err(MeasureError::ErrorNotReached(total))
+    } else {
+        Ok(total)
     }
 }
 
@@ -665,5 +672,53 @@ impl Rule {
             total.reach += w * half.abs() * term.reach;
         }
         Ok(total)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn missed(value: f64, error: f64) -> Result<Measure> {
+        Err(MeasureError::ErrorNotReached(Measure::new(value, error)))
+    }
+
+    #[test]
+    fn a_sum_that_overflows_is_not_finite() {
+        let big = Ok(Measure::new(f64::MAX, 1.0));
+        assert_eq!(total([big, big].into_iter()), Err(MeasureError::NonFinite));
+        let wide = Ok(Measure::new(1.0, f64::MAX));
+        assert_eq!(
+            total([wide, wide].into_iter()),
+            Err(MeasureError::NonFinite)
+        );
+        let far = missed(f64::MAX, 1.0);
+        assert_eq!(total([far, far].into_iter()), Err(MeasureError::NonFinite));
+    }
+
+    #[test]
+    fn a_face_that_fails_after_one_that_missed_fails_the_whole() {
+        for other in [
+            MeasureError::Topology(TopologyError::StaleHandle),
+            MeasureError::Geometry(GeometryError::UnsupportedDerivativeOrder {
+                requested: 3,
+                max: 2,
+            }),
+            MeasureError::NonFinite,
+        ] {
+            let faces = [missed(1.0, 1.0), Err(other), Ok(Measure::new(1.0, 0.0))];
+            assert_eq!(total(faces.into_iter()), Err(other));
+        }
+    }
+
+    #[test]
+    fn a_missed_share_carries_the_sum_and_otherwise_the_sum_is_returned() {
+        let faces = [Ok(Measure::new(1.0, 0.5)), missed(2.0, 0.25)];
+        assert_eq!(
+            total(faces.into_iter()),
+            Err(MeasureError::ErrorNotReached(Measure::new(3.0, 0.75)))
+        );
+        let faces = [Ok(Measure::new(1.0, 0.5)), Ok(Measure::new(2.0, 0.25))];
+        assert_eq!(total(faces.into_iter()), Ok(Measure::new(3.0, 0.75)));
     }
 }
