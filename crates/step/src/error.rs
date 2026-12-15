@@ -88,7 +88,7 @@ pub enum ExportError {
     /// of the edge (for a curve) or face (for a surface) that holds it.
     NoRecord { kind: ShapeKind, id: StableId },
     /// A shape that can be saved but that export has no entity for yet.
-    /// `shape` is the name of its type, such as `NurbsCurve`, and `id` is that
+    /// `shape` is the name of its type, such as `Ellipse`, and `id` is that
     /// of the edge (for a curve) or face (for a surface) that holds it.
     Unsupported {
         kind: ShapeKind,
