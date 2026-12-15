@@ -2832,6 +2832,6 @@ one `ConstructError` variant.
 1. **Add the dropped cases as new tests**, leaving the existing tests as they are. Recommended: tests only, cheap.
 2. **Leave it.**
 
-**Cost.** One test file in `crates/construct/tests/`; the originals are in `/data/rcad/scratch/branch-cleanup-2026-12-15/unmerged-2026-12-15.bundle`.
+**Cost.** One test file in `crates/construct/tests/`; the originals are on the branch `aws/loft-end-neighbour` (tip `aafc8614f96486b4a7dfa947c3ea06cbe24d33db`).
 
 **Source.** PR #265 (loft-end-neighbour test salvage).
