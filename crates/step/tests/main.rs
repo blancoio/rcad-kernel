@@ -31,6 +31,7 @@ mod import_tolerance;
 mod import_tolerance_boundaries;
 mod import_tolerance_fit;
 mod import_units;
+mod import_validate_geometry;
 mod instances;
 mod nurbs;
 mod reader;
