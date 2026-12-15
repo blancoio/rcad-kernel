@@ -330,3 +330,57 @@ fn allowing_more_points_never_gives_a_worse_best_measure() {
         }
     }
 }
+
+fn side_of_cylinder(body: &Body) -> Handle<Face> {
+    body.faces()
+        .iter()
+        .find(|(_, face)| face.surface().as_any().downcast_ref::<Plane>().is_none())
+        .unwrap()
+        .0
+}
+
+fn capped(target: f64) -> MeasureOptions {
+    MeasureOptions::default()
+        .with_error(target)
+        .with_max_points(16)
+}
+
+#[test]
+fn faces_converging_at_different_rates_meet_a_target_their_sum_meets() {
+    let made = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    let side = side_of_cylinder(&made.body);
+    let Err(MeasureError::ErrorNotReached(slow)) = made.body.face_area(side, &capped(0.0)) else {
+        panic!("the side meets a target of 0");
+    };
+    let target = slow.error() * 2.0;
+    assert!(matches!(
+        made.body.face_area(side, &capped(target / 3.0)),
+        Err(MeasureError::ErrorNotReached(_))
+    ));
+    let exact = 2.0 * PI * 9.0 + 2.0 * PI * 3.0 * 2.0;
+    let area = made.body.area(&capped(target)).unwrap();
+    assert!(area.error() <= target);
+    assert!((area.value() - exact).abs() <= area.error());
+    let (shell, _) = made.body.shells().iter().next().unwrap();
+    assert!(made.body.shell_area(shell, &capped(target)).is_ok());
+}
+
+#[test]
+fn a_sum_just_over_the_target_still_fails_with_a_payload_above_it() {
+    let made = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    let side = side_of_cylinder(&made.body);
+    let Err(MeasureError::ErrorNotReached(slow)) = made.body.face_area(side, &capped(0.0)) else {
+        panic!("the side meets a target of 0");
+    };
+    let target = slow.error() / 2.0;
+    let (shell, _) = made.body.shells().iter().next().unwrap();
+    for result in [
+        made.body.area(&capped(target)),
+        made.body.shell_area(shell, &capped(target)),
+    ] {
+        let Err(MeasureError::ErrorNotReached(best)) = result else {
+            panic!("{result:?}");
+        };
+        assert!(best.error() > target);
+    }
+}

@@ -684,3 +684,98 @@ fn a_shell_volume_that_misses_its_target_carries_the_best_of_the_whole_shell() {
         assert_whole_best(body.shell_volume(shell, &whole), 3.0, target, expected);
     }
 }
+
+fn whole(target: f64) -> MeasureOptions {
+    MeasureOptions::default().with_error(target)
+}
+
+fn assert_met(result: Result<Measure, MeasureError>, exact: f64, target: f64) {
+    let measured = result.unwrap_or_else(|e| panic!("target {target}: {e:?}"));
+    assert!(measured.error() <= target, "error {}", measured.error());
+    assert!(
+        (measured.value() - exact).abs() <= measured.error(),
+        "value {}, error {}",
+        measured.value(),
+        measured.error()
+    );
+}
+
+/// The smallest target in `[under, met]` that the call meets, given that it
+/// fails at `under` and succeeds at `met`: the two returned are neighbours.
+fn flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, under: f64, met: f64) -> (f64, f64) {
+    assert!(matches!(call(under), Err(MeasureError::ErrorNotReached(_))));
+    assert!(call(met).is_ok());
+    let (mut under, mut met) = (under, met);
+    while under.next_up() < met {
+        let mid = under + (met - under) / 2.0;
+        if call(mid).is_ok() {
+            met = mid;
+        } else {
+            under = mid;
+        }
+    }
+    (under, met)
+}
+
+fn assert_flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, exact: f64) {
+    let (under, met) = flip(&call, 1e-9, 3e-9);
+    assert_met(call(met), exact, met);
+    let Err(MeasureError::ErrorNotReached(best)) = call(under) else {
+        panic!("{under} should fail");
+    };
+    assert!(best.error() > under, "payload {} at {under}", best.error());
+}
+
+#[test]
+fn a_volume_whose_summed_error_meets_the_whole_target_is_returned() {
+    for (inverted, exact) in [(false, 3.0), (true, -3.0)] {
+        let mut body = small_and_far();
+        if inverted {
+            body.invert().unwrap();
+        }
+        assert_met(body.volume(&whole(3e-9)), exact, 3e-9);
+        let (shell, _) = body.shells().iter().next().unwrap();
+        assert_met(body.shell_volume(shell, &whole(3e-9)), exact, 3e-9);
+    }
+}
+
+#[test]
+fn a_volume_target_flips_from_failing_to_met_where_the_sum_meets_it() {
+    let body = small_and_far();
+    assert_flip(|target| body.volume(&whole(target)), 3.0);
+    let (shell, _) = body.shells().iter().next().unwrap();
+    assert_flip(|target| body.shell_volume(shell, &whole(target)), 3.0);
+}
+
+fn side_of_cylinder(body: &Body) -> Handle<Face> {
+    body.faces()
+        .iter()
+        .find(|(_, face)| face.surface().as_any().downcast_ref::<Plane>().is_none())
+        .unwrap()
+        .0
+}
+
+#[test]
+fn faces_converging_at_different_rates_meet_a_target_their_sum_meets() {
+    let made = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    let side = side_of_cylinder(&made.body);
+    let capped = |target: f64| whole(target).with_max_points(16);
+    let Err(MeasureError::ErrorNotReached(slow)) = made.body.face_volume(side, &capped(0.0)) else {
+        panic!("the side meets a target of 0");
+    };
+    let target = slow.error() * 2.0;
+    assert!(matches!(
+        made.body.face_volume(side, &capped(target / 3.0)),
+        Err(MeasureError::ErrorNotReached(_))
+    ));
+    let exact = PI * 9.0 * 2.0;
+    let volume = made.body.volume(&capped(target)).unwrap();
+    assert!(volume.error() <= target);
+    assert!((volume.value() - exact).abs() <= volume.error());
+    let (shell, _) = made.body.shells().iter().next().unwrap();
+    assert!(made.body.shell_volume(shell, &capped(target)).is_ok());
+    let under = made.body.volume(&capped(slow.error() / 2.0));
+    assert!(
+        matches!(under, Err(MeasureError::ErrorNotReached(best)) if best.error() > slow.error() / 2.0)
+    );
+}
