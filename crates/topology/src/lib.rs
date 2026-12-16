@@ -17,6 +17,7 @@ mod handle;
 mod invert;
 mod measure;
 mod record;
+mod sew;
 #[cfg(test)]
 mod sew_or_count;
 mod split;
