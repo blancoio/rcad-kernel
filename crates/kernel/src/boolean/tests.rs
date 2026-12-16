@@ -169,6 +169,15 @@ fn one_entity_in_a_list_reads_as_a_single_one() {
 }
 
 #[test]
+fn an_empty_list_of_entities_reads_as_nothing() {
+    assert_eq!(names(&[]), "");
+    assert_eq!(
+        names(&[face(1), edge(2), vertex(3)]),
+        "face 1, edge 2 and vertex 3"
+    );
+}
+
+#[test]
 fn the_error_prints_its_fault_and_hands_back_the_operands() {
     let (a, b) = (load_box(), load_box());
     let counts = |body: &Body| {
@@ -191,10 +200,7 @@ fn the_error_prints_its_fault_and_hands_back_the_operands() {
         debug.contains(&format!("{} faces", expected.0.2)),
         "{debug}"
     );
-    let (got_fault, a, b) = error.into_parts();
-    assert_eq!(got_fault, fault);
-    assert_eq!((counts(&a), counts(&b)), expected);
-    let (a, b) = BooleanError::new(fault, a, b).into_operands();
+    let (a, b) = error.into_operands();
     assert_eq!((counts(&a), counts(&b)), expected);
 }
 

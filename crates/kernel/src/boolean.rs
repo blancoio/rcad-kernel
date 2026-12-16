@@ -30,7 +30,9 @@ pub enum Operation {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Operand {
+    /// The operand given first.
     First,
+    /// The operand given second.
     Second,
 }
 
@@ -156,10 +158,11 @@ pub enum BooleanFault {
     #[non_exhaustive]
     SingularIntersection { first: EntityRef, second: EntityRef },
     /// Vertices chain within tolerance, but not all of them are within it of
-    /// each other. Stays.
+    /// each other. The list is never empty. Stays.
     #[non_exhaustive]
     AmbiguousVertices { vertices: Vec<EntityRef> },
-    /// A new entity from these operand entities would pass the growth limit.
+    /// A new entity from these operand entities (never none) would pass the
+    /// growth limit.
     /// Stays; the limit is provisional.
     #[non_exhaustive]
     ToleranceExceeded { from: Vec<EntityRef> },
@@ -281,6 +284,7 @@ impl fmt::Display for BooleanFault {
 /// `InvalidOperand` included. The code that makes a boolean works on a copy,
 /// or changes nothing until its checks have passed. The operands are boxed:
 /// two bodies are too large for a `Result`'s error to hold inline.
+#[non_exhaustive]
 pub struct BooleanError {
     fault: BooleanFault,
     operands: Box<(Body, Body)>,
@@ -304,12 +308,6 @@ impl BooleanError {
     /// The first and second operand, as they were given.
     pub fn into_operands(self) -> (Body, Body) {
         *self.operands
-    }
-
-    /// The fault and the operands.
-    pub fn into_parts(self) -> (BooleanFault, Body, Body) {
-        let (first, second) = *self.operands;
-        (self.fault, first, second)
     }
 }
 
@@ -343,6 +341,7 @@ fn counts(body: &Body) -> String {
 }
 
 /// The body a boolean made. Its change report joins it in P5-29.
+#[non_exhaustive]
 pub struct BooleanResult {
     body: Body,
 }
