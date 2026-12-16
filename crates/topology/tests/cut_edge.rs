@@ -726,9 +726,9 @@ fn every_kind_of_sew_is_undone_by_a_cut() {
 
     let mut body = sheet();
     let [c0, c1, c2, c3] = square(&mut body, unit(0.0)).corners;
+    let (down, up) = (free(&body, c2, c1), free(&body, c3, c2));
     let (keep, gone) = (free(&body, c1, c0), free(&body, c0, c3));
     sew_expecting(&mut body, keep, gone, [c1, c0], [-1, -1, 0, 0, 0]);
-    let (down, up) = (free(&body, c2, c1), free(&body, c3, c2));
     sew_then_cut(
         body,
         down,
@@ -740,9 +740,8 @@ fn every_kind_of_sew_is_undone_by_a_cut() {
 
     let body = block_without(&[0.0, 1.0]);
     let at_z = |body: &Body, z: f64| {
-        let all = body.halfedges().iter().map(|(h, _)| h);
-        all.filter(|&h| is_free(body, h) && position(body, origin(body, h)).z == z)
-            .next()
+        let mut all = body.halfedges().iter().map(|(h, _)| h);
+        all.find(|&h| is_free(body, h) && position(body, origin(body, h)).z == z)
             .unwrap()
     };
     let (keep, gone) = (at_z(&body, 1.0), at_z(&body, 0.0));
