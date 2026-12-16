@@ -56,10 +56,15 @@
 //! curves and surfaces belongs in the crates below, so that it can be tested
 //! without a body.
 
+mod boolean;
 mod check;
 mod join;
 mod report;
 
+pub use boolean::{
+    BooleanError, BooleanFault, BooleanOptions, BooleanResult, InvalidOperandCause, Operand,
+    Operation,
+};
 pub use check::{Inventory, ReportError};
 pub use join::JoinError;
 pub use report::{EntityRef, Entry, Fate, Kind, Report};

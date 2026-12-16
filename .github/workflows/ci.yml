@@ -205,10 +205,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel -p intersect" }
           - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
           - { os: windows-latest, name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
-          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel" }
+          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel -p intersect" }
           - { os: windows-latest, name: topology, crates: "-p topology" }
           - { os: windows-latest, name: fit, crates: "-p fit" }
           - { os: windows-latest, name: step, crates: "-p step -p records -p numeric" }
@@ -242,7 +242,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
+          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel -p intersect" }
           - { name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
     runs-on: ubuntu-latest
     steps:

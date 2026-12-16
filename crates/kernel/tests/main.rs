@@ -4,6 +4,7 @@
 //! links far faster. A new file under `tests/` must be declared here, or it
 //! does not run: CI checks that every file is.
 
+mod boolean_contract;
 mod report_bodies;
 mod report_check;
 mod report_join;

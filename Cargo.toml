@@ -11,6 +11,7 @@ members = [
     "crates/test-bodies",
     "crates/fit",
     "crates/construct",
+    "crates/intersect",
     "crates/kernel",
 ]
 
