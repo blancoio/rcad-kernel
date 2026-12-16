@@ -13,3 +13,4 @@ mod closure;
 mod dev_only;
 mod integrals;
 mod membership;
+mod placements;
