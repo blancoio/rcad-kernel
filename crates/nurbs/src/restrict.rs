@@ -11,9 +11,9 @@ use geometry::{GeometryError, ParameterRange};
 /// A failure of `restrict` as a [`GeometryError`], for the `Curve` and
 /// `Curve2` traits. Weights too far apart to insert a knot are an
 /// [`GeometryError::Overflow`]: the blend has no digits left in an `f64`.
-/// `restrict` documents no other failure than these two and an end outside
-/// the domain, which callers check first; anything else is reported as an
-/// overflow too.
+/// An end outside the domain, which `restrict` checks before inserting
+/// anything, keeps its parameter and domain. `restrict` documents no other
+/// failure; anything else is reported as an overflow too.
 pub(crate) fn restrict_error(e: NurbsError) -> GeometryError {
     match e {
         NurbsError::ParameterOutOfDomain { parameter, domain } => {

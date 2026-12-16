@@ -240,9 +240,6 @@ impl Curve for NurbsCurve {
         range: ParameterRange,
         tol: Tolerance,
     ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
-        let domain = self.domain();
-        domain.check(range.start())?;
-        domain.check(range.end())?;
         let part = self.restrict(range).map_err(restrict_error)?;
         let polygon: f64 = part
             .control_points()

@@ -219,9 +219,6 @@ impl Curve2 for NurbsCurve2 {
         &self,
         range: ParameterRange,
     ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
-        let domain = self.domain();
-        domain.check(range.start())?;
-        domain.check(range.end())?;
         Ok(Arc::new(self.restrict(range).map_err(restrict_error)?))
     }
 }
