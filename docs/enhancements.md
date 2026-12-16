@@ -383,6 +383,30 @@ through a face.
 
 **Source.** P4-20.
 
+### Sewing cannot tell that two halfedges run the same way
+
+**Limit.** `sew_edges` compares nothing by position, so it cannot see the
+direction of the halfedges it is given. It refuses a same-way pairing
+(`HalfEdgesRunSameWay`) only when a survivor names `gone`'s vertex at the wrong
+end. A caller who pairs two halfedges that really run the same way, and names
+`keep`'s own two vertices, gets a valid structure with P sewn to the far end of
+`gone`: a twisted seam in the geometry.
+
+**When it matters.** When a caller pairs halfedges from its own data, as the
+imprint and sewing stages of phase 5 will, and could pass them the wrong way
+round.
+
+**Options**
+
+1. **Check in the caller**, which knows its geometry: compare the ends of the
+   two curves before sewing. Recommended: it keeps the operator free of
+   positions, as the plan asks.
+2. **A checked sew beside this one**, which compares the ends of the curves, or
+   their directions, within tolerance and refuses a mismatch. The present
+   operator stays as it is.
+
+**Source.** P5-7, part 1 (`Body::sew_edges`).
+
 ### No test body has a hole right through it
 
 **Limit.** `test-bodies` builds a block with a blind hole, not a through hole.

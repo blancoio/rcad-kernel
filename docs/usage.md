@@ -3047,8 +3047,7 @@ assert!(body.validate(t).is_ok());
 ```
 
 [`crates/topology/tests/sew_edges.rs`](../crates/topology/tests/sew_edges.rs)
-works through each case with its counts, and sews a box from six squares, a
-torus from one square and the last gap of a fan;
+works through each case with its counts, and sews a torus from one square;
 [`sew_edges_boundaries.rs`](../crates/topology/tests/sew_edges_boundaries.rs)
 shows each refusal and the order of the checks.
 
