@@ -3292,7 +3292,7 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 ## Membership covers blocks and cylinders only, and rounds a general placement
 
-**What.** `test_bodies::membership` answers inside, outside or in the band for a block or a cylinder placed by a frame. Two limits. First, a point's local coordinates are its offset from the frame's origin dotted with the axes, so under a placement that is not a quarter turn they carry rounding of a few ulps of the coordinates (about `1e-10` mm at 1 km); a band narrower than that can give the wrong side of the band edge, though never inside for outside. Second, there is no membership for the other test bodies (the half cylinder, the block with a blind hole) or for cones, spheres and tori.
+**What.** `test_bodies::membership` answers inside, outside or in the band for a block or a cylinder placed by a frame. Two limits. First, a point's local coordinates are its offset from the frame's origin dotted with the axes, so under a placement that is not a quarter turn they carry rounding of a few ulps of the coordinates (about `1e-10` mm at 1 km); a point nearer the boundary or the band edge than that rounding can get the wrong answer, and with a band narrower than it, inside for outside. Second, there is no membership for the other test bodies (the half cylinder, the block with a blind hole) or for cones, spheres and tori.
 
 **When it matters.** When a boolean test samples points with a band under about `1e-9` of the model's extent; and when a later stage needs membership for the other test bodies or for the analytic shapes of G5 to G7.
 
