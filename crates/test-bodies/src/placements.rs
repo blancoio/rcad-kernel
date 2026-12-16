@@ -5,8 +5,12 @@
 //! [`MAX_MM`] of 0, as the builders require, and a body whose points are all
 //! within a given reach of its own origin lands strictly inside the limit of
 //! `Body::transform`. The same seed gives the same placements, bit for bit, on
-//! every platform: only `+`, `-`, `*`, `/` and `sqrt` are used, which IEEE 754
-//! rounds the same everywhere.
+//! every platform: every value is made with `+`, `-`, `*`, `/` and `sqrt`,
+//! which IEEE 754 rounds the same everywhere. The one other function is the
+//! `atan2` in `Frame::new`'s check that a hint is not parallel to the z axis,
+//! which only accepts or refuses a draw. A platform whose `atan2` rounds
+//! differently could only decide otherwise for a draw within a few ulps of the
+//! angular tolerance from parallel, and then the sequence would shift.
 
 use crate::MAX_MM;
 use geometry::{Frame, Point3, Vector3};
@@ -21,6 +25,10 @@ const MARGIN: f64 = 1e-9;
 
 /// SplitMix64: a small seeded generator of 64-bit values, from Steele, Lea
 /// and Flood, "Fast splittable pseudorandom number generators", OOPSLA 2014.
+/// Each value adds the paper's `GOLDEN_GAMMA` to the state and mixes the sum
+/// with `mix64variant13`, Stafford's Mix13 (the paper's figure 16). The
+/// paper's own `nextLong` mixes with its `mix64`, the MurmurHash3 finalizer,
+/// and so gives other values.
 #[derive(Debug, Clone)]
 pub struct Rng {
     state: u64,
