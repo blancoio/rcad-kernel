@@ -5,13 +5,18 @@
 use geometry::{Frame, Point3, Vector3};
 use numeric::Tolerance;
 use test_bodies::membership::{Membership, Primitive};
-use test_bodies::placements::quarter_turn;
 use test_bodies::{BodyError, MAX_MM, world};
 
 use Membership::{InBand, Inside, Outside};
 
 fn point(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
+}
+
+fn frame(origin: [f64; 3], z: [f64; 3], x: [f64; 3]) -> Frame {
+    let vector = |[x, y, z]: [f64; 3]| Vector3::new(x, y, z);
+    let [a, b, c] = origin;
+    Frame::new(point(a, b, c), vector(z), vector(x), Tolerance::default()).unwrap()
 }
 
 fn block() -> Primitive {
@@ -71,6 +76,13 @@ fn the_nearest_face_inside_the_block_sets_the_distance() {
 }
 
 #[test]
+fn a_small_distance_from_a_face_of_a_large_block_is_not_rounded_away() {
+    let shape = Primitive::block([1e6, 2.0, 1.0], &world(), Tolerance::default()).unwrap();
+    band_edge(&shape, point(1e-9, 1.0, 0.5), 1e-9, Inside);
+    band_edge(&shape, point(1e6 - 0.5, 1.0, 0.5), 0.5, Inside);
+}
+
+#[test]
 fn outside_an_edge_the_distance_is_euclidean() {
     // 3/16 past x = 4 and 1/4 past y = 2: 5/16 from the edge, not 1/4.
     let p = point(4.1875, 2.25, 0.5);
@@ -116,13 +128,7 @@ fn outside_the_rim_the_distance_is_euclidean() {
 fn a_placed_block_is_classified_in_its_own_axes() {
     // z along the model's x and x along the model's y: local (a, b, c) is at
     // (c, a, b) + origin.
-    let frame = Frame::new(
-        point(10.0, 20.0, 30.0),
-        Vector3::new(1.0, 0.0, 0.0),
-        Vector3::new(0.0, 1.0, 0.0),
-        Tolerance::default(),
-    )
-    .unwrap();
+    let frame = frame([10.0, 20.0, 30.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let shape = Primitive::block([4.0, 2.0, 1.0], &frame, Tolerance::default()).unwrap();
     assert_eq!(shape.classify(point(10.5, 22.0, 31.0), 0.25), Some(Inside));
     band_edge(&shape, point(10.25, 22.0, 31.0), 0.25, Inside);
@@ -131,9 +137,8 @@ fn a_placed_block_is_classified_in_its_own_axes() {
 }
 
 #[test]
-fn a_quarter_turned_cylinder_is_classified_in_its_own_axes() {
-    // Turn 0 puts local z on the model's x; shifted to (5, 0, 0).
-    let frame = quarter_turn(0, [5, 0, 0]).unwrap();
+fn a_cylinder_along_x_is_classified_in_its_own_axes() {
+    let frame = frame([5.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let shape = Primitive::cylinder(2.0, 4.0, &frame, Tolerance::default()).unwrap();
     assert_eq!(shape.classify(point(7.0, 0.0, 0.0), 0.25), Some(Inside));
     band_edge(&shape, point(9.5, 0.0, 0.0), 0.5, Outside);
@@ -164,9 +169,10 @@ fn sizes_and_placements_are_checked_as_the_builders_check_them() {
         Primitive::cylinder(1.0, MAX_MM.next_up(), &world(), tolerance),
         Err(BodyError::Size { .. })
     ));
-    let far = quarter_turn(16, [0, 0, 1_000_001]).unwrap();
+    let at = |z: f64| frame([0.0, 0.0, z], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    assert!(Primitive::cylinder(1.0, 1.0, &at(-MAX_MM), tolerance).is_ok());
     assert!(matches!(
-        Primitive::cylinder(1.0, 1.0, &far, tolerance),
+        Primitive::cylinder(1.0, 1.0, &at(-MAX_MM.next_up()), tolerance),
         Err(BodyError::TooFar { .. })
     ));
 }
@@ -206,7 +212,7 @@ fn union_intersection_and_difference_take_the_band_when_unsure() {
 fn a_block_less_a_cylinder_by_hand() {
     let tolerance = Tolerance::default();
     let a = Primitive::block([4.0, 4.0, 4.0], &world(), tolerance).unwrap();
-    let frame = quarter_turn(16, [2, 2, 0]).unwrap();
+    let frame = frame([2.0, 2.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
     let b = Primitive::cylinder(1.0, 4.0, &frame, tolerance).unwrap();
     let both = |p: Point3| {
         let band = 0.125;
