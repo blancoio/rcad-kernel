@@ -111,8 +111,10 @@ pub trait Curve {
     /// outside the domain, the start checked first; then with
     /// [`GeometryError::ExtentBelowTolerance`] if the part's length in mm is
     /// strictly less than `tol.linear()`, measured as the type's constructor
-    /// measures it (a spline by its control polygon). A range equal to the
-    /// domain is accepted. A spline also fails with
+    /// measures it (a spline by its control polygon). The length is checked
+    /// for a range equal to the domain too, so a whole curve can be refused
+    /// under a coarser tolerance than it was built with, and a spline, whose
+    /// constructor checks no length, under any. A spline also fails with
     /// [`GeometryError::Overflow`] where its weights are too far apart to
     /// insert a knot.
     fn restricted(

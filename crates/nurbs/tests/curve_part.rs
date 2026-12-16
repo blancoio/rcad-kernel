@@ -309,3 +309,20 @@ fn an_end_outside_is_reported_before_the_weights() {
         })
     );
 }
+
+// `NurbsCurve::new` checks no length, so a spline shorter than the tolerance
+// exists, and its whole domain is refused like any other range.
+#[test]
+fn a_spline_shorter_than_the_tolerance_is_refused_whole() {
+    let t = tol().linear();
+    let tiny = NurbsCurve::new(
+        KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap(),
+        vec![Point3::new(0.0, 0.0, 0.0), Point3::new(t / 2.0, 0.0, 0.0)],
+        vec![1.0, 1.0],
+    )
+    .unwrap();
+    assert_eq!(
+        tiny.restricted(tiny.domain(), tol()).err(),
+        Some(GeometryError::ExtentBelowTolerance { extent: t / 2.0 })
+    );
+}
