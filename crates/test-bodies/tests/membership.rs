@@ -22,9 +22,11 @@ fn cylinder() -> Primitive {
     Primitive::cylinder(2.0, 4.0, &world(), Tolerance::default()).unwrap()
 }
 
-/// The answers with the band one ulp under, at and one ulp over `distance`.
-fn around(shape: &Primitive, p: Point3, distance: f64) -> [Option<Membership>; 3] {
-    [distance.next_down(), distance, distance.next_up()].map(|band| shape.classify(p, band))
+/// `p` is `distance` from the boundary on the side `beyond`: it is there with
+/// the band one ulp under `distance`, and in the band at it and one ulp over.
+fn band_edge(shape: &Primitive, p: Point3, distance: f64, beyond: Membership) {
+    let found = [distance.next_down(), distance, distance.next_up()].map(|b| shape.classify(p, b));
+    assert_eq!(found, [Some(beyond), Some(InBand), Some(InBand)], "{p:?}");
 }
 
 #[test]
@@ -52,39 +54,27 @@ fn a_point_on_a_face_edge_or_corner_of_the_block_is_in_any_band() {
 #[test]
 fn the_band_inside_a_block_face_is_closed() {
     let p = point(0.25, 1.0, 0.5);
-    assert_eq!(
-        around(&block(), p, 0.25),
-        [Some(Inside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&block(), p, 0.25, Inside);
 }
 
 #[test]
 fn the_band_outside_a_block_face_is_closed() {
     let p = point(4.25, 1.0, 0.5);
-    assert_eq!(
-        around(&block(), p, 0.25),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&block(), p, 0.25, Outside);
 }
 
 #[test]
 fn the_nearest_face_inside_the_block_sets_the_distance() {
     // 0.5 from the faces at z = 0 and z = 1, further from the rest.
     let p = point(2.0, 1.0, 0.5);
-    assert_eq!(
-        around(&block(), p, 0.5),
-        [Some(Inside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&block(), p, 0.5, Inside);
 }
 
 #[test]
 fn outside_an_edge_the_distance_is_euclidean() {
     // 3/16 past x = 4 and 1/4 past y = 2: 5/16 from the edge, not 1/4.
     let p = point(4.1875, 2.25, 0.5);
-    assert_eq!(
-        around(&block(), p, 0.3125),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&block(), p, 0.3125, Outside);
     assert_eq!(block().classify(p, 0.25), Some(Outside));
 }
 
@@ -92,24 +82,15 @@ fn outside_an_edge_the_distance_is_euclidean() {
 fn outside_a_corner_the_distance_is_euclidean() {
     // 1/4, 1/2 and 1/2 past the corner at the origin: 3/4 from it.
     let p = point(-0.25, -0.5, -0.5);
-    assert_eq!(
-        around(&block(), p, 0.75),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&block(), p, 0.75, Outside);
 }
 
 #[test]
 fn the_cylinder_axis_is_inside_up_to_the_caps() {
     let shape = cylinder();
     assert_eq!(shape.classify(point(0.0, 0.0, 2.0), 0.25), Some(Inside));
-    assert_eq!(
-        around(&shape, point(0.0, 0.0, 0.25), 0.25),
-        [Some(Inside), Some(InBand), Some(InBand)]
-    );
-    assert_eq!(
-        around(&shape, point(0.0, 0.0, 4.5), 0.5),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&shape, point(0.0, 0.0, 0.25), 0.25, Inside);
+    band_edge(&shape, point(0.0, 0.0, 4.5), 0.5, Outside);
     assert_eq!(shape.classify(point(0.0, 0.0, 4.0), 0.0), Some(InBand));
 }
 
@@ -119,24 +100,15 @@ fn the_band_round_the_cylinder_side_is_closed() {
     // On the side, then 1/4 out and 1/4 in.
     assert_eq!(shape.classify(point(0.0, 2.0, 2.0), 0.0), Some(InBand));
     assert_eq!(shape.classify(point(-2.0, 0.0, 2.0), 0.0), Some(InBand));
-    assert_eq!(
-        around(&shape, point(0.0, -2.25, 2.0), 0.25),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
-    assert_eq!(
-        around(&shape, point(1.75, 0.0, 2.0), 0.25),
-        [Some(Inside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&shape, point(0.0, -2.25, 2.0), 0.25, Outside);
+    band_edge(&shape, point(1.75, 0.0, 2.0), 0.25, Inside);
 }
 
 #[test]
 fn outside_the_rim_the_distance_is_euclidean() {
     // 3/16 out from the side and 1/4 over the top: 5/16 from the rim.
     let p = point(2.1875, 0.0, 4.25);
-    assert_eq!(
-        around(&cylinder(), p, 0.3125),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&cylinder(), p, 0.3125, Outside);
     assert_eq!(cylinder().classify(point(2.0, 0.0, 4.0), 0.0), Some(InBand));
 }
 
@@ -153,10 +125,7 @@ fn a_placed_block_is_classified_in_its_own_axes() {
     .unwrap();
     let shape = Primitive::block([4.0, 2.0, 1.0], &frame, Tolerance::default()).unwrap();
     assert_eq!(shape.classify(point(10.5, 22.0, 31.0), 0.25), Some(Inside));
-    assert_eq!(
-        around(&shape, point(10.25, 22.0, 31.0), 0.25),
-        [Some(Inside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&shape, point(10.25, 22.0, 31.0), 0.25, Inside);
     // Local (2, 1, 0.5) at the world frame would be outside here.
     assert_eq!(shape.classify(point(2.0, 1.0, 0.5), 0.25), Some(Outside));
 }
@@ -167,14 +136,8 @@ fn a_quarter_turned_cylinder_is_classified_in_its_own_axes() {
     let frame = quarter_turn(0, [5, 0, 0]).unwrap();
     let shape = Primitive::cylinder(2.0, 4.0, &frame, Tolerance::default()).unwrap();
     assert_eq!(shape.classify(point(7.0, 0.0, 0.0), 0.25), Some(Inside));
-    assert_eq!(
-        around(&shape, point(9.5, 0.0, 0.0), 0.5),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
-    assert_eq!(
-        around(&shape, point(7.0, 0.0, 2.25), 0.25),
-        [Some(Outside), Some(InBand), Some(InBand)]
-    );
+    band_edge(&shape, point(9.5, 0.0, 0.0), 0.5, Outside);
+    band_edge(&shape, point(7.0, 0.0, 2.25), 0.25, Outside);
 }
 
 #[test]
