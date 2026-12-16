@@ -48,19 +48,23 @@ impl Cells {
         Self { cells }
     }
 
+    /// Whether `cell` is in the set.
     pub fn contains(&self, cell: Cell) -> bool {
         self.cells.contains(&widen(cell))
     }
 
+    /// Whether the set has no cells.
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
 
+    /// The cells in `self` or `other`.
     pub fn union(&self, other: &Self) -> Self {
         let cells = self.cells.union(&other.cells).copied().collect();
         Self { cells }
     }
 
+    /// The cells in both `self` and `other`.
     pub fn intersection(&self, other: &Self) -> Self {
         let cells = self.cells.intersection(&other.cells).copied().collect();
         Self { cells }
@@ -144,7 +148,7 @@ impl Cells {
             .iter()
             .filter(|&&at| mixed(self.octants(at), 8))
             .count();
-        to_i64(corners) - to_i64(edges) + to_i64(squares)
+        signed(corners) - signed(edges) + signed(squares)
     }
 
     /// Whether the boundary is a surface: at every corner, the cells inside
@@ -170,7 +174,7 @@ impl Cells {
         if !self.is_manifold() {
             return None;
         }
-        let shells = to_i64(self.lumps()) + to_i64(self.cavities());
+        let shells = signed(self.lumps()) + signed(self.cavities());
         let twice = 2 * shells - self.boundary_euler();
         usize::try_from(twice / 2).ok()
     }
@@ -216,8 +220,10 @@ fn add(a: Point, b: Point) -> Point {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
 
-fn to_i64(n: usize) -> i64 {
-    i64::try_from(n).unwrap_or(i64::MAX)
+/// A count as `i64`. Counts are bounded by the number of cells in memory, far
+/// below `i64::MAX`, so the cast cannot wrap.
+fn signed(n: usize) -> i64 {
+    n as i64
 }
 
 /// The offset of octant `i`: bit 0 is x, bit 1 is y, bit 2 is z.
