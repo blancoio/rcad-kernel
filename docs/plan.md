@@ -1951,7 +1951,7 @@ holds.
   takes its record with it.
   _Depends on: P5-6._
 
-- [ ] **P5-7. Sew two free edges.** _If P5-1 chose sewing._ A `topology` operator
+- [x] **P5-7. Sew two free edges.** _If P5-1 chose sewing._ A `topology` operator
   that joins two free halfedges into one edge, merging their end vertices where
   needed, and joining two shells into one or adding a handle. Its inverse cuts an
   edge open. The caller says which vertices and edge survive; nothing is compared

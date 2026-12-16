@@ -43,6 +43,7 @@ mod remove_face;
 mod remove_face_boundaries;
 mod remove_faces;
 mod remove_faces_boundaries;
+mod sew_cut_seeded;
 mod sew_edges;
 mod sew_edges_boundaries;
 mod split_edge;

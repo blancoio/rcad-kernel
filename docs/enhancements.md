@@ -407,6 +407,34 @@ round.
 
 **Source.** P5-7, part 1 (`Body::sew_edges`).
 
+### No call sews a run of edge pairs
+
+**Limit.** `sew_edges` sews one pair of free halfedges. Joining two
+boundaries along a run of edges, such as an imprint's seam, takes one call per
+pair, and the caller walks both cycles, pairs each halfedge with the one across
+and names the survivors every time. A failure part way leaves the run half
+sewn, since each call is all-or-nothing on its own only.
+
+**When it matters.** When phase 5's sewing stage joins whole free cycles along
+each imprint, as the P5-1 trial in `sew_or_count` does with a loop, and when
+import repair sews a seam of many edges.
+
+**Options**
+
+1. **A zip helper beside `sew_edges`**, which takes a first pair and the number
+   of pairs, walks `keep` forward and `gone` backward along their cycles, keeps
+   the vertices on `keep`'s side, checks every pair before changing anything,
+   and returns the sewn halfedges. Recommended: one call for one seam, and the
+   walk and pairing rule are written once. Cost: a new public operator, whose
+   name and arguments go to the owner, and a check that the two runs do not
+   meet part way.
+2. **Leave the loop to callers**, as the trial does. Nothing new, but each
+   caller repeats the walk, and a run that fails part way is theirs to undo.
+3. **A batch `sew_edges`** taking a list of (keep, gone, survivors). It checks
+   the whole list first, but the caller still pairs every halfedge.
+
+**Source.** P5-7, part 3 (PR 310).
+
 ### No test body has a hole right through it
 
 **Limit.** `test-bodies` builds a block with a blind hole, not a through hole.
