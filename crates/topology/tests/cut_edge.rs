@@ -505,7 +505,7 @@ fn the_new_edge_shares_the_curve_and_its_own_halfedge_runs_the_curves_way() {
             std::ptr::from_ref(c).cast::<()>()
         };
         let shared = curve(&body, edge);
-        let g = body.cut_edge(keep).unwrap();
+        let g = cut_expecting(&mut body, keep, [0, 1, 1, 0, 0]);
         let k = twin(&body, keep);
         let new = edge_of(&body, g);
         assert_eq!((curve(&body, edge), curve(&body, new)), (shared, shared));
@@ -536,8 +536,7 @@ fn the_new_edge_and_split_vertices_copy_the_stored_tolerances() {
         for v in [s.corners[0], s.corners[1]] {
             body.set_vertex_tolerance(v, stored).unwrap();
         }
-        let g = body.cut_edge(seam).unwrap();
-        tally(&body);
+        let g = cut_expecting(&mut body, seam, [2, 1, -1, 0, 0]);
         assert_eq!(
             body.edges().get(edge_of(&body, g)).unwrap().tolerance(),
             stored
@@ -573,7 +572,7 @@ fn the_cut_edge_keeps_its_id_and_everything_made_is_new() {
         .collect();
     let last = body.record().unwrap().last_id.unwrap();
 
-    let g = body.cut_edge(sewn).unwrap();
+    let g = cut_expecting(&mut body, sewn, [2, 1, 1, 1, 0]);
     assert_eq!(body.edges().id(edge), Ok(edge_id));
     for (v, id) in vertex_ids {
         assert_eq!(body.vertices().id(v), Ok(id));

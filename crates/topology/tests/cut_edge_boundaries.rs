@@ -8,6 +8,7 @@
 
 use geometry::{Curve, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2};
 use numeric::Tolerance;
+use std::collections::HashSet;
 use std::sync::Arc;
 use test_bodies::{block, world};
 use topology::{
@@ -50,6 +51,46 @@ fn origin(body: &Body, h: Handle<HalfEdge>) -> Handle<Vertex> {
 
 fn is_free(body: &Body, h: Handle<HalfEdge>) -> bool {
     body.halfedges().get(h).unwrap().parent_loop().is_none()
+}
+
+/// (V, E, B, S, G), after checking the structure. B is walked from the free
+/// halfedges, and G comes from Euler-Poincaré, so it must be a whole number
+/// of at least 0.
+fn tally(body: &Body) -> [i64; 5] {
+    assert_eq!(body.validate_structure(tol()), Ok(()));
+    let mut seen = HashSet::new();
+    let mut b = 0;
+    for (h, _) in body.halfedges().iter() {
+        if is_free(body, h) && seen.insert(h) {
+            let mut at = body.halfedges().get(h).unwrap().next();
+            while at != h {
+                assert!(seen.insert(at), "boundary cycle does not close");
+                at = body.halfedges().get(at).unwrap().next();
+            }
+            b += 1;
+        }
+    }
+    let n = |len: usize| i64::try_from(len).unwrap();
+    let [v, e, f, l, s] = [
+        n(body.vertices().len()),
+        n(body.edges().len()),
+        n(body.faces().len()),
+        n(body.loops().len()),
+        n(body.shells().len()),
+    ];
+    let twice = 2 * s - (v - e + f + b - (l - f));
+    assert!(twice >= 0 && twice % 2 == 0, "2G is {twice}");
+    [v, e, b, s, twice / 2]
+}
+
+/// Cuts `keep`, expecting it to succeed and change (V, E, B, S, G) by
+/// `change`.
+fn cut(body: &mut Body, keep: Handle<HalfEdge>, change: [i64; 5]) -> Handle<HalfEdge> {
+    let before = tally(body);
+    let g = body.cut_edge(keep).unwrap();
+    let expected: Vec<_> = before.iter().zip(change).map(|(x, d)| x + d).collect();
+    assert_eq!(tally(body).to_vec(), expected, "(V, E, B, S, G)");
+    g
 }
 
 /// The one free halfedge from `from` to `to`.
@@ -211,8 +252,7 @@ fn a_halfedge_no_longer_in_the_body_is_stale() {
     refused(&mut body, keep, TopologyError::StaleHandle);
     refused(&mut body, gone, TopologyError::StaleHandle);
     // The halfedge that was across from the stale one is cut.
-    body.cut_edge(across).unwrap();
-    assert_eq!(body.validate_structure(tol()), Ok(()));
+    cut(&mut body, across, [2, 1, 1, 1, 0]);
 }
 
 #[test]
@@ -232,7 +272,7 @@ fn a_free_halfedge_is_refused_and_the_halfedge_across_from_it_would_leave_a_wire
 fn an_edge_with_faces_on_both_sides_is_cut_once_and_its_halves_are_refused() {
     let (mut body, sewn) = sewn_pair();
     let across = twin(&body, sewn);
-    let g = body.cut_edge(sewn).unwrap();
+    let g = cut(&mut body, sewn, [2, 1, 1, 1, 0]);
     let k = twin(&body, sewn);
     refused(&mut body, sewn, TopologyError::EdgeWouldBeWire);
     refused(&mut body, across, TopologyError::EdgeWouldBeWire);
@@ -255,16 +295,15 @@ fn the_refusals_come_before_running_out_of_ids() {
 
 /// Cuts `keep` with every number of IDs left below `needed`, expecting
 /// `IdsExhausted` and the body as it was, then with exactly `needed`,
-/// expecting the cut to use them all.
-fn needs_ids(body: &Body, keep: Handle<HalfEdge>, needed: u64) {
+/// expecting the cut to use them all and change (V, E, B, S, G) by `change`.
+fn needs_ids(body: &Body, keep: Handle<HalfEdge>, needed: u64, change: [i64; 5]) {
     for left in 0..needed {
         let (mut loaded, keep) = with_ids_left(body, keep, left);
         refused(&mut loaded, keep, TopologyError::IdsExhausted);
     }
     let (mut loaded, keep) = with_ids_left(body, keep, needed);
     let before = loaded.record().unwrap().last_id.unwrap().get();
-    loaded.cut_edge(keep).unwrap();
-    assert_eq!(loaded.validate_structure(tol()), Ok(()));
+    cut(&mut loaded, keep, change);
     let after = loaded.record().unwrap().last_id.unwrap().get();
     assert_eq!((before, after), (u64::MAX - needed, u64::MAX));
 }
@@ -273,15 +312,15 @@ fn needs_ids(body: &Body, keep: Handle<HalfEdge>, needed: u64) {
 fn an_interior_edge_needs_three_ids() {
     let body = block([1.0, 1.0, 1.0], &world(), tol()).unwrap().body;
     let keep = body.halfedges().iter().map(|(h, _)| h).next().unwrap();
-    needs_ids(&body, keep, 3);
+    needs_ids(&body, keep, 3, [0, 1, 1, 0, 0]);
 }
 
 #[test]
 fn a_bridge_with_two_boundary_ends_needs_six_ids() {
     let (body, sewn) = sewn_pair();
-    needs_ids(&body, sewn, 6);
+    needs_ids(&body, sewn, 6, [2, 1, 1, 1, 0]);
     let across = twin(&body, sewn);
-    needs_ids(&body, across, 6);
+    needs_ids(&body, across, 6, [2, 1, 1, 1, 0]);
 }
 
 #[test]
@@ -290,5 +329,5 @@ fn a_seam_with_two_boundary_ends_needs_five_ids() {
     let c = square(&mut body, unit(0.0));
     let (keep, gone) = (free(&body, c[1], c[0]), free(&body, c[3], c[2]));
     let seam = body.sew_edges(keep, gone, [c[1], c[0]], None).unwrap();
-    needs_ids(&body, seam, 5);
+    needs_ids(&body, seam, 5, [2, 1, -1, 0, 0]);
 }
