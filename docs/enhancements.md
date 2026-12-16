@@ -3289,3 +3289,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is a second neighbour list and a parameter; option 3 is about twenty lines in `cavities()`.
 
 **Source.** P5-10, the cell oracle (`crates/test-bodies/src/cells.rs`).
+
+## Membership covers blocks and cylinders only, and rounds a general placement
+
+**What.** `test_bodies::membership` answers inside, outside or in the band for a block or a cylinder placed by a frame. Two limits. First, a point's local coordinates are its offset from the frame's origin dotted with the axes, so under a placement that is not a quarter turn they carry rounding of a few ulps of the coordinates (about `1e-10` mm at 1 km); a band narrower than that can give the wrong side of the band edge, though never inside for outside. Second, there is no membership for the other test bodies (the half cylinder, the block with a blind hole) or for cones, spheres and tori.
+
+**When it matters.** When a boolean test samples points with a band under about `1e-9` of the model's extent; and when a later stage needs membership for the other test bodies or for the analytic shapes of G5 to G7.
+
+**Options**
+1. **Keep it, and take the band at least the linear tolerance in tests.** Recommended: the band the draft asks for is round every face, and the tolerance is far above the rounding.
+2. **Add `Primitive` variants as the shapes are needed**: the blind hole as a block less a cylinder through `difference`, the half cylinder as a cylinder intersected with a block.
+3. **Exact local coordinates**, by working in the frame's own axes through a rational or double-double dot product.
+
+**Cost.** Option 2 is a few lines a shape and their hand-computed points; option 3 is a numeric routine for a gain no test needs yet.
+
+**Source.** P5-10, the membership oracle (`crates/test-bodies/src/membership.rs`).
