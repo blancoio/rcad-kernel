@@ -2563,7 +2563,8 @@ and either succeeds or leaves the body as it was. The operators are:
 | KFMRH / MFKRH | `kill_face_make_handle` / `make_face_kill_handle` | Turns a face into a hole in another face of its shell, adding a handle (a hole through the solid), or makes a hole a face again. See [Adding a handle](#adding-a-handle). |
 | SEMV / JEKV | `split_edge_make_vertex` / `join_edges_kill_vertex` | Splits an edge in two at a new vertex, or joins the two edges at a vertex where only they meet. Both halves, and the joined edge, are new edges with new IDs. See [Splitting an edge](#splitting-an-edge). |
 | — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
-| — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. No operator joins them again. |
+| — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. |
+| — | `sew_edges` | Joins two free halfedges into one edge, merging the vertices at its ends; this can join two shells into one or add a handle. See [Sewing two free edges](#sewing-two-free-edges). |
 
 A `Corner` says where in a loop a new edge goes: `Corner::LoneVertex(loop)`
 for a loop with no edges yet, or `Corner::Before(halfedge)` for the start of
@@ -2938,6 +2939,118 @@ assert!(body.validate(t).is_ok());
 [`crates/topology/tests/split_edge.rs`](../crates/topology/tests/split_edge.rs)
 shows the split and the join on every edge of a box and a cylinder (a seam and
 closed edges among them), on a free edge, and with too few IDs.
+
+### Sewing two free edges
+
+`sew_edges(keep, gone, survivors, pcurve)` joins two free halfedges into one
+edge. The halfedges on faces beside them become twins of `keep`'s edge, and
+`keep`, `gone` and `gone`'s edge go. If `keep` runs from P to Q and `gone` from
+Q' to P', P and P' become `survivors[0]` and Q and Q' become `survivors[1]`:
+each survivor must be one of the two vertices at its end, and keeps its ID and
+position, and the other vertex goes unless it is the same one. Where either
+halfedge is closed, all four ends are one vertex, and both survivors must name
+it. The caller says which halfedges pair up and which vertices survive; nothing
+is compared by position, so sewing never searches for partners. A merged vertex
+and the kept edge keep the larger stored tolerance. It returns `keep`'s twin.
+
+The edge keeps `keep`'s curve. `gone`'s side gets `pcurve`, which must share
+that curve's parameter; with `None` it keeps its own, which is right only if it
+already does. Nothing else about geometry is checked.
+
+Sewing two shells together makes one, which keeps the shell on `keep`'s side.
+Within one shell, sewing two boundary cycles adds a handle, and sewing two
+halfedges of one cycle splits it in two, unless they are next to each other:
+then the fan round the vertex between them closes. Every case keeps
+`V - E + F + B - (L - F) - 2(S - G) = 0`.
+
+The checks run before any change: a stale handle, a halfedge on a face
+(`NotFreeHalfEdge`), the same halfedge twice (`SameHalfEdge`), a survivor that
+names `gone`'s vertex at the wrong end (`HalfEdgesRunSameWay`), and a survivor
+that is not at its end (`VertexNotAtEnd`). Only the survivors can show that two
+halfedges run the same way: naming `keep`'s own two vertices always passes.
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, BodyKind, Corner, EdgeGeometry, HalfEdge, Handle, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(
+#     Point3::new(0.0, 0.0, 0.0),
+#     Vector3::new(0.0, 0.0, 1.0),
+#     Vector3::new(1.0, 0.0, 0.0),
+#     t,
+# )?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let range = geometry::ParameterRange::new(0.0, length)?;
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, range)?);
+#     Ok(EdgeGeometry {
+#         curve: Arc::new(Line::between(a, b, t)?),
+#         along: pcurve.clone(),
+#         against: pcurve,
+#     })
+# };
+# // A sheet of one face on the corners, anticlockwise about +z, with a free
+# // boundary.
+# let square = |body: &mut Body, c: [Point3; 4]| -> Result<(), Box<dyn std::error::Error>> {
+#     let outer = body.make_vertex_face_shell(c[0], plane.clone())?;
+#     let first = body.make_edge_vertex(Corner::LoneVertex(outer), c[1], edge(c[0], c[1])?)?;
+#     let mut last = first;
+#     for i in 1..3 {
+#         let twin = body.halfedges().get(last)?.twin();
+#         last = body.make_edge_vertex(Corner::Before(twin), c[i + 1], edge(c[i], c[i + 1])?)?;
+#     }
+#     let twin = body.halfedges().get(last)?.twin();
+#     let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(c[3], c[0])?, None)?;
+#     let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+#     body.remove_face(body.loops().get(back.ok_or("no face on that side")?)?.face())?;
+#     Ok(())
+# };
+# let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+# let free = |body: &Body, from: Point3, to: Point3| -> Option<Handle<HalfEdge>> {
+#     let position = |h: Handle<HalfEdge>| {
+#         let origin = body.halfedges().get(h).ok()?.origin();
+#         Some(body.vertices().get(origin).ok()?.position())
+#     };
+#     body.halfedges().iter().find_map(|(h, halfedge)| {
+#         let to_here = position(halfedge.twin());
+#         (halfedge.parent_loop().is_none() && position(h) == Some(from) && to_here == Some(to))
+#             .then_some(h)
+#     })
+# };
+// Two unit squares side by side, in two shells, each with a free boundary.
+let mut body = Body::new(IdSource::new());
+body.set_kind(BodyKind::Sheet);
+let (b, c) = (at(1.0, 0.0), at(1.0, 1.0));
+square(&mut body, [at(0.0, 0.0), b, c, at(0.0, 1.0)])?;
+square(&mut body, [b, at(2.0, 0.0), at(2.0, 1.0), c])?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (8, 8, 2));
+
+// Along x = 1, the first square's free halfedge runs down and the second's up.
+let keep = free(&body, c, b).ok_or("no free halfedge")?;
+let gone = free(&body, b, c).ok_or("no free halfedge")?;
+let survivors = [
+    body.halfedges().get(keep)?.origin(),
+    body.halfedges().get(body.halfedges().get(keep)?.twin())?.origin(),
+];
+// The kept edge's curve runs from b to c; the second square's side gets a
+// p-curve with its parameter.
+let sewn = body.sew_edges(keep, gone, survivors, Some(edge(b, c)?.along))?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (6, 7, 1));
+assert_eq!(body.halfedges().get(sewn)?.origin(), survivors[1]);
+assert!(body.validate(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/sew_edges.rs`](../crates/topology/tests/sew_edges.rs)
+works through each case with its counts, and sews a box from six squares, a
+torus from one square and the last gap of a fan;
+[`sew_edges_boundaries.rs`](../crates/topology/tests/sew_edges_boundaries.rs)
+shows each refusal and the order of the checks.
 
 ## Reading a body
 
@@ -3354,7 +3467,9 @@ therefore above it. With `1e-5` the limit is exactly the literal `1e-4`.
 if that is larger. An operator that splits an entity copies the value to both
 pieces, and one that merges two keeps the larger value, as
 `split_edge_make_vertex` and `join_edges_kill_vertex` do for edges (see
-[Splitting an edge](#splitting-an-edge)). No operator merges vertices yet.
+[Splitting an edge](#splitting-an-edge)), and as `sew_edges` does for the
+vertices it merges and the edge it keeps (see
+[Sewing two free edges](#sewing-two-free-edges)).
 
 A record keeps the values. In JSON a vertex or an edge writes `"tolerance"` as
 its last key, and leaves it out when `None`; a record without the key has
