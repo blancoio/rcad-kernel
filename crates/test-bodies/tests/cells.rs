@@ -69,23 +69,36 @@ fn the_empty_set_has_nothing() {
 /// on each axis.
 #[test]
 fn a_box_is_half_open() {
-    let cells = Cells::block([0, 0, 0], [2, 3, 4]);
-    assert_eq!(cells.volume(), 24);
-    assert!(cells.contains([0, 0, 0]));
-    assert!(cells.contains([1, 2, 3]));
-    assert!(!cells.contains([2, 2, 3]));
-    assert!(!cells.contains([1, 3, 3]));
-    assert!(!cells.contains([1, 2, 4]));
-    assert!(!cells.contains([-1, 0, 0]));
+    let (lo, hi) = ([-1, 0, 2], [1, 3, 6]);
+    let cells = Cells::block(lo, hi);
+    assert_eq!(cells.volume(), 2 * 3 * 4);
+    for axis in 0..3 {
+        let probe = |at: i32| {
+            let mut cell = lo;
+            cell[axis] = at;
+            cells.contains(cell)
+        };
+        assert!(!probe(lo[axis] - 1), "lo - 1 on axis {axis}");
+        assert!(probe(lo[axis]), "lo on axis {axis}");
+        assert!(probe(hi[axis] - 1), "hi - 1 on axis {axis}");
+        assert!(!probe(hi[axis]), "hi on axis {axis}");
+    }
 }
 
-/// `hi == lo` is empty on that axis; `hi == lo + 1` is one layer; `hi < lo` is
-/// empty too.
+/// `hi == lo` on any one axis is empty; `hi == lo + 1` is one layer; `hi < lo`
+/// is empty too.
 #[test]
 fn a_box_with_no_extent_is_empty() {
-    assert!(Cells::block([0, 0, 0], [0, 2, 2]).is_empty());
-    assert_eq!(Cells::block([0, 0, 0], [1, 2, 2]).volume(), 4);
-    assert!(Cells::block([0, 0, 0], [2, 2, -1]).is_empty());
+    for axis in 0..3 {
+        let with_hi = |at: i32| {
+            let mut hi = [2, 2, 2];
+            hi[axis] = at;
+            Cells::block([0, 0, 0], hi)
+        };
+        assert!(with_hi(0).is_empty(), "hi == lo on axis {axis}");
+        assert_eq!(with_hi(1).volume(), 4, "hi == lo + 1 on axis {axis}");
+        assert!(with_hi(-1).is_empty(), "hi < lo on axis {axis}");
+    }
 }
 
 #[test]
@@ -295,6 +308,31 @@ fn all_box_pairs_match_the_drafts_table() {
     assert_eq!(tally(Cells::union), [1215, 866, 0, 116, 0]);
     assert_eq!(tally(Cells::intersection), [729, 0, 1468, 0, 0]);
     assert_eq!(tally(Cells::difference), [2084, 48, 64, 0, 1]);
+}
+
+/// Over every result of every pair, the genus is defined exactly when the
+/// boundary is manifold, and then χ(∂) is even and equals
+/// 2 · (lumps + cavities − genus).
+#[test]
+fn genus_is_defined_exactly_when_manifold() {
+    let a = Cells::block([2, 2, 2], [5, 5, 5]);
+    for x in RELATIONS {
+        for y in RELATIONS {
+            for z in RELATIONS {
+                let b = Cells::block([x.0, y.0, z.0], [x.1, y.1, z.1]);
+                for result in [a.union(&b), a.intersection(&b), a.difference(&b)] {
+                    let genus = result.genus();
+                    assert_eq!(genus.is_some(), result.is_manifold());
+                    if let Some(genus) = genus {
+                        let shells = result.lumps() + result.cavities();
+                        let euler = result.boundary_euler();
+                        assert_eq!(euler % 2, 0);
+                        assert_eq!(euler, 2 * (shells as i64 - genus as i64));
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// The volume identities of the draft's section 6, over every pair.
