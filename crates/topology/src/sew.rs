@@ -187,7 +187,10 @@ impl Body {
     /// A walk that does not close within the number of halfedges in the body
     /// means the body breaks B2's fan invariant; it is reported as
     /// `StaleHandle`, before anything is changed.
-    fn fan(&self, vertex: Handle<Vertex>) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
+    pub(crate) fn fan(
+        &self,
+        vertex: Handle<Vertex>,
+    ) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
         let Some(first) = self.vertices.get(vertex)?.outgoing else {
             return Ok(Vec::new());
         };
