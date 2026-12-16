@@ -3274,3 +3274,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 1 is a few lines in `crates/topology/src/transform.rs` and boundary tests with an arc at the limit.
 
 **Source.** PR #300 (task G2, `Body::transform`).
+
+## The cell oracle counts non-manifold pieces one convention only
+
+**What.** `test_bodies::cells` joins two cells, inside or outside, only when they share a face. Where a result is not manifold, its lump and cavity counts follow that choice: two cubes on one edge are two lumps, and two gaps on one corner are two cavities. Joining by edges or corners as well would give one. `genus()` returns `None` there, and `boundary_euler()` counts a shared edge or corner once. `cavities()` walks every empty cell of the bounding box, so its cost grows with that box's volume, not with the number of cells.
+
+**When it matters.** When a later task compares the kernel's count of lumps or shells for a non-manifold result (P5-40's 116 non-manifold unions) with the oracle's, if the kernel joins pieces at an edge or corner; and for oracle cases with cells far apart, where the bounding box is large.
+
+**Options**
+1. **Leave it.** Recommended: the draft's table classes a non-manifold result as such before counting lumps, and the cells reproduce that table exactly; a different count belongs with the kernel's own rule for non-manifold results, once there is one.
+2. **Add a count that joins at edges and corners too**, for comparison with a kernel that does.
+3. **Walk only the empty cells next to the solid**, flood-filling from them, so the cost follows the area.
+
+**Cost.** Option 2 is a second neighbour list and a parameter; option 3 is about twenty lines in `cavities()`.
+
+**Source.** P5-10, the cell oracle (`crates/test-bodies/src/cells.rs`).
