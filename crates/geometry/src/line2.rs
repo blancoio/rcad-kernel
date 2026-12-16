@@ -1,5 +1,6 @@
 use crate::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Vector2};
 use std::any::Any;
+use std::sync::Arc;
 
 /// A straight segment in parameter space, `p(t) = origin + t * velocity`.
 ///
@@ -63,5 +64,16 @@ impl Curve2 for Line2 {
             1 => self.velocity,
             _ => Vector2::ZERO,
         })
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }

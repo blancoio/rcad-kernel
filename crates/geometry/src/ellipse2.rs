@@ -4,6 +4,7 @@ use crate::{
 };
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// An ellipse in parameter space, or an arc of one,
 /// `p(t) = centre + cos(t) * start + sin(t) * quarter`: the p-curve of an
@@ -119,5 +120,16 @@ impl Curve2 for Ellipse2 {
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {
         let point = self.evaluate(t)?;
         Curve2Derivatives::from_fn(point, order, |k| self.radius_derivative(t, k))
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }

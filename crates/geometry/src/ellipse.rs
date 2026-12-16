@@ -171,4 +171,17 @@ impl Curve for Ellipse {
             ..*self
         }))
     }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        check_arc_length(self.x_radius, self.y_radius, range, tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
+    }
 }

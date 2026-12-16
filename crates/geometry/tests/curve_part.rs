@@ -251,11 +251,29 @@ fn a_length_of_exactly_the_tolerance_is_accepted_and_just_under_is_not() {
             range(0.0, over)
         );
         let under = one_ulp_below(t);
+        assert!(matches!(
+            curve.restricted(range(0.0, under), tol()),
+            Err(GeometryError::ExtentBelowTolerance { .. })
+        ));
+    }
+    let under = one_ulp_below(t);
+    for curve in [&l as &dyn Curve, &c] {
         assert_eq!(
             curve.restricted(range(0.0, under), tol()).err(),
             Some(GeometryError::ExtentBelowTolerance { extent: under })
         );
     }
+    assert_eq!(
+        e.restricted(range(0.0, under), tol()).err(),
+        ellipse_error(1.0, range(0.0, under))
+    );
+}
+
+/// What the constructor reports for an ellipse with both radii `radius` over
+/// `domain`. Its length is that of an inscribed polygon, a few ulps under the
+/// parameter length times the radius, and a part is measured the same way.
+fn ellipse_error(radius: f64, domain: ParameterRange) -> Option<GeometryError> {
+    Ellipse::new(frame(), radius, radius, domain, tol()).err()
 }
 
 #[test]
@@ -411,18 +429,17 @@ fn an_arc_length_scales_with_the_radius() {
     let t = tol().linear();
     let c = circle(range(0.0, TAU), 2.0);
     let e = ellipse(range(0.0, TAU), 2.0, 2.0);
-    let curves: [&dyn Curve; 2] = [&c, &e];
-    for curve in curves {
-        assert!(curve.restricted(range(0.0, t / 2.0), tol()).is_ok());
-        assert_eq!(
-            curve
-                .restricted(range(0.0, one_ulp_below(t / 2.0)), tol())
-                .err(),
-            Some(GeometryError::ExtentBelowTolerance {
-                extent: 2.0 * one_ulp_below(t / 2.0)
-            })
-        );
-    }
+    let under = range(0.0, one_ulp_below(t / 2.0));
+    assert!(c.restricted(range(0.0, t / 2.0), tol()).is_ok());
+    assert_eq!(
+        c.restricted(under, tol()).err(),
+        Some(GeometryError::ExtentBelowTolerance {
+            extent: 2.0 * under.end()
+        })
+    );
+    assert!(e.restricted(range(0.0, t / 2.0), tol()).is_ok());
+    assert!(ellipse_error(2.0, under).is_some());
+    assert_eq!(e.restricted(under, tol()).err(), ellipse_error(2.0, under));
 }
 
 // An ellipse's arc is measured by the radius it is nearest to, not the larger
