@@ -242,3 +242,89 @@ fn a_block_of_full_reach_can_be_built_and_moved_by_every_placement() {
         }
     }
 }
+
+fn fine() -> Tolerance {
+    Tolerance::new(1e-8, Tolerance::default().angular()).unwrap()
+}
+
+/// A unit block at the model's origin, moved so that its corner at its own
+/// origin lands at `(-x, 0, 0)`, with no rounding.
+fn moved_to(x: f64, tolerance: Tolerance) -> Result<(), topology::TopologyError> {
+    let mut body = block([1.0; 3], &world(), tolerance).unwrap().body;
+    let frame = Frame::new(
+        Point3::new(-x, 0.0, 0.0),
+        Vector3::new(0.0, 0.0, 1.0),
+        Vector3::new(1.0, 0.0, 0.0),
+        tolerance,
+    )
+    .unwrap();
+    body.transform(&RigidTransform::new(frame), tolerance)
+}
+
+#[test]
+fn at_a_fine_tolerance_transform_refuses_a_vertex_at_1e11_tolerances() {
+    // The limit placements restate is strict: a coordinate under it moves, one
+    // at it or over it is refused.
+    let tolerance = fine();
+    let limit = 1e11 * tolerance.linear();
+    assert!(limit < MAX_MM);
+    assert_eq!(
+        moved_to(limit, tolerance),
+        Err(topology::TopologyError::TooFarFromOrigin)
+    );
+    assert!(moved_to(limit.next_down(), tolerance).is_ok());
+    assert_eq!(
+        moved_to(limit.next_up(), tolerance),
+        Err(topology::TopologyError::TooFarFromOrigin)
+    );
+}
+
+#[test]
+fn the_placements_bound_at_reach_0_moves_at_a_fine_tolerance() {
+    let tolerance = fine();
+    let bound = Placements::new(0, 0.0, tolerance).unwrap().bound();
+    assert!(moved_to(bound, tolerance).is_ok());
+    assert!(bound < 1e11 * tolerance.linear());
+}
+
+#[test]
+fn a_block_of_full_reach_is_moved_by_every_placement_at_a_fine_tolerance() {
+    // Here Body::transform's limit, 1000 mm, binds and not MAX_MM, so a wrong
+    // restatement of it in placements fails here.
+    let tolerance = fine();
+    let size = [400.0, 300.0, 500.0];
+    let reach = 707.107;
+    let mut placements = Placements::new(19, reach, tolerance).unwrap();
+    for _ in 0..200 {
+        for frame in [placements.grid(), placements.general()] {
+            assert!(block(size, &frame, tolerance).is_ok());
+            let mut body = block(size, &world(), tolerance).unwrap().body;
+            body.transform(&RigidTransform::new(frame), tolerance)
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn the_last_reach_with_room_has_a_bound_of_about_0() {
+    // A bound of 0 or more is room (`>=`); f64 subtraction does not land on 0
+    // exactly here, so the case pinned is the last reach with room and the
+    // first without, a few ulps around the limit less the margin.
+    let tolerance = fine();
+    let limit = 1e11 * tolerance.linear();
+    let mut reach = (limit - limit * 1e-9).next_down().next_down().next_down();
+    let mut last = None;
+    for _ in 0..7 {
+        match Placements::new(0, reach, tolerance) {
+            Some(p) => {
+                assert!(last.is_none() || last == Some(reach.next_down()));
+                assert!(p.bound() >= 0.0 && p.bound() < 1e-12, "{}", p.bound());
+                last = Some(reach);
+            }
+            None => assert!(last.is_some()),
+        }
+        reach = reach.next_up();
+    }
+    let last = last.unwrap();
+    assert!(Placements::new(0, last.next_up(), tolerance).is_none());
+}
