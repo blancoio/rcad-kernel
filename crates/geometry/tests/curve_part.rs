@@ -263,17 +263,22 @@ fn a_length_of_exactly_the_tolerance_is_accepted_and_just_under_is_not() {
             Some(GeometryError::ExtentBelowTolerance { extent: under })
         );
     }
-    assert_eq!(
-        e.restricted(range(0.0, under), tol()).err(),
-        ellipse_error(1.0, range(0.0, under))
-    );
+    assert_extent_just_under(e.restricted(range(0.0, under), tol()), under);
 }
 
-/// What the constructor reports for an ellipse with both radii `radius` over
-/// `domain`. Its length is that of an inscribed polygon, a few ulps under the
-/// parameter length times the radius, and a part is measured the same way.
-fn ellipse_error(radius: f64, domain: ParameterRange) -> Option<GeometryError> {
-    Ellipse::new(frame(), radius, radius, domain, tol()).err()
+/// An ellipse with equal radii is measured by an inscribed polygon, which is
+/// never longer than the radius times the angle and only a few ulps shorter.
+fn assert_extent_just_under(
+    result: Result<std::sync::Arc<dyn Curve + Send + Sync>, GeometryError>,
+    arc: f64,
+) {
+    match result.err() {
+        Some(GeometryError::ExtentBelowTolerance { extent }) => {
+            assert!(extent <= arc, "{extent} over {arc}");
+            assert!(extent > arc * (1.0 - 1e-14), "{extent} far under {arc}");
+        }
+        other => panic!("expected ExtentBelowTolerance, got {other:?}"),
+    }
 }
 
 #[test]
@@ -286,11 +291,20 @@ fn a_length_of_exactly_the_tolerance_in_the_middle_of_the_domain() {
         tol(),
     )
     .unwrap();
-    assert!(l.restricted(range(2.0, 2.0 + t), tol()).is_ok());
-    assert!(matches!(
-        l.restricted(range(2.0, one_ulp_below(2.0 + t)), tol()),
-        Err(GeometryError::ExtentBelowTolerance { .. })
-    ));
+    let c = circle(range(0.0, TAU), 1.0);
+    let curves: [&dyn Curve; 2] = [&l, &c];
+    for curve in curves {
+        assert!(curve.restricted(range(2.0, 2.0 + t), tol()).is_ok());
+        assert!(
+            curve
+                .restricted(range(2.0, one_ulp_above(2.0 + t)), tol())
+                .is_ok()
+        );
+        assert!(matches!(
+            curve.restricted(range(2.0, one_ulp_below(2.0 + t)), tol()),
+            Err(GeometryError::ExtentBelowTolerance { .. })
+        ));
+    }
 }
 
 // The seam of a full turn is where the parameter wraps, 0 and 2π.
@@ -438,8 +452,34 @@ fn an_arc_length_scales_with_the_radius() {
         })
     );
     assert!(e.restricted(range(0.0, t / 2.0), tol()).is_ok());
-    assert!(ellipse_error(2.0, under).is_some());
-    assert_eq!(e.restricted(under, tol()).err(), ellipse_error(2.0, under));
+    assert_extent_just_under(e.restricted(under, tol()), 2.0 * under.end());
+}
+
+// The constructors refuse a radius under the tolerance, and so does a part
+// taken under a coarser tolerance than the curve was built with, even when
+// the arc itself is long enough. A radius of exactly the tolerance passes.
+#[test]
+fn a_radius_under_a_coarser_tolerance_is_refused() {
+    let coarse = Tolerance::new(1.0, tol().angular()).unwrap();
+    let long = range(0.0, 3.0);
+    let small = GeometryError::ExtentBelowTolerance { extent: 0.5 };
+    let c = circle(range(0.0, TAU), 0.5);
+    assert_eq!(c.restricted(long, coarse).err(), Some(small));
+    let (wide, tall) = (
+        ellipse(range(0.0, TAU), 2.0, 0.5),
+        ellipse(range(0.0, TAU), 0.5, 2.0),
+    );
+    assert_eq!(wide.restricted(long, coarse).err(), Some(small));
+    assert_eq!(tall.restricted(long, coarse).err(), Some(small));
+    let exact = circle(range(0.0, TAU), 1.0);
+    assert!(exact.restricted(long, coarse).is_ok());
+    let below = circle(range(0.0, TAU), one_ulp_below(1.0));
+    assert_eq!(
+        below.restricted(long, coarse).err(),
+        Some(GeometryError::ExtentBelowTolerance {
+            extent: one_ulp_below(1.0)
+        })
+    );
 }
 
 // An ellipse's arc is measured by the radius it is nearest to, not the larger
