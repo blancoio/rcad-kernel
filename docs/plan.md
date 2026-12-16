@@ -1897,7 +1897,7 @@ holds.
   _Depends on: B1, B2, B3 (free halfedges, and the operator that removes a
   face), S2 (builders); P4-20 (the genus operator) if counting wins._
 
-- [ ] **P5-2. The contract.** _Decision._ The `intersect` crate, empty; in
+- [x] **P5-2. The contract.** _Decision._ The `intersect` crate, empty; in
   `kernel`, `Operation`, `BooleanOptions` (the tolerance, nothing else),
   `BooleanResult` and `BooleanError`, with the variants in section 4 of
   [the draft](drafts/phase-5.md), each naming the entities by stable ID. Operands

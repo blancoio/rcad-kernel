@@ -185,7 +185,12 @@ fn the_error_prints_its_fault_and_hands_back_the_operands() {
     let error = BooleanError::new(fault.clone(), a, b);
     assert_eq!(error.to_string(), "the first operand is a sheet");
     assert_eq!(error.fault(), &fault);
-    assert!(format!("{error:?}").contains("the first operand is a sheet"));
+    let debug = format!("{error:?}");
+    assert!(debug.contains("SheetOperand"), "{debug}");
+    assert!(
+        debug.contains(&format!("{} faces", expected.0.2)),
+        "{debug}"
+    );
     let (got_fault, a, b) = error.into_parts();
     assert_eq!(got_fault, fault);
     assert_eq!((counts(&a), counts(&b)), expected);
