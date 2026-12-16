@@ -1982,7 +1982,7 @@ holds.
 
 ### Stage 1: planes and cylinders, as surfaces (`intersect`)
 
-- [ ] **P5-11. Results, and a checker for them.** What intersecting two surfaces
+- [x] **P5-11. Results, and a checker for them.** What intersecting two surfaces
   returns: nothing; curves, each with its p-curves, its error and whether it is
   closed; isolated points; touching curves; crossing points; or the same surface.
   In test support, a checker that samples a result densely: points on both

@@ -3377,8 +3377,7 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Options**
 1. **Keep the grid**, and have each such task add the cases it needs with nodes placed on them. Recommended: the checker stays deterministic and simple.
 2. **Refine the grid** near cells where `|f|` is small, by a few levels of subdivision, so that a minimum of `|f|` is found and compared with the tolerance.
-3. **Check each reported curve from the other side**: sample the first surface on a curve's p-curve and compare the curve's neighbours, which finds no missing branch but catches a loop no larger than a cell.
 
-**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module; option 3 is another rule and its damaged cases.
+**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module.
 
 **Source.** P5-11 (`crates/intersect/tests/support/mod.rs`).
