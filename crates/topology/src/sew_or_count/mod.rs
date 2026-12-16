@@ -39,6 +39,7 @@
 //!    halfedges it moves.
 
 mod cases;
+mod hole;
 
 use crate::entities::HalfEdgeSide;
 use crate::euler::tests::{plane, segment};
