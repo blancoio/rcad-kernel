@@ -186,6 +186,21 @@ fn a_ring_of_cells_has_genus_one() {
     assert_counts(&cells, expected);
 }
 
+/// A 3 × 3 × 3 block less a column right through it: two boxes give a handle.
+#[test]
+fn a_hole_through_a_block_has_genus_one() {
+    let cells = Cells::block([0, 0, 0], [3, 3, 3]).difference(&Cells::block([1, 1, -1], [2, 2, 4]));
+    let expected = Counts {
+        volume: 24,
+        area: 2 * 8 + 4 * 9 + 4 * 3,
+        lumps: 1,
+        cavities: 0,
+        euler: 0,
+        genus: Some(1),
+    };
+    assert_counts(&cells, expected);
+}
+
 /// Two rings side by side, apart: two lumps, genus one each.
 #[test]
 fn genus_adds_over_lumps() {
@@ -209,7 +224,7 @@ fn boxes_at_a_cell_boundary() {
 
     let touching = b(2);
     assert_eq!(a.union(&touching).lumps(), 1);
-    assert_eq!(a.union(&touching).area(), 2 * (16 + 8 + 8));
+    assert_eq!(a.union(&touching).area(), 2 * (8 + 8 + 4));
     assert!(a.intersection(&touching).is_empty());
 
     let apart = b(3);
@@ -267,13 +282,7 @@ fn tally(operation: impl Fn(&Cells, &Cells) -> Cells) -> [usize; 5] {
         for y in RELATIONS {
             for z in RELATIONS {
                 let b = Cells::block([x.0, y.0, z.0], [x.1, y.1, z.1]);
-                let result = operation(&a, &b);
-                assert_eq!(
-                    result.genus().unwrap_or(0),
-                    0,
-                    "two boxes give no handle"
-                );
-                found[kind(&result) as usize] += 1;
+                found[kind(&operation(&a, &b)) as usize] += 1;
             }
         }
     }
