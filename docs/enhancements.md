@@ -3345,7 +3345,7 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **When it matters.** The first when an edge on a strongly curved spline is split into a piece shorter than the tolerance and later code relies on every edge being at least that long; the vertex check at the two ends still applies. The second when a curve type other than the eight in the kernel gains `restricted`.
 
 **Options**
-1. **Keep the control polygon.** Recommended: cheap, never refuses a valid part, and a part shorter than the tolerance has its two vertices within the tolerance of each other, which the vertex merge catches.
+1. **Keep the control polygon.** Recommended: cheap, never refuses a valid part, and the ends of a part shorter than the tolerance are closer than the tolerance (a chord is never longer than its arc), so an edge built on it has coincident vertices that the topology checks can see.
 2. **Measure the curve**, by a polygon inscribed in it at enough samples to bound the error, as `Ellipse` does, refusing only when that is under the tolerance.
 3. **Add a `restricted` contract check to `shape-checks`**: the part's domain, its points at shared parameters, the type kept, and the end-outside and length errors.
 
