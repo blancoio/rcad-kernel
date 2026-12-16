@@ -15,8 +15,9 @@
 //! - the point is within `tol` of each surface, else `CurveOffSurface`;
 //! - each p-curve has the curve's domain exactly, else `PcurveDomainDiffers`;
 //! - each p-curve's parameters are inside the surface's domains, taking a
-//!   periodic `u` (a full-turn cylinder) modulo its period, else
-//!   `PcurveOutsideDomain`;
+//!   periodic `u` (a cylinder's, whatever its domain) modulo its period,
+//!   else `PcurveOutsideDomain`; one that cannot be evaluated is
+//!   `PcurveUnevaluable`;
 //! - the surface at the p-curve is within `tol` of the curve, else
 //!   `PcurveOffCurve`;
 //! - the stated error is at least the largest of the four distances above,
@@ -31,7 +32,8 @@
 //! parameters give the point within `tol` on each (`PointParametersOff`); an
 //! isolated point lists no curve and a crossing lists at least two
 //! (`PointKindWrong`); each listed curve exists and has the point at the
-//! listed parameter, within `tol` (`CrossingNotOnCurve`).
+//! listed parameter, within `tol` (`CrossingNotOnCurve`); no two entries name
+//! one curve at one parameter (`CrossingEntryRepeated`).
 //!
 //! Against the surfaces, on a `grid` by `grid` grid over the first surface's
 //! domains, with the second surface's closed-form signed distance `f`:
@@ -95,6 +97,11 @@ pub enum Violation {
         error: f64,
         measured: f64,
     },
+    /// A p-curve could not be evaluated at a sample of its own domain.
+    PcurveUnevaluable {
+        curve: usize,
+        which: Which,
+    },
     PcurveOffCurve {
         curve: usize,
         which: Which,
@@ -131,6 +138,13 @@ pub enum Violation {
         point: usize,
         entry: usize,
         distance: f64,
+    },
+    /// Two entries of one crossing name the same curve at the same
+    /// parameter, so they are one branch and not two.
+    CrossingEntryRepeated {
+        point: usize,
+        entry: usize,
+        of: usize,
     },
     BranchMissing {
         at: Point3,
@@ -307,17 +321,19 @@ fn gap(a: Point3, b: Point3) -> f64 {
     (a - b).length()
 }
 
-/// `x` brought into `domain`: as it is, or if `periodic` and the domain is a
-/// whole turn then moved by whole turns, or if it is outside by no more than
+/// `x` brought into `domain`: as it is, or if `periodic` then moved by whole
+/// turns to where it lies in the domain, or if it is outside by no more than
 /// rounding then clamped.
 fn into_domain(domain: ParameterRange, x: f64, periodic: bool) -> Option<f64> {
     const SLACK: f64 = 1e-9;
     if x >= domain.start() && x <= domain.end() {
         return Some(x);
     }
-    if periodic && domain.length() >= TAU - SLACK {
+    if periodic {
         let moved = domain.start() + (x - domain.start()).rem_euclid(TAU);
-        return Some(moved.min(domain.end()));
+        if moved <= domain.end() + SLACK {
+            return Some(moved.min(domain.end()));
+        }
     }
     if x >= domain.start() - SLACK && x <= domain.end() + SLACK {
         return Some(x.clamp(domain.start(), domain.end()));
@@ -456,6 +472,7 @@ impl Checker<'_> {
         let mut off = [(0.0_f64, 0.0_f64); 2];
         let mut pcurve_off = [(0.0_f64, 0.0_f64); 2];
         let mut outside = [None; 2];
+        let mut unevaluable = [false; 2];
         let mut line = Polyline::with_capacity(n);
         for (s, which) in BOTH.into_iter().enumerate() {
             if differs[s] {
@@ -482,6 +499,7 @@ impl Checker<'_> {
                     continue;
                 }
                 let Ok(uv) = pcurves[s].evaluate(t) else {
+                    unevaluable[s] = true;
                     continue;
                 };
                 match point_at(self.surface(which), self.shape(which), uv) {
@@ -503,6 +521,9 @@ impl Checker<'_> {
                     parameter: off[s].1,
                     distance: off[s].0,
                 });
+            }
+            if unevaluable[s] {
+                out.push(Violation::PcurveUnevaluable { curve: i, which });
             }
             if let Some(parameter) = outside[s] {
                 out.push(Violation::PcurveOutsideDomain {
@@ -599,6 +620,16 @@ impl Checker<'_> {
             out.push(Violation::PointKindWrong { point: i });
         }
         for (entry, on) in point.on_curves.iter().enumerate() {
+            if let Some(of) = point.on_curves[..entry]
+                .iter()
+                .position(|e| e.curve == on.curve && (e.parameter - on.parameter).abs() <= 1e-9)
+            {
+                out.push(Violation::CrossingEntryRepeated {
+                    point: i,
+                    entry,
+                    of,
+                });
+            }
             let distance = curve_gap(point.point, on, curves);
             if self.too_far(distance) {
                 out.push(Violation::CrossingNotOnCurve {

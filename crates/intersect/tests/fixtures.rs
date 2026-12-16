@@ -308,6 +308,74 @@ impl Curve2 for Wave {
     }
 }
 
+/// A p-curve that reports its inner curve's domain but cannot be evaluated.
+pub struct Unevaluable(pub Arc<dyn Curve2 + Send + Sync>);
+
+impl Curve2 for Unevaluable {
+    fn domain(&self) -> ParameterRange {
+        self.0.domain()
+    }
+
+    fn evaluate(&self, _t: f64) -> Result<Point2, GeometryError> {
+        Err(GeometryError::Overflow)
+    }
+
+    fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {
+        self.0.derivatives(t, order)
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        self.0.restricted(range)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+}
+
+/// The plane z = 1 and a cylinder of radius 2 about the z axis whose `u`
+/// domain is three quarters of a turn, `[3 pi / 2, 3 pi]`, with the arc of
+/// angles `[3 pi / 2, 3 pi]` and a p-curve at `u = t - 2 pi`, which is a turn
+/// below the domain and congruent to it.
+pub fn plane_cylinder_half_turn_domain() -> Case {
+    let first = plane(
+        frame([0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        (-5.0, 5.0),
+        (-5.0, 5.0),
+    );
+    let second = cylinder(
+        frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        2.0,
+        range(3.0 * FRAC_PI_2, 3.0 * PI),
+        (0.0, 3.0),
+    );
+    let half = Circle::new(
+        frame([0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        2.0,
+        range(3.0 * FRAC_PI_2, 3.0 * PI),
+        tol(),
+    )
+    .unwrap();
+    let pcurve_first = closed_form(&half, &first);
+    let pcurve_second = Arc::new(
+        geometry::Line2::new(
+            Point2::new(0.0, 1.0),
+            Vector2::new(1.0, 0.0),
+            range(3.0 * FRAC_PI_2, 3.0 * PI),
+        )
+        .unwrap(),
+    );
+    let curve = IntersectionCurve::new(Arc::new(half), pcurve_first, pcurve_second, 0.0, false);
+    Case {
+        result: found(vec![curve], vec![]),
+        first: Box::new(first),
+        second: Box::new(second),
+    }
+}
+
 /// Two cylinders of radius 2, with axes along z and x through the origin:
 /// two ellipses, in the planes z = x and z = -x, crossing at (0, 2, 0) and
 /// (0, -2, 0). The second cylinder's p-curves run past its seam.

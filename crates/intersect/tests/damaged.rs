@@ -360,3 +360,33 @@ fn a_missing_zero_on_a_grid_node_is_a_missing_branch() {
         "{found:#?}"
     );
 }
+
+#[test]
+fn a_pcurve_that_cannot_be_evaluated_is_rejected() {
+    let case = fixtures::plane_plane_line();
+    let result = damaged(&case.result, |curves, _| {
+        curves[0].pcurve_second =
+            std::sync::Arc::new(fixtures::Unevaluable(curves[0].pcurve_second.clone()));
+    });
+    let found = violations_of(&case, &result);
+    assert!(
+        has(&found, |v| matches!(
+            v,
+            Violation::PcurveUnevaluable {
+                curve: 0,
+                which: Which::Second
+            }
+        )),
+        "{found:#?}"
+    );
+    assert!(
+        !has(&found, |v| matches!(
+            v,
+            Violation::PcurveUnevaluable {
+                which: Which::First,
+                ..
+            }
+        )),
+        "{found:#?}"
+    );
+}

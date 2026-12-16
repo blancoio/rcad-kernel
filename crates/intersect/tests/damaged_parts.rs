@@ -313,3 +313,37 @@ fn the_wrong_facing_is_rejected_both_ways() {
         );
     }
 }
+
+#[test]
+fn a_crossing_listing_one_curve_at_one_parameter_twice_is_rejected() {
+    let case = fixtures::cylinder_cylinder_lens();
+    let result = damaged(&case.result, |_, points| {
+        let first = points[0].on_curves[0];
+        points[0].on_curves[1] = first;
+    });
+    let found = violations_of(&case, &result);
+    assert!(
+        has(&found, |v| matches!(
+            v,
+            Violation::CrossingEntryRepeated {
+                point: 0,
+                entry: 1,
+                of: 0
+            }
+        )),
+        "{found:#?}"
+    );
+}
+
+#[test]
+fn a_crossing_listing_the_same_curve_at_two_parameters_is_not_repeated() {
+    let case = fixtures::cylinder_cylinder_lens();
+    let found = violations_of(&case, &case.result);
+    assert!(
+        !has(&found, |v| matches!(
+            v,
+            Violation::CrossingEntryRepeated { .. }
+        )),
+        "{found:#?}"
+    );
+}

@@ -269,3 +269,46 @@ fn a_copy_within_the_duplicate_reach_is_a_duplicate_and_beyond_it_is_not() {
     assert!(duplicates(&copy(reach)));
     assert!(!duplicates(&copy(reach + 1e-6)));
 }
+
+#[test]
+fn a_pcurve_a_turn_below_a_partial_turn_domain_is_accepted() {
+    let case = fixtures::plane_cylinder_half_turn_domain();
+    let found = intersection_violations(
+        case.first.as_ref(),
+        case.second.as_ref(),
+        &case.result,
+        tolerance(),
+        &CheckOptions::default(),
+    );
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn a_pcurve_congruent_to_no_point_of_a_partial_turn_domain_is_rejected() {
+    let case = fixtures::plane_cylinder_half_turn_domain();
+    let result = damaged(&case.result, |curves, _| {
+        let shifted = geometry::Line2::new(
+            geometry::Point2::new(1.0 - std::f64::consts::TAU, 1.0),
+            geometry::Vector2::new(1.0, 0.0),
+            range(
+                3.0 * std::f64::consts::FRAC_PI_2,
+                3.0 * std::f64::consts::PI,
+            ),
+        )
+        .unwrap();
+        curves[0].pcurve_second = std::sync::Arc::new(shifted);
+    });
+    let found = intersection_violations(
+        case.first.as_ref(),
+        case.second.as_ref(),
+        &result,
+        tolerance(),
+        &CheckOptions::default(),
+    );
+    assert!(
+        found
+            .iter()
+            .any(|v| matches!(v, Violation::PcurveOutsideDomain { curve: 0, .. })),
+        "{found:#?}"
+    );
+}
