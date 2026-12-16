@@ -1906,7 +1906,7 @@ holds.
   Tests: each variant's message; the default tolerance.
   _Depends on: S0 (the `kernel` crate)._
 
-- [ ] **P5-3. Part of a curve.** A method on `Curve` and `Curve2` giving the same
+- [x] **P5-3. Part of a curve.** A method on `Curve` and `Curve2` giving the same
   curve on a smaller range, with the parameter unchanged: `Line`, `Circle`,
   `Ellipse`, NURBS, and their 2D forms. An edge has one curve and no range of its
   own, so splitting one needs this.

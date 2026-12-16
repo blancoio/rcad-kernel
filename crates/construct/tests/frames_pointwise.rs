@@ -178,6 +178,14 @@ impl Curve for Helix {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// Uniform parameters `end * i / n`, `i = 0..=n` (`n` a power of two, so the

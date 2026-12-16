@@ -980,6 +980,13 @@ impl Curve2 for Unrecorded {
             _ => Vector2::ZERO,
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 // From `an_unrecorded_pcurve_still_skips_a_loop_with_a_spline`: a p-curve

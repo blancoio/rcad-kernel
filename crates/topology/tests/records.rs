@@ -380,6 +380,13 @@ impl Curve2 for UnrecordedPCurve {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 #[test]

@@ -598,6 +598,14 @@ impl Curve for Helix {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A circle of radius `r` in four rational quarter arcs, in the plane square

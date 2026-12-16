@@ -691,6 +691,14 @@ impl Curve for Stall {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A break with no tangent on a side fails the whole call with the

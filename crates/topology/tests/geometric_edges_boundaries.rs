@@ -298,6 +298,13 @@ impl Curve2 for Bumped {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 fn bumped(spec: &Spec, edge: usize, at: &[(f64, (f64, f64))]) -> Pc {
