@@ -112,6 +112,35 @@ impl<T> Entities<T> {
         Ok(value)
     }
 
+    /// See [`Arena::upcoming_handles`].
+    pub(crate) fn upcoming_handles(&self, count: usize) -> Result<Vec<Handle<T>>, TopologyError> {
+        self.arena.upcoming_handles(count)
+    }
+
+    /// Gives a live entity a new ID. The old one is retired. Fails, changing
+    /// nothing, if the handle is stale or the source has no ID left.
+    pub(crate) fn renew_id(&mut self, handle: Handle<T>) -> Result<StableId, TopologyError> {
+        let old = self.id(handle)?;
+        let new = self.source.next_id()?;
+        self.ids[handle.index as usize] = new;
+        self.handles.remove(&old);
+        self.handles.insert(new, handle);
+        Ok(new)
+    }
+
+    /// A store with the same entities, handles and IDs, on the same source.
+    pub(crate) fn duplicate(&self) -> Self
+    where
+        T: Clone,
+    {
+        Self {
+            arena: self.arena.duplicate(),
+            source: self.source.clone(),
+            ids: self.ids.clone(),
+            handles: self.handles.clone(),
+        }
+    }
+
     /// Where new IDs come from.
     pub(crate) fn source(&self) -> &IdSource {
         &self.source

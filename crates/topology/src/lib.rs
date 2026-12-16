@@ -25,6 +25,7 @@ mod split;
 mod stable_id;
 mod store;
 mod transform;
+mod two_bodies;
 mod validate;
 
 pub use arena::Arena;
@@ -41,6 +42,7 @@ pub use record::{
 };
 pub use stable_id::{IdSource, StableId};
 pub use store::Entities;
+pub use two_bodies::IdMap;
 pub use validate::{Entity, Fault, ValidationError};
 
 // Runs the examples in docs/usage.md as doctests, so the guide cannot drift
