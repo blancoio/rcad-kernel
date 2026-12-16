@@ -38,6 +38,7 @@ mod mixed_coincidence;
 mod mixed_coincidence_boundaries;
 mod nurbs_records;
 mod nurbs_surface_records;
+mod progress_map;
 mod records;
 mod remove_face;
 mod remove_face_boundaries;

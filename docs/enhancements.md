@@ -3384,3 +3384,17 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module; option 3 is three rules and their damaged cases.
 
 **Source.** P5-11 (`crates/intersect/tests/support/mod.rs`).
+
+## A pull request that changes only PROGRESS.md is not checked on the pull request
+
+**What.** `crates/topology/tests/progress_map.rs` checks the README's progress map and status words, and the score in docs/PROGRESS.md, against the feature table in PROGRESS.md. CI skips the test jobs for a pull request that changes only docs (`docs/` and root Markdown files, except README.md and docs/usage.md), so a pull request that edits only PROGRESS.md runs no test. The merge queue's run (`merge_group`) tests everything, so the drift is caught there, after review rather than before.
+
+**When it matters.** When a pull request changes a row in PROGRESS.md and not the README: the reviewer sees a green PR, and the queue refuses it.
+
+**Options**
+1. **Count docs/PROGRESS.md as code** in the docs-only filter, beside README.md and docs/usage.md. Recommended: one pattern in `.github/workflows/ci.yml`, which is protected, so it needs the owner's OK.
+2. **Leave it**, and rely on the merge queue and the paste text in the test's failure message.
+
+**Cost.** Option 1 adds one name to one `grep` in the workflow's `changes` job.
+
+**Source.** The README status section (`crates/topology/tests/progress_map.rs`; `.github/workflows/ci.yml`, the `changes` job).

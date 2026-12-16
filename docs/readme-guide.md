@@ -29,16 +29,23 @@ them rather than copy them.
    - 💤 later, not yet decomposed.
 
    Third column: the phase or track it belongs to.
-5. **A first body.** One small Rust example, run as a doctest (see below).
-6. **Try the examples.** Commands for the runnable examples, each in its own
+5. **Status.** What works today, what is experimental and what is not
+   there yet, in a few lines, then the current focus. A table of areas, each
+   marked by its score in PROGRESS.md: Works from 85%, Mostly works from
+   60%, Partial below that, Missing at 0, with a short note.
+   Then the progress map, one square per feature, between the
+   `progress-map` markers, and a link to [PROGRESS.md](PROGRESS.md) for the
+   evidence, the score and the known gaps.
+6. **A first body.** One small Rust example, run as a doctest (see below).
+7. **Try the examples.** Commands for the runnable examples, each in its own
    `bash` block, followed by their real output in a `text` block.
-7. **How it fits together.** A Mermaid diagram of the crates and their
+8. **How it fits together.** A Mermaid diagram of the crates and their
    dependencies, the crate table, and the planned crates.
-8. **Roadmap.** A Mermaid diagram of phases and tracks, with arrows for real
+9. **Roadmap.** A Mermaid diagram of phases and tracks, with arrows for real
    dependencies only, plus one or two lines on what can run in parallel.
-9. **Building and testing.** The exact commands CI runs, each in its own
+10. **Building and testing.** The exact commands CI runs, each in its own
    `bash` block.
-10. **Contributing and licence.**
+11. **Contributing and licence.**
 
 ## Rules
 
@@ -55,9 +62,17 @@ them rather than copy them.
   updates the feature table and, if needed, the diagrams. When a phase
   starts, its row and its roadmap node get 🚧. When it completes, both get
   ✅.
-- **No numbers that go stale.** Test counts and task tallies live in
-  STATUS.md, not here. For live progress, link to STATUS.md on
-  `gpullela/dev`, where work lands first.
+- **Progress comes from PROGRESS.md.** A feature's state is written only in
+  the table in [PROGRESS.md](PROGRESS.md), and each rests on a cited test.
+  `crates/topology/tests/progress_map.rs` works the map and the score out
+  from that table, with each area's word in the status table, and fails if
+  the README or PROGRESS.md's score differs; its message gives the text to
+  paste. When a PR changes what a
+  feature does or how it is tested, it updates the row, the map, and the
+  area's line in the Status table if that changes too.
+- **No numbers that go stale.** Test counts, task tallies and the
+  progress score live in STATUS.md and PROGRESS.md, not here. For live
+  progress, link to STATUS.md on `gpullela/dev`, where work lands first.
 - **Renders on GitHub.** Use only GitHub-flavoured Markdown: tables,
   callouts, Mermaid, and plain HTML for centring. No images that need
   hosting outside the repository.
