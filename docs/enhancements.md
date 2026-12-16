@@ -433,7 +433,7 @@ import repair sews a seam of many edges.
 3. **A batch `sew_edges`** taking a list of (keep, gone, survivors). It checks
    the whole list first, but the caller still pairs every halfedge.
 
-**Source.** P5-7, part 3 (PR PRNUM).
+**Source.** P5-7, part 3 (PR 310).
 
 ### No test body has a hole right through it
 
