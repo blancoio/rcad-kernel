@@ -154,11 +154,11 @@ impl Body {
         }
         for (chain, vertex) in chains.into_iter().zip(vertices) {
             let lead = match chain.lead {
-                Lead::Old => chain.members[0],
+                Lead::Old => *chain.members.first().ok_or(TopologyError::StaleHandle)?,
                 Lead::AfterKeep => g,
                 Lead::AfterAcross => k,
             };
-            let last = chain.members[chain.members.len() - 1];
+            let last = *chain.members.last().ok_or(TopologyError::StaleHandle)?;
             let ends_here = match last {
                 h if h == keep => k,
                 h if h == across => g,
