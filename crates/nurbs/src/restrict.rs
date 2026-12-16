@@ -6,7 +6,22 @@ use crate::NurbsError;
 use crate::insert::Parts;
 use crate::knots::{check_interior, check_order};
 use crate::shared::{Coords, Core, check_points};
-use geometry::ParameterRange;
+use geometry::{GeometryError, ParameterRange};
+
+/// A failure of `restrict` as a [`GeometryError`], for the `Curve` and
+/// `Curve2` traits. Weights too far apart to insert a knot are an
+/// [`GeometryError::Overflow`]: the blend has no digits left in an `f64`.
+/// An end outside the domain, which `restrict` checks before inserting
+/// anything, keeps its parameter and domain. `restrict` documents no other
+/// failure; anything else is reported as an overflow too.
+pub(crate) fn restrict_error(e: NurbsError) -> GeometryError {
+    match e {
+        NurbsError::ParameterOutOfDomain { parameter, domain } => {
+            GeometryError::ParameterOutOfDomain { parameter, domain }
+        }
+        _ => GeometryError::Overflow,
+    }
+}
 
 impl<P: Coords<N>, const N: usize> Core<P, N> {
     /// The parts before and after `u`, which share its control point.

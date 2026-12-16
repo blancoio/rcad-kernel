@@ -234,6 +234,14 @@ impl Curve for Flat<'_> {
             |b, p| Ok(b.union(BoundingBox::from_corners(lift(p), lift(p))?)),
         )
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A curve that reports no breaks and evaluates every derivative from the
@@ -267,5 +275,13 @@ impl Curve for Unbroken<'_> {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         self.0.bounding_box()
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }

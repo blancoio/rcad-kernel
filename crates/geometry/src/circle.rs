@@ -126,6 +126,20 @@ impl Curve for Circle {
     ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
         Ok(Arc::new(self.moved_circle(transform)?))
     }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        check_extent(self.radius, tol)?;
+        check_extent(self.radius * range.length(), tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
+    }
 }
 
 /// The box of `point_at` over `domain`, for a curve that along each model

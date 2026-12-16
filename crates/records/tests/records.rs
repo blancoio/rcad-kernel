@@ -182,6 +182,14 @@ impl Curve for Unrecorded {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         Err(GeometryError::NonFiniteBoundingBox)
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 #[test]
@@ -251,6 +259,13 @@ impl Curve2 for UnrecordedCurve2 {
             requested: 0,
             max: 0,
         })
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

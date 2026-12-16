@@ -3,6 +3,7 @@ use crate::{
     Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, SignedArea, Vector2,
 };
 use std::any::Any;
+use std::sync::Arc;
 
 /// Which way a curve turns in parameter space, seen with `u` to the right and
 /// `v` up.
@@ -115,5 +116,16 @@ impl Curve2 for Circle2 {
     fn derivatives(&self, t: f64, order: usize) -> Result<Curve2Derivatives, GeometryError> {
         let point = self.evaluate(t)?;
         Curve2Derivatives::from_fn(point, order, |k| self.radius_derivative(t, k))
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }

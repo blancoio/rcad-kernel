@@ -1264,6 +1264,14 @@ impl Curve for Anonymous {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         self.0.bounding_box()
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A plane of a type `records` doesn't know.

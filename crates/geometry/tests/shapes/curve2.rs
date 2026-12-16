@@ -59,6 +59,14 @@ impl<T: Curve2 + 'static> Curve for Flat<T> {
             Ok(b.union(BoundingBox::from_corners(p, p)?))
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 fn line(origin: Point2, velocity: Vector2, domain: ParameterRange) -> Line2 {

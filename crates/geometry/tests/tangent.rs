@@ -122,6 +122,14 @@ impl Curve for Poly {
         // use a generous one.
         BoundingBox::from_corners(Point3::new(-1e6, -1e6, -1e6), Point3::new(1e6, 1e6, 1e6))
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// The same polynomial as a curve in parameter space (x and y only).
@@ -149,6 +157,13 @@ impl Curve2 for Poly2 {
             let d = self.0.at(t, k);
             Vector2::new(d[0], d[1])
         })
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 
@@ -223,6 +238,14 @@ impl Curve for Corner {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         BoundingBox::from_corners(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0))
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

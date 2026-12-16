@@ -139,6 +139,14 @@ impl Curve for Spline {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         Ok(corner(self.size))
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A curve with one derivative made wrong: scaled by `1 + relative` and
@@ -229,6 +237,14 @@ impl Curve for Wrong<'_> {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         self.inner.bounding_box()
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

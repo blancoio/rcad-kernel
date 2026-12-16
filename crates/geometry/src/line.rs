@@ -121,4 +121,17 @@ impl Curve for Line {
             domain: self.domain,
         }))
     }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        range.check_extent(tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
+    }
 }

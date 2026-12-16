@@ -71,6 +71,13 @@ impl ParameterRange {
         }
     }
 
+    /// Fails unless both ends of `part` are in this range, the start checked
+    /// first.
+    pub(crate) fn check_contains(&self, part: ParameterRange) -> Result<(), GeometryError> {
+        self.check(part.start)?;
+        self.check(part.end)
+    }
+
     /// Fails if `parameter` is NaN or outside `[start, end]`.
     ///
     /// The comparison is exact. Model-space tolerance is a length, and has

@@ -240,6 +240,13 @@ impl Curve2 for Path {
     fn breaks(&self) -> Vec<f64> {
         self.breaks.clone()
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 fn line(origin: (f64, f64), velocity: (f64, f64), t: (f64, f64)) -> Line2 {
