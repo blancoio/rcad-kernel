@@ -328,3 +328,17 @@ fn the_last_reach_with_room_has_a_bound_of_about_0() {
     let last = last.unwrap();
     assert!(Placements::new(0, last.next_up(), tolerance).is_none());
 }
+
+#[test]
+fn a_bound_of_exactly_0_is_room() {
+    // With a limit this small every sum is subnormal, so f64 subtraction is
+    // exact and the bound lands on 0: `>=`, not `>`.
+    let tolerance = Tolerance::new(1e-321, 1e-11).unwrap();
+    let limit = 1e11 * tolerance.linear();
+    let margin = limit * 1e-9;
+    assert!(margin > 0.0 && limit < f64::MIN_POSITIVE);
+    let reach = limit - margin;
+    let placements = Placements::new(0, reach, tolerance).unwrap();
+    assert_eq!(placements.bound(), 0.0);
+    assert!(Placements::new(0, reach.next_up(), tolerance).is_none());
+}
