@@ -3355,9 +3355,9 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 ## Removed IDs are not remembered by a shared ID source
 
-**What.** `Body::copy_from` refuses an ID that is live in both bodies, or, for bodies on unrelated sources, an ID at or below the target's `last()`. A source shared by both bodies keeps no list of IDs it gave out and that were then removed. So with a shared source, an entity removed from a body can be copied back into it under its old ID, because nothing live clashes.
+**What.** `Body::copy_from` refuses an ID that is live in both bodies, or, for bodies on unrelated sources, an ID at or below the target's `last()`. A source shared by both bodies keeps no list of IDs it gave out and that were then removed. So with a shared source, an entity removed from a body, or renewed with `renew_id`, can be copied back into it under its old ID (for example from an earlier `duplicate`), because nothing live clashes.
 
-**When it matters.** When a feature tree holds an ID of an entity that was removed and a later copy puts a different entity under it. It cannot happen through `copy_from_with_new_ids` or `renew_id`, which always take new IDs, and a copy from an unrelated source cannot go below the target's `last()`.
+**When it matters.** When a feature tree holds an ID of an entity that was removed or renewed and a later copy puts a different entity under it. It cannot happen through `copy_from_with_new_ids`, which always takes new IDs, and a copy from an unrelated source cannot go below the target's `last()`.
 
 **Options**
 1. **Leave it.** Recommended: the body that is copied in is the same entity that left, which is what a caller meaning to undo a removal wants.

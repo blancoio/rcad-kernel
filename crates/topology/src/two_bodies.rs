@@ -251,9 +251,11 @@ impl Body {
     ///
     /// After the copy this body's source never gives out an ID up to the
     /// largest the source's own source has given out. A second body from that
-    /// same unrelated source is then always refused, whatever its IDs. A source shared with the copied body keeps no
-    /// record of retired IDs, so an entity removed from this body can be
-    /// copied into it again under its old ID.
+    /// same unrelated source is then always refused, whatever its IDs. A
+    /// source shared with the copied body keeps no record of retired IDs, so
+    /// an entity removed from this body, or renewed with
+    /// [`renew_id`](Self::renew_id), can be copied into it again under its old
+    /// ID, from a body that still holds it and clashes with nothing live.
     ///
     /// Fails, with this body as it was, with the errors above, or with
     /// [`TopologyError::ArenaFull`] if there is no room, or

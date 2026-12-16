@@ -9,8 +9,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Assigned when the entity is created, and never changed or given to another
 /// entity, even after this one is removed. The one exception to "never
 /// changed" is [`Body::renew_id`](crate::Body::renew_id), which retires the ID
-/// for good and gives the entity a new one, as for a piece left by a split. One type serves every kind of
-/// entity, because no two entities share an ID whatever their kinds.
+/// for good and gives the entity a new one, as for a piece left by a split.
+/// One type serves every kind of entity, because no two entities share an ID
+/// whatever their kinds.
 ///
 /// IDs are ordered by when they were given out, by one source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

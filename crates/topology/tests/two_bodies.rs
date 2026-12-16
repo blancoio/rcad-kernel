@@ -521,6 +521,21 @@ fn a_renewed_entity_has_a_new_id_and_the_old_one_is_never_found_again() {
 }
 
 #[test]
+fn an_earlier_duplicate_cannot_be_copied_back_over_a_renewed_body() {
+    let ids = IdSource::new();
+    let mut body = on(&ids, [2.0, 3.0, 5.0]);
+    let earlier = body.duplicate();
+    let face = body.faces().iter().next().unwrap().0;
+    body.renew_id(Entity::Face(face)).unwrap();
+    let before = body.record().unwrap();
+
+    let result = body.copy_from(&earlier);
+
+    assert!(matches!(result, Err(TopologyError::SharedId { .. })));
+    assert_eq!(body.record().unwrap(), before);
+}
+
+#[test]
 fn every_kind_of_entity_can_be_renewed() {
     let mut body = block([2.0, 3.0, 5.0], &world(), tol()).unwrap().body;
     let before = body.record().unwrap();
