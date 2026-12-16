@@ -133,6 +133,7 @@ impl Curve for Circle {
         tol: Tolerance,
     ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
         self.domain.check_contains(range)?;
+        check_extent(self.radius, tol)?;
         check_extent(self.radius * range.length(), tol)?;
         Ok(Arc::new(Self {
             domain: range,

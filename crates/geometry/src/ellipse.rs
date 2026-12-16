@@ -178,6 +178,8 @@ impl Curve for Ellipse {
         tol: Tolerance,
     ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
         self.domain.check_contains(range)?;
+        check_extent(self.x_radius, tol)?;
+        check_extent(self.y_radius, tol)?;
         check_arc_length(self.x_radius, self.y_radius, range, tol)?;
         Ok(Arc::new(Self {
             domain: range,

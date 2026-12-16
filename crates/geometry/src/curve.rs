@@ -98,9 +98,9 @@ pub trait Curve {
 
     /// The part of this curve over `range`, with the parameter unchanged:
     /// the same type, whose domain is `range` and which gives the same point
-    /// as `self` at every `u` in it. A spline matches to within rounding
-    /// where a knot is inserted, and bit for bit elsewhere; the other curves
-    /// match bit for bit.
+    /// as `self` at every `u` in it. A spline matches bit for bit over a
+    /// range equal to its domain and to within rounding otherwise; the other
+    /// curves match bit for bit.
     ///
     /// Required, as [`moved`](Self::moved) is, so that an edge on a new curve
     /// can always be split. Provisional name and shape, pending the owner's
@@ -109,12 +109,13 @@ pub trait Curve {
     /// Checked in this order. Fails with
     /// [`GeometryError::ParameterOutOfDomain`] if an end of `range` is
     /// outside the domain, the start checked first; then with
-    /// [`GeometryError::ExtentBelowTolerance`] if the part's length in mm is
-    /// strictly less than `tol.linear()`, measured as the type's constructor
-    /// measures it (a spline by its control polygon). The length is checked
-    /// for a range equal to the domain too, so a whole curve can be refused
-    /// under a coarser tolerance than it was built with, and a spline, whose
-    /// constructor checks no length, under any. A spline also fails with
+    /// [`GeometryError::ExtentBelowTolerance`] if a circle's or ellipse's
+    /// radius, or the part's length in mm, is strictly less than
+    /// `tol.linear()`, measured as the type's constructor measures it (a
+    /// spline by its control polygon). These are checked for a range equal to
+    /// the domain too, so a whole curve can be refused under a coarser
+    /// tolerance than it was built with, and a spline, whose constructor
+    /// checks no length, under any. A spline also fails with
     /// [`GeometryError::Overflow`] where its weights are too far apart to
     /// insert a knot.
     fn restricted(
