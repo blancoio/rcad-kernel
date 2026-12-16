@@ -43,8 +43,9 @@ nothing outside rcad checks a claim yet, say so, and mark the feature
 unchecked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 A pull request that changes what a feature does, or how it is tested, updates
-its row in [docs/PROGRESS.md](docs/PROGRESS.md) and the progress map in the
-README; a test fails until the two agree.
+its row in [docs/PROGRESS.md](docs/PROGRESS.md) and reruns the progress test
+with `RCAD_UPDATE_PROGRESS=1` to redraw the pictures; the test fails until
+they agree.
 
 ## Versions
 

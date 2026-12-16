@@ -76,7 +76,27 @@ profiles, a feature tree and tessellation.
 Current focus: phase 5, booleans, starting with the `intersect` crate and the
 groundwork it needs, alongside the shared tracks that feed phases 4 and 5.
 
-| Area | Status | Notes |
+<p align="center">
+  <a href="docs/PROGRESS.md"><img src="docs/progress/score.svg" alt="Progress score, from docs/PROGRESS.md"></a>
+</p>
+
+<p align="center">
+  <a href="docs/PROGRESS.md">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="docs/progress/map-light.svg">
+      <img src="docs/progress/map-dark.svg" alt="Progress map: one tile per feature of docs/PROGRESS.md, coloured by state" width="900">
+    </picture>
+  </a>
+</p>
+
+Each tile is one feature of [docs/PROGRESS.md](docs/PROGRESS.md), and each
+area gets the same space, as it does in the score. Dark green is verified
+against an independent reference, pale green coded but checked only against
+rcad itself, orange partial, red known wrong answers, grey missing. An area's
+state comes from its score: Works from 85%, Mostly works from 60%, Partial
+below that, Missing at 0.
+
+| Area | State | Notes |
 |---|---|---|
 | Geometry | Mostly works | Lines, circles, ellipses, planes, cylinders, cones and tori, and the nearest point on the simpler ones. A whole sphere as a body, and one seam rule for every periodic surface, are still to come |
 | B-rep | Mostly works | Euler operators, `validate()`, removing faces, capping, inverting. A sheet is still stored two-sided, and the tolerance per entity does not reach STEP yet |
@@ -91,31 +111,8 @@ groundwork it needs, alongside the shared tracks that feed phases 4 and 5.
 | Feature tree | Missing | Phase 6, not yet planned in detail |
 | Tessellation | Missing | Phase 7, not yet planned in detail |
 
-Each area's status comes from its score in [docs/PROGRESS.md](docs/PROGRESS.md):
-Works from 85%, Mostly works from 60%, Partial below that, Missing at 0.
-Each square below is one feature:
-🟩 verified against an independent reference, 🟨 coded but checked only
-against rcad itself, 🟧 partial, 🟥 known wrong answers, ⬜ missing.
-
-<!-- progress-map:start -->
-```text
-Geometry                   🟩🟩🟩🟩🟧🟩🟨🟧🟩
-B-rep                      🟩🟩🟧🟩🟩🟧
-Exact tests, area, volume  🟩🟩🟩🟧🟩🟩⬜
-Saving and loading         🟨🟨🟨🟧
-NURBS                      🟩🟩🟩🟩🟩🟩🟩🟨🟩
-Fitting                    🟩🟩🟩🟩🟨🟩🟥
-Construction               🟩🟧🟩🟩🟩🟩⬜⬜⬜⬜⬜
-STEP read                  🟨🟨🟩🟩🟨🟧
-STEP write                 🟨🟨🟨🟨🟨⬜
-Booleans                   🟨⬜🟨🟧🟨
-Feature tree               ⬜
-Tessellation               ⬜
-```
-<!-- progress-map:end -->
-
-[docs/PROGRESS.md](docs/PROGRESS.md) gives the evidence for every square, the
-overall score and how it is weighted, and the known gaps.
+[docs/PROGRESS.md](docs/PROGRESS.md) gives the evidence for every tile, how
+the score is weighted, and the known gaps.
 
 ## A first body
 

@@ -33,9 +33,12 @@ them rather than copy them.
    there yet, in a few lines, then the current focus. A table of areas, each
    marked by its score in PROGRESS.md: Works from 85%, Mostly works from
    60%, Partial below that, Missing at 0, with a short note.
-   Then the progress map, one square per feature, between the
-   `progress-map` markers, and a link to [PROGRESS.md](PROGRESS.md) for the
-   evidence, the score and the known gaps.
+   Above the table, centred: the score badge (`docs/progress/score.svg`),
+   then the treemap, one tile per feature, light and dark
+   (`docs/progress/map-light.svg` and `map-dark.svg` in a `<picture>`),
+   both linking to [PROGRESS.md](PROGRESS.md), and a short key to the
+   colours. Below the table, a link to PROGRESS.md for the evidence, the
+   score and the known gaps.
 6. **A first body.** One small Rust example, run as a doctest (see below).
 7. **Try the examples.** Commands for the runnable examples, each in its own
    `bash` block, followed by their real output in a `text` block.
@@ -64,17 +67,18 @@ them rather than copy them.
   ✅.
 - **Progress comes from PROGRESS.md.** A feature's state is written only in
   the table in [PROGRESS.md](PROGRESS.md), and each rests on a cited test.
-  `crates/topology/tests/progress_map.rs` works the map and the score out
-  from that table, with each area's word in the status table, and fails if
-  the README or PROGRESS.md's score differs; its message gives the text to
-  paste. When a PR changes what a
-  feature does or how it is tested, it updates the row, the map, and the
-  area's line in the Status table if that changes too.
+  `crates/topology/tests/progress_map.rs` works the treemaps, the badge,
+  the score and each area's word in the status table out from that table,
+  and fails if any differs. Run it with `RCAD_UPDATE_PROGRESS=1` to rewrite
+  the pictures. When a PR changes what a feature does or how it is tested,
+  it updates the row, the pictures, and the area's line in the Status table
+  if that changes too.
 - **No numbers that go stale.** Test counts, task tallies and the
   progress score live in STATUS.md and PROGRESS.md, not here. For live
   progress, link to STATUS.md on `gpullela/dev`, where work lands first.
 - **Renders on GitHub.** Use only GitHub-flavoured Markdown: tables,
-  callouts, Mermaid, and plain HTML for centring. No images that need
-  hosting outside the repository.
+  callouts, Mermaid, and plain HTML for centring and `<picture>`. No images
+  that need hosting outside the repository: the progress pictures are SVG
+  files in `docs/progress/`, written by the test above.
 - **Prose style.** Plain and short. Present tense for what exists, future
   for what is planned, and never describe planned work as done.
