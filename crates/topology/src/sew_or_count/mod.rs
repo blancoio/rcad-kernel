@@ -37,6 +37,9 @@
 //! 5. Untouched parts not rebuilt, or linear: fails; every untouched face is
 //!    rebuilt, and linear cost is not shown, since each MEF walks the
 //!    halfedges it moves.
+//!
+//! Decision: sew. Counting is rejected, since conditions 3 and 5 fail and 2
+//! is not shown.
 
 mod cases;
 mod hole;
