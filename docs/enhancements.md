@@ -3337,3 +3337,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is a few lines in `crates/test-bodies/src/placements.rs`; option 3 is one public constant and needs the owner's call.
 
 **Source.** P5-10, the seeded placements (`crates/test-bodies/src/placements.rs`), #306.
+
+## A NURBS part is measured by its control polygon
+
+**What.** `Curve::restricted` on a `NurbsCurve` refuses a part whose control polygon is shorter than the linear tolerance. The polygon is never shorter than the curve, so no part that is long enough is refused, but a part a little shorter than the tolerance whose polygon is longer passes. The analytic curves measure their length as their constructors do, and `NurbsCurve::new` checks no length at all. Separately, `shape-checks` has no contract check for `restricted`, so a new `Curve` type's parts are tested only by that type's own tests.
+
+**When it matters.** The first when an edge on a strongly curved spline is split into a piece shorter than the tolerance and later code relies on every edge being at least that long; the vertex check at the two ends still applies. The second when a curve type other than the eight in the kernel gains `restricted`.
+
+**Options**
+1. **Keep the control polygon.** Recommended: cheap, never refuses a valid part, and a part shorter than the tolerance has its two vertices within the tolerance of each other, which the vertex merge catches.
+2. **Measure the curve**, by a polygon inscribed in it at enough samples to bound the error, as `Ellipse` does, refusing only when that is under the tolerance.
+3. **Add a `restricted` contract check to `shape-checks`**: the part's domain, its points at shared parameters, the type kept, and the end-outside and length errors.
+
+**Cost.** Option 2 is a sampling loop with an error bound in `crates/nurbs/src/curve.rs`; option 3 is a check of a few dozen lines in `crates/shape-checks`.
+
+**Source.** P5-3 (`crates/nurbs/src/curve.rs`, `NurbsCurve`'s `restricted`).
