@@ -155,22 +155,6 @@ additive. Option 2 needs two operators that are not planned.
 
 **Source.** S1, part 1 (`Body::invert`).
 
-### `remove_faces` has no inverse that joins shells again
-
-**Limit.** `remove_faces` can split a shell into several. `cap_boundary` closes
-one boundary cycle within one shell, so no operator joins the parts again.
-
-**When it matters.** When an operation that removed faces must be undone, or
-when two open shells are to be sewn into one.
-
-**Options**
-
-1. **Undo through history**, keeping the body from before the removal.
-   Recommended: it needs no new operator.
-2. **A `join_shells` operator**, or a cap that may span cycles of two shells.
-
-**Source.** B3 part 3.
-
 ### A boundary cannot touch itself at a vertex
 
 **Limit.** B2 allows at most one free halfedge to start at a vertex, so
@@ -385,7 +369,8 @@ with one loose vertex among 2000 tight ones runs in well under a second.
 different shells (`DifferentShells`) and a hole whose removal would leave the
 shell in two parts (`ShellWouldSplit`). Mäntylä's KFMRH joins the two shells
 instead and leaves the genus unchanged; no operator here joins shells or splits
-one except `remove_faces`, which splits.
+one except `remove_faces`, which splits, and `sew_edges` (P5-7), which joins
+them along an edge, not through a face.
 
 **When it matters.** When sewing, or P5-1's counting, needs to join two shells
 through a face.
@@ -397,6 +382,30 @@ through a face.
    "handle", which is right only when the shell count stays the same.
 
 **Source.** P4-20.
+
+### Sewing cannot tell that two halfedges run the same way
+
+**Limit.** `sew_edges` compares nothing by position, so it cannot see the
+direction of the halfedges it is given. It refuses a same-way pairing
+(`HalfEdgesRunSameWay`) only when a survivor names `gone`'s vertex at the wrong
+end. A caller who pairs two halfedges that really run the same way, and names
+`keep`'s own two vertices, gets a valid structure with P sewn to the far end of
+`gone`: a twisted seam in the geometry.
+
+**When it matters.** When a caller pairs halfedges from its own data, as the
+imprint and sewing stages of phase 5 will, and could pass them the wrong way
+round.
+
+**Options**
+
+1. **Check in the caller**, which knows its geometry: compare the ends of the
+   two curves before sewing. Recommended: it keeps the operator free of
+   positions, as the plan asks.
+2. **A checked sew beside this one**, which compares the ends of the curves, or
+   their directions, within tolerance and refuses a mismatch. The present
+   operator stays as it is.
+
+**Source.** P5-7, part 1 (`Body::sew_edges`).
 
 ### No test body has a hole right through it
 
@@ -411,24 +420,24 @@ the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
-### No operator merges vertices
+### No operator splits a vertex
 
 **Limit.** The rule for a split (copy the edge's value to both pieces) and for
 a merge (keep the larger value) is written in the setters' docs and in
-usage.md. The edge split and join of P5-5 apply it to edges, with tests. No
-operator merges two vertices, or splits one, so nothing applies the rule to
-vertex tolerances yet.
+usage.md. The edge split and join of P5-5 apply it to edges, and `sew_edges`
+(P5-7, part 1) applies the merge to vertices, with tests. No operator splits a
+vertex yet, so nothing applies the copy rule to vertex tolerances.
 
-**When it matters.** When an operator that merges vertices is added (sewing,
-phase 5).
+**When it matters.** When the cut that undoes a sew (P5-7, part 2) splits a
+vertex.
 
 **Options**
 
-1. **Apply the rule in that operator, with tests of both cases.** Recommended.
+1. **Apply the rule in that operator, with tests.** Recommended.
 2. **A shared helper on `Body`** that each such operator calls. More code
    before there is a second caller.
 
-**Source.** T1 (part 2); narrowed by PR #301 (P5-5).
+**Source.** T1 (part 2); narrowed by PR #301 (P5-5) and by P5-7, part 1.
 
 ### A free side of a split edge still takes a p-curve
 

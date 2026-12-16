@@ -80,6 +80,20 @@ pub enum TopologyError {
     /// A move would put a coordinate at or past the dynamic range from the
     /// origin, or a shape is too large to move.
     TooFarFromOrigin,
+    /// The operation needs two different halfedges, and these are the same
+    /// halfedge.
+    SameHalfEdge,
+    /// The vertices named would pair two halfedges running the same way: a
+    /// vertex at one end of the other halfedge is named at the opposite end.
+    /// Raised from the vertices the caller names, not from the halfedges
+    /// alone, so a same-way pair named with the first halfedge's own vertices
+    /// is not detected. Where the two halfedges share a vertex, that vertex
+    /// counts as the second halfedge's at its end, so naming it at the other
+    /// end is this error and not [`Self::VertexNotAtEnd`].
+    HalfEdgesRunSameWay,
+    /// A vertex named to survive is not one of the vertices at its end of the
+    /// sewn edge, or the ends are one vertex and the two named differ.
+    VertexNotAtEnd,
 }
 
 impl fmt::Display for TopologyError {
@@ -120,6 +134,14 @@ impl fmt::Display for TopologyError {
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
             Self::InvalidTolerance => write!(f, "tolerance must be positive and finite"),
             Self::TooFarFromOrigin => write!(f, "the move would go past the dynamic range"),
+            Self::SameHalfEdge => write!(f, "the two halfedges are the same halfedge"),
+            Self::HalfEdgesRunSameWay => {
+                write!(
+                    f,
+                    "the vertices named pair the halfedges running the same way"
+                )
+            }
+            Self::VertexNotAtEnd => write!(f, "a vertex named is not at its end of the sewn edge"),
         }
     }
 }
