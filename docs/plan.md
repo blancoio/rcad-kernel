@@ -1870,7 +1870,7 @@ holds.
 
 ### Stage 0: groundwork
 
-- [ ] **P5-1. Sewing, or building from known counts?** _Decision, time-boxed._
+- [x] **P5-1. Sewing, or building from known counts?** _Decision, time-boxed._
   Two ways to make the result body:
   - **Sew** (the default): split both operands in the working body, remove
     unwanted faces, join the free halfedges left along each imprint.
