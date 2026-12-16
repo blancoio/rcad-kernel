@@ -10,9 +10,11 @@
 //! After every call the body must pass `validate_structure`, and each shell
 //! must be one connected piece whose counts, all walked, give a whole genus
 //! of at least 0 in `V - E + F + B - (L - F) = 2 - 2G`. Every vertex must start
-//! at most one free halfedge and have one fan, walked by `next(twin(h))`. The
-//! change in (V, E, B, S, G) must be the one worked out from the halfedges
-//! before the call. Since no eligible sew is refused and no pinched or
+//! at most one free halfedge and have one fan, walked by `next(twin(h))`. A
+//! sew's change in (V, E, B, S, G) must be the one worked out from the
+//! halfedges before it. A cut's change in V and E is worked out the same way,
+//! and its change in B, S and G must undo what sewing its two new free
+//! halfedges back together would do. Since no eligible sew is refused and no pinched or
 //! non-manifold vertex ever appears, these sequences are the evidence that
 //! a sew cannot pinch a vertex (decisions PR-307), and that the plan's refusal
 //! for it has nothing to refuse.
