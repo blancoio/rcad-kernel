@@ -184,8 +184,9 @@ impl Body {
     }
 
     /// The halfedges that start at `vertex`, walking `twin` then `next`.
-    /// Stops, with an error, if the walk does not close within the number of
-    /// halfedges in the body.
+    /// A walk that does not close within the number of halfedges in the body
+    /// means the body breaks B2's fan invariant; it is reported as
+    /// `StaleHandle`, before anything is changed.
     fn fan(&self, vertex: Handle<Vertex>) -> Result<Vec<Handle<HalfEdge>>, TopologyError> {
         let Some(first) = self.vertices.get(vertex)?.outgoing else {
             return Ok(Vec::new());

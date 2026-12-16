@@ -87,7 +87,9 @@ pub enum TopologyError {
     /// vertex at one end of the other halfedge is named at the opposite end.
     /// Raised from the vertices the caller names, not from the halfedges
     /// alone, so a same-way pair named with the first halfedge's own vertices
-    /// is not detected.
+    /// is not detected. Where the two halfedges share a vertex, that vertex
+    /// counts as the second halfedge's at its end, so naming it at the other
+    /// end is this error and not [`Self::VertexNotAtEnd`].
     HalfEdgesRunSameWay,
     /// A vertex named to survive is not one of the vertices at its end of the
     /// sewn edge, or the ends are one vertex and the two named differ.
