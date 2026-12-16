@@ -1,6 +1,7 @@
 //! The refusals of `Body::cut_edge`, P5-7 part 2, and running out of IDs at
-//! the number a cut needs, through the public API only. Written before the
-//! code.
+//! the number a cut needs, through the public API only. The refusals and ID
+//! needs were written before the code; the check that refusals come before
+//! running out of IDs, and the count checks after each cut, came after it.
 //!
 //! Each refusal leaves the body as it was: the same entities, links and
 //! handles, and the same record apart from its last ID, since an ID taken
