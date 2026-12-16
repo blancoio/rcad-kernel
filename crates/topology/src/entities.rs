@@ -6,6 +6,7 @@ use geometry::{Curve, Curve2, Point3, Surface};
 use std::sync::Arc;
 
 /// A corner of the boundary.
+#[derive(Clone)]
 pub struct Vertex {
     pub(crate) position: Point3,
     pub(crate) outgoing: Option<Handle<HalfEdge>>,
@@ -32,6 +33,7 @@ impl Vertex {
 }
 
 /// What is on a halfedge's side of its edge.
+#[derive(Clone)]
 pub(crate) enum HalfEdgeSide {
     /// A face: the loop the halfedge is in, and its p-curve on that face.
     OnFace {
@@ -45,6 +47,7 @@ pub(crate) enum HalfEdgeSide {
 /// One side of an edge. It runs along the boundary of one loop, or, if it is
 /// free, along an open boundary: it has no loop and no p-curve, and its twin
 /// is on a face.
+#[derive(Clone)]
 pub struct HalfEdge {
     pub(crate) origin: Handle<Vertex>,
     pub(crate) twin: Handle<HalfEdge>,
@@ -124,6 +127,7 @@ impl HalfEdge {
 }
 
 /// A pair of twin halfedges and the 3D curve they share.
+#[derive(Clone)]
 pub struct Edge {
     pub(crate) halfedge: Handle<HalfEdge>,
     pub(crate) curve: Arc<dyn Curve + Send + Sync>,
@@ -150,6 +154,7 @@ impl Edge {
 }
 
 /// One closed boundary of a face.
+#[derive(Clone)]
 pub struct Loop {
     pub(crate) face: Handle<Face>,
     pub(crate) boundary: LoopBoundary,
@@ -176,6 +181,7 @@ pub enum LoopBoundary {
 }
 
 /// A region of a surface, bounded by loops.
+#[derive(Clone)]
 pub struct Face {
     pub(crate) shell: Handle<Shell>,
     pub(crate) outer: Handle<Loop>,
@@ -216,6 +222,7 @@ impl Face {
 }
 
 /// A connected set of faces; open if it has a free halfedge.
+#[derive(Clone)]
 pub struct Shell {
     pub(crate) faces: Vec<Handle<Face>>,
 }

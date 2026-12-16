@@ -13,7 +13,7 @@ pub struct Arena<T> {
     len: usize,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Occupant<T> {
     generation: NonZeroU32,
     value: T,
@@ -64,6 +64,35 @@ impl<T> Arena<T> {
         match self.free.last() {
             Some(&handle) => Ok(handle),
             None => Ok(Handle::new(new_index(self.slots.len())?, NonZeroU32::MIN)),
+        }
+    }
+
+    /// The handles the next `count` inserts will return, in order.
+    ///
+    /// Fails with [`TopologyError::ArenaFull`] if they would not all fit.
+    pub(crate) fn upcoming_handles(&self, count: usize) -> Result<Vec<Handle<T>>, TopologyError> {
+        let reused = self.free.iter().rev().take(count).copied();
+        let added = count.saturating_sub(self.free.len());
+        let fresh = (0..added)
+            .map(|k| {
+                Ok(Handle::new(
+                    new_index(self.slots.len() + k)?,
+                    NonZeroU32::MIN,
+                ))
+            })
+            .collect::<Result<Vec<_>, TopologyError>>()?;
+        Ok(reused.chain(fresh).collect())
+    }
+
+    /// The same slots, generations and free list, with each entity cloned.
+    pub(crate) fn duplicate(&self) -> Self
+    where
+        T: Clone,
+    {
+        Self {
+            slots: self.slots.clone(),
+            free: self.free.clone(),
+            len: self.len,
         }
     }
 

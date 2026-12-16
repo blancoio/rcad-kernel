@@ -7,7 +7,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// across a rebuild. For traversal, use a [`Handle`](crate::Handle).
 ///
 /// Assigned when the entity is created, and never changed or given to another
-/// entity, even after this one is removed. One type serves every kind of
+/// entity, even after this one is removed. The one exception to "never
+/// changed" is [`Body::renew_id`](crate::Body::renew_id), which retires the ID
+/// for good and gives the entity a new one, as for a piece left by a split. One type serves every kind of
 /// entity, because no two entities share an ID whatever their kinds.
 ///
 /// IDs are ordered by when they were given out, by one source.
@@ -66,6 +68,28 @@ impl IdSource {
     /// Makes sure no ID up to and including `id` is given out from now on.
     pub(crate) fn skip_past(&self, id: StableId) {
         self.last.fetch_max(id.0.get(), Ordering::Relaxed);
+    }
+
+    /// Whether the two sources are clones of one, and so share a sequence.
+    pub(crate) fn same_sequence(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.last, &other.last)
+    }
+
+    /// Takes the next `count` IDs at once and returns the last one given out
+    /// before them. Fails with [`TopologyError::IdsExhausted`], taking none,
+    /// if fewer are left.
+    pub(crate) fn take(&self, count: u64) -> Result<u64, TopologyError> {
+        let mut last = self.last.load(Ordering::Relaxed);
+        loop {
+            let end = last.checked_add(count).ok_or(TopologyError::IdsExhausted)?;
+            match self
+                .last
+                .compare_exchange_weak(last, end, Ordering::Relaxed, Ordering::Relaxed)
+            {
+                Ok(_) => return Ok(last),
+                Err(current) => last = current,
+            }
+        }
     }
 
     /// A new ID, after every one this source has given out.

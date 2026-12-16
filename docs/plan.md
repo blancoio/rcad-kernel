@@ -1933,7 +1933,7 @@ holds.
   out of IDs changes nothing.
   _Depends on: B2 (free halfedges in records and checks)._
 
-- [ ] **P5-6. Two bodies in one.** _Decision._ `topology`: copy a body into
+- [x] **P5-6. Two bodies in one.** _Decision._ `topology`: copy a body into
   another, keeping every stable ID; copy with new IDs, returning the map; and give
   an entity a new ID, for a face that MEF split in place. `Body` can't be cloned
   today. Equal IDs in the two bodies are an error. Rejected: going through

@@ -112,8 +112,16 @@ fn id_set(r: &BodyRecord) -> BTreeSet<StableId> {
     ids_of(r).into_iter().map(|(i, _)| i).collect()
 }
 
+/// The record without `last_id`, and with each list in order of ID, which a
+/// renumbering can upset.
 fn no_last(mut r: BodyRecord) -> BodyRecord {
     r.last_id = None;
+    r.vertices.sort_by_key(|e| e.id);
+    r.halfedges.sort_by_key(|e| e.id);
+    r.edges.sort_by_key(|e| e.id);
+    r.loops.sort_by_key(|e| e.id);
+    r.faces.sort_by_key(|e| e.id);
+    r.shells.sort_by_key(|e| e.id);
     r
 }
 
