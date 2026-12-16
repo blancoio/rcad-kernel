@@ -420,25 +420,6 @@ the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
-### No operator splits a vertex
-
-**Limit.** The rule for a split (copy the edge's value to both pieces) and for
-a merge (keep the larger value) is written in the setters' docs and in
-usage.md. The edge split and join of P5-5 apply it to edges, and `sew_edges`
-(P5-7, part 1) applies the merge to vertices, with tests. No operator splits a
-vertex yet, so nothing applies the copy rule to vertex tolerances.
-
-**When it matters.** When the cut that undoes a sew (P5-7, part 2) splits a
-vertex.
-
-**Options**
-
-1. **Apply the rule in that operator, with tests.** Recommended.
-2. **A shared helper on `Body`** that each such operator calls. More code
-   before there is a second caller.
-
-**Source.** T1 (part 2); narrowed by PR #301 (P5-5) and by P5-7, part 1.
-
 ### A free side of a split edge still takes a p-curve
 
 **Limit.** `split_edge_make_vertex` and `join_edges_kill_vertex` take an

@@ -8,7 +8,7 @@
 
 use crate::entities::HalfEdgeSide;
 use crate::{
-    Body, Edge, EdgeGeometry, HalfEdge, Handle, Loop, LoopBoundary, TopologyError, Vertex,
+    Body, Edge, EdgeGeometry, HalfEdge, Handle, Loop, LoopBoundary, Shell, TopologyError, Vertex,
 };
 use geometry::{Curve2, Point3};
 use std::sync::Arc;
@@ -16,10 +16,11 @@ use std::sync::Arc;
 /// What an operator has made so far, to be removed again if a later step
 /// cannot be made.
 #[derive(Default)]
-struct Made {
-    vertices: Vec<Handle<Vertex>>,
-    halfedges: Vec<Handle<HalfEdge>>,
-    edges: Vec<Handle<Edge>>,
+pub(crate) struct Made {
+    pub(crate) vertices: Vec<Handle<Vertex>>,
+    pub(crate) halfedges: Vec<Handle<HalfEdge>>,
+    pub(crate) edges: Vec<Handle<Edge>>,
+    pub(crate) shells: Vec<Handle<Shell>>,
 }
 
 /// One side of a new edge: where its halfedge starts, and its loop, or `None`
@@ -280,7 +281,10 @@ impl Body {
     }
 
     /// Removes what an operator made before it failed.
-    fn unmake(&mut self, made: Made) -> Result<(), TopologyError> {
+    pub(crate) fn unmake(&mut self, made: Made) -> Result<(), TopologyError> {
+        for shell in made.shells {
+            self.shells.remove(shell)?;
+        }
         for edge in made.edges {
             self.edges.remove(edge)?;
         }
