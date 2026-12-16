@@ -44,6 +44,14 @@ impl Curve for Helix {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         BoundingBox::from_corners(Point3::new(-1.0, -1.0, 0.0), Point3::new(1.0, 1.0, TAU))
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `(v cos u, v sin u, v)` for `u` in `[0, 2π]`, `v` in `[0, 1]`: the

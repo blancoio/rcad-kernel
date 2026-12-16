@@ -104,6 +104,14 @@ impl Curve for Parabola {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `(u^2, 0, 0)` on `[0, 1]`: the first derivative vanishes at 0 and the
@@ -144,6 +152,14 @@ impl Curve for Cusp {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

@@ -454,6 +454,14 @@ impl Curve for Kinked {
         // y peaks at u = 2: J / 6.
         BoundingBox::from_corners(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, J / 6.0, 0.0))
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 #[test]

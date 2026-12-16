@@ -148,6 +148,13 @@ impl Curve2 for Angle {
             }
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `r (cos v cos u, cos v sin u, sin v)`, outwards, as a closed form.

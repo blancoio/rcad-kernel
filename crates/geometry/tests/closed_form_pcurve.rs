@@ -317,6 +317,14 @@ impl Curve for Unknown {
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A surface of a kind the function does not know.

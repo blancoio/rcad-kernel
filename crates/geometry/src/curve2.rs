@@ -73,8 +73,9 @@ pub trait Curve2 {
     /// not measured in mm, and a p-curve follows its edge's 3D curve, which
     /// has been checked.
     ///
-    /// Provisional name and shape, pending the owner's answer on the pull
-    /// request.
+    /// Required, so that an edge whose p-curve is of a new type can always be
+    /// split. Provisional name and shape, pending the owner's answer on the
+    /// pull request.
     ///
     /// Fails with [`GeometryError::ParameterOutOfDomain`] if an end of
     /// `range` is outside the domain, the start checked first. A spline also
@@ -83,10 +84,7 @@ pub trait Curve2 {
     fn restricted(
         &self,
         range: ParameterRange,
-    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
-        let _ = range;
-        Err(GeometryError::Overflow)
-    }
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError>;
 
     /// This p-curve as `&dyn Any`, which is `self`. The `records` crate
     /// downcasts it to the p-curves it can save, and one it does not know has

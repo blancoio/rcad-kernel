@@ -131,6 +131,14 @@ impl Curve for Fake {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `C(u) = (u, 0, 0)` on `[0, 2]`, tangent `(1, 0, 0)`, second derivative

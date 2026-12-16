@@ -102,8 +102,9 @@ pub trait Curve {
     /// where a knot is inserted, and bit for bit elsewhere; the other curves
     /// match bit for bit.
     ///
-    /// Provisional name and shape, pending the owner's answer on the pull
-    /// request.
+    /// Required, as [`moved`](Self::moved) is, so that an edge on a new curve
+    /// can always be split. Provisional name and shape, pending the owner's
+    /// answer on the pull request.
     ///
     /// Checked in this order. Fails with
     /// [`GeometryError::ParameterOutOfDomain`] if an end of `range` is
@@ -118,10 +119,7 @@ pub trait Curve {
         &self,
         range: ParameterRange,
         tol: Tolerance,
-    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
-        let _ = (range, tol);
-        Err(GeometryError::Overflow)
-    }
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError>;
 
     /// This curve as `&dyn Any`, which is `self`. The `records` crate
     /// downcasts it to the curves it can save, and a curve it does not know

@@ -93,6 +93,13 @@ impl Curve2 for Segment2 {
             _ => Vector2::ZERO,
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 fn uv(x: f64, y: f64) -> Point2 {
