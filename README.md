@@ -9,7 +9,7 @@
 ![Rust 2024](https://img.shields.io/badge/rust-2024_edition-orange.svg)
 ![Status: experimental](https://img.shields.io/badge/status-experimental-red.svg)
 
-[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Live progress](https://github.com/oakprow-labs/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions/)
+[Usage guide](docs/usage.md) · [Status](docs/STATUS.md) · [Progress](docs/PROGRESS.md) · [Live progress](https://github.com/oakprow-labs/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress) · [Plan](docs/plan.md) · [Design](docs/design.md) · [Decisions](docs/decisions/)
 
 </div>
 
@@ -60,6 +60,58 @@ is the live view, with every task of phase 4 and the shared tracks marked done,
 ready or waiting in its
 [Progress](https://github.com/oakprow-labs/rcad-kernel/blob/gpullela/dev/docs/STATUS.md#progress)
 section.
+
+## Status
+
+rcad is experimental. What works today: bodies built and checked through Euler
+operators, exact orientation and coincidence, analytic and NURBS geometry,
+fitting splines to points, surfaces from curves, and STEP AP242 exchange of
+bodies made of planes, cylinders, lines and circles. Experimental: STEP export
+of splines (#259), which no outside STEP reader has opened and which has not
+been checked against ISO 10303-242. Not yet: booleans, bodies built from
+profiles, a feature tree and tessellation.
+
+Current focus: phase 5, booleans, starting with the `intersect` crate and the
+groundwork it needs, alongside the shared tracks that feed phases 4 and 5.
+
+| Area | Status | Notes |
+|---|---|---|
+| Geometry | Mostly works | Lines, circles, ellipses, planes, cylinders, cones and tori. A whole sphere as a body, and one seam rule for every periodic surface, are still to come |
+| B-rep | Mostly works | Euler operators, `validate()`, removing faces, capping, inverting. A sheet is still stored two-sided, and the tolerance per entity does not reach STEP yet |
+| Exact tests, area, volume | Mostly works | Exact predicates and winding. Area and volume are checked on planes and cylinders only, and nothing yet checks that a solid's faces point outward |
+| Saving and loading | Mostly works | Records and JSON for every shape and body. Checked only against rcad's own writer; loading does not check winding |
+| NURBS | Works | Curves and surfaces: evaluation, derivatives, knot insertion and removal, splitting and joining |
+| Fitting | Mostly works | Curves and surfaces to a tolerance. Very uneven or near-duplicate points can fit badly, as a corpus of hard inputs records |
+| Construction | Partial | Extruded, revolved, lofted and swept surfaces, profiles and path frames. No body is built from them yet |
+| STEP read | Mostly works | Analytic bodies, open shells, units, several pieces, and spline edges on planes. No spline surfaces, cones, spheres or tori |
+| STEP write | Mostly works | Analytic bodies, open shells, units, several pieces, and splines (experimental). No outside reader has opened the files; tori are refused |
+| Booleans | Missing | Groundwork only: contract types, nearest points, a test measure of a body. Nothing intersects or combines bodies yet |
+| Feature tree | Missing | Phase 6, not yet planned in detail |
+| Tessellation | Missing | Phase 7, not yet planned in detail |
+
+Each square below is one feature, from [docs/PROGRESS.md](docs/PROGRESS.md):
+🟩 verified against an independent reference, 🟨 coded but checked only
+against rcad itself, 🟧 partial, 🟥 known wrong answers, ⬜ missing.
+
+<!-- progress-map:start -->
+```text
+Geometry                   🟩🟩🟩🟩🟧🟩🟨🟧
+B-rep                      🟩🟩🟧🟩🟩🟧
+Exact tests, area, volume  🟩🟩🟩🟧🟩🟩⬜
+Saving and loading         🟨🟨🟨🟧
+NURBS                      🟩🟩🟩🟩🟩🟩🟩🟨🟩
+Fitting                    🟩🟩🟩🟩🟨🟩🟥
+Construction               🟩🟧🟩🟩🟩🟩⬜⬜
+STEP read                  🟨🟨🟩🟩🟨🟧
+STEP write                 🟨🟨🟨🟨🟨⬜
+Booleans                   🟨⬜🟨🟧🟩🟩🟨
+Feature tree               ⬜
+Tessellation               ⬜
+```
+<!-- progress-map:end -->
+
+[docs/PROGRESS.md](docs/PROGRESS.md) gives the evidence for every square, the
+overall score and how it is weighted, and the known gaps.
 
 ## A first body
 
@@ -259,6 +311,8 @@ licences, bans and sources.
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CLA.md](CLA.md). rcad is licensed
 under [Apache-2.0](LICENSE).
 
-[docs/STATUS.md](docs/STATUS.md) is the source of truth for progress. Agents
-working here read it before starting, and update it in every pull request
-into `main`.
+[docs/STATUS.md](docs/STATUS.md) is the source of truth for progress by
+release, and [docs/PROGRESS.md](docs/PROGRESS.md) for what each feature does
+and how it is checked. A pull request that claims something works shows the
+proof, as CONTRIBUTING.md asks. Agents working here read STATUS.md before
+starting, and update it in every pull request into `main`.

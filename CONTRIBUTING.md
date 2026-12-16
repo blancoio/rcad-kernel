@@ -11,7 +11,8 @@ Every contributor other than the project owner must agree to the
 The rules for working in the repository, for people and for coding agents, are
 in [CLAUDE.md](CLAUDE.md), which [AGENTS.md](AGENTS.md) points to. How the
 README is laid out is in [docs/readme-guide.md](docs/readme-guide.md). Progress
-is in [docs/STATUS.md](docs/STATUS.md).
+is in [docs/STATUS.md](docs/STATUS.md), and what each feature does and how
+well it is checked is in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 Before you open a pull request, run the checks CI runs:
 
@@ -30,6 +31,20 @@ or it does not run, and CI fails.
 Work is picked from [docs/plan.md](docs/plan.md), and design choices are
 recorded in [docs/decisions/](docs/decisions/) (one file per PR). Dependencies must be under
 a licence that `deny.toml` allows, and the kernel aims to have almost none.
+
+## Proof in pull requests
+
+A pull request that claims something works shows the evidence, not just the
+code: the test that checks it against an independent reference (a closed
+form, exact arithmetic, values worked by hand, or a file from another tool),
+and what that test printed. For STEP, attach the diff between what rcad wrote
+or read and what an outside reader or a conformance checker reports. If
+nothing outside rcad checks a claim yet, say so, and mark the feature
+unchecked in [docs/PROGRESS.md](docs/PROGRESS.md).
+
+A pull request that changes what a feature does, or how it is tested, updates
+its row in [docs/PROGRESS.md](docs/PROGRESS.md) and the progress map in the
+README; a test fails until the two agree.
 
 ## Versions
 
