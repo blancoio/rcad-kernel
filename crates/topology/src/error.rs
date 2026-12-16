@@ -1,3 +1,4 @@
+use crate::StableId;
 use std::fmt;
 
 /// Error returned by fallible operations in the `topology` crate.
@@ -94,6 +95,15 @@ pub enum TopologyError {
     /// A vertex named to survive is not one of the vertices at its end of the
     /// sewn edge, or the ends are one vertex and the two named differ.
     VertexNotAtEnd,
+    /// Both bodies hold an entity with this ID, and they take their IDs from
+    /// one source. The smallest such ID is named.
+    #[non_exhaustive]
+    SharedId { id: StableId },
+    /// The bodies take their IDs from unrelated sources, and this ID, the
+    /// smallest offender, is not above every ID the target's source has given
+    /// out. It may name a live entity or a retired one.
+    #[non_exhaustive]
+    IdNotFresh { id: StableId },
 }
 
 impl fmt::Display for TopologyError {
@@ -142,6 +152,14 @@ impl fmt::Display for TopologyError {
                 )
             }
             Self::VertexNotAtEnd => write!(f, "a vertex named is not at its end of the sewn edge"),
+            Self::SharedId { id } => write!(f, "both bodies have an entity with ID {}", id.get()),
+            Self::IdNotFresh { id } => {
+                write!(
+                    f,
+                    "ID {} is not above every ID the target has given out",
+                    id.get()
+                )
+            }
         }
     }
 }
