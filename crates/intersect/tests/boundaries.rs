@@ -203,3 +203,69 @@ fn a_point_just_over_the_tolerance_off_a_surface_is_off_it() {
         "{found:#?}"
     );
 }
+
+fn reach_case(offset: f64) -> Vec<Violation> {
+    let case = fixtures::plane_plane_line();
+    let tol = fixtures::tol();
+    let result = damaged(&case.result, |curves, _| {
+        curves[0] = with_curve(
+            &curves[0],
+            line([0.0, -10.0, offset], [0.0, 1.0, 0.0], 20.0),
+        );
+        curves[0].error = offset;
+    });
+    intersection_violations(
+        case.first.as_ref(),
+        case.second.as_ref(),
+        &result,
+        tol,
+        &CheckOptions::default(),
+    )
+}
+
+fn branch_missing(found: &[Violation]) -> bool {
+    found
+        .iter()
+        .any(|v| matches!(v, Violation::BranchMissing { .. }))
+}
+
+#[test]
+fn a_curve_within_the_tolerance_plus_reach_of_a_zero_covers_it() {
+    let limit = fixtures::tol().linear() + CheckOptions::default().reach;
+    for offset in [limit - JUST, limit] {
+        assert!(!branch_missing(&reach_case(offset)), "offset {offset}");
+    }
+}
+
+#[test]
+fn a_curve_just_beyond_the_tolerance_plus_reach_does_not() {
+    let limit = fixtures::tol().linear() + CheckOptions::default().reach;
+    assert!(branch_missing(&reach_case(limit + JUST)));
+}
+
+#[test]
+fn a_copy_within_the_duplicate_reach_is_a_duplicate_and_beyond_it_is_not() {
+    let case = fixtures::plane_cylinder_two_lines();
+    let reach = fixtures::tol().linear() + CheckOptions::default().duplicate_reach;
+    let copy = |shift: f64| {
+        let result = damaged(&case.result, |curves, _| {
+            let moved = with_curve(&curves[0], line([2.0, shift, 0.0], [0.0, 0.0, 1.0], 3.0));
+            curves.push(moved);
+        });
+        intersection_violations(
+            case.first.as_ref(),
+            case.second.as_ref(),
+            &result,
+            fixtures::tol(),
+            &CheckOptions::default(),
+        )
+    };
+    let duplicates = |found: &[Violation]| {
+        found
+            .iter()
+            .any(|v| matches!(v, Violation::DuplicateBranch { .. }))
+    };
+    assert!(duplicates(&copy(reach - 1e-12)));
+    assert!(duplicates(&copy(reach)));
+    assert!(!duplicates(&copy(reach + 1e-6)));
+}

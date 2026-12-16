@@ -65,3 +65,10 @@ fn swapping_the_surfaces_keeps_a_symmetric_result_right() {
     );
     assert!(violations.is_empty(), "{violations:#?}");
 }
+
+#[test]
+fn two_lines_a_tolerance_from_touching_are_two_curves_not_one_reported_twice() {
+    let case = fixtures::plane_nearly_tangent(1.1e-5);
+    let violations = fixtures::violations_of(&case, &case.result);
+    assert!(violations.is_empty(), "{violations:#?}");
+}

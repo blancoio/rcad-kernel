@@ -3372,12 +3372,15 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 **What.** The checker for intersection results (`crates/intersect/tests/support/mod.rs`) finds a missing branch from a sign change of the second surface's signed distance along the edges of a grid over the first surface, and a missing touch from grid nodes within the tolerance of the second surface. A touch that falls between nodes, with no sign change, is not seen, and neither is a loop of the result smaller than a cell. Where the tolerance is large against the surfaces, the band of nodes within it around a tangent line is wider than a cell, and the contact rule then asks less of the result than it should.
 
+The checker also does not look at three kinds of damage: a `contact` flipped between `Tangent` and `Transversal`; a crossing point dropped from a result whose curves still cover it; and an isolated point that lies on a reported curve (its kind is wrong, but only a listed curve is compared, not the polyline). A curve that cannot be evaluated over its own domain is reported (`CurveUnevaluable`) but has no hand-damaged test, since building one needs a `Curve` written for the purpose.
+
 **When it matters.** When a task after P5-11 (P5-13 to P5-15, P5-56) must catch a result that lacks a small loop or a touch away from a grid node, for example two cylinders whose axes pass at nearly the sum of their radii.
 
 **Options**
 1. **Keep the grid**, and have each such task add the cases it needs with nodes placed on them. Recommended: the checker stays deterministic and simple.
 2. **Refine the grid** near cells where `|f|` is small, by a few levels of subdivision, so that a minimum of `|f|` is found and compared with the tolerance.
+3. **Add the missing rules**: parallel normals at curve samples for `contact`, a crossing wherever two reported curves pass within the tolerance of each other, and an isolated point within the tolerance of a curve's polyline.
 
-**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module.
+**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module; option 3 is three rules and their damaged cases.
 
 **Source.** P5-11 (`crates/intersect/tests/support/mod.rs`).

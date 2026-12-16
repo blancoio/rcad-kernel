@@ -488,3 +488,37 @@ pub fn coincident_planes_apart(gap: f64) -> Case {
         second: Box::new(second),
     }
 }
+
+/// A plane `gap` short of tangent to a cylinder of radius 1 about the z
+/// axis, cutting it in two lines `2 sqrt(2 gap)` apart, about, for a gap of
+/// 1.1e-5, 0.0094 mm.
+pub fn plane_nearly_tangent(gap: f64) -> Case {
+    let depth = 1.0 - gap;
+    let half = (1.0 - depth * depth).sqrt();
+    let first = plane(
+        frame([0.0, depth, 0.0], [0.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+        (-5.0, 5.0),
+        (-5.0, 5.0),
+    );
+    let second = cylinder(
+        frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        1.0,
+        ParameterRange::FULL_TURN,
+        (0.0, 3.0),
+    );
+    let lines = [half, -half]
+        .map(|x| {
+            exact_curve(
+                line([x, depth, 0.0], [0.0, 0.0, 1.0], 3.0),
+                &first,
+                &second,
+                false,
+            )
+        })
+        .to_vec();
+    Case {
+        result: found(lines, vec![]),
+        first: Box::new(first),
+        second: Box::new(second),
+    }
+}

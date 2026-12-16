@@ -324,3 +324,39 @@ fn a_circle_and_an_arc_of_it_are_told_apart_by_the_closed_flag() {
         "{found:#?}"
     );
 }
+
+#[test]
+fn a_surface_the_checker_has_no_closed_form_for_is_refused() {
+    let case = fixtures::plane_plane_line();
+    let sphere = geometry::Sphere::new(
+        fixtures::frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        1.0,
+        fixtures::range(0.0, 1.0),
+        fixtures::range(-0.5, 0.5),
+        tol(),
+    )
+    .unwrap();
+    let found = crate::support::intersection_violations(
+        case.first.as_ref(),
+        &sphere,
+        &case.result,
+        tol(),
+        &crate::support::CheckOptions::default(),
+    );
+    assert_eq!(
+        found,
+        vec![Violation::Unsupported {
+            which: Which::Second
+        }]
+    );
+}
+
+#[test]
+fn a_missing_zero_on_a_grid_node_is_a_missing_branch() {
+    let case = fixtures::plane_plane_line();
+    let found = violations_of(&case, &intersect::SurfaceIntersection::Empty);
+    assert!(
+        has(&found, |v| matches!(v, Violation::BranchMissing { .. })),
+        "{found:#?}"
+    );
+}

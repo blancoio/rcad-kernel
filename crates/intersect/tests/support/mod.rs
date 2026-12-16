@@ -24,8 +24,8 @@
 //! - the flag `closed` is true exactly when the curve's ends are within
 //!   `tol`, else `ClosedFlagWrong`.
 //!
-//! Between curves: one lying within `tol + reach` of another all along is
-//! reported twice, `DuplicateBranch`.
+//! Between curves: one lying within `tol + duplicate_reach` of another all
+//! along is reported twice, `DuplicateBranch`.
 //!
 //! For each point: on both surfaces within `tol` (`PointOffSurface`); its
 //! parameters give the point within `tol` on each (`PointParametersOff`); an
@@ -44,10 +44,12 @@
 //!   found by bisection; if it is within `tol` of the second surface's
 //!   patch, a curve or point must lie within `tol + reach` of it
 //!   (`BranchMissing`);
-//! - each node inside the patch with `|f| <= tol` that is no larger than its
-//!   neighbours must have one within `tol + reach` and a cell's diagonal
-//!   (`UnreportedContact`), which is how a touch, with no sign change,
-//!   is seen.
+//! - a node with `f` exactly zero and nodes of both signs around it is a
+//!   crossing too, and is treated as a zero on an edge (`BranchMissing`);
+//! - each other node inside the patch with `|f| <= tol` that is no larger
+//!   than its neighbours must have one within `tol + reach` and a cell's
+//!   diagonal (`UnreportedContact`), which is how a touch, with no sign
+//!   change, is seen.
 //!
 //! Its limits: a touch that falls between grid nodes is not seen, and a loop
 //! of the result smaller than a cell can be missed. A tangent band wider
@@ -162,6 +164,11 @@ pub struct CheckOptions {
     /// How far, in millimetres and beyond the tolerance, a reported curve or
     /// point may be from a zero the grid found: the sag of a sampled curve.
     pub reach: f64,
+    /// How close, in millimetres and beyond the tolerance, two curves must be
+    /// all along to count as one curve reported twice: the sag between two
+    /// samplings of one curve, much less than `reach` so that two lines a
+    /// tolerance's worth from touching are not taken for one.
+    pub duplicate_reach: f64,
     /// What a stated error or deviation may fall short of what was measured
     /// by, in millimetres: the rounding of evaluating closed forms.
     pub roundoff: f64,
@@ -173,6 +180,7 @@ impl Default for CheckOptions {
             grid: 48,
             samples: 400,
             reach: 1e-2,
+            duplicate_reach: 1e-4,
             roundoff: 1e-9,
         }
     }
@@ -194,6 +202,12 @@ impl CheckOptions {
     #[must_use]
     pub fn with_reach(mut self, reach: f64) -> Self {
         self.reach = reach;
+        self
+    }
+
+    #[must_use]
+    pub fn with_duplicate_reach(mut self, duplicate_reach: f64) -> Self {
+        self.duplicate_reach = duplicate_reach;
         self
     }
 
@@ -532,8 +546,9 @@ impl Checker<'_> {
         let within = |a: &Polyline, b: &Polyline| {
             !a.is_empty()
                 && !b.is_empty()
-                && a.iter()
-                    .all(|p| distance_to_polyline(*p, b) <= self.reach())
+                && a.iter().all(|p| {
+                    distance_to_polyline(*p, b) <= self.limit() + self.options.duplicate_reach
+                })
         };
         for j in 1..lines.len() {
             for i in 0..j {
@@ -677,14 +692,23 @@ impl Checker<'_> {
         }
         let mut unreported = 0;
         for (index, node) in grid.nodes.iter().enumerate() {
-            if node.f.abs() > self.limit() || unreported >= GRID_LIMIT || !self.in_patch(node.p) {
+            if node.f.abs() > self.limit() || !self.in_patch(node.p) {
                 continue;
             }
-            let (smallest, cell) = grid.around(index);
-            if node.f.abs() > smallest {
+            let around = grid.around(index);
+            if node.f == 0.0 && around.positive && around.negative {
+                // A zero exactly on a node, with the sign changing across it:
+                // a crossing as much as one found on an edge.
+                if missing < GRID_LIMIT && !self.reported_near(node.p, self.reach(), lines, spots) {
+                    out.push(Violation::BranchMissing { at: node.p });
+                    missing += 1;
+                }
                 continue;
             }
-            if !self.reported_near(node.p, self.reach() + cell, lines, spots) {
+            if node.f.abs() > around.smallest || unreported >= GRID_LIMIT {
+                continue;
+            }
+            if !self.reported_near(node.p, self.reach() + around.cell, lines, spots) {
                 out.push(Violation::UnreportedContact { at: node.p });
                 unreported += 1;
             }
@@ -743,13 +767,16 @@ impl Grid {
         })
     }
 
-    /// The smallest `|f|` among the neighbours of a node (the eight around
-    /// it), and the longest step to one of them in space.
-    fn around(&self, index: usize) -> (f64, f64) {
+    /// What the eight nodes around a node say.
+    fn around(&self, index: usize) -> Around {
         let stride = (self.n + 1) as isize;
         let (iu, iv) = (index as isize / stride, index as isize % stride);
-        let mut smallest = f64::INFINITY;
-        let mut cell = 0.0_f64;
+        let mut around = Around {
+            smallest: f64::INFINITY,
+            cell: 0.0,
+            positive: false,
+            negative: false,
+        };
         for du in -1..=1_isize {
             for dv in -1..=1_isize {
                 let (ju, jv) = (iu + du, iv + dv);
@@ -757,10 +784,21 @@ impl Grid {
                     continue;
                 }
                 let other = &self.nodes[(ju * stride + jv) as usize];
-                smallest = smallest.min(other.f.abs());
-                cell = cell.max(gap(self.nodes[index].p, other.p));
+                around.smallest = around.smallest.min(other.f.abs());
+                around.cell = around.cell.max(gap(self.nodes[index].p, other.p));
+                around.positive |= other.f > 0.0;
+                around.negative |= other.f < 0.0;
             }
         }
-        (smallest, cell)
+        around
     }
+}
+
+/// The eight nodes around one: the smallest `|f|` among them, the longest
+/// step to one in space, and whether any is positive or negative.
+struct Around {
+    smallest: f64,
+    cell: f64,
+    positive: bool,
+    negative: bool,
 }
