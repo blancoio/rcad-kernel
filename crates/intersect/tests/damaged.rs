@@ -97,7 +97,7 @@ fn a_pcurve_off_its_curve_is_rejected() {
     let case = fixtures::plane_plane_line();
     let result = damaged(&case.result, |curves, _| {
         curves[0].pcurve_second = closed_form(
-            &line([1.0, -10.0, 0.0], [0.0, 1.0, 0.0], 20.0),
+            &line([0.0, -9.0, 0.0], [0.0, 1.0, 0.0], 20.0),
             case.second.as_ref(),
         );
     });

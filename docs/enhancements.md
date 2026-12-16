@@ -3367,3 +3367,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is a set behind the source's `Arc` and a lock or atomic structure; option 3 adds a field to `Entities` and to `Body::duplicate`.
 
 **Source.** P5-6 (`crates/topology/src/two_bodies.rs`, `Body::copy_from`).
+
+## The result checker sees only what its sign grid sees
+
+**What.** The checker for intersection results (`crates/intersect/tests/support/mod.rs`) finds a missing branch from a sign change of the second surface's signed distance along the edges of a grid over the first surface, and a missing touch from grid nodes within the tolerance of the second surface. A touch that falls between nodes, with no sign change, is not seen, and neither is a loop of the result smaller than a cell. Where the tolerance is large against the surfaces, the band of nodes within it around a tangent line is wider than a cell, and the contact rule then asks less of the result than it should.
+
+**When it matters.** When a task after P5-11 (P5-13 to P5-15, P5-56) must catch a result that lacks a small loop or a touch away from a grid node, for example two cylinders whose axes pass at nearly the sum of their radii.
+
+**Options**
+1. **Keep the grid**, and have each such task add the cases it needs with nodes placed on them. Recommended: the checker stays deterministic and simple.
+2. **Refine the grid** near cells where `|f|` is small, by a few levels of subdivision, so that a minimum of `|f|` is found and compared with the tolerance.
+3. **Check each reported curve from the other side**: sample the first surface on a curve's p-curve and compare the curve's neighbours, which finds no missing branch but catches a loop no larger than a cell.
+
+**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module; option 3 is another rule and its damaged cases.
+
+**Source.** P5-11 (`crates/intersect/tests/support/mod.rs`).

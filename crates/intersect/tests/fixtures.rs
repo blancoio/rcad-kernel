@@ -108,7 +108,7 @@ pub fn plane_plane_line() -> Case {
 /// angle 0, so for a `u_start` above 0 its p-curve crosses the seam.
 pub fn plane_cylinder_circle(u_start: f64) -> Case {
     let first = plane(
-        frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+        frame([0.0, 0.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
         (-5.0, 5.0),
         (-5.0, 5.0),
     );
