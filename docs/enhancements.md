@@ -3318,4 +3318,4 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 **Cost.** Option 2 is a few lines in `crates/test-bodies/src/placements.rs`; option 3 is one public constant and needs the owner's call.
 
-**Source.** P5-10, the seeded placements (`crates/test-bodies/src/placements.rs`).
+**Source.** P5-10, the seeded placements (`crates/test-bodies/src/placements.rs`), #306.
