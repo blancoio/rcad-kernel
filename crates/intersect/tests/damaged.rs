@@ -390,3 +390,20 @@ fn a_pcurve_that_cannot_be_evaluated_is_rejected() {
         "{found:#?}"
     );
 }
+
+#[test]
+fn a_curve_that_cannot_be_evaluated_is_rejected() {
+    let case = fixtures::plane_plane_line();
+    let result = damaged(&case.result, |curves, _| {
+        let inner = curves[0].curve.clone();
+        curves[0] = with_curve(&curves[0], fixtures::UnevaluableCurve(inner));
+    });
+    let found = violations_of(&case, &result);
+    assert!(
+        has(&found, |v| matches!(
+            v,
+            Violation::CurveUnevaluable { curve: 0 }
+        )),
+        "{found:#?}"
+    );
+}

@@ -4,8 +4,9 @@
 //! which no closed form covers.
 
 use geometry::{
-    Circle, Curve, Curve2, Curve2Derivatives, Cylinder, Ellipse, Frame, GeometryError, Line,
-    ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3, closed_form_pcurve,
+    BoundingBox, Circle, Curve, Curve2, Curve2Derivatives, CurveDerivatives, Cylinder, Ellipse,
+    Frame, GeometryError, Line, ParameterRange, Plane, Point2, Point3, RigidTransform, Surface,
+    Vector2, Vector3, closed_form_pcurve,
 };
 use intersect::{
     Contact, CurveParameter, Facing, IntersectionCurve, IntersectionPoint, SurfaceIntersection,
@@ -333,6 +334,46 @@ impl Curve2 for Unevaluable {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+/// A curve that reports its inner curve's domain but cannot be evaluated.
+pub struct UnevaluableCurve(pub Arc<dyn Curve + Send + Sync>);
+
+impl Curve for UnevaluableCurve {
+    fn domain(&self) -> ParameterRange {
+        self.0.domain()
+    }
+
+    fn evaluate(&self, _u: f64) -> Result<Point3, GeometryError> {
+        Err(GeometryError::Overflow)
+    }
+
+    fn derivatives(&self, u: f64, order: usize) -> Result<CurveDerivatives, GeometryError> {
+        self.0.derivatives(u, order)
+    }
+
+    fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
+        self.0.bounding_box()
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.0.restricted(range, tol)
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.0.moved(transform)
     }
 }
 
