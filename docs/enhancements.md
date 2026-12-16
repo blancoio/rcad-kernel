@@ -3304,3 +3304,18 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is a few lines a shape and their hand-computed points; option 3 is a numeric routine for a gain no test needs yet.
 
 **Source.** P5-10, the membership oracle (`crates/test-bodies/src/membership.rs`).
+
+## Seeded placements rely on atan2 at one threshold, and restate transform's limit
+
+**What.** `test_bodies::placements` makes every value with `+`, `-`, `*`, `/` and `sqrt`, so a seed gives the same placements on every platform, except at one point: `Frame::new` decides whether a hint is parallel to the z axis with `atan2`, which IEEE 754 does not require to be correctly rounded. A draw within a few ulps of the angular tolerance from parallel could be accepted on one platform and refused on another, and the rest of the sequence would then differ. Separately, the module restates `Body::transform`'s limit, `1e11` linear tolerances, as its own constant, since the topology crate does not export it.
+
+**When it matters.** The first only if a test compares a seeded sequence across platforms and a draw lands at that threshold, which with the default angular tolerance of `1e-11` rad is far below one in a billion draws. The second if `Body::transform`'s limit changes; `a_block_of_full_reach_is_moved_by_every_placement_at_a_fine_tolerance` fails if the restatement is too loose.
+
+**Options**
+1. **Leave both.** Recommended: neither has a case a test meets.
+2. **Draw general rotations without `Frame::new`'s check**, building the axes by Gram-Schmidt from two draws and refusing only a zero cross product, so the decision uses only correctly rounded operations.
+3. **Export the limit from `topology`** (a public constant), so placements reads it instead of restating it. That adds public API to the kernel.
+
+**Cost.** Option 2 is a few lines in `crates/test-bodies/src/placements.rs`; option 3 is one public constant and needs the owner's call.
+
+**Source.** P5-10, the seeded placements (`crates/test-bodies/src/placements.rs`).

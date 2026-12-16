@@ -1973,7 +1973,7 @@ holds.
   integer-cornered box gives its volume exactly (`==`).
   _Depends on: S2 (builders)._
 
-- [ ] **P5-10. The cell and membership oracles, in test support.** The draft's section 6:
+- [x] **P5-10. The cell and membership oracles, in test support.** The draft's section 6:
   box cells, with lumps, cavities, χ and non-manifold detection; "inside" from a
   primitive's parameters and placement; seeded generators of placements.
   **Oracle:** hand-counted cases: touching at a face, an edge and a vertex; a
