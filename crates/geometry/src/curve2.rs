@@ -2,6 +2,7 @@ use crate::side::{check_side, default_side, tangent_vector};
 use crate::{Curve2Derivatives, GeometryError, ParameterRange, Point2, Side, Vector2};
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// A parametric curve `p(t)` in the (u, v) parameter space of a surface.
 ///
@@ -64,6 +65,27 @@ pub trait Curve2 {
     /// where it is `Before`.
     fn tangent(&self, t: f64, tol: Tolerance) -> Result<Vector2, GeometryError> {
         self.tangent_from(t, default_side(self.domain(), t), tol)
+    }
+
+    /// The part of this p-curve over `range`, with the parameter unchanged,
+    /// as for [`Curve::restricted`](crate::Curve::restricted). There is no
+    /// tolerance and no shortest length: the parameter space of a surface is
+    /// not measured in mm, and a p-curve follows its edge's 3D curve, which
+    /// has been checked.
+    ///
+    /// Provisional name and shape, pending the owner's answer on the pull
+    /// request.
+    ///
+    /// Fails with [`GeometryError::ParameterOutOfDomain`] if an end of
+    /// `range` is outside the domain, the start checked first. A spline also
+    /// fails with [`GeometryError::Overflow`] where its weights are too far
+    /// apart to insert a knot.
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        let _ = range;
+        Err(GeometryError::Overflow)
     }
 
     /// This p-curve as `&dyn Any`, which is `self`. The `records` crate

@@ -96,6 +96,33 @@ pub trait Curve {
     /// too large for an `f64`.
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError>;
 
+    /// The part of this curve over `range`, with the parameter unchanged:
+    /// the same type, whose domain is `range` and which gives the same point
+    /// as `self` at every `u` in it. A spline matches to within rounding
+    /// where a knot is inserted, and bit for bit elsewhere; the other curves
+    /// match bit for bit.
+    ///
+    /// Provisional name and shape, pending the owner's answer on the pull
+    /// request.
+    ///
+    /// Checked in this order. Fails with
+    /// [`GeometryError::ParameterOutOfDomain`] if an end of `range` is
+    /// outside the domain, the start checked first; then with
+    /// [`GeometryError::ExtentBelowTolerance`] if the part's length in mm is
+    /// strictly less than `tol.linear()`, measured as the type's constructor
+    /// measures it (a spline by its control polygon). A range equal to the
+    /// domain is accepted. A spline also fails with
+    /// [`GeometryError::Overflow`] where its weights are too far apart to
+    /// insert a knot.
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        let _ = (range, tol);
+        Err(GeometryError::Overflow)
+    }
+
     /// This curve as `&dyn Any`, which is `self`. The `records` crate
     /// downcasts it to the curves it can save, and a curve it does not know
     /// has no record. Implementors write `self`, so they must be `'static`.
