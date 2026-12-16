@@ -3275,7 +3275,7 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 **Source.** PR #300 (task G2, `Body::transform`).
 
-## The cell oracle counts non-manifold pieces one convention only
+## The cell oracle counts non-manifold pieces by one convention only
 
 **What.** `test_bodies::cells` joins two cells, inside or outside, only when they share a face. Where a result is not manifold, its lump and cavity counts follow that choice: two cubes on one edge are two lumps, and two gaps on one corner are two cavities. Joining by edges or corners as well would give one. `genus()` returns `None` there, and `boundary_euler()` counts a shared edge or corner once. `cavities()` walks every empty cell of the bounding box, so its cost grows with that box's volume, not with the number of cells.
 

@@ -33,14 +33,6 @@ pub struct Cells {
     cells: BTreeSet<Point>,
 }
 
-impl FromIterator<Cell> for Cells {
-    fn from_iter<I: IntoIterator<Item = Cell>>(cells: I) -> Self {
-        Self {
-            cells: cells.into_iter().map(widen).collect(),
-        }
-    }
-}
-
 impl Cells {
     /// The box from corner `lo` to corner `hi`: the cells with `lo <= i < hi`
     /// on every axis. Empty if `hi <= lo` on any axis.
