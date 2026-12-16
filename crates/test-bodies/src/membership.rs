@@ -131,8 +131,10 @@ impl Primitive {
             self.placement.z_axis(),
         ]
         .map(|axis| q.dot(axis));
-        // How far past each pair of faces the point is: negative inside.
-        let past = |c: f64, size: f64| (c - size / 2.0).abs() - size / 2.0;
+        // How far past the nearer of two faces, at 0 and `size`, the point is:
+        // negative inside. Each difference is exact near its own face, where
+        // going through the middle would round a small distance away.
+        let past = |c: f64, size: f64| (-c).max(c - size);
         let excess = match self.shape {
             Shape::Block([a, b, c]) => [past(x, a), past(y, b), past(z, c)],
             Shape::Cylinder { radius, height } => [
