@@ -105,14 +105,14 @@ impl IntersectionCurve {
             pcurve_second,
             error,
             closed,
-            contact: Contact::Tangent,
+            contact: Contact::Transversal,
         }
     }
 
     /// The same curve with its contact set.
     #[must_use]
-    pub fn with_contact(self, contact: Contact) -> Self {
-        let _ = contact;
+    pub fn with_contact(mut self, contact: Contact) -> Self {
+        self.contact = contact;
         self
     }
 }
@@ -208,15 +208,16 @@ pub enum SurfaceIntersection {
 impl SurfaceIntersection {
     /// `Empty` if both lists are empty, and `Found` otherwise.
     pub fn from_parts(curves: Vec<IntersectionCurve>, points: Vec<IntersectionPoint>) -> Self {
-        Self::Found { curves, points }
+        if curves.is_empty() && points.is_empty() {
+            Self::Empty
+        } else {
+            Self::Found { curves, points }
+        }
     }
 
     /// The same surface, with the normals lying as `facing` says.
     pub fn coincident(facing: Facing, deviation: f64) -> Self {
-        Self::Coincident {
-            facing: Facing::Same,
-            deviation,
-        }
+        Self::Coincident { facing, deviation }
     }
 
     /// The curves; none unless the result is `Found`.
@@ -237,6 +238,6 @@ impl SurfaceIntersection {
 
     /// Whether the surfaces do not meet.
     pub fn is_empty(&self) -> bool {
-        false
+        matches!(self, Self::Empty)
     }
 }
