@@ -302,7 +302,7 @@ fn escape(text: &str) -> String {
 
 /// The treemap: one block per area, all the same size, and inside each block
 /// one tile per feature, coloured by its state.
-fn treemap(features: &[Feature], theme: Theme) -> String {
+fn map(features: &[Feature], theme: Theme) -> String {
     let areas = areas(features);
     let blocks = squarify(
         &vec![1.0; areas.len()],
@@ -360,22 +360,32 @@ fn treemap(features: &[Feature], theme: Theme) -> String {
             h: block.h - HEADER - 3.0,
         };
         for (f, tile) in list.iter().zip(squarify(&vec![1.0; list.len()], inner)) {
-            let _ = writeln!(
-                svg,
-                r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="2" fill="{}" stroke="{}" stroke-width="2"><title>{}: {}</title></rect>"#,
-                tile.x,
-                tile.y,
-                tile.w,
-                tile.h,
-                f.state.colour(theme),
-                theme.background(),
-                escape(&f.name),
-                f.state.word()
-            );
+            square(&mut svg, tile, f, theme);
         }
     }
     svg.push_str("</svg>\n");
     svg
+}
+
+/// One feature's tile, with its name and state as a tooltip.
+fn square(svg: &mut String, tile: Rect, f: &Feature, theme: Theme) {
+    let _ = writeln!(
+        svg,
+        r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{:.1}" rx="2" fill="{}" stroke="{}" stroke-width="2"><title>{}: {}</title></rect>"#,
+        tile.x,
+        tile.y,
+        tile.w,
+        tile.h,
+        f.state.colour(theme),
+        theme.background(),
+        escape(&f.name),
+        f.state.word()
+    );
+}
+
+fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
+    let after = text.split_once(start)?.1;
+    Some(after.split_once(end)?.0.trim())
 }
 
 /// A two-part badge, "progress score" and the percent, drawn here so the
@@ -422,12 +432,12 @@ fn table() -> Vec<Feature> {
 
 #[test]
 fn dark_treemap_matches_the_progress_table() {
-    check_file(MAP_DARK, &treemap(&table(), Theme::Dark));
+    check_file(MAP_DARK, &map(&table(), Theme::Dark));
 }
 
 #[test]
 fn light_treemap_matches_the_progress_table() {
-    check_file(MAP_LIGHT, &treemap(&table(), Theme::Light));
+    check_file(MAP_LIGHT, &map(&table(), Theme::Light));
 }
 
 #[test]
@@ -436,14 +446,39 @@ fn badge_matches_the_progress_table() {
 }
 
 #[test]
-fn readme_shows_the_badge_and_both_treemaps() {
+fn readme_map_matches_the_progress_table() {
     let readme = repo_file("README.md");
-    for path in [BADGE, MAP_DARK, MAP_LIGHT] {
+    assert!(
+        readme.contains(&format!(r#"<img src="{BADGE}""#)),
+        "README.md does not show {BADGE}"
+    );
+    let picture = between(&readme, "<picture>", "</picture>").expect("README.md has no <picture>");
+    for path in [MAP_LIGHT, MAP_DARK] {
         assert!(
-            readme.contains(&format!("\"{path}\"")),
-            "README.md does not show {path}"
+            picture.contains(&format!("\"{path}\"")),
+            "README.md's <picture> does not show {path}"
         );
     }
+}
+
+#[test]
+fn map_groups_features_by_area_in_table_order() {
+    let rows = [
+        one("STEP", State::Verified),
+        one("B-rep", State::Missing),
+        one("STEP", State::Partial),
+    ];
+    let grouped: Vec<(&str, Vec<State>)> = areas(&rows)
+        .into_iter()
+        .map(|(a, list)| (a, list.iter().map(|f| f.state).collect()))
+        .collect();
+    assert_eq!(
+        grouped,
+        [
+            ("STEP", vec![State::Verified, State::Partial]),
+            ("B-rep", vec![State::Missing]),
+        ]
+    );
 }
 
 #[test]
