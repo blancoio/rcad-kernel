@@ -1,4 +1,4 @@
-//! The oracle for the point and coincidence rules, one damage each.
+//! The oracle for the point rules, one damage each (the coincidence tests return in #314).
 
 use crate::fixtures::{self, Case, damaged, violations_of};
 use crate::support::{Violation, Which};
