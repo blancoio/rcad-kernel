@@ -11,4 +11,5 @@ mod accepted;
 mod boundaries;
 mod damaged;
 mod damaged_parts;
+mod result_types;
 mod types;
