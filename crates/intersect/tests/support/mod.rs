@@ -309,7 +309,21 @@ impl Checker<'_> {
         !within(distance, self.limit())
     }
 
-    fn run(&self, _result: &SurfaceIntersection, _out: &mut Vec<Violation>) {}
+    fn run(&self, result: &SurfaceIntersection, out: &mut Vec<Violation>) {
+        let curves = result.curves();
+        for (i, c) in curves.iter().enumerate() {
+            self.check_curve(i, c, out);
+        }
+        for (i, point) in result.points().iter().enumerate() {
+            self.check_point(i, point, curves, out);
+        }
+        if matches!(result, SurfaceIntersection::Found { .. })
+            && curves.is_empty()
+            && result.points().is_empty()
+        {
+            out.push(Violation::FoundWithNoParts);
+        }
+    }
 
     fn check_curve(&self, i: usize, c: &IntersectionCurve, out: &mut Vec<Violation>) {
         let domain = c.curve.domain();

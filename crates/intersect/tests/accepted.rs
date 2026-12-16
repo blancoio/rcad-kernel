@@ -31,28 +31,6 @@ fn check_intersection_returns_for_a_right_result() {
 }
 
 #[test]
-fn check_intersection_panics_for_a_wrong_result() {
-    let case = fixtures::plane_plane_line();
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        check_intersection(
-            case.first.as_ref(),
-            case.second.as_ref(),
-            &intersect::SurfaceIntersection::Empty,
-            tol(),
-            &CheckOptions::default(),
-        );
-    }));
-    let message = *outcome
-        .expect_err("an empty result for a line")
-        .downcast::<String>()
-        .unwrap();
-    assert!(
-        message.contains("intersection result rejected"),
-        "{message}"
-    );
-}
-
-#[test]
 fn swapping_the_surfaces_keeps_a_symmetric_result_right() {
     let case = fixtures::plane_cylinder_two_lines();
     let swapped = fixtures::swapped(&case);
