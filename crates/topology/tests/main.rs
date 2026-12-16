@@ -14,6 +14,8 @@ mod r#box;
 mod cap_boundary;
 mod cap_boundary_boundaries;
 mod coincidence;
+mod cut_edge;
+mod cut_edge_boundaries;
 mod cylinder;
 mod degenerate;
 mod entity_tolerance;
