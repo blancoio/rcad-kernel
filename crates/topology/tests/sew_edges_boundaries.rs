@@ -30,7 +30,7 @@ fn segment(frame: &Frame, a: Point3, b: Point3) -> EdgeGeometry {
     };
     let (start, end) = (uv(a), uv(b));
     let span = line.domain().end() - line.domain().start();
-    let velocity = Vector2::new((end.x - start.x) / span, (end.y - start.y) / span);
+    let velocity = Vector2::new((end.u - start.u) / span, (end.v - start.v) / span);
     let pcurve = Arc::new(Line2::new(start, velocity, line.domain()).unwrap());
     EdgeGeometry {
         curve: Arc::new(line),
@@ -103,7 +103,12 @@ fn square(body: &mut Body, c: [Point3; 4]) -> [Handle<Vertex>; 4] {
 }
 
 fn unit(x: f64, z: f64) -> [Point3; 4] {
-    [p(x, 0.0, z), p(x + 1.0, 0.0, z), p(x + 1.0, 1.0, z), p(x, 1.0, z)]
+    [
+        p(x, 0.0, z),
+        p(x + 1.0, 0.0, z),
+        p(x + 1.0, 1.0, z),
+        p(x, 1.0, z),
+    ]
 }
 
 fn sheet() -> Body {
@@ -125,11 +130,18 @@ fn snapshot(body: &Body) -> Vec<String> {
         let links = (e.origin(), e.twin(), e.next(), e.prev(), e.edge());
         let id = body.halfedges().id(h);
         let pcurve = e.pcurve().map(|c| std::ptr::from_ref(c).cast::<()>());
-        all.push(format!("{h:?} {id:?} {links:?} {:?} {pcurve:?}", e.parent_loop()));
+        all.push(format!(
+            "{h:?} {id:?} {links:?} {:?} {pcurve:?}",
+            e.parent_loop()
+        ));
     }
     for (h, e) in body.edges().iter() {
         let id = body.edges().id(h);
-        all.push(format!("{h:?} {id:?} {:?} {:?}", e.halfedge(), e.tolerance()));
+        all.push(format!(
+            "{h:?} {id:?} {:?} {:?}",
+            e.halfedge(),
+            e.tolerance()
+        ));
     }
     for (h, l) in body.loops().iter() {
         let id = body.loops().id(h);

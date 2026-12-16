@@ -43,7 +43,7 @@ fn pcurve(frame: &Frame, curve: &dyn Curve) -> Pcurve {
     let start = uv(frame, curve.evaluate(domain.start()).unwrap());
     let end = uv(frame, curve.evaluate(domain.end()).unwrap());
     let span = domain.end() - domain.start();
-    let velocity = Vector2::new((end.x - start.x) / span, (end.y - start.y) / span);
+    let velocity = Vector2::new((end.u - start.u) / span, (end.v - start.v) / span);
     Arc::new(Line2::new(start, velocity, domain).unwrap())
 }
 
@@ -234,7 +234,12 @@ fn p(x: f64, y: f64, z: f64) -> Point3 {
 
 /// The unit square in z = `z`.
 fn unit(z: f64) -> [Point3; 4] {
-    [p(0.0, 0.0, z), p(1.0, 0.0, z), p(1.0, 1.0, z), p(0.0, 1.0, z)]
+    [
+        p(0.0, 0.0, z),
+        p(1.0, 0.0, z),
+        p(1.0, 1.0, z),
+        p(0.0, 1.0, z),
+    ]
 }
 
 /// The unit square beside it, from x = 1 to 2.
@@ -449,7 +454,11 @@ fn the_last_of_a_fan_closes_it() {
     let mut body = sheet();
     let outer = body.make_vertex_face_shell(centre, plane).unwrap();
     let spoke = body
-        .make_edge_vertex(Corner::LoneVertex(outer), rim[0], segment(&frame, centre, rim[0]))
+        .make_edge_vertex(
+            Corner::LoneVertex(outer),
+            rim[0],
+            segment(&frame, centre, rim[0]),
+        )
         .unwrap();
     let mut last = spoke;
     for i in 0..4 {
@@ -460,7 +469,8 @@ fn the_last_of_a_fan_closes_it() {
     let closing = segment(&frame, rim[4], centre);
     let (from, to) = (Corner::Before(twin(&body, last)), Corner::Before(spoke));
     let front = body.make_edge_face(from, to, closing, None).unwrap();
-    body.remove_face(face_of(&body, twin(&body, front))).unwrap();
+    body.remove_face(face_of(&body, twin(&body, front)))
+        .unwrap();
     let hub = origin(&body, twin(&body, front));
     assert_eq!(position(&body, hub), centre);
     for &corner in &rim[1..4] {
@@ -497,6 +507,54 @@ fn the_last_of_a_fan_closes_it() {
 
 // ---------------------------------------------------------------- a box
 
+/// Sews every free halfedge to the one running back between the same
+/// positions, keeping the first free halfedge in storage order and its
+/// vertices, with a p-curve on `gone`'s side from the kept curve, until none
+/// is left. Checks each sew, including which way the edge's own halfedge
+/// runs. Returns how many sews were made, and of those, how many found the
+/// edge's own halfedge free and how many on a face.
+fn sew_shut(body: &mut Body, frame_of_face: impl Fn(Handle<Face>) -> Frame) -> [usize; 3] {
+    let mut made = [0; 3];
+    loop {
+        let first_free = body
+            .halfedges()
+            .iter()
+            .map(|(h, _)| h)
+            .find(|&h| is_free(body, h));
+        let Some(keep) = first_free else {
+            return made;
+        };
+        let (from, to) = (origin(body, keep), end(body, keep));
+        let gone = free_at(body, position(body, to), position(body, from));
+        let (fa, fb) = (twin(body, keep), twin(body, gone));
+        let kept = body.halfedges().get(keep).unwrap().edge();
+        let own_was_keep = body.edges().get(kept).unwrap().halfedge() == keep;
+        let curve = body.edges().get(kept).unwrap().curve();
+        let along = pcurve(&frame_of_face(face_of(body, fb)), curve);
+        let before = tally(body);
+        let sewn = body.sew_edges(keep, gone, [from, to], Some(along.clone()));
+        let after = tally(body);
+        assert_eq!(sewn, Ok(fa));
+        assert_eq!(after[1], before[1] - 1);
+        assert_eq!((after[2], after[3], after[6]), (before[2], before[3], 0));
+        let own = body.edges().get(kept).unwrap().halfedge();
+        assert_eq!(own, if own_was_keep { fb } else { fa });
+        made[0] += 1;
+        made[if own_was_keep { 1 } else { 2 }] += 1;
+        let on_fb = body.halfedges().get(fb).unwrap().pcurve().unwrap();
+        assert!(std::ptr::addr_eq(on_fb, &*along));
+        assert_eq!(body.halfedges().get(fb).unwrap().edge(), kept);
+    }
+}
+
+fn assert_unit_cube(mut body: Body) {
+    assert_eq!(tally(&body), [8, 12, 6, 6, 1, 0, 0]);
+    body.set_kind(BodyKind::Solid);
+    assert_eq!(body.validate(tol()), Ok(()));
+    let volume = body.volume(&MeasureOptions::default()).unwrap().value();
+    assert!((volume - 1.0).abs() < 1e-12, "volume {volume}");
+}
+
 #[test]
 fn a_box_from_six_squares() {
     let faces = [
@@ -510,49 +568,43 @@ fn a_box_from_six_squares() {
     let mut body = sheet();
     let squares: Vec<_> = faces.iter().map(|&c| square(&mut body, c)).collect();
     assert_eq!(tally(&body), [24, 24, 6, 6, 6, 6, 0]);
-    let frame_of_face = |f: Handle<Face>| squares.iter().find(|s| s.face == f).unwrap().frame;
-
-    let (mut sews, mut own_kept, mut own_moved) = (0, 0, 0);
-    while let Some(keep) = body
-        .halfedges()
-        .iter()
-        .map(|(h, _)| h)
-        .find(|&h| is_free(&body, h))
-    {
-        let (from, to) = (origin(&body, keep), end(&body, keep));
-        let gone = free_at(&body, position(&body, to), position(&body, from));
-        let (fa, fb) = (twin(&body, keep), twin(&body, gone));
-        let kept = body.halfedges().get(keep).unwrap().edge();
-        let own_was_keep = body.edges().get(kept).unwrap().halfedge() == keep;
-        let along = pcurve(
-            &frame_of_face(face_of(&body, fb)),
-            body.edges().get(kept).unwrap().curve(),
-        );
-        let before = tally(&body);
-        let sewn = body.sew_edges(keep, gone, [from, to], Some(along.clone())).unwrap();
-        let after = tally(&body);
-        assert_eq!(sewn, fa);
-        assert_eq!((after[1], after[2], after[3], after[6]), (before[1] - 1, 6, 6, 0));
-        let own = body.edges().get(kept).unwrap().halfedge();
-        if own_was_keep {
-            own_kept += 1;
-            assert_eq!(own, fb);
-        } else {
-            own_moved += 1;
-            assert_eq!(own, fa);
-        }
-        let on_fb = body.halfedges().get(fb).unwrap().pcurve().unwrap();
-        assert!(std::ptr::addr_eq(on_fb, &*along));
-        assert_eq!(body.halfedges().get(fb).unwrap().edge(), kept);
-        sews += 1;
-    }
+    let frame_of_face = |f| squares.iter().find(|s| s.face == f).unwrap().frame;
+    let [sews, ..] = sew_shut(&mut body, frame_of_face);
     assert_eq!(sews, 12);
-    assert!(own_kept > 0 && own_moved > 0, "{own_kept} {own_moved}");
-    assert_eq!(tally(&body), [8, 12, 6, 6, 1, 0, 0]);
-    body.set_kind(BodyKind::Solid);
-    assert_eq!(body.validate(tol()), Ok(()));
-    let volume = body.volume(&MeasureOptions::default()).unwrap().value();
-    assert!((volume - 1.0).abs() < 1e-12, "volume {volume}");
+    assert_unit_cube(body);
+}
+
+#[test]
+fn a_lid_sewn_on_edges_whose_own_halfedge_is_free_or_on_a_face() {
+    // A block's side at y = 0 runs along the curves of its bottom and top
+    // edges, so removing it leaves their own halfedges free.
+    let mut body = block([1.0, 1.0, 1.0], &world(), tol()).unwrap().body;
+    let front = body
+        .faces()
+        .iter()
+        .map(|(f, _)| f)
+        .find(|&f| {
+            let outer = body.faces().get(f).unwrap().outer_loop();
+            let round = cycle(&body, named(&body, outer));
+            round
+                .iter()
+                .all(|&h| position(&body, origin(&body, h)).y == 0.0)
+        })
+        .unwrap();
+    body.remove_face(front).unwrap();
+    body.set_kind(BodyKind::Sheet);
+    let lid = square(&mut body, front_side());
+    assert_eq!(tally(&body), [12, 16, 6, 6, 2, 2, 0]);
+    let frame = lid.frame;
+    let [sews, own_free, own_on_face] = sew_shut(&mut body, |_| frame);
+    assert_eq!(sews, 4);
+    assert!(own_free > 0 && own_on_face > 0, "{own_free} {own_on_face}");
+    assert_unit_cube(body);
+}
+
+/// The unit cube's side at y = 0, anticlockwise about -y.
+fn front_side() -> [Point3; 4] {
+    [p(0., 0., 0.), p(1., 0., 0.), p(1., 0., 1.), p(0., 0., 1.)]
 }
 
 // ---------------------------------------------------------------- IDs
@@ -626,16 +678,16 @@ fn the_survivors_named_keep_their_ids_and_positions_and_the_rest_go() {
         }
         let unknown = Err(TopologyError::UnknownId);
         for id in lost_ids {
-            assert_eq!(body.vertices().handle(id), unknown);
+            assert_eq!(body.vertices().handle(id).map(|_| ()), unknown);
         }
         for id in gone_halfedges {
-            assert_eq!(body.halfedges().handle(id), unknown);
+            assert_eq!(body.halfedges().handle(id).map(|_| ()), unknown);
         }
         let kept: Result<StableId, _> = body.edges().id(edge_of(&body, fb));
         assert_eq!(kept, Ok(kept_edge));
-        assert_eq!(body.edges().handle(gone_edge), unknown);
+        assert_eq!(body.edges().handle(gone_edge).map(|_| ()), unknown);
         assert_eq!(body.shells().id(shell_of(&body, fb)), Ok(kept_shell));
-        assert_eq!(body.shells().handle(gone_shell), unknown);
+        assert_eq!(body.shells().handle(gone_shell).map(|_| ()), unknown);
     }
 }
 
@@ -648,7 +700,10 @@ fn the_shell_on_keeps_side_survives_with_the_other_shells_faces_after_its_own() 
         theirs,
         ..
     } = apart();
-    let (first, second) = (shell_of(&body, twin(&body, keep)), shell_of(&body, twin(&body, gone)));
+    let (first, second) = (
+        shell_of(&body, twin(&body, keep)),
+        shell_of(&body, twin(&body, gone)),
+    );
     let faces = |body: &Body, s| body.shells().get(s).unwrap().faces().to_vec();
     let expected = [faces(&body, second), faces(&body, first)].concat();
     // The second square's halfedge is kept this time.
@@ -736,7 +791,8 @@ fn a_pcurve_given_replaces_the_one_on_gones_side_and_none_keeps_it() {
     );
     let (fa, fb) = (twin(&body, keep), twin(&body, gone));
     let on_fa = pcurve_of(&body, fa);
-    body.sew_edges(keep, gone, ours, Some(given.clone())).unwrap();
+    body.sew_edges(keep, gone, ours, Some(given.clone()))
+        .unwrap();
     assert_eq!(pcurve_of(&body, fa), on_fa);
     let on_fb = body.halfedges().get(fb).unwrap().pcurve().unwrap();
     assert!(std::ptr::addr_eq(on_fb, &*given));
