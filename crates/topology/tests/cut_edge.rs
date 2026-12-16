@@ -6,11 +6,12 @@
 //! `V - E + F + B - (L - F) - 2(S - G) = 0`, never read from the body. Each
 //! case states the change it expects in V, E, B, S and G, worked out by hand;
 //! a cut never changes F or L. The refusals and running out of IDs are in
-//! `cut_edge_boundaries.rs`. Helpers are this file's own.
+//! `cut_edge_boundaries.rs`. Helpers are this file's own; most are copies of
+//! those in `sew_edges.rs`.
 
 use geometry::{Curve, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2};
 use numeric::Tolerance;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 use test_bodies::{block, world};
 use topology::{
@@ -194,88 +195,6 @@ fn sew_expecting(
         "(V, E, F, L, S, B, G)"
     );
     sewn
-}
-
-fn negated(change: [i64; 5]) -> [i64; 5] {
-    change.map(|d| -d)
-}
-
-/// The links of a body, with halfedges and vertices numbered by a walk over
-/// `next` and `twin` from the halfedge each loop names, taking faces and
-/// loops in handle order. Leaves out what a sew followed by a cut need not
-/// give back: handles and IDs of halfedges, edges, vertices and shells,
-/// positions, geometry, tolerances, which halfedge is an edge's own or a
-/// vertex's outgoing, and the order of faces in a shell.
-fn shape(body: &Body) -> String {
-    let mut number: HashMap<Handle<HalfEdge>, usize> = HashMap::new();
-    let mut order = Vec::new();
-    for (_, face) in body.faces().iter() {
-        let loops = std::iter::once(face.outer_loop()).chain(face.inner_loops().iter().copied());
-        for bound in loops {
-            let LoopBoundary::HalfEdges(start) = body.loops().get(bound).unwrap().boundary() else {
-                continue;
-            };
-            let mut todo = vec![start];
-            while let Some(h) = todo.pop() {
-                if number.contains_key(&h) {
-                    continue;
-                }
-                number.insert(h, order.len());
-                order.push(h);
-                todo.push(twin(body, h));
-                todo.push(next(body, h));
-            }
-        }
-    }
-    assert_eq!(
-        order.len(),
-        body.halfedges().len(),
-        "every halfedge reached"
-    );
-    let mut vertex: HashMap<Handle<Vertex>, usize> = HashMap::new();
-    for &h in &order {
-        let count = vertex.len();
-        vertex.entry(origin(body, h)).or_insert(count);
-    }
-    assert_eq!(vertex.len(), body.vertices().len(), "every vertex reached");
-    let n = |h: Handle<HalfEdge>| number[&h];
-    let halfedges: Vec<_> = order
-        .iter()
-        .map(|&h| {
-            let halfedge = body.halfedges().get(h).unwrap();
-            (
-                n(halfedge.next()),
-                n(halfedge.prev()),
-                n(halfedge.twin()),
-                vertex[&halfedge.origin()],
-                halfedge.parent_loop(),
-            )
-        })
-        .collect();
-    let loops: Vec<_> = body
-        .loops()
-        .iter()
-        .map(|(l, bound)| match bound.boundary() {
-            LoopBoundary::HalfEdges(h) => (l, bound.face(), n(h)),
-            LoopBoundary::Vertex(_) => panic!("a loop with no edges"),
-        })
-        .collect();
-    let mut shells: Vec<String> = body
-        .shells()
-        .iter()
-        .map(|(_, shell)| {
-            let mut faces: Vec<_> = shell.faces().iter().map(|f| format!("{f:?}")).collect();
-            faces.sort();
-            faces.join(" ")
-        })
-        .collect();
-    shells.sort();
-    let faces: Vec<_> = body
-        .faces()
-        .iter()
-        .map(|(f, face)| (f, face.outer_loop(), face.inner_loops().to_vec()))
-        .collect();
-    format!("{halfedges:?} {loops:?} {faces:?} {shells:?}")
 }
 
 // ---------------------------------------------------------------- bodies
@@ -468,35 +387,37 @@ fn a_bridge_splits_the_shell_and_keeps_face_keeps_it() {
 
 #[test]
 fn a_split_shell_keeps_the_order_of_its_faces() {
-    // Three squares in a row, sewn into one shell; the middle edge is not a
-    // bridge until the first is cut.
-    let mut body = sheet();
-    let a = square(&mut body, unit(0.0));
-    let b = square(&mut body, beside());
-    let shifted = beside().map(|c| p(c.x + 1.0, c.y, c.z));
-    let c = square(&mut body, shifted);
-    let ab = free(&body, a.corners[2], a.corners[1]);
-    let ba = free(&body, b.corners[0], b.corners[3]);
-    let first = sew_expecting(
-        &mut body,
-        ab,
-        ba,
-        [a.corners[2], a.corners[1]],
-        [-2, -1, -1, -1, 0],
-    );
-    let cb = free(&body, c.corners[0], c.corners[3]);
-    let bc = free(&body, b.corners[2], b.corners[1]);
-    let ends = [c.corners[0], c.corners[3]];
-    sew_expecting(&mut body, cb, bc, ends, [-2, -1, -1, -1, 0]);
-    let shell = shell_of(&body, first);
-    let faces = |body: &Body, s| body.shells().get(s).unwrap().faces().to_vec();
-    assert_eq!(faces(&body, shell), [c.face, a.face, b.face]);
-    // Cut from b's side: c and b stay, in their order, and a leaves.
-    let keep = twin(&body, first);
-    cut_expecting(&mut body, keep, [2, 1, 1, 1, 0]);
-    assert_eq!(faces(&body, shell), [c.face, b.face]);
-    let other = body.faces().get(a.face).unwrap().shell();
-    assert_eq!(faces(&body, other), [a.face]);
+    for from_a in [false, true] {
+        // Three squares in a row, sewn into one shell as [c, a, b]; the edge
+        // between a and b is a bridge.
+        let mut body = sheet();
+        let a = square(&mut body, unit(0.0));
+        let b = square(&mut body, beside());
+        let shifted = beside().map(|c| p(c.x + 1.0, c.y, c.z));
+        let c = square(&mut body, shifted);
+        let ab = free(&body, a.corners[2], a.corners[1]);
+        let ba = free(&body, b.corners[0], b.corners[3]);
+        let ends = [a.corners[2], a.corners[1]];
+        let first = sew_expecting(&mut body, ab, ba, ends, [-2, -1, -1, -1, 0]);
+        let cb = free(&body, c.corners[0], c.corners[3]);
+        let bc = free(&body, b.corners[2], b.corners[1]);
+        let ends = [c.corners[0], c.corners[3]];
+        sew_expecting(&mut body, cb, bc, ends, [-2, -1, -1, -1, 0]);
+        let shell = shell_of(&body, first);
+        let faces = |body: &Body, s| body.shells().get(s).unwrap().faces().to_vec();
+        assert_eq!(faces(&body, shell), [c.face, a.face, b.face]);
+        // The part with keep's face stays; the other leaves, in its order.
+        let (keep, stay, leave) = if from_a {
+            (first, vec![a.face], vec![c.face, b.face])
+        } else {
+            (twin(&body, first), vec![c.face, b.face], vec![a.face])
+        };
+        cut_expecting(&mut body, keep, [2, 1, 1, 1, 0]);
+        assert_eq!(faces(&body, shell), stay);
+        let other = body.faces().get(leave[0]).unwrap().shell();
+        assert_ne!(other, shell);
+        assert_eq!(faces(&body, other), leave);
+    }
 }
 
 #[test]
@@ -676,173 +597,4 @@ fn the_cut_edge_keeps_its_id_and_everything_made_is_new() {
     assert!(made.iter().all(|&id| id > last));
     let distinct: HashSet<_> = made.iter().collect();
     assert_eq!(distinct.len(), 6);
-}
-
-// ---------------------------------------------------------------- round trips
-
-/// Sews, cuts the sewn edge from `keep`'s side, and checks that the counts
-/// and the shape are back.
-fn sew_then_cut(
-    mut body: Body,
-    keep: Handle<HalfEdge>,
-    gone: Handle<HalfEdge>,
-    survivors: [Handle<Vertex>; 2],
-    change: [i64; 5],
-    note: &str,
-) {
-    let (before, form) = (tally(&body), shape(&body));
-    let sewn = sew_expecting(&mut body, keep, gone, survivors, change);
-    cut_expecting(&mut body, sewn, negated(change));
-    assert_eq!(tally(&body), before, "{note}");
-    assert_eq!(shape(&body), form, "{note}");
-}
-
-#[test]
-fn every_kind_of_sew_is_undone_by_a_cut() {
-    let mut body = sheet();
-    let a = square(&mut body, unit(0.0));
-    let b = square(&mut body, beside());
-    let keep = free(&body, a.corners[2], a.corners[1]);
-    let gone = free(&body, b.corners[0], b.corners[3]);
-    let ends = [b.corners[3], a.corners[1]];
-    sew_then_cut(body, keep, gone, ends, [-2, -1, -1, -1, 0], "two shells");
-
-    let mut body = sheet();
-    let [c0, c1, c2, c3] = square(&mut body, unit(0.0)).corners;
-    let (keep, gone) = (free(&body, c1, c0), free(&body, c3, c2));
-    sew_then_cut(body, keep, gone, [c2, c0], [-2, -1, 1, 0, 0], "one cycle");
-
-    let mut body = sheet();
-    let [c0, c1, _, c3] = square(&mut body, unit(0.0)).corners;
-    let (keep, gone) = (free(&body, c1, c0), free(&body, c0, c3));
-    sew_then_cut(
-        body,
-        keep,
-        gone,
-        [c1, c0],
-        [-1, -1, 0, 0, 0],
-        "a fan closes",
-    );
-
-    let mut body = sheet();
-    let [c0, c1, c2, c3] = square(&mut body, unit(0.0)).corners;
-    let (down, up) = (free(&body, c2, c1), free(&body, c3, c2));
-    let (keep, gone) = (free(&body, c1, c0), free(&body, c0, c3));
-    sew_expecting(&mut body, keep, gone, [c1, c0], [-1, -1, 0, 0, 0]);
-    sew_then_cut(
-        body,
-        down,
-        up,
-        [c2, c1],
-        [0, -1, -1, 0, 0],
-        "a cycle of two",
-    );
-
-    let body = block_without(&[0.0, 1.0]);
-    let at_z = |body: &Body, z: f64| {
-        let mut all = body.halfedges().iter().map(|(h, _)| h);
-        all.find(|&h| is_free(body, h) && position(body, origin(body, h)).z == z)
-            .unwrap()
-    };
-    let (keep, gone) = (at_z(&body, 1.0), at_z(&body, 0.0));
-    let ends = [origin(&body, keep), end(&body, keep)];
-    sew_then_cut(body, keep, gone, ends, [-2, -1, -1, 0, 1], "a handle");
-
-    for closed_keeps in [true, false] {
-        let mut body = sheet();
-        let (t, _, [left, _]) = tube(&mut body, 0.0);
-        let s = square(&mut body, unit(5.0));
-        let open = free(&body, s.corners[1], s.corners[0]);
-        let (keep, gone, at) = if closed_keeps {
-            (left, open, t.corners[0])
-        } else {
-            (open, left, s.corners[0])
-        };
-        sew_then_cut(
-            body,
-            keep,
-            gone,
-            [at, at],
-            [-2, -1, -1, -1, 0],
-            "closed and open",
-        );
-    }
-
-    let mut body = sheet();
-    let (_, _, [left, _]) = tube(&mut body, 0.0);
-    let (b, _, [_, right]) = tube(&mut body, 5.0);
-    let at = b.corners[1];
-    sew_then_cut(
-        body,
-        right,
-        left,
-        [at, at],
-        [-1, -1, -2, -1, 0],
-        "two tubes",
-    );
-
-    let mut body = sheet();
-    let (s, _, [left, right]) = tube(&mut body, 0.0);
-    let at = s.corners[0];
-    sew_then_cut(body, left, right, [at, at], [-1, -1, -2, 0, 1], "a torus");
-}
-
-/// Cuts `keep`'s edge, sews it again with `keep`'s vertices, and checks
-/// that the counts and the shape are back and `keep` is on the sewn edge.
-fn cut_then_sew(mut body: Body, keep: Handle<HalfEdge>, change: [i64; 5], note: &str) {
-    let (before, form) = (tally(&body), shape(&body));
-    let (p, q) = (origin(&body, keep), end(&body, keep));
-    let edge = edge_of(&body, keep);
-    let g = cut_expecting(&mut body, keep, change);
-    let k = twin(&body, keep);
-    let sewn = sew_expecting(&mut body, k, g, [q, p], negated(change));
-    assert_eq!(sewn, keep, "{note}");
-    assert_eq!(edge_of(&body, keep), edge, "{note}");
-    assert_eq!(tally(&body), before, "{note}");
-    assert_eq!(shape(&body), form, "{note}");
-}
-
-#[test]
-fn every_kind_of_cut_is_undone_by_a_sew() {
-    for i in [0, 5, 11, 23] {
-        let body = block_without(&[]);
-        let keep = on_faces(&body)[i];
-        cut_then_sew(body, keep, [0, 1, 1, 0, 0], "interior");
-    }
-    for i in [0, 3, 6] {
-        let body = block_without(&[1.0]);
-        let keep = upright(&body)[i];
-        cut_then_sew(body, keep, [1, 1, 0, 0, 0], "one boundary end");
-        let body = block_without(&[0.0, 1.0]);
-        let keep = upright(&body)[i];
-        cut_then_sew(body, keep, [2, 1, -1, 0, 0], "two boundary ends");
-    }
-    for side in [true, false] {
-        let mut body = sheet();
-        let (_, seam, _) = tube(&mut body, 0.0);
-        let keep = if side { seam } else { twin(&body, seam) };
-        cut_then_sew(body, keep, [2, 1, -1, 0, 0], "a seam");
-
-        let mut body = sheet();
-        let (s, _, [left, right]) = tube(&mut body, 0.0);
-        let at = s.corners[0];
-        let closed = sew_expecting(&mut body, left, right, [at, at], [-1, -1, -2, 0, 1]);
-        let keep = if side { closed } else { twin(&body, closed) };
-        cut_then_sew(body, keep, [1, 1, 2, 0, -1], "a closed interior edge");
-
-        for closed_keeps in [true, false] {
-            let mut body = sheet();
-            let (t, _, [left, _]) = tube(&mut body, 0.0);
-            let s = square(&mut body, unit(5.0));
-            let open = free(&body, s.corners[1], s.corners[0]);
-            let (keep, gone, at) = if closed_keeps {
-                (left, open, t.corners[0])
-            } else {
-                (open, left, s.corners[0])
-            };
-            let sewn = sew_expecting(&mut body, keep, gone, [at, at], [-2, -1, -1, -1, 0]);
-            let keep = if side { sewn } else { twin(&body, sewn) };
-            cut_then_sew(body, keep, [2, 1, 1, 1, 0], "a closed edge on a boundary");
-        }
-    }
 }

@@ -240,6 +240,17 @@ fn an_edge_with_faces_on_both_sides_is_cut_once_and_its_halves_are_refused() {
     refused(&mut body, k, TopologyError::FreeHalfEdge);
 }
 
+#[test]
+fn the_refusals_come_before_running_out_of_ids() {
+    let mut body = sheet();
+    let c = square(&mut body, unit(0.0));
+    let free_side = free(&body, c[1], c[0]);
+    let (mut loaded, free_side) = with_ids_left(&body, free_side, 0);
+    let on_face = twin(&loaded, free_side);
+    refused(&mut loaded, free_side, TopologyError::FreeHalfEdge);
+    refused(&mut loaded, on_face, TopologyError::EdgeWouldBeWire);
+}
+
 // ---------------------------------------------------------------- IDs
 
 /// Cuts `keep` with every number of IDs left below `needed`, expecting

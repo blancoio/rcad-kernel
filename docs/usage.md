@@ -3161,8 +3161,7 @@ assert!(body.validate(t).is_ok());
 ```
 
 [`crates/topology/tests/cut_edge.rs`](../crates/topology/tests/cut_edge.rs)
-works through each case with its counts, and undoes every kind of sew with a
-cut and every kind of cut with a sew;
+works through each case with its counts, what the new edge gets, and the IDs;
 [`cut_edge_boundaries.rs`](../crates/topology/tests/cut_edge_boundaries.rs)
 shows each refusal and the number of IDs each cut needs.
 
