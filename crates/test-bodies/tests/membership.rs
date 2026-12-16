@@ -157,6 +157,22 @@ fn a_bad_point_or_band_has_no_answer() {
 }
 
 #[test]
+fn a_finite_point_whose_squared_distance_overflows_is_outside() {
+    assert_eq!(
+        block().classify(point(1e300, 0.0, 0.0), 0.25),
+        Some(Outside)
+    );
+    assert_eq!(
+        block().classify(point(1e300, 1e300, 1e300), 0.25),
+        Some(Outside)
+    );
+    assert_eq!(
+        cylinder().classify(point(1e300, 1e300, 1e300), 0.25),
+        Some(Outside)
+    );
+}
+
+#[test]
 fn sizes_and_placements_are_checked_as_the_builders_check_them() {
     let tolerance = Tolerance::default();
     let linear = tolerance.linear();
