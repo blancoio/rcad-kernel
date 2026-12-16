@@ -5,10 +5,11 @@
 //!
 //! - **sew**: both operands, already imprinted, as two shells of one working
 //!   body; `remove_faces` drops the unwanted faces; [`sew`] joins each pair of
-//!   free cycles left along an imprint. A subtracted operand is built inside
-//!   out, as S1 would leave it. [`split_edge`] and [`sew`] stand in for P5-5
-//!   and P5-7 and use private fields; unlike P5-5, the split keeps the old
-//!   edge on its first half.
+//!   free cycles left along an imprint, with `Body::sew_edges` (P5-7). A
+//!   subtracted operand is built inside out, as S1 would leave it.
+//!   [`split_edge`] still stands in for P5-5 and uses private fields; unlike
+//!   P5-5, it keeps the old edge on its first half. It stays as the trial
+//!   was written, since only the sew was P5-7's to replace.
 //! - **count**: the result in a new body, with MVFS, MEV, MEF, KEMH and
 //!   KFMRH only: a prism sweep for the slab's lumps, the notch and the block
 //!   of the hole; a ring (bridge MEV, MEF, KEMH) and KFMRH for the hole; and
@@ -329,8 +330,8 @@ fn split(body: &mut Body, shell: Handle<Shell>, from: P, to: P, at: P) {
     split_edge(body, halfedge, at);
 }
 
-/// Trial sew, which P5-7 would replace: joins the free cycle of `a` to the
-/// free cycle of `b`, halfedge by halfedge, `a` with `b`, the next of `a`
+/// Joins the free cycle of `a` to the free cycle of `b` with
+/// [`Body::sew_edges`], halfedge by halfedge: `a` with `b`, the next of `a`
 /// with the previous of `b`, and so on. The edges and vertices of `a`'s side
 /// survive. Two shells become one; within one shell, the genus goes up.
 fn sew(body: &mut Body, a: Handle<HalfEdge>, b: Handle<HalfEdge>) {
@@ -342,50 +343,14 @@ fn sew(body: &mut Body, a: Handle<HalfEdge>, b: Handle<HalfEdge>) {
         at = body.halfedges.get(at).unwrap().prev;
     }
     assert_eq!(ours.len(), theirs.len(), "cycles of equal length");
-    let kept_shell = shell_of(body, twin(body, a)).unwrap();
-    let gone_shell = shell_of(body, twin(body, b)).unwrap();
-    let mut merged = HashMap::new();
     for (&x, &y) in ours.iter().zip(&theirs) {
-        let (fx, fy) = (twin(body, x), twin(body, y));
-        let (kept, gone) = (
-            body.halfedges.get(x).unwrap().edge,
-            body.halfedges.get(y).unwrap().edge,
-        );
-        let drop = body.halfedges.get(fy).unwrap().origin;
-        let keep = body.halfedges.get(x).unwrap().origin;
-        assert_eq!(position(body, keep), position(body, drop));
-        merged.insert(drop, keep);
-        body.halfedges.get_mut(fx).unwrap().twin = fy;
-        let fy = body.halfedges.get_mut(fy).unwrap();
-        fy.twin = fx;
-        fy.edge = kept;
-        body.edges.get_mut(kept).unwrap().halfedge = fx;
-        body.edges.remove(gone).unwrap();
-        body.halfedges.remove(x).unwrap();
-        body.halfedges.remove(y).unwrap();
-    }
-    let all: Vec<_> = body.halfedges.iter().map(|(h, _)| h).collect();
-    for &h in &all {
-        let halfedge = body.halfedges.get_mut(h).unwrap();
-        if let Some(&keep) = merged.get(&halfedge.origin) {
-            halfedge.origin = keep;
-        }
-    }
-    for (&drop, &keep) in &merged {
-        body.vertices.remove(drop).unwrap();
-        let start = all.iter().copied().find(|&h| {
-            body.halfedges
-                .get(h)
-                .is_ok_and(|halfedge| halfedge.origin == keep)
-        });
-        body.vertices.get_mut(keep).unwrap().outgoing = start;
-    }
-    if kept_shell != gone_shell {
-        let faces = body.shells.remove(gone_shell).unwrap().faces;
-        for &face in &faces {
-            body.faces.get_mut(face).unwrap().shell = kept_shell;
-        }
-        body.shells.get_mut(kept_shell).unwrap().faces.extend(faces);
+        let survivors = [
+            body.halfedges.get(x).unwrap().origin,
+            body.halfedges.get(twin(body, x)).unwrap().origin,
+        ];
+        let drop = body.halfedges.get(twin(body, y)).unwrap().origin;
+        assert_eq!(position(body, survivors[0]), position(body, drop));
+        body.sew_edges(x, y, survivors, None).unwrap();
     }
 }
 
