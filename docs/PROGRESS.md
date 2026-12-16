@@ -1,7 +1,7 @@
 # Progress
 
 What each part of rcad does today, and how well that is checked. The README's
-status table and progress map summarise this page. Task-by-task progress is in
+status table, score badge and progress map summarise this page. Task-by-task progress is in
 [plan.md](plan.md), and release-by-release progress in [STATUS.md](STATUS.md).
 
 The states were read from commit `1a8bd71` of `gpullela/dev`, where CI
@@ -12,13 +12,13 @@ measure in `test-bodies`, is not a row of its own.
 
 ## States
 
-| State | Square | Meaning |
-|---|:-:|---|
-| verified | 🟩 | A test under a crate's `tests/` checks it against a reference independent of the code under test: a closed-form value, exact arithmetic, values worked by hand, or the independent measure in `test-bodies`. |
-| unchecked | 🟨 | The code exists, but its tests only check rcad against itself: a round trip through rcad's own writer and reader, or agreement with another part of rcad. |
-| partial | 🟧 | Part of the planned scope is coded; the rest waits on the open tasks named in the Plan column. |
-| broken | 🟥 | A test or corpus records wrong answers on purpose, or [enhancements.md](enhancements.md) says it gives wrong results. |
-| missing | ⬜ | No code yet. |
+| State | Colour | Meaning |
+|---|---|---|
+| verified | dark green | A test under a crate's `tests/` checks it against a reference independent of the code under test: a closed-form value, exact arithmetic, values worked by hand, or the independent measure in `test-bodies`. |
+| unchecked | pale green | The code exists, but its tests only check rcad against itself: a round trip through rcad's own writer and reader, or agreement with another part of rcad. |
+| partial | orange | Part of the planned scope is coded; the rest waits on the open tasks named in the Plan column. |
+| broken | red | A test or corpus records wrong answers on purpose, or [enhancements.md](enhancements.md) says it gives wrong results. |
+| missing | grey | No code yet. |
 
 No STEP file written by rcad has been opened by a STEP reader from outside
 rcad, and no check against ISO 10303-242 has been run. So every STEP export
@@ -30,9 +30,11 @@ written numbers against its own evaluator.
 Weights: verified 1, unchecked ½, partial ¼, broken and missing 0. An area's
 score is the mean weight of its features, and the overall score is the mean
 of the areas, so every area counts the same however many rows it has. A test
-in `crates/topology/tests/progress_map.rs` works the score, the README's map
-and each area's word in the README's status table out from the table below,
-and fails if any is out of date. An area is Works from 85%, Mostly works from
+in `crates/topology/tests/progress_map.rs` works the score, the treemaps and
+badge in `docs/progress/` and each area's word in the README's status table
+out from the table below, and fails if any is out of date. In the treemap
+each area has the same space and its features share it equally, as in the
+score. An area is Works from 85%, Mostly works from
 60%, Missing at 0 and Partial otherwise.
 
 Overall score: 53%.

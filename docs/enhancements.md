@@ -3387,13 +3387,13 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 ## A pull request that changes only PROGRESS.md is not checked on the pull request
 
-**What.** `crates/topology/tests/progress_map.rs` checks the README's progress map and status words, and the score in docs/PROGRESS.md, against the feature table in PROGRESS.md. CI skips the test jobs for a pull request that changes only docs (`docs/` and root Markdown files, except README.md and docs/usage.md), so a pull request that edits only PROGRESS.md runs no test. The merge queue's run (`merge_group`) tests everything, so the drift is caught there, after review rather than before.
+**What.** `crates/topology/tests/progress_map.rs` checks the progress pictures in `docs/progress/`, the README's status words and the score in docs/PROGRESS.md against the feature table in PROGRESS.md. CI skips the test jobs for a pull request that changes only docs (`docs/` and root Markdown files, except README.md and docs/usage.md), so a pull request that edits only PROGRESS.md or the pictures runs no test. The merge queue's run (`merge_group`) does run the tests, but `dev-protect` requires only `check` and `deny`, so the queue merges without waiting for them. Once `dev gate` (#318) is a required check there, the queue catches the drift, after review rather than before.
 
-**When it matters.** When a pull request changes a row in PROGRESS.md and not the README: the reviewer sees a green PR, and the queue refuses it.
+**When it matters.** When a pull request changes a row in PROGRESS.md and not the pictures: the reviewer sees a green PR, and until `dev gate` is required, so does the queue.
 
 **Options**
 1. **Count docs/PROGRESS.md as code** in the docs-only filter, beside README.md and docs/usage.md. Recommended: one pattern in `.github/workflows/ci.yml`, which is protected, so it needs the owner's OK.
-2. **Leave it**, and rely on the merge queue and the paste text in the test's failure message.
+2. **Leave it**, and rely on the merge queue once `dev gate` is required, and on the next code change's run.
 
 **Cost.** Option 1 adds one name to one `grep` in the workflow's `changes` job.
 
