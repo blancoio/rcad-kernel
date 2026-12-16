@@ -113,10 +113,9 @@ fn map(features: &[Feature]) -> String {
     out
 }
 
-/// Each area counts the same, however many features it is split into: an
-/// area's score is the mean weight of its features, and the overall score is
-/// the mean of the areas, as a percent rounded half up.
-fn score(features: &[Feature]) -> u32 {
+/// Each area's total weight in quarters and its number of features, in table
+/// order.
+fn areas(features: &[Feature]) -> Vec<(&str, u32, u32)> {
     let mut areas: Vec<(&str, u32, u32)> = Vec::new();
     for f in features {
         let weight = f.state.weight_in_quarters();
@@ -128,12 +127,35 @@ fn score(features: &[Feature]) -> u32 {
             None => areas.push((&f.area, weight, 1)),
         }
     }
+    areas
+}
+
+/// Each area counts the same, however many features it is split into: an
+/// area's score is the mean weight of its features, and the overall score is
+/// the mean of the areas, as a percent rounded half up.
+fn score(features: &[Feature]) -> u32 {
+    let areas = areas(features);
     let mean: f64 = areas
         .iter()
         .map(|&(_, got, count)| f64::from(got) / f64::from(4 * count))
         .sum::<f64>()
         / areas.len() as f64;
     (100.0 * mean + 0.5).floor() as u32
+}
+
+/// The README's word for an area with `got` quarters over `count` features:
+/// Works from 85% up, Mostly works from 60%, Missing at 0, else Partial.
+fn label(got: u32, count: u32) -> &'static str {
+    let most = 4 * count;
+    if 100 * got >= 85 * most {
+        "Works"
+    } else if 100 * got >= 60 * most {
+        "Mostly works"
+    } else if got == 0 {
+        "Missing"
+    } else {
+        "Partial"
+    }
 }
 
 fn between<'a>(text: &'a str, start: &str, end: &str) -> Option<&'a str> {
@@ -152,6 +174,32 @@ fn readme_map_matches_the_progress_table() {
         found, want,
         "README.md's progress map is out of date; paste this between the markers:\n{want}"
     );
+}
+
+#[test]
+fn readme_status_table_matches_each_areas_score() {
+    let rows = features(&repo_file("docs/PROGRESS.md")).unwrap();
+    let readme = repo_file("README.md");
+    for (area, got, count) in areas(&rows) {
+        let start = format!("| {area} | ");
+        let line = readme
+            .lines()
+            .find(|l| l.starts_with(&start))
+            .unwrap_or_else(|| panic!("README.md's status table has no row for {area}"));
+        let found = line[start.len()..].split('|').next().unwrap_or("").trim();
+        assert_eq!(found, label(got, count), "README.md's status for {area}");
+    }
+}
+
+#[test]
+fn labels_change_exactly_at_85_and_60_percent() {
+    assert_eq!(label(17, 5), "Works");
+    assert_eq!(label(67, 20), "Mostly works");
+    assert_eq!(label(12, 5), "Mostly works");
+    assert_eq!(label(47, 20), "Partial");
+    assert_eq!(label(1, 100), "Partial");
+    assert_eq!(label(0, 3), "Missing");
+    assert_eq!(label(4, 1), "Works");
 }
 
 #[test]

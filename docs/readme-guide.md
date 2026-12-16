@@ -31,9 +31,8 @@ them rather than copy them.
    Third column: the phase or track it belongs to.
 5. **Status.** What works today, what is experimental and what is not
    there yet, in a few lines, then the current focus. A table of areas, each
-   marked Works (everything planned for it so far is coded), Mostly works
-   (coded, with named holes), Partial (some of it, but not its main
-   operation) or Missing (no user-facing operation yet), with a short note.
+   marked by its score in PROGRESS.md: Works from 85%, Mostly works from
+   60%, Partial below that, Missing at 0, with a short note.
    Then the progress map, one square per feature, between the
    `progress-map` markers, and a link to [PROGRESS.md](PROGRESS.md) for the
    evidence, the score and the known gaps.
@@ -66,8 +65,9 @@ them rather than copy them.
 - **Progress comes from PROGRESS.md.** A feature's state is written only in
   the table in [PROGRESS.md](PROGRESS.md), and each rests on a cited test.
   `crates/topology/tests/progress_map.rs` works the map and the score out
-  from that table and fails if the README's map or PROGRESS.md's score
-  differs; its message gives the text to paste. When a PR changes what a
+  from that table, with each area's word in the status table, and fails if
+  the README or PROGRESS.md's score differs; its message gives the text to
+  paste. When a PR changes what a
   feature does or how it is tested, it updates the row, the map, and the
   area's line in the Status table if that changes too.
 - **No numbers that go stale.** Test counts, task tallies and the

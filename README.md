@@ -63,12 +63,14 @@ section.
 
 ## Status
 
-rcad is experimental. What works today: bodies built and checked through Euler
-operators, exact orientation and coincidence, analytic and NURBS geometry,
-fitting splines to points, surfaces from curves, and STEP AP242 exchange of
-bodies made of planes, cylinders, lines and circles. Experimental: STEP export
-of splines (#259), which no outside STEP reader has opened and which has not
-been checked against ISO 10303-242. Not yet: booleans, bodies built from
+rcad is experimental. What works today, checked against independent
+references: bodies built and checked through Euler operators, exact
+orientation and coincidence, analytic and NURBS geometry, fitting splines to
+points, and surfaces from curves. Coded but checked only against rcad itself:
+saving and loading, and STEP AP242 exchange of bodies made of planes,
+cylinders, lines and circles. No outside STEP reader has opened rcad's files
+and none has been checked against ISO 10303-242, so STEP export, of splines
+(#259) above all, is experimental. Not yet: booleans, bodies built from
 profiles, a feature tree and tessellation.
 
 Current focus: phase 5, booleans, starting with the `intersect` crate and the
@@ -76,35 +78,37 @@ groundwork it needs, alongside the shared tracks that feed phases 4 and 5.
 
 | Area | Status | Notes |
 |---|---|---|
-| Geometry | Mostly works | Lines, circles, ellipses, planes, cylinders, cones and tori. A whole sphere as a body, and one seam rule for every periodic surface, are still to come |
+| Geometry | Mostly works | Lines, circles, ellipses, planes, cylinders, cones and tori, and the nearest point on the simpler ones. A whole sphere as a body, and one seam rule for every periodic surface, are still to come |
 | B-rep | Mostly works | Euler operators, `validate()`, removing faces, capping, inverting. A sheet is still stored two-sided, and the tolerance per entity does not reach STEP yet |
 | Exact tests, area, volume | Mostly works | Exact predicates and winding. Area and volume are checked on planes and cylinders only, and nothing yet checks that a solid's faces point outward |
-| Saving and loading | Mostly works | Records and JSON for every shape and body. Checked only against rcad's own writer; loading does not check winding |
+| Saving and loading | Partial | Records and JSON for bodies and every shape but the sphere. Checked only against rcad's own writer; loading does not check winding |
 | NURBS | Works | Curves and surfaces: evaluation, derivatives, knot insertion and removal, splitting and joining |
 | Fitting | Mostly works | Curves and surfaces to a tolerance. Very uneven or near-duplicate points can fit badly, as a corpus of hard inputs records |
 | Construction | Partial | Extruded, revolved, lofted and swept surfaces, profiles and path frames. No body is built from them yet |
 | STEP read | Mostly works | Analytic bodies, open shells, units, several pieces, and spline edges on planes. No spline surfaces, cones, spheres or tori |
-| STEP write | Mostly works | Analytic bodies, open shells, units, several pieces, and splines (experimental). No outside reader has opened the files; tori are refused |
-| Booleans | Missing | Groundwork only: contract types, nearest points, a test measure of a body. Nothing intersects or combines bodies yet |
+| STEP write | Partial | Analytic bodies, open shells, units, several pieces, and splines. All checked only against rcad itself; tori are refused |
+| Booleans | Partial | Groundwork only: the contract types, splitting edges, two bodies in one, the change report. Nothing intersects or combines bodies yet |
 | Feature tree | Missing | Phase 6, not yet planned in detail |
 | Tessellation | Missing | Phase 7, not yet planned in detail |
 
-Each square below is one feature, from [docs/PROGRESS.md](docs/PROGRESS.md):
+Each area's status comes from its score in [docs/PROGRESS.md](docs/PROGRESS.md):
+Works from 85%, Mostly works from 60%, Partial below that, Missing at 0.
+Each square below is one feature:
 🟩 verified against an independent reference, 🟨 coded but checked only
 against rcad itself, 🟧 partial, 🟥 known wrong answers, ⬜ missing.
 
 <!-- progress-map:start -->
 ```text
-Geometry                   🟩🟩🟩🟩🟧🟩🟨🟧
+Geometry                   🟩🟩🟩🟩🟧🟩🟨🟧🟩
 B-rep                      🟩🟩🟧🟩🟩🟧
 Exact tests, area, volume  🟩🟩🟩🟧🟩🟩⬜
 Saving and loading         🟨🟨🟨🟧
 NURBS                      🟩🟩🟩🟩🟩🟩🟩🟨🟩
 Fitting                    🟩🟩🟩🟩🟨🟩🟥
-Construction               🟩🟧🟩🟩🟩🟩⬜⬜
+Construction               🟩🟧🟩🟩🟩🟩⬜⬜⬜⬜⬜
 STEP read                  🟨🟨🟩🟩🟨🟧
 STEP write                 🟨🟨🟨🟨🟨⬜
-Booleans                   🟨⬜🟨🟧🟩🟩🟨
+Booleans                   🟨⬜🟨🟧🟨
 Feature tree               ⬜
 Tessellation               ⬜
 ```
