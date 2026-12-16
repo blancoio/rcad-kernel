@@ -8,11 +8,16 @@
 //! that source; a second load of the same record is a body whose IDs all clash.
 //! Helpers are this file's own.
 
+use geometry::{
+    Curve, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Surface, Vector2, Vector3,
+};
 use numeric::Tolerance;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use test_bodies::{block, cylinder, world};
 use topology::{
-    Body, BodyKind, BodyRecord, BoundaryRecord, Entity, IdMap, IdSource, StableId, TopologyError,
+    Body, BodyKind, BodyRecord, BoundaryRecord, Corner, EdgeGeometry, Entity, IdMap, IdSource,
+    StableId, TopologyError,
 };
 
 fn tol() -> Tolerance {
@@ -564,4 +569,87 @@ fn renewing_a_stale_handle_or_with_no_ids_left_changes_nothing() {
         Err(TopologyError::IdsExhausted)
     );
     assert_eq!(spent.record().unwrap(), record);
+}
+
+// ------------------------------------------- after a face was split in place
+
+fn square_plane() -> Arc<dyn Surface + Send + Sync> {
+    let z = Vector3::new(0.0, 0.0, 1.0);
+    let x = Vector3::new(1.0, 0.0, 0.0);
+    let frame = Frame::new(Point3::new(0.0, 0.0, 0.0), z, x, tol()).unwrap();
+    let side = ParameterRange::new(-100.0, 100.0).unwrap();
+    Arc::new(Plane::new(frame, side, side, tol()).unwrap())
+}
+
+fn edge_between(from: Point3, to: Point3) -> EdgeGeometry {
+    let line = Line::between(from, to, tol()).unwrap();
+    let pcurve = Line2::new(
+        Point2::new(from.x, from.y),
+        Vector2::new(1.0, 0.0),
+        line.domain(),
+    );
+    let pcurve = Arc::new(pcurve.unwrap());
+    EdgeGeometry {
+        curve: Arc::new(line),
+        along: pcurve.clone(),
+        against: pcurve,
+    }
+}
+
+// A path A B C D, closed by MEF: the face is now two, and the new one has a
+// new ID while the old one stays on one piece.
+#[test]
+fn a_face_that_mef_split_in_place_can_be_given_a_new_id() {
+    let ids = IdSource::new();
+    let mut body = Body::new(ids.clone());
+    let [a, b, c, d] =
+        [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(x, y)| Point3::new(x, y, 0.0));
+    let outer = body.make_vertex_face_shell(a, square_plane()).unwrap();
+    let twin = |body: &Body, h| body.halfedges().get(h).unwrap().twin();
+    let ab = body
+        .make_edge_vertex(Corner::LoneVertex(outer), b, edge_between(a, b))
+        .unwrap();
+    let at = Corner::Before(twin(&body, ab));
+    let bc = body.make_edge_vertex(at, c, edge_between(b, c)).unwrap();
+    let at = Corner::Before(twin(&body, bc));
+    let cd = body.make_edge_vertex(at, d, edge_between(c, d)).unwrap();
+    let old_face = body.faces().iter().next().unwrap().0;
+    let old = body.faces().id(old_face).unwrap();
+    let before_split = ids.last().unwrap();
+
+    let closing = Corner::Before(twin(&body, cd));
+    body.make_edge_face(closing, Corner::Before(ab), edge_between(d, a), None)
+        .unwrap();
+    assert_eq!(body.faces().len(), 2);
+    let new_piece = body.faces().iter().find(|&(h, _)| h != old_face).unwrap().0;
+    assert!(body.faces().id(new_piece).unwrap() > before_split);
+    assert_eq!(body.faces().id(old_face), Ok(old));
+    let before = body.record().unwrap();
+
+    let renewed = body.renew_id(Entity::Face(old_face)).unwrap();
+    assert!(renewed > before_split);
+    assert_eq!(body.faces().handle(old), Err(TopologyError::UnknownId));
+    assert_eq!(body.faces().handle(renewed), Ok(old_face));
+    assert_eq!(body.validate_structure(tol()), Ok(()));
+    let expected = remap(&before, |i| if i == old { renewed } else { i });
+    assert_eq!(no_last(body.record().unwrap()), no_last(expected));
+    for (handle, _) in body.faces().iter() {
+        assert!(body.faces().id(handle).unwrap() > before_split);
+    }
+}
+
+#[test]
+fn a_copy_with_new_ids_does_not_bring_back_a_removed_id() {
+    let ids = IdSource::new();
+    let mut target = on(&ids, [2.0, 3.0, 5.0]);
+    let face = target.faces().iter().next().unwrap().0;
+    let retired = target.faces().id(face).unwrap();
+    target.remove_face(face).unwrap();
+    let source = block([1.0, 1.0, 1.0], &world(), tol()).unwrap().body;
+    let map = target.copy_from_with_new_ids(&source).unwrap();
+    assert!(map.iter().all(|(_, new)| new != retired));
+    assert_eq!(
+        target.faces().handle(retired),
+        Err(TopologyError::UnknownId)
+    );
 }

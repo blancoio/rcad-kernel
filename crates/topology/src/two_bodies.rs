@@ -250,7 +250,8 @@ impl Body {
     /// with the model's source.
     ///
     /// After the copy this body's source never gives out an ID up to the
-    /// largest of `source`'s. A source shared with the copied body keeps no
+    /// largest the source's own source has given out. A second body from that
+    /// same unrelated source is then always refused, whatever its IDs. A source shared with the copied body keeps no
     /// record of retired IDs, so an entity removed from this body can be
     /// copied into it again under its old ID.
     ///
@@ -282,8 +283,8 @@ impl Body {
     /// Adds every entity of `source` to this body under a new ID, and says
     /// which. The new IDs come from this body's source, are above every ID it
     /// has given out, and follow the order of the old ones across all kinds.
-    /// Everything else is as in [`copy_from`](Self::copy_from), which this is
-    /// the way to copy a body that has IDs in common with this one.
+    /// Everything else is as in [`copy_from`](Self::copy_from). Use this to copy
+    /// a body that has IDs in common with this one.
     ///
     /// Fails, with this body and its source as they were, with
     /// [`TopologyError::ArenaFull`] if there is no room,
@@ -315,9 +316,11 @@ impl Body {
             .map(|pairs| IdMap { pairs })
     }
 
-    /// A body with the same entities, handles, IDs and ID source, sharing the
-    /// geometry. Unlike [`Body`] itself, it is not `Clone`: a copy that keeps
-    /// every ID is only safe where the caller means it.
+    /// A body with the same entities, handles and IDs, on the same ID source,
+    /// sharing the geometry. It cannot fail, and its handles are the
+    /// original's. There is no `Clone` for [`Body`] because a copy keeps every
+    /// ID, which is only right where the caller means it: the two bodies then
+    /// clash, so [`copy_from`](Self::copy_from) refuses one into the other.
     pub fn duplicate(&self) -> Body {
         Body {
             vertices: self.vertices.duplicate(),
