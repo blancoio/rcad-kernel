@@ -603,7 +603,7 @@ impl Body {
     }
 
     /// Makes `second` follow `first`.
-    fn link(
+    pub(crate) fn link(
         &mut self,
         first: Handle<HalfEdge>,
         second: Handle<HalfEdge>,

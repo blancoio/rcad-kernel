@@ -17,8 +17,13 @@ pub enum TopologyError {
     /// The operation needs a loop that is a lone vertex, and this one has
     /// edges.
     LoopHasEdges,
-    /// The operation would remove a vertex that other edges still use.
+    /// The operation would remove a vertex that other edges still use, or
+    /// needs a vertex where exactly two edges meet and more than two edge
+    /// ends are there.
     VertexHasOtherEdges,
+    /// The operation needs a vertex where two edges meet, and only one edge
+    /// ends at this one.
+    VertexHasOneEdge,
     /// The operation would remove a shell that has more than one face.
     ShellHasOtherFaces,
     /// The operation would remove a face that has holes.
@@ -86,6 +91,7 @@ impl fmt::Display for TopologyError {
             Self::IdsExhausted => write!(f, "no stable IDs left"),
             Self::LoopHasEdges => write!(f, "loop has edges, expected a lone vertex"),
             Self::VertexHasOtherEdges => write!(f, "vertex is used by other edges"),
+            Self::VertexHasOneEdge => write!(f, "vertex is the end of only one edge"),
             Self::ShellHasOtherFaces => write!(f, "shell has other faces"),
             Self::FaceHasOtherLoops => write!(f, "face has holes"),
             Self::NotOuterLoop => write!(f, "loop is a hole, not the outer loop of its face"),

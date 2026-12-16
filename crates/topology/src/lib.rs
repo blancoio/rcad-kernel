@@ -19,6 +19,7 @@ mod measure;
 mod record;
 #[cfg(test)]
 mod sew_or_count;
+mod split;
 mod stable_id;
 mod store;
 mod transform;
