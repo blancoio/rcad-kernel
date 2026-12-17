@@ -2,6 +2,7 @@
 
 mod cylinder;
 mod plane;
+mod trig;
 
 use crate::{Contact, IntersectError};
 use geometry::{
@@ -89,9 +90,11 @@ impl CurveSurfaceIntersection {
 ///
 /// Solved in closed form for a [`Line`] with a [`Plane`] or a [`Cylinder`],
 /// and for a [`Circle`] or an [`Ellipse`] with a [`Plane`]. A circle or an
-/// ellipse with a cylinder is not solved yet and gives
-/// [`IntersectError::UnsupportedCurve`], as does a curve of another kind; a
-/// surface of another kind gives [`IntersectError::UnsupportedSurface`].
+/// ellipse with a cylinder is solved numerically, to the rounding of the
+/// curve's distance from the axis: its stationary points are found first and
+/// each root is bisected between two of them. A curve of another kind gives
+/// [`IntersectError::UnsupportedCurve`], and a surface of another kind
+/// [`IntersectError::UnsupportedSurface`].
 ///
 /// The surface is the patch its domains cover. A point is reported if it is
 /// less than the linear tolerance from the patch, and its `uv` is the nearest
@@ -142,10 +145,10 @@ pub fn intersect_curve_surface(
         };
         finish(curve, tolerance, found, |p| plane.nearest_point(p))
     } else if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
-        let Shape::Line(line) = &shape else {
-            return Err(IntersectError::UnsupportedCurve);
+        let found = match &shape {
+            Shape::Line(line) => cylinder::line(line, cylinder, tolerance)?,
+            Shape::Conic(conic) => cylinder::conic(conic, cylinder, tolerance)?,
         };
-        let found = cylinder::line(line, cylinder, tolerance)?;
         finish(curve, tolerance, found, |p| {
             cylinder.nearest_point(p, tolerance)
         })
