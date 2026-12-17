@@ -139,7 +139,8 @@ impl std::error::Error for SeamError {
 /// 3. Each point is moved the same way, to `[L, L + 2π)`.
 /// 4. If the range is a turn to within `slack` (strictly, either side), it
 ///    is made exactly one turn, from a point on the grid: p-curves that end
-///    past it are moved back, if every p-curve and point then fits. If one
+///    past it are moved back, and so is a point past it (by one turn, to
+///    below `L`), if every p-curve and point then fits. If one
 ///    does not, those moves are undone and the range is as found. A range
 ///    that is at least `slack` past a turn is left for the surface to refuse.
 ///
