@@ -1244,7 +1244,7 @@ two grid tests.
 
 **Cost.** Option 1 is a small enum over the two p-curve types and the end-point readers for a spline, with the tests of the walk run again on splines.
 
-**Source.** task G8, part 1 (`crates/geometry/src/seam/mod.rs`).
+**Source.** task G8, part 1a, PR #PRNUM (`crates/geometry/src/seam/mod.rs`).
 
 ### Seam placement: the slack is set by the face's widest rim
 
@@ -1258,7 +1258,7 @@ two grid tests.
 
 **Cost.** None until a case is found; option 2 is local to the rows of `place_loops` in `crates/geometry/src/seam/mod.rs`.
 
-**Source.** task G8, part 1.
+**Source.** task G8, part 1a, PR #PRNUM.
 
 ## Numerics
 
