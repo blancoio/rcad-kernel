@@ -8,15 +8,16 @@
 //! along the axis maps to `u` fixed and a circle about the axis to `v` fixed.
 //! The p-curves of lines and circles come from
 //! [`geometry::closed_form_pcurve`]; moving them round a cylinder to meet
-//! each other, and the surfaces' domains, are worked out here.
+//! each other is [`geometry::place_loops`], and the surfaces' domains are
+//! worked out here.
 
 use super::model::{Boundary, EdgeCurve, Model};
 use super::spline;
 use crate::ImportError;
 use crate::shapes::{CurveShape, Placement, SurfaceShape};
 use geometry::{
-    Circle, Circle2, Cylinder, Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2,
-    Vector3, Winding, closed_form_pcurve,
+    Circle, Circle2, Cylinder, Frame, Line, Line2, LoopPcurve, ParameterRange, Plane, Point2,
+    Point3, SeamError, Vector2, Vector3, Winding, closed_form_pcurve, place_loops,
 };
 use numeric::Tolerance;
 use nurbs::{NurbsCurve, NurbsCurve2, NurbsError};
@@ -91,8 +92,8 @@ fn angle(frame: &Frame, offset: Vector3) -> f64 {
 /// domain of one turn that starts on the grid holds it.
 ///
 /// It is the grid [`geometry::closed_form_pcurve`] starts a circle's p-curve
-/// on, which `geometry` keeps private; the seam walk below rounds to it too,
-/// and a test checks that the two agree.
+/// on, which `geometry` keeps private, and [`geometry::place_loops`] works
+/// on; a test checks that import's agrees.
 const GRID: f64 = 1.0 / (1u64 << 47) as f64;
 
 /// `x` rounded to the nearest multiple of [`GRID`].
@@ -257,22 +258,21 @@ pub(crate) fn derive(model: &Model, tolerance: Tolerance) -> Result<Derived, Imp
     let closed_form: Vec<Option<f64>> = pcurves.iter().map(line_u).collect();
 
     let mut surface_domains = Vec::new();
-    for (index, face) in model.faces.iter().enumerate() {
-        let domain = match &surfaces[index] {
+    for (index, surface) in surfaces.iter().enumerate() {
+        let domain = match surface {
             Surface::Plane(frame) => plane_domain(model, &edge_domains, &pcurves, frame, index),
-            Surface::Cylinder { frame, radius } => {
-                // The angle whose arc on the cylinder is the linear tolerance.
-                let slack = tolerance.linear() / radius;
-                cylinder_domain(model, &edge_domains, &mut pcurves, frame, slack, index)
-                    .ok_or_else(|| ImportError::Malformed {
-                        keyword: face.tag.keyword.clone(),
-                        instance: face.tag.instance,
-                        detail: "a face on a cylinder must have edges".to_string(),
-                    })?
-            }
+            Surface::Cylinder { frame, radius } => cylinder_domain(
+                model,
+                &edge_domains,
+                &mut pcurves,
+                frame,
+                *radius,
+                tolerance,
+                index,
+            )?,
         };
         let widen = |(a, b): (f64, f64)| (a - tolerance.linear(), b + tolerance.linear());
-        surface_domains.push(match &surfaces[index] {
+        surface_domains.push(match surface {
             Surface::Plane(_) => (widen(domain.0), widen(domain.1)),
             // An angle is not widened: a full turn must stay one.
             Surface::Cylinder { .. } => (domain.0, widen(domain.1)),
@@ -478,148 +478,122 @@ fn plane_domain(
     (u.unwrap_or((0.0, 0.0)), v.unwrap_or((0.0, 0.0)))
 }
 
-/// Moves `pcurve` round the cylinder by `du` in `u`.
-fn slide(pcurve: &mut Pcurve, du: f64) {
-    if let Pcurve::Line { origin, .. } = pcurve {
-        origin.u += du;
-    }
-}
-
-/// Moves each p-curve of the face round the cylinder by whole turns, so that
-/// each loop is continuous in `u` and its holes lie within its outer loop's
-/// span, and returns the range of `u` and `v` they cover. `None` if the face
-/// has no edges, which leaves its extent round the cylinder unknown.
+/// Moves each p-curve of the face round the cylinder by whole turns with
+/// [`place_loops`], so that each loop is continuous in `u` and its holes lie
+/// within its outer loop's span, and returns the range of `u` and `v` they
+/// cover, not widened.
 ///
-/// `slack` is the angle within which two p-curve ends at one vertex are the
-/// same, and a span is a full turn: the linear tolerance over the radius. A
-/// p-curve that starts within it of where the one before it ended is moved
-/// to start there: exactly for a line along the axis, to the [`GRID`] for a
-/// circle. A face whose p-curves span a full turn to within it, strictly
-/// (`<`), gets a `u` domain of exactly one turn, and the p-curves that end
-/// past that turn are moved back into it. A span at or past a turn plus
-/// `slack` is left as it is, for the cylinder to refuse.
+/// The cylinder is a stand-in with the face's frame and radius and a
+/// placeholder `v` domain, built at the kernel's tolerance: `place_loops`
+/// reads only where the surface is and its radius, with the import's
+/// `tolerance` given on its own. A radius that the cylinder refuses is built
+/// as one, and its face is refused later by its surface's record, as it was
+/// before import called `place_loops`, not here. A face with no edges leaves
+/// its extent round the cylinder unknown, and is `Malformed`.
+///
+/// Each loop's first p-curve is first turned to the angle of its vertex.
+/// `place_loops` reduces it to `(-π, π]` from its own start, which at exactly
+/// `-π` or `π` can be a turn off the vertex's angle, which is also in
+/// `(-π, π]` but is rounded differently; then the whole face is moved back a
+/// turn, so that the outer loop starts at its vertex's angle.
 fn cylinder_domain(
     model: &Model,
     domains: &[(f64, f64)],
     pcurves: &mut [Pcurve],
     frame: &Frame,
-    slack: f64,
+    radius: f64,
+    tolerance: Tolerance,
     face: usize,
-) -> Option<SurfaceDomain> {
-    let shift = |pcurve: &mut Pcurve, turns: f64| slide(pcurve, turns * TAU);
-    let mut u: Option<(f64, f64)> = None;
-    let mut v: Option<(f64, f64)> = None;
-    let mut lone = Vec::new();
-    for (index, boundary) in face_loops(model, face).enumerate() {
-        let halfedges = match boundary {
+) -> Result<SurfaceDomain, ImportError> {
+    let surface = &model.faces[face];
+    let refused = |error| ImportError::Geometry {
+        keyword: surface_keyword(&surface.surface).to_string(),
+        instance: surface.surface_instance,
+        error,
+    };
+    let unit = ParameterRange::new(0.0, 1.0).map_err(refused)?;
+    let stand_in = |radius| {
+        let turn = ParameterRange::FULL_TURN;
+        Cylinder::new(*frame, radius, turn, unit, Tolerance::default())
+    };
+    let cylinder = stand_in(radius)
+        .or_else(|_| stand_in(1.0))
+        .map_err(refused)?;
+    let malformed = |detail: &str| ImportError::Malformed {
+        keyword: surface.tag.keyword.clone(),
+        instance: surface.tag.instance,
+        detail: detail.to_string(),
+    };
+
+    let mut halfedges = Vec::new();
+    let mut outer = None;
+    let mut loops = Vec::new();
+    let mut points = Vec::new();
+    for boundary in face_loops(model, face) {
+        let ring = match boundary {
             Boundary::Vertex(vertex) => {
-                lone.push(model.vertices[*vertex].position - frame.origin());
+                let offset = model.vertices[*vertex].position - frame.origin();
+                points.push(Point2::new(
+                    angle(frame, offset),
+                    offset.dot(frame.z_axis()),
+                ));
                 continue;
             }
-            Boundary::HalfEdges(halfedges) => halfedges,
+            Boundary::HalfEdges(ring) => ring,
         };
-        // Each p-curve starts where the one before it ended, to within whole
-        // turns, so those turns are taken off; and then, within `slack`, the
-        // rest, so that the two meet.
-        let mut last_end: Option<f64> = None;
-        let mut loop_u: Option<(f64, f64)> = None;
-        for &h in halfedges {
-            // The first starts at its vertex's angle, in `(-π, π]`.
-            let target = match last_end {
-                Some(end) => end,
-                None => {
-                    let vertex = model.vertices[model.halfedges[h].origin].position;
-                    angle(frame, vertex - frame.origin())
-                }
-            };
-            let (start, _) = ends(model, domains, &pcurves[h], h);
-            shift(&mut pcurves[h], ((target - start.u) / TAU).round());
-            if last_end.is_some() {
+        let mut line = Vec::with_capacity(ring.len());
+        for (position, &h) in ring.iter().enumerate() {
+            if position == 0 {
+                let vertex = model.vertices[model.halfedges[h].origin].position;
+                let target = angle(frame, vertex - frame.origin());
                 let (start, _) = ends(model, domains, &pcurves[h], h);
-                let rest = target - start.u;
-                if rest.abs() < slack {
-                    match &mut pcurves[h] {
-                        Pcurve::Line { origin, velocity } if velocity.u == 0.0 => {
-                            origin.u = target;
-                        }
-                        other => slide(other, on_grid(rest)),
-                    }
+                if let Pcurve::Line { origin, .. } = &mut pcurves[h] {
+                    origin.u += ((target - start.u) / TAU).round() * TAU;
                 }
+                outer.get_or_insert((h, target));
             }
-            let (start, end) = ends(model, domains, &pcurves[h], h);
-            include(&mut loop_u, start.u);
-            include(&mut loop_u, end.u);
-            last_end = Some(end.u);
+            let Pcurve::Line { origin, velocity } = &pcurves[h] else {
+                return Err(malformed("a p-curve on a cylinder must be a line"));
+            };
+            let (t0, t1) = domains[model.halfedges[h].edge];
+            let edge = &model.edges[model.halfedges[h].edge];
+            let domain = ParameterRange::new(t0, t1).map_err(|error| ImportError::Geometry {
+                keyword: edge_keyword(&edge.curve),
+                instance: edge.curve_instance,
+                error,
+            })?;
+            let pcurve = Line2::new(*origin, *velocity, domain).map_err(refused)?;
+            line.push(LoopPcurve::new(pcurve, model.halfedges[h].forwards));
+            halfedges.push(h);
         }
-        // A hole is moved, as a whole, to start within a turn of the outer
-        // loop's lowest `u`.
-        if let (Some((outer_low, _)), Some((low, _))) = (u, loop_u)
-            && index > 0
-        {
-            let turns = ((outer_low - low) / TAU).ceil();
-            for &h in halfedges {
-                shift(&mut pcurves[h], turns);
-            }
+        loops.push(line);
+    }
+    let extent =
+        place_loops(&cylinder, &mut loops, &mut points, tolerance).map_err(
+            |error| match error {
+                SeamError::Geometry(error) => refused(error),
+                SeamError::NoEdges => malformed("a face on a cylinder must have edges"),
+                _ => malformed("a face on a cylinder must be periodic"),
+            },
+        )?;
+    for (&h, placed) in halfedges.iter().zip(loops.iter().flatten()) {
+        if let Pcurve::Line { origin, .. } = &mut pcurves[h] {
+            *origin = placed.pcurve.origin();
         }
-        for &h in halfedges {
-            let (start, end) = ends(model, domains, &pcurves[h], h);
-            for p in [start, end] {
-                include(&mut u, p.u);
-                include(&mut v, p.v);
+    }
+    let turns = outer.map_or(0.0, |(h, target)| {
+        let (start, _) = ends(model, domains, &pcurves[h], h);
+        ((target - start.u) / TAU).round()
+    });
+    if turns != 0.0 {
+        for &h in &halfedges {
+            if let Pcurve::Line { origin, .. } = &mut pcurves[h] {
+                origin.u += turns * TAU;
             }
         }
     }
-    let (low, _) = u?;
-    for offset in lone {
-        let a = angle(frame, offset);
-        include(&mut u, a + ((low - a) / TAU).ceil() * TAU);
-        include(&mut v, offset.dot(frame.z_axis()));
-    }
-    let (low, high) = u?;
-    if (high - (low + TAU)).abs() < slack {
-        // On the grid, `start + TAU` is exact, so the domain is exactly one
-        // turn and a circle's p-curve, which spans exactly `TAU`, fits it.
-        let start = (low / GRID).floor() * GRID;
-        if let Some(end) = fit_turn(model, domains, pcurves, face, start) {
-            return Some(((start, end), v?));
-        }
-    }
-    Some(((low, high), v?))
-}
-
-/// Moves every p-curve of the face that ends past `start + TAU` back by the
-/// difference: a line along the axis to it, any other by an exact multiple
-/// of the [`GRID`]. The end of the turn if every p-curve then lies in it.
-fn fit_turn(
-    model: &Model,
-    domains: &[(f64, f64)],
-    pcurves: &mut [Pcurve],
-    face: usize,
-    start: f64,
-) -> Option<f64> {
-    let end = start + TAU;
-    let u_range = |pcurves: &[Pcurve], h: usize| {
-        let (a, b) = ends(model, domains, &pcurves[h], h);
-        (a.u.min(b.u), a.u.max(b.u))
-    };
-    let mut fits = true;
-    for boundary in face_loops(model, face) {
-        let Boundary::HalfEdges(halfedges) = boundary else {
-            continue;
-        };
-        for &h in halfedges {
-            let (_, high) = u_range(pcurves, h);
-            if high > end {
-                match &mut pcurves[h] {
-                    Pcurve::Line { origin, velocity } if velocity.u == 0.0 => origin.u = end,
-                    other => slide(other, on_grid(end - high)),
-                }
-            }
-            let (low, high) = u_range(pcurves, h);
-            fits &= start <= low && high <= end;
-        }
-    }
-    fits.then_some(end)
+    let (low, high) = extent.u;
+    Ok(((low + turns * TAU, high + turns * TAU), extent.v))
 }
 
 #[cfg(test)]
