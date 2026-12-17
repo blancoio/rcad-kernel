@@ -447,11 +447,11 @@ fn angle(frame: &Frame, offset: Vector3) -> f64 {
 /// angle under 32 rad in size that is a sum of them, exactly. So a closed
 /// circle's p-curve on a cylinder spans exactly `TAU`, and a domain of one
 /// turn that starts on the grid holds it.
-const ANGLE_GRID: f64 = 1.0 / (1u64 << 47) as f64;
+pub(crate) const ANGLE_GRID: f64 = 1.0 / (1u64 << 47) as f64;
 
 /// `x` rounded to the nearest multiple of [`ANGLE_GRID`], half a step away
 /// from zero.
-fn on_angle_grid(x: f64) -> f64 {
+pub(crate) fn on_angle_grid(x: f64) -> f64 {
     (x / ANGLE_GRID).round() * ANGLE_GRID
 }
 

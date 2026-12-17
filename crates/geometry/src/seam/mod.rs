@@ -7,8 +7,12 @@
 //! one turn, and returns the range of `u` and `v` the face covers. STEP import,
 //! once it calls this, and the booleans share it.
 
-use crate::{Cone, Cylinder, GeometryError, Line2, Point2, Surface};
+use crate::pcurve::{ANGLE_GRID, on_angle_grid};
+use crate::{
+    Cone, Curve2, Cylinder, GeometryError, Line2, ParameterRange, Point2, Surface, Vector2,
+};
 use numeric::Tolerance;
+use std::f64::consts::{PI, TAU};
 use std::fmt;
 
 /// The range of each coordinate that a placed face covers, not widened.
@@ -147,23 +151,268 @@ pub fn place_loops(
     surface: &dyn Surface,
     loops: &mut [Vec<LoopPcurve>],
     points: &mut [Point2],
-    _tolerance: Tolerance,
+    tolerance: Tolerance,
 ) -> Result<FaceExtent, SeamError> {
     let any = surface.as_any();
-    if any.downcast_ref::<Cylinder>().is_none() && any.downcast_ref::<Cone>().is_none() {
+    let cylinder = any.downcast_ref::<Cylinder>();
+    let cone = any.downcast_ref::<Cone>();
+    if cylinder.is_none() && cone.is_none() {
         return Err(SeamError::NotPeriodic);
     }
-    place(loops, points, [None, None])
+    if loops.iter().all(Vec::is_empty) {
+        return Err(SeamError::NoEdges);
+    }
+    // A `Line2` is finite by construction; a lone point need not be, and
+    // `min`, `max` and `ceil` would pass a NaN or an infinity over.
+    if points.iter().any(|p| !(p.u.is_finite() && p.v.is_finite())) {
+        return Err(GeometryError::NonFinitePoint.into());
+    }
+    let linear = tolerance.linear();
+    let slack = if let Some(cylinder) = cylinder {
+        linear / cylinder.radius()
+    } else if let Some(cone) = cone {
+        let slope = cone.half_angle().tan();
+        let rmax = largest(loops, points, &|v| cone.radius() + v * slope);
+        if rmax <= linear {
+            return Err(GeometryError::ExtentBelowTolerance { extent: rmax }.into());
+        }
+        linear / rmax
+    } else {
+        return Err(SeamError::NotPeriodic);
+    };
+    let slack = [Some(slack), None];
+    place(loops, points, slack)
+}
+
+/// The largest `distance(v)` over the `v` of every point and every p-curve
+/// end.
+fn largest(loops: &[Vec<LoopPcurve>], points: &[Point2], distance: &dyn Fn(f64) -> f64) -> f64 {
+    let mut largest = f64::NEG_INFINITY;
+    for p in points {
+        largest = largest.max(distance(p.v));
+    }
+    for l in loops.iter().flatten() {
+        let (o, w, d) = (l.pcurve.origin(), l.pcurve.velocity(), l.pcurve.domain());
+        largest = largest
+            .max(distance(o.v + w.v * d.start()))
+            .max(distance(o.v + w.v * d.end()));
+    }
+    largest
+}
+
+/// One p-curve being placed: `origin + velocity * t` over the domain.
+#[derive(Clone, Copy)]
+struct Work {
+    origin: [f64; 2],
+    velocity: [f64; 2],
+    domain: ParameterRange,
+    forwards: bool,
+}
+
+impl Work {
+    fn new(l: &LoopPcurve) -> Self {
+        let (o, w) = (l.pcurve.origin(), l.pcurve.velocity());
+        Self {
+            origin: [o.u, o.v],
+            velocity: [w.u, w.v],
+            domain: l.pcurve.domain(),
+            forwards: l.forwards,
+        }
+    }
+
+    /// Where the p-curve starts and ends in direction `d`, in the direction
+    /// the halfedge runs, as `Line2::evaluate` works it out.
+    fn ends(&self, d: usize) -> (f64, f64) {
+        let at = |t: f64| self.origin[d] + self.velocity[d] * t;
+        let (a, b) = (at(self.domain.start()), at(self.domain.end()));
+        if self.forwards { (a, b) } else { (b, a) }
+    }
+
+    fn span(&self, d: usize) -> (f64, f64) {
+        let (a, b) = self.ends(d);
+        (a.min(b), a.max(b))
+    }
+
+    fn turn(&mut self, d: usize, turns: f64) {
+        if turns != 0.0 {
+            self.origin[d] += turns * TAU;
+        }
+    }
+}
+
+/// Grows `range` to hold `x`.
+fn include(range: &mut Option<(f64, f64)>, x: f64) {
+    *range = Some(match *range {
+        None => (x, x),
+        Some((a, b)) => (a.min(x), b.max(x)),
+    });
 }
 
 /// The core of [`place_loops`], with each direction's `slack` given:
 /// `None` where it is not periodic.
 fn place(
-    _loops: &mut [Vec<LoopPcurve>],
-    _points: &mut [Point2],
-    _slack: [Option<f64>; 2],
+    loops: &mut [Vec<LoopPcurve>],
+    points: &mut [Point2],
+    slack: [Option<f64>; 2],
 ) -> Result<FaceExtent, SeamError> {
-    Err(SeamError::NoEdges)
+    if loops.iter().all(Vec::is_empty) {
+        return Err(SeamError::NoEdges);
+    }
+    let mut work: Vec<Vec<Work>> = loops
+        .iter()
+        .map(|l| l.iter().map(Work::new).collect())
+        .collect();
+    let mut at: Vec<[f64; 2]> = points.iter().map(|p| [p.u, p.v]).collect();
+    let u = place_direction(&mut work, &mut at, 0, slack[0]);
+    let v = place_direction(&mut work, &mut at, 1, slack[1]);
+    // Rebuild everything before changing anything.
+    let mut rebuilt = Vec::with_capacity(work.len());
+    for (before, after) in loops.iter().zip(&work) {
+        let mut line = Vec::with_capacity(after.len());
+        for (b, w) in before.iter().zip(after) {
+            line.push(LoopPcurve {
+                pcurve: Line2::new(
+                    Point2::new(w.origin[0], w.origin[1]),
+                    Vector2::new(w.velocity[0], w.velocity[1]),
+                    w.domain,
+                )?,
+                forwards: b.forwards,
+            });
+        }
+        rebuilt.push(line);
+    }
+    for (slot, line) in loops.iter_mut().zip(rebuilt) {
+        *slot = line;
+    }
+    for (p, q) in points.iter_mut().zip(&at) {
+        *p = Point2::new(q[0], q[1]);
+    }
+    Ok(FaceExtent::new(u, v))
+}
+
+/// Places coordinate `d` alone, and returns the range it covers.
+fn place_direction(
+    loops: &mut [Vec<Work>],
+    points: &mut [[f64; 2]],
+    d: usize,
+    slack: Option<f64>,
+) -> (f64, f64) {
+    let mut range: Option<(f64, f64)> = None;
+    let Some(slack) = slack else {
+        for w in loops.iter().flatten() {
+            let (a, b) = w.span(d);
+            include(&mut range, a);
+            include(&mut range, b);
+        }
+        for p in points.iter() {
+            include(&mut range, p[d]);
+        }
+        return range.unwrap_or((0.0, 0.0));
+    };
+
+    for halfedges in loops.iter_mut() {
+        let mut here: Option<(f64, f64)> = None;
+        let mut last_end: Option<f64> = None;
+        for w in halfedges.iter_mut() {
+            let (start, _) = w.ends(d);
+            // The first p-curve of a loop is put in `(-π, π]`. Just above
+            // `-π`, `start - PI` rounds to a whole turn, and the turn taken
+            // off would put the start past `π`: it stays.
+            let target = last_end.unwrap_or_else(|| {
+                let target = start - ((start - PI) / TAU).ceil() * TAU;
+                if target > PI { target - TAU } else { target }
+            });
+            w.turn(d, ((target - start) / TAU).round());
+            if last_end.is_some() {
+                let rest = target - w.ends(d).0;
+                if rest.abs() < slack {
+                    if w.velocity[d] == 0.0 {
+                        w.origin[d] = target;
+                    } else {
+                        w.origin[d] += on_angle_grid(rest);
+                    }
+                }
+            }
+            let (a, b) = w.ends(d);
+            include(&mut here, a);
+            include(&mut here, b);
+            last_end = Some(b);
+        }
+        let Some((low, high)) = here else { continue };
+        // A hole starts within a turn of the lowest of the loops before it.
+        let (low, high) = match range {
+            Some((lowest, _)) => {
+                let turns = ((lowest - low) / TAU).ceil();
+                for w in halfedges.iter_mut() {
+                    w.turn(d, turns);
+                }
+                let mut moved = None;
+                for w in halfedges.iter() {
+                    let (a, b) = w.span(d);
+                    include(&mut moved, a);
+                    include(&mut moved, b);
+                }
+                moved.unwrap_or((low, high))
+            }
+            None => (low, high),
+        };
+        include(&mut range, low);
+        include(&mut range, high);
+    }
+
+    let Some((lowest, _)) = range else {
+        return (0.0, 0.0);
+    };
+    for p in points.iter_mut() {
+        let turns = ((lowest - p[d]) / TAU).ceil();
+        if turns != 0.0 {
+            p[d] += turns * TAU;
+        }
+        include(&mut range, p[d]);
+    }
+    let (low, high) = range.unwrap_or((lowest, lowest));
+    if (high - (low + TAU)).abs() < slack {
+        // On the grid, `start + TAU` is exact, so the range is exactly one
+        // turn and a circle's p-curve, which spans exactly `TAU`, fits it.
+        let start = (low / ANGLE_GRID).floor() * ANGLE_GRID;
+        if fit_turn(loops, points, d, start) {
+            return (start, start + TAU);
+        }
+    }
+    (low, high)
+}
+
+/// Moves each p-curve that ends past `start + TAU` back: a line of constant
+/// coordinate to it, any other by an exact multiple of the [`ANGLE_GRID`]. If
+/// every p-curve and point then lies in the turn, `true`; otherwise the moves
+/// are undone.
+fn fit_turn(loops: &mut [Vec<Work>], points: &[[f64; 2]], d: usize, start: f64) -> bool {
+    let end = start + TAU;
+    let before: Vec<Vec<f64>> = loops
+        .iter()
+        .map(|l| l.iter().map(|w| w.origin[d]).collect())
+        .collect();
+    let mut fits = points.iter().all(|p| start <= p[d] && p[d] <= end);
+    for w in loops.iter_mut().flatten() {
+        let (_, high) = w.span(d);
+        if high > end {
+            if w.velocity[d] == 0.0 {
+                w.origin[d] = end;
+            } else {
+                w.origin[d] += on_angle_grid(end - high);
+            }
+        }
+        let (low, high) = w.span(d);
+        fits &= start <= low && high <= end;
+    }
+    if !fits {
+        for (halfedges, origins) in loops.iter_mut().zip(&before) {
+            for (w, &o) in halfedges.iter_mut().zip(origins) {
+                w.origin[d] = o;
+            }
+        }
+    }
+    fits
 }
 
 #[cfg(test)]
