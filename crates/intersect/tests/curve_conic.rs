@@ -34,6 +34,15 @@ fn chord_plane(curve: &dyn Curve, a: f64, b: f64, tilt: f64) -> Plane {
     plane_through(curve.evaluate(a).unwrap(), curve.evaluate(b).unwrap(), off)
 }
 
+/// `chord_plane` with a patch wide enough for an ellipse 2000 mm long.
+fn wide_chord_plane(curve: &dyn Curve, a: f64, b: f64, tilt: f64) -> Plane {
+    let off = circle_frame().z_axis() + circle_frame().y_axis() * tilt;
+    let first = curve.evaluate(a).unwrap();
+    let chord = curve.evaluate(b).unwrap() - first;
+    let f = Frame::new(first, chord.cross(off), chord, tol()).unwrap();
+    plane(f, (-5000.0, 5000.0), (-5000.0, 5000.0))
+}
+
 const DOMAINS: [(f64, f64); 4] = [
     (0.0, TAU),
     (-PI, PI),
@@ -446,7 +455,7 @@ fn an_ellipse_with_axes_a_thousand_to_one_crosses_and_touches_where_it_was_built
         let ellipse = long(domain(start, end));
         for (fa, fb, tilt) in [(0.1, 0.4, 0.0), (0.2, 0.9, 0.5), (0.45, 0.55, -2.0)] {
             let (a, b) = (start + fa * (end - start), start + fb * (end - start));
-            let plane = chord_plane(&ellipse, a, b, tilt);
+            let plane = wide_chord_plane(&ellipse, a, b, tilt);
             let result = solve(&ellipse, &plane, tol());
             let expected = [(a, Transversal), (b, Transversal)];
             expect_points(&ellipse, &plane, &result, tol(), &expected);
