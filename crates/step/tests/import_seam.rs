@@ -454,3 +454,108 @@ fn a_span_of_exactly_a_turn_plus_the_tolerance_is_refused() {
     assert_eq!(excess(import_at(over)), over);
     assert_full_turn(&import_at(over.next_up()).unwrap().body, 1.1e-4);
 }
+
+// A loop's first p-curve starts at the angle of its first vertex, in
+// (-π, π]. With the vertex at exactly -π or π, or a rounding or a billionth
+// either side, the p-curve's own start can be a turn off that, and the
+// domain with it. These are the domains import gave before `place_loops`
+// placed the face, which reduces a first p-curve to (-π, π] from its own
+// start: `(flip, tilt, start, end)` for a reference direction of
+// `(-1, tilt, 0)` and an axis of `(0, 0, flip)`.
+#[test]
+fn a_loop_starting_on_the_back_of_the_axis_keeps_its_vertex_angle() {
+    let cases: [(f64, f64, f64, f64); 8] = [
+        (1.0, 0.0, 3.1415926535897967, 9.424777960769383),
+        (1.0, 1e-17, -3.1415926535897967, 3.1415926535897896),
+        (1.0, 1e-9, -3.141592652589793, 3.141592654589793),
+        (1.0, -1e-9, 3.141592652589793, 9.42477795976938),
+        (-1.0, 0.0, -3.1415926535897896, 3.1415926535897967),
+        (-1.0, 1e-17, -3.1415926535897896, 3.1415926535897967),
+        (-1.0, 1e-9, -3.141592654589793, 3.141592652589793),
+        (-1.0, -1e-9, -9.42477795976938, -3.141592652589793),
+    ];
+    for (flip, tilt, start, end) in cases {
+        let text = edit(
+            CYLINDER,
+            "#43=DIRECTION('',(0.0,0.0,1.0));",
+            &format!("#43=DIRECTION('',(0.0,0.0,{flip:?}));"),
+        );
+        let text = edit(
+            &text,
+            "#44=DIRECTION('',(1.0,0.0,0.0));",
+            &format!("#44=DIRECTION('',{});", triple([-1.0, tilt, 0.0])),
+        );
+        let import = imported(&text);
+        let record = import.body.record().expect("records");
+        let u = record
+            .faces
+            .iter()
+            .find_map(|f| match f.surface {
+                SurfaceRecord::Cylinder { u_domain, .. } => Some(u_domain),
+                _ => None,
+            })
+            .expect("one cylinder");
+        assert_eq!(
+            (u.start.to_bits(), u.end.to_bits()),
+            (start.to_bits(), end.to_bits()),
+            "axis {flip}, tilt {tilt:e}: {u:?}"
+        );
+    }
+}
+
+// The seam's slack is the linear tolerance over the cylinder's radius, and
+// the tolerance is the caller's: a radius under the kernel's default
+// tolerance but over a tighter import one is a real cylinder, and the slack
+// is its own. Here the radius is 1e-6 mm and the tolerance 1e-9 mm, so the
+// slack is 1e-3 rad; the two vertices are 4e-4 rad either side of the seam
+// line, a span 8e-4 rad over a turn, which is an arc of 8e-10 mm.
+#[test]
+fn a_radius_under_the_default_tolerance_has_its_own_slack_at_a_tighter_import_tolerance() {
+    let angular = ImportOptions::default().tolerance.angular();
+    let tolerance = numeric::Tolerance::new(1e-9, angular).unwrap();
+    let text = cylinder_with_seam_vertices(1e-6, 4e-4, -4e-4);
+    let file = step::read(text.as_bytes()).unwrap();
+    let import = import_body(&file, &ImportOptions { tolerance }, IdSource::new())
+        .unwrap_or_else(|e| panic!("import failed: {e}"));
+    assert_full_turn(&import.body, 8e-4 * (1.0 + 1e-9));
+}
+
+fn cylinder_with_lone_point(tilt: f64, point_angle: f64) -> String {
+    let (st, ct) = tilt.sin_cos();
+    let text = edit(
+        CYLINDER,
+        "#44=DIRECTION('',(1.0,0.0,0.0));",
+        &format!("#44=DIRECTION('',{});", triple([ct, st, 0.0])),
+    );
+    let (s, c) = (tilt + point_angle).sin_cos();
+    let text = edit(
+        &text,
+        "#47=ADVANCED_FACE('rcad:4',(#41),#46,.T.);",
+        "#47=ADVANCED_FACE('rcad:4',(#41,#103),#46,.T.);",
+    );
+    edit(
+        &text,
+        "#66=CLOSED_SHELL",
+        &format!(
+            "#100=CARTESIAN_POINT('',{});\n#101=VERTEX_POINT('rcad:90',#100);\n#102=VERTEX_LOOP('rcad:91',#101);\n#103=FACE_BOUND('',#102,.T.);\n#66=CLOSED_SHELL",
+            triple([c, s, 1.0])
+        ),
+    )
+}
+
+// A lone vertex (a VERTEX_LOOP) on the cylinder's face is part of the fit to
+// one turn. The loop starts at the seam, off the angle grid, so the grid turn
+// that starts at or below it ends a few rounding steps before the face's own
+// turn; a vertex in that sliver is moved back by a turn, and the face still
+// imports with a domain of exactly one turn.
+#[test]
+fn a_lone_vertex_in_the_sliver_past_the_grid_turn_still_imports_as_one_turn() {
+    let tilt = 0.3f64;
+    let step = 5.551115123125783e-17;
+    let at = |k: f64| loop_started_at(&cylinder_with_lone_point(tilt, -tilt - k * step), 3);
+    for k in [-5.0, 0.0, 1.0, 2.0, 49.0] {
+        let import = imported(&at(k));
+        assert_eq!(import.body.validate(import.tolerance), Ok(()), "{k}");
+        assert_full_turn(&import.body, 1e-9);
+    }
+}

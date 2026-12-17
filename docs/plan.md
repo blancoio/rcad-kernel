@@ -1032,7 +1032,7 @@ Rules for every shape in this track:
     domain on the outer part and a whole one; a domain that just reaches the axis.
   _Depends on: G5 (its decision)._
 
-- [ ] **G8. Seam placement shared by all periodic surfaces.**
+- [x] **G8. Seam placement shared by all periodic surfaces.**
   - The code that shifts a face's loops by whole turns until they lie in one
     `u` range, now in `cylinder_domain` and `fit_turn` in STEP import, handles
     any surface periodic in `u`, and the torus's second direction.

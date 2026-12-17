@@ -1198,9 +1198,9 @@ and its boundary test.
 
 ### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
 
-**Limit.** Import calls `closed_form_pcurve`, but the seam walk
-(`cylinder_domain`, `fit_turn`) and the circle edge domains still round to
-2^-47 rad with import's own `GRID`, since `geometry`'s is private. An inline
+**Limit.** Import calls `closed_form_pcurve` and `place_loops`, but the circle
+edge domains still round to 2^-47 rad with import's own `GRID`, since
+`geometry`'s is private. An inline
 test in `crates/step/src/import/pcurves.rs` checks that a circle's p-curve
 starts on import's grid. To call the function before the surfaces' domains
 are known, import builds each shape with a stand-in domain and a unit radius
@@ -1223,8 +1223,9 @@ not read now.
 **Options**
 
 1. **Make the grid public in `geometry`** (`ANGLE_GRID`, `on_angle_grid`),
-   and import uses it. Recommended once G8 moves the seam walk, which needs
-   it there too. The owner kept these private on #252, so it is his call.
+   and import uses it. Recommended now that G8 has moved the seam walk, which
+   uses it inside `geometry`. The owner kept these private on #252, so it is
+   his call.
 2. **Leave both copies,** with the test that ties them.
 
 **Cost.** Option 1 is two public names and deleting import's copy and its

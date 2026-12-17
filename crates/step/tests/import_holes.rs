@@ -200,3 +200,111 @@ fn a_windowed_cylinder_round_trips() {
         assert_windowed(&second, 1.0, &format!("from {from}, again"));
     }
 }
+
+/// The side's domain in `u` and the lowest and highest `u` of its hole's
+/// p-curve ends, as bits.
+fn side_and_hole(text: &str) -> [u64; 4] {
+    let import = import(text).expect("imports");
+    let body = &import.body;
+    let record = body.record().expect("records");
+    let u = record
+        .faces
+        .iter()
+        .find_map(|f| match f.surface {
+            SurfaceRecord::Cylinder { u_domain, .. } if !f.inner.is_empty() => Some(u_domain),
+            _ => None,
+        })
+        .expect("the side");
+    let (face, _) = body
+        .faces()
+        .iter()
+        .find(|(_, f)| !f.inner_loops().is_empty())
+        .expect("a face with a hole");
+    let hole = body.faces().get(face).unwrap().inner_loops()[0];
+    let ends: Vec<f64> = body
+        .halfedges()
+        .iter()
+        .filter(|(_, h)| h.parent_loop() == Some(hole))
+        .flat_map(|(_, h)| {
+            let (p, d) = (h.pcurve().unwrap(), h.pcurve().unwrap().domain());
+            [d.start(), d.end()].map(|t| p.evaluate(t).unwrap().u)
+        })
+        .collect();
+    let low = ends.iter().copied().fold(f64::INFINITY, f64::min);
+    let high = ends.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    [u.start, u.end, low, high].map(f64::to_bits)
+}
+
+// A hole whose first p-curve starts at exactly -π or π, or a rounding either
+// side, with the hole's loop starting at each of its four edges. The bits of
+// the lowest and highest `u` of the hole are those the import gave before
+// `place_loops` placed the face (the side's own domain is always `0..TAU`);
+// `place_loops` gives the same bits, so a first p-curve at exactly ±π needs no
+// correction of its own.
+#[test]
+fn a_hole_starting_on_the_back_of_the_axis_has_the_bits_the_old_import_gave() {
+    let side = [0.0f64, TAU].map(f64::to_bits);
+    let cases: [(f64, [[u64; 2]; 4]); 6] = [
+        (
+            PI,
+            [
+                [4614256656552045840, 4616349037210244744],
+                [4614256656552045856, 4616349037210244752],
+                [4614256656552045840, 4616349037210244748],
+                [4614256656552045856, 4616349037210244752],
+            ],
+        ),
+        (
+            -PI,
+            [
+                [4614256656552045848, 4616349037210244752],
+                [4614256656552045840, 4616349037210244744],
+                [4614256656552045856, 4616349037210244752],
+                [4614256656552045840, 4616349037210244744],
+            ],
+        ),
+        (
+            PI.next_down(),
+            [
+                [4614256656552045840, 4616349037210244752],
+                [4614256656552045840, 4616349037210244752],
+                [4614256656552045824, 4616349037210244748],
+                [4614256656552045840, 4616349037210244752],
+            ],
+        ),
+        (
+            PI.next_up(),
+            [
+                [4614256656552045848, 4616349037210244752],
+                [4614256656552045840, 4616349037210244744],
+                [4614256656552045840, 4616349037210244748],
+                [4614256656552045840, 4616349037210244744],
+            ],
+        ),
+        (
+            -PI.next_down(),
+            [
+                [4614256656552045849, 4616349037210244752],
+                [4614256656552045856, 4616349037210244752],
+                [4614256656552045856, 4616349037210244752],
+                [4614256656552045856, 4616349037210244752],
+            ],
+        ),
+        (
+            -PI.next_up(),
+            [
+                [4614256656552045840, 4616349037210244744],
+                [4614256656552045856, 4616349037210244752],
+                [4614256656552045840, 4616349037210244748],
+                [4614256656552045856, 4616349037210244752],
+            ],
+        ),
+    ];
+    for (from, holes) in cases {
+        for (inner, hole) in holes.into_iter().enumerate() {
+            let got = side_and_hole(&windowed(from, from + 1.0, 0, inner));
+            let want = [side[0], side[1], hole[0], hole[1]];
+            assert_eq!(got, want, "from {from:e}, hole from edge {inner}");
+        }
+    }
+}

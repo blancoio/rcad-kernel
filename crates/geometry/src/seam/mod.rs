@@ -139,7 +139,8 @@ impl std::error::Error for SeamError {
 /// 3. Each point is moved the same way, to `[L, L + 2π)`.
 /// 4. If the range is a turn to within `slack` (strictly, either side), it
 ///    is made exactly one turn, from a point on the grid: p-curves that end
-///    past it are moved back, if every p-curve and point then fits. If one
+///    past it are moved back, and so is a point past it (by one turn, to
+///    below `L`), if every p-curve and point then fits. If one
 ///    does not, those moves are undone and the range is as found. A range
 ///    that is at least `slack` past a turn is left for the surface to refuse.
 ///
@@ -411,15 +412,20 @@ fn place_direction(
 }
 
 /// Moves each p-curve that ends past `start + TAU` back: a line of constant
-/// coordinate to it, any other by an exact multiple of the [`ANGLE_GRID`]. If
-/// every p-curve and point then lies in the turn, `true`; otherwise the moves
-/// are undone.
-fn fit_turn(loops: &mut [Vec<Work>], points: &[[f64; 2]], d: usize, start: f64) -> bool {
+/// coordinate to it, any other by an exact multiple of the [`ANGLE_GRID`]. A
+/// point past it, which the point step left within a turn of the lowest end of
+/// the face, is moved back by one turn. If every p-curve and point then lies in
+/// the turn, `true`; otherwise the moves are undone.
+fn fit_turn(loops: &mut [Vec<Work>], points: &mut [[f64; 2]], d: usize, start: f64) -> bool {
     let end = start + TAU;
     let before: Vec<Vec<f64>> = loops
         .iter()
         .map(|l| l.iter().map(|w| w.origin[d]).collect())
         .collect();
+    let kept: Vec<f64> = points.iter().map(|p| p[d]).collect();
+    for p in points.iter_mut().filter(|p| p[d] > end) {
+        p[d] -= TAU;
+    }
     let mut fits = points.iter().all(|p| start <= p[d] && p[d] <= end);
     for w in loops.iter_mut().flatten() {
         let (_, high) = w.span(d);
@@ -438,6 +444,9 @@ fn fit_turn(loops: &mut [Vec<Work>], points: &[[f64; 2]], d: usize, start: f64) 
             for (w, &o) in halfedges.iter_mut().zip(origins) {
                 w.origin[d] = o;
             }
+        }
+        for (p, &u) in points.iter_mut().zip(&kept) {
+            p[d] = u;
         }
     }
     fits

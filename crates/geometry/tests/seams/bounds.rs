@@ -4,7 +4,7 @@
 //! `v`), and the values are chosen so that it is exact in `f64`.
 
 use super::fixtures::*;
-use geometry::{LoopPcurve, Point2};
+use geometry::{FaceExtent, LoopPcurve, Point2};
 use std::f64::consts::{PI, TAU};
 
 const LINEAR: f64 = 1.0 / 1048576.0;
@@ -325,5 +325,62 @@ fn a_lone_point_goes_to_one_turn_from_the_lowest_and_stays_if_it_is_there() {
                 "{case:?}: {point}: {got} outside {along:?}"
             );
         }
+    }
+}
+
+/// A face of a full turn as an importer has it from a loop that starts at the
+/// seam: the ruling at `low`, off the angle grid, then the arcs and the far
+/// ruling at `grid` (on it) and a turn above it; the arcs
+/// from `grid`, on it, and back. Then a lone point at `point` along (`0.25`
+/// across).
+fn turn_with_point(
+    case: Case,
+    low: f64,
+    grid: f64,
+    point: f64,
+) -> (Vec<Vec<LoopPcurve>>, Vec<Point2>, FaceExtent) {
+    let (u, v) = match case.dir {
+        Dir::U => (point, 0.25),
+        Dir::V => (0.25, point),
+    };
+    let mut loops = vec![vec![
+        case.line((low, 0.0), (0.0, 1.0), 0.5, false),
+        case.line((grid + TAU, 0.0), (-1.0, 0.0), TAU, false),
+        case.line((grid + TAU, 0.0), (0.0, 1.0), 0.5, true),
+        case.line((grid, 0.5), (1.0, 0.0), TAU, false),
+    ]];
+    let mut points = vec![Point2::new(u, v)];
+    let r = case.place(&mut loops, &mut points, tol(LINEAR)).unwrap();
+    (loops, points, r)
+}
+
+#[test]
+fn a_lone_point_between_the_grid_turn_and_the_faces_turn_is_moved_back_by_one_turn() {
+    const GRID: f64 = 1.0 / (1u64 << 47) as f64;
+    let low = -0.3;
+    let start = (low / GRID).floor() * GRID;
+    let (end, turn_end) = (start + TAU, low + TAU);
+    assert!(start < low && end < turn_end, "the sliver is not empty");
+    let grid = start + GRID;
+    for case in CASES {
+        let (_, points, r) = turn_with_point(case, low, grid, end);
+        assert_eq!(case.along(r), (start, end), "{case:?}: at the end");
+        assert_eq!(case.coord(points[0]), end, "{case:?}: at the end");
+        for point in [
+            end.next_up(),
+            end + (turn_end - end) / 2.0,
+            turn_end.next_down(),
+        ] {
+            assert!(end < point && point < turn_end);
+            let (_, points, r) = turn_with_point(case, low, grid, point);
+            assert_eq!(case.along(r), (start, end), "{case:?}: {point}");
+            assert_eq!(case.coord(points[0]), point - TAU, "{case:?}: {point}");
+        }
+        // Past the end of the face's own turn, the point step has always
+        // brought it back, to just above the face's start.
+        let point = turn_end + 1e-9;
+        let (_, points, r) = turn_with_point(case, low, grid, point);
+        assert_eq!(case.along(r), (start, end), "{case:?}: past");
+        assert_eq!(case.coord(points[0]), point - TAU, "{case:?}: past");
     }
 }
