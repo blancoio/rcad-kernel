@@ -411,15 +411,20 @@ fn place_direction(
 }
 
 /// Moves each p-curve that ends past `start + TAU` back: a line of constant
-/// coordinate to it, any other by an exact multiple of the [`ANGLE_GRID`]. If
-/// every p-curve and point then lies in the turn, `true`; otherwise the moves
-/// are undone.
-fn fit_turn(loops: &mut [Vec<Work>], points: &[[f64; 2]], d: usize, start: f64) -> bool {
+/// coordinate to it, any other by an exact multiple of the [`ANGLE_GRID`]. A
+/// point past it, which the point step left within a turn of the lowest end of
+/// the face, is moved back by one turn. If every p-curve and point then lies in
+/// the turn, `true`; otherwise the moves are undone.
+fn fit_turn(loops: &mut [Vec<Work>], points: &mut [[f64; 2]], d: usize, start: f64) -> bool {
     let end = start + TAU;
     let before: Vec<Vec<f64>> = loops
         .iter()
         .map(|l| l.iter().map(|w| w.origin[d]).collect())
         .collect();
+    let kept: Vec<f64> = points.iter().map(|p| p[d]).collect();
+    for p in points.iter_mut().filter(|p| p[d] > end) {
+        p[d] -= TAU;
+    }
     let mut fits = points.iter().all(|p| start <= p[d] && p[d] <= end);
     for w in loops.iter_mut().flatten() {
         let (_, high) = w.span(d);
@@ -438,6 +443,9 @@ fn fit_turn(loops: &mut [Vec<Work>], points: &[[f64; 2]], d: usize, start: f64) 
             for (w, &o) in halfedges.iter_mut().zip(origins) {
                 w.origin[d] = o;
             }
+        }
+        for (p, &u) in points.iter_mut().zip(&kept) {
+            p[d] = u;
         }
     }
     fits
