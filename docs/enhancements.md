@@ -1248,9 +1248,9 @@ two grid tests.
 
 ### Seam placement: the slack is set by the face's widest rim
 
-**Limit.** On a cone, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
+**Limit.** On a cone, a sphere or a torus, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex, a sphere's pole or a torus's inner equator) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
 
-**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a cone cut near its apex.
+**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a spherical cap or a cone cut near its apex.
 
 **Options**
 1. **Keep the face-wide slack.** Recommended: a snap never moves a point of the face by more than the linear tolerance, and a gap left open is reported by the checks that measure gaps.

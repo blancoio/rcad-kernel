@@ -410,20 +410,20 @@ assert_eq!(end - start, TAU);
 
 ### Where a face lies round a periodic surface
 
-A p-curve on a cylinder or cone has `u` only to a whole number of turns.
-`place_loops(surface, loops, points, tolerance)` picks the turns, moving the
-p-curves and lone points in place, so that each loop is continuous, holes lie
-within a turn of the outer loop, and a face that goes right round gets exactly
-one turn from a point on the 2^-47 rad grid. It returns a `FaceExtent`, the
-range each coordinate covers as `u` and `v` pairs `(low, high)`, not widened.
-`loops` are lists of `LoopPcurve::new(line, forwards)`, the first the outer
-loop; the surface's domains are not read. A coordinate that is not periodic is
-only bounded; any other surface (a sphere and a torus are not placed yet) is
+A p-curve on a cylinder, cone, sphere or torus has `u` (and on a torus `v`)
+only to a whole number of turns. `place_loops(surface, loops, points,
+tolerance)` picks the turns, moving the p-curves and lone points in place, so
+that each loop is continuous, holes lie within a turn of the outer loop, and a
+face that goes right round gets exactly one turn from a point on the 2^-47 rad
+grid. It returns a `FaceExtent`, the range each coordinate covers as `u` and `v`
+pairs `(low, high)`, not widened. `loops` are lists of `LoopPcurve::new(line,
+forwards)`, the first the outer loop; the surface's domains are not read. A
+coordinate that is not periodic is only bounded; any other surface is
 `SeamError::NotPeriodic`. Two p-curve ends within `slack` of each other
 (strictly) are made to meet, where `slack` is the linear tolerance over the
-largest distance from the axis that the face reaches. A face a turn long to
-within `slack` gets exactly a turn; one at least `slack` past a turn is left
-for the surface to refuse.
+largest distance from the axis that the face reaches (over a torus's tube, over
+its minor radius). A face a turn long to within `slack` gets exactly a turn; one
+at least `slack` past a turn is left for the surface to refuse.
 
 ```rust
 use geometry::{Cylinder, Frame, Line2, LoopPcurve, ParameterRange, Point2, Point3, Vector2, Vector3};
