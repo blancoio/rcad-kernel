@@ -14,7 +14,7 @@ for change reports are marked `text` here, and run as doctests of `step` and
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`, and `compare_dot_sums`, which orders two sums of dot products exactly. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. Also `place_loops`, which moves a face's p-curves by whole turns round a periodic surface (see [Where a face lies round a periodic surface](#where-a-face-lies-round-a-periodic-surface)). See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
@@ -406,6 +406,56 @@ assert_eq!(line.origin().v, 3.0);
 let (start, end) = (pcurve.evaluate(0.0)?.u, pcurve.evaluate(TAU)?.u);
 assert_eq!(end - start, TAU);
 # Ok::<(), geometry::GeometryError>(())
+```
+
+### Where a face lies round a periodic surface
+
+A p-curve on a cylinder or cone has `u` only to a whole number of turns.
+`place_loops(surface, loops, points, tolerance)` picks the turns, moving the
+p-curves and lone points in place, so that each loop is continuous, holes lie
+within a turn of the outer loop, and a face that goes right round gets exactly
+one turn from a point on the 2^-47 rad grid. It returns a `FaceExtent`, the
+range each coordinate covers as `u` and `v` pairs `(low, high)`, not widened.
+`loops` are lists of `LoopPcurve::new(line, forwards)`, the first the outer
+loop; the surface's domains are not read. A coordinate that is not periodic is
+only bounded; any other surface (a sphere and a torus are not placed yet) is
+`SeamError::NotPeriodic`. Two p-curve ends within `slack` of each other
+(strictly) are made to meet, where `slack` is the linear tolerance over the
+largest distance from the axis that the face reaches. A face a turn long to
+within `slack` gets exactly a turn; one at least `slack` past a turn is left
+for the surface to refuse.
+
+```rust
+use geometry::{Cylinder, Frame, Line2, LoopPcurve, ParameterRange, Point2, Point3, Vector2, Vector3};
+use geometry::place_loops;
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+let t = Tolerance::default();
+let axis = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let cylinder = Cylinder::new(axis, 2.0, ParameterRange::FULL_TURN, ParameterRange::new(0.0, 3.0)?, t)?;
+// The side of a can, each edge on its own turn: the lower rim from u = 1, the
+// seam up from a turn higher, the upper rim back, and the seam down.
+let line = |u: f64, v: f64, du: f64, dv: f64, len: f64, forwards: bool| -> Result<_, geometry::GeometryError> {
+    let line = Line2::new(Point2::new(u, v), Vector2::new(du, dv), ParameterRange::new(0.0, len)?)?;
+    Ok(LoopPcurve::new(line, forwards))
+};
+let mut loops = vec![vec![
+    line(1.0, 0.0, 1.0, 0.0, TAU, true)?,
+    line(1.0 + TAU + TAU, 0.0, 0.0, 1.0, 3.0, true)?,
+    line(1.0 - TAU, 3.0, 1.0, 0.0, TAU, false)?,
+    line(1.0, 0.0, 0.0, 1.0, 3.0, false)?,
+]];
+let extent = place_loops(&cylinder, &mut loops, &mut [], t)?;
+assert_eq!(extent.u, (1.0, 1.0 + TAU));
+assert_eq!(extent.v, (0.0, 3.0));
+assert_eq!(loops[0][1].pcurve.origin().u, 1.0 + TAU);
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ### Nearest point
