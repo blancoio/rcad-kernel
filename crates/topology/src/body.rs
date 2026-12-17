@@ -151,7 +151,7 @@ impl Body {
     /// [`renew_id`](Self::renew_id), and is copied with it by
     /// [`copy_from`](Self::copy_from) and
     /// [`copy_from_with_new_ids`](Self::copy_from_with_new_ids), which renames
-    /// the parents that were in the copied body and keeps the others.
+    /// the parents that were in the copied body and drops the others, whose IDs the new IDs could now equal.
     ///
     /// Fails, changing nothing, with [`TopologyError::StaleHandle`] if the
     /// entity is not in this body.

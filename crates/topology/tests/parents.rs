@@ -177,7 +177,7 @@ fn a_duplicate_and_a_copy_with_the_same_ids_carry_the_parents() {
 }
 
 #[test]
-fn a_copy_with_new_ids_renames_the_parents_it_copied_and_keeps_the_others() {
+fn a_copy_with_new_ids_renames_the_parents_it_copied_and_drops_the_others() {
     let mut body = sample();
     let entity = first_vertex(&body);
     let sibling = id_of(&body, first_face(&body));
@@ -192,8 +192,24 @@ fn a_copy_with_new_ids_renames_the_parents_it_copied_and_keeps_the_others() {
         .unwrap();
     assert_eq!(
         target.parents(Entity::Vertex(handle)),
-        Ok(&[map.get(sibling).unwrap(), gone][..])
+        Ok(&[map.get(sibling).unwrap()][..])
     );
+}
+
+#[test]
+fn a_dead_parent_that_equals_the_copys_new_id_does_not_make_the_copy_name_itself() {
+    let mut body = sample();
+    let entity = first_vertex(&body);
+    let own = id_of(&body, entity).get();
+    let count = body.record().unwrap().last_id.unwrap().get();
+    let mut target = Body::new(IdSource::new());
+    target.copy_from_with_new_ids(&body).unwrap();
+    let new_id = id(count + own);
+    body.set_parents(entity, &[new_id]).unwrap();
+
+    let map = target.copy_from_with_new_ids(&body).unwrap();
+    assert_eq!(map.get(id_of(&body, entity)), Some(new_id));
+    assert_eq!(refused(&target), None);
 }
 
 // What validate refuses, at the boundary: the entity's own ID is refused,

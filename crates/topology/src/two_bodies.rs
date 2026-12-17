@@ -167,7 +167,7 @@ fn put<T>(
             .handle(old)
             .and_then(|h| source.parents(h))?
             .iter()
-            .map(|&parent| id(parent).unwrap_or(parent))
+            .filter_map(|&parent| id(parent).ok())
             .collect();
         target.set_parents(handle, &parents)?;
     }
