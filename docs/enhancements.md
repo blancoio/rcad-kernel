@@ -3439,7 +3439,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/cylinder.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
 
 ## A curve and surface point does not say which side the curve enters
 
@@ -3453,7 +3453,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds one field, set by a setter so that `new` keeps its arguments, and a sign to each solver.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
 
 ## A ray that starts within the tolerance of a face gets a `Tangent` point at its start
 
@@ -3467,7 +3467,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a field (or a `Contact` variant) under `#[non_exhaustive]`, and a rule for what the start of a ray that crosses at once means.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
 
 ## A curve in the carrier of a surface is `LiesIn` even off the patch, and one that crosses the carrier off the patch is `Empty`
 
@@ -3481,7 +3481,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a test of the curve's extent against the domain rectangle to `finish` in `crates/intersect/src/curve_surface.rs`, and changes what `LiesIn` means.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
 
 ## The parameters of a line nearly parallel to a cylinder's axis are known only to about the rounding error over the angle
 
@@ -3495,4 +3495,4 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a rule on the angle, a new threshold in `crates/intersect/src/curve_surface/cylinder.rs` and tests at it.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/cylinder.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
