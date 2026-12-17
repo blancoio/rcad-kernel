@@ -5,10 +5,11 @@ mod plane;
 
 use crate::{Contact, IntersectError};
 use geometry::{
-    Curve, Cylinder, GeometryError, Line, ParameterRange, Plane, Point2, Point3, Surface,
-    SurfaceNearest,
+    Circle, Curve, Cylinder, Ellipse, Frame, GeometryError, Line, ParameterRange, Plane, Point2,
+    Point3, Surface, SurfaceNearest,
 };
 use numeric::Tolerance;
+use std::f64::consts::TAU;
 
 /// One point where a curve meets a surface.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,10 +87,11 @@ impl CurveSurfaceIntersection {
 
 /// Where `curve` meets `surface`, as a tolerant intersection.
 ///
-/// Solved in closed form for a [`Line`] with a [`Plane`] or a [`Cylinder`]. Any
-/// other curve, a circle or an ellipse for now, gives
-/// [`IntersectError::UnsupportedCurve`]; a surface of another kind gives
-/// [`IntersectError::UnsupportedSurface`].
+/// Solved in closed form for a [`Line`] with a [`Plane`] or a [`Cylinder`],
+/// and for a [`Circle`] or an [`Ellipse`] with a [`Plane`]. A circle or an
+/// ellipse with a cylinder is not solved yet and gives
+/// [`IntersectError::UnsupportedCurve`], as does a curve of another kind; a
+/// surface of another kind gives [`IntersectError::UnsupportedSurface`].
 ///
 /// The surface is the patch its domains cover. A point is reported if it is
 /// less than the linear tolerance from the patch, and its `uv` is the nearest
@@ -117,6 +119,7 @@ impl CurveSurfaceIntersection {
 ///   it they are, and takes the contact of the one it replaces. It is
 ///   `Tangent` if it replaces none or several: so the `Transversal` points
 ///   are the crossings inside the domain that are not in an end's band.
+///   The two ends of a closed curve are one point, at the start.
 ///
 /// So a ray that starts less than the tolerance from a surface gets a
 /// `Tangent` point at its start. The points are sorted by parameter.
@@ -130,21 +133,62 @@ pub fn intersect_curve_surface(
     surface: &dyn Surface,
     tolerance: Tolerance,
 ) -> Result<CurveSurfaceIntersection, IntersectError> {
-    let line = curve
-        .as_any()
-        .downcast_ref::<Line>()
-        .ok_or(IntersectError::UnsupportedCurve)?;
+    let shape = Shape::of(curve).ok_or(IntersectError::UnsupportedCurve)?;
     let any = surface.as_any();
     if let Some(plane) = any.downcast_ref::<Plane>() {
-        let found = plane::line(line, plane)?;
+        let found = match &shape {
+            Shape::Line(line) => plane::line(line, plane)?,
+            Shape::Conic(conic) => plane::conic(conic, plane, tolerance)?,
+        };
         finish(curve, tolerance, found, |p| plane.nearest_point(p))
     } else if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
+        let Shape::Line(line) = &shape else {
+            return Err(IntersectError::UnsupportedCurve);
+        };
         let found = cylinder::line(line, cylinder, tolerance)?;
         finish(curve, tolerance, found, |p| {
             cylinder.nearest_point(p, tolerance)
         })
     } else {
         Err(IntersectError::UnsupportedSurface)
+    }
+}
+
+/// A circle or an ellipse: the radii along the frame's x and y axes.
+struct Conic<'a> {
+    frame: &'a Frame,
+    x_radius: f64,
+    y_radius: f64,
+    domain: ParameterRange,
+}
+
+enum Shape<'a> {
+    Line(&'a Line),
+    Conic(Conic<'a>),
+}
+
+impl<'a> Shape<'a> {
+    fn of(curve: &'a dyn Curve) -> Option<Self> {
+        let any = curve.as_any();
+        if let Some(line) = any.downcast_ref::<Line>() {
+            Some(Self::Line(line))
+        } else if let Some(circle) = any.downcast_ref::<Circle>() {
+            Some(Self::Conic(Conic {
+                frame: circle.frame(),
+                x_radius: circle.radius(),
+                y_radius: circle.radius(),
+                domain: circle.domain(),
+            }))
+        } else {
+            any.downcast_ref::<Ellipse>().map(|ellipse| {
+                Self::Conic(Conic {
+                    frame: ellipse.frame(),
+                    x_radius: ellipse.x_radius(),
+                    y_radius: ellipse.y_radius(),
+                    domain: ellipse.domain(),
+                })
+            })
+        }
     }
 }
 
@@ -183,6 +227,25 @@ fn within(parameter: f64, scale: f64, domain: ParameterRange) -> Option<f64> {
     ((parameter - clamped).abs() <= slack).then_some(clamped)
 }
 
+/// The angle congruent to `angle` modulo a turn that is in `domain`, or the
+/// end of `domain` it is a rounding error past, if any.
+fn shift_into(angle: f64, domain: ParameterRange) -> Option<f64> {
+    shift_between(angle, domain.start(), domain.end())
+}
+
+/// As `shift_into`, for the angles from `start` to `end`.
+fn shift_between(angle: f64, start: f64, end: f64) -> Option<f64> {
+    let slack = 16.0 * f64::EPSILON * (angle.abs() + start.abs() + TAU);
+    let shifted = start + (angle - start).rem_euclid(TAU);
+    if shifted <= end + slack {
+        Some(shifted.min(end))
+    } else if shifted - TAU >= start - slack {
+        Some(start)
+    } else {
+        None
+    }
+}
+
 /// The points of a curve that meets its carrier as `found` says, that are
 /// on the patch `locate` measures.
 fn finish(
@@ -203,6 +266,10 @@ fn finish(
             ends.push((parameter, curve.evaluate(parameter)?));
         }
     }
+    let closed = matches!(
+        &ends[..],
+        [(_, first), (_, last)] if first.coincides_with(*last, tolerance)
+    );
     let mut roots = Vec::new();
     let mut replaced = vec![Vec::new(); ends.len()];
     for root in found.roots {
@@ -211,9 +278,12 @@ fn finish(
             tolerance.is_zero(deviation(from, to))
         };
         match ends.iter().position(|&(end, _)| in_band(end)) {
-            Some(i) => replaced[i].push(root.contact),
+            Some(i) => replaced[if closed { 0 } else { i }].push(root.contact),
             None => roots.push((curve.evaluate(root.parameter)?, root)),
         }
+    }
+    if closed {
+        ends.pop();
     }
     for ((parameter, point), replaced) in ends.into_iter().zip(replaced) {
         let contact = match replaced[..] {

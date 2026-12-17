@@ -3427,19 +3427,19 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Source.** The README status section (`crates/topology/tests/progress_map.rs`; `.github/workflows/ci.yml`, the `changes` job).
 
-## A line that dips less than the tolerance into a cylinder is one touch, however far apart its two roots are
+## A curve that dips less than the tolerance into a surface is one touch, however far apart its two roots are
 
-**What.** `intersect_curve_surface` reports one `Tangent` point where the line's nearest approach to the cylinder is less than the tolerance, even if the line crosses the wall twice. A line `reach` inside a cylinder of radius `R` meets the wall at two points about `2 sqrt(2 R reach)` apart: with `reach` just under the default tolerance, that is 0.09 mm for `R` = 100 mm, 9000 times the tolerance, and 8.9 mm for `R` = 1e6 mm. The line is within the tolerance of the wall for that whole stretch, and the rule is a distance, as P5-13's are.
+**What.** `intersect_curve_surface` reports one `Tangent` point where the curve's nearest approach to the surface is less than the tolerance, even if the curve crosses it twice. A line `reach` inside a cylinder of radius `R`, or a circle of radius `R` that passes `reach` over a plane, meets the surface at two points about `2 sqrt(2 R reach)` apart: with `reach` just under the default tolerance, that is 0.09 mm for `R` = 100 mm, 9000 times the tolerance, and 8.9 mm for `R` = 1e6 mm. The curve is within the tolerance of the surface for that whole stretch, and the rule is a distance, as P5-13's are.
 
-**When it matters.** When P5-22 cuts an edge at its roots: two crossings 0.09 mm apart are above the guard band (100 x the tolerance, 0.001 mm, design.md:170), so the edge piece between them would be a legal one, and the merge hides it. P5-23 and P5-28 would classify that piece by its midpoint, which is "on" the surface, and P5-27 drops a ray that passes within the tolerance of a tangent. The same holds for a circle or an ellipse with a plane, from part 2 of this task.
+**When it matters.** When P5-22 cuts an edge at its roots: two crossings 0.09 mm apart are above the guard band (100 x the tolerance, 0.001 mm, design.md:170), so the edge piece between them would be a legal one, and the merge hides it. P5-23 and P5-28 would classify that piece by its midpoint, which is "on" the surface, and P5-27 drops a ray that passes within the tolerance of a tangent.
 
 **Options**
 1. **Keep the distance rule.** Recommended: moving the surface by the tolerance moves each of the two roots by about the stretch between them, so their positions are not known to better than that, and one touch is the honest answer. A tangent contact is a typed error at design.md:363-366, raised at stage 2 of the booleans.
 2. **Report a shallow crossing as two `Transversal` roots, and merge only a miss or an exact touch.** P5-22 then cuts the edge at two vertices that the tolerance cannot place, with an arc between them that lies wholly inside the band.
 
-**Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
+**Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/plane.rs` and `cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
 
-**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/plane.rs`, `cylinder.rs`).
 
 ## A curve and surface point does not say which side the curve enters
 
@@ -3496,3 +3496,17 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 2 adds a rule on the angle, a new threshold in `crates/intersect/src/curve_surface/cylinder.rs` and tests at it.
 
 **Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
+
+## The roots of a plane that nearly touches a circle are known to about one part in 1e5 of their spread
+
+**What.** The two roots of a circle or an ellipse with a plane are at `phase +- acos(-a / radius)`. Near a touch the argument of `acos` is close to 1, where `acos` loses accuracy: the root parameters are off by about `1e-16 / sin(spread)`, which is 3e-11 rad for a circle of radius 1e6 mm whose plane passes the tolerance (1e-5 mm) over its edge. The point read back from the curve is still within the tolerance of the plane, because the height is flat there.
+
+**When it matters.** If P5-22 ever compares parameters of two roots against each other, or against the parameter of an end, to better than 1e-10 rad near a touch.
+
+**Options**
+1. **Leave it.** Recommended: the error in position along the curve is below 1e-4 mm at 1e6 mm radius, and the distance from the plane is exact to rounding.
+2. **Use the half-angle form** `2 atan2(sqrt(reach), sqrt(radius + |a|))`, which keeps full relative accuracy for the spread.
+
+**Cost.** Option 2 changes two lines in `crates/intersect/src/curve_surface/plane.rs`, and needs a test at a radius of 1e6 mm with a parameter compared to 1e-12.
+
+**Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
