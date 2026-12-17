@@ -1232,6 +1232,34 @@ two grid tests.
 
 **Source.** G4 part 2.
 
+### Seam placement moves only line p-curves
+
+**Limit.** `place_loops` places the `Line2` p-curves that the closed forms give. A spline p-curve, such as the fitted one of a curve cut from a cylinder, has no step that moves it by a whole turn, so a face with one cannot be placed.
+
+**When it matters.** When G9 (cutting a cylinder obliquely) and the booleans build faces whose edges are fitted `NurbsCurve2` p-curves on a periodic surface.
+
+**Options**
+1. **A translate step for spline p-curves** in `crates/geometry/src/seam/`, beside the `Line2` one: a spline's control points shifted by whole turns of its periodic coordinate. Recommended: the walk and the checks stay as they are.
+2. **Take a closure** that moves any p-curve, supplied by the caller. The caller writes the same step each time.
+
+**Cost.** Option 1 is a small enum over the two p-curve types and the end-point readers for a spline, with the tests of the walk run again on splines.
+
+**Source.** task G8, part 1a, PR #321 (`crates/geometry/src/seam/mod.rs`).
+
+### Seam placement: the slack is set by the face's widest rim
+
+**Limit.** On a cone, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
+
+**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a cone cut near its apex.
+
+**Options**
+1. **Keep the face-wide slack.** Recommended: a snap never moves a point of the face by more than the linear tolerance, and a gap left open is reported by the checks that measure gaps.
+2. **A slack per end**, `linear / (distance from the axis there)`. It grows without bound towards the axis, where it would join ends a turn apart.
+
+**Cost.** None until a case is found; option 2 is local to the rows of `place_loops` in `crates/geometry/src/seam/mod.rs`.
+
+**Source.** task G8, part 1a, PR #321.
+
 ## Numerics
 
 ### Scaled limits in the remaining shape checks

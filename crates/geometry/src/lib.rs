@@ -6,7 +6,9 @@
 //! [`Sphere`] and [`Torus`] implement them; the rest are value types. [`Curve2`], with [`Line2`],
 //! [`Circle2`] and [`Ellipse2`], describes curves in a surface's parameter
 //! space, and [`closed_form_pcurve`] finds one for a curve on a surface where
-//! it has a closed form. The saved form of a shape is in the `records` crate, above this one.
+//! it has a closed form, and [`place_loops`] moves a face's p-curves by whole
+//! turns round a periodic surface. The saved form of a shape is in the
+//! `records` crate, above this one.
 //!
 //! [`NormalCurvatures`] measures how a surface bends at a point, and
 //! [`curvature_mismatch`] compares two surfaces along a shared boundary, and
@@ -35,6 +37,7 @@ mod parameter_space;
 mod pcurve;
 mod plane;
 mod rigid;
+mod seam;
 mod side;
 mod signed_area;
 mod sphere;
@@ -68,6 +71,7 @@ pub use parameter_space::{Point2, Vector2};
 pub use pcurve::closed_form_pcurve;
 pub use plane::Plane;
 pub use rigid::RigidTransform;
+pub use seam::{FaceExtent, LoopPcurve, SeamError, place_loops};
 pub use side::Side;
 pub use signed_area::SignedArea;
 pub use sphere::Sphere;
