@@ -84,9 +84,8 @@ pub(super) fn conic<'a>(
         finite(coefficient)?;
     }
     let domain = conic.domain;
-    let (start, end) = (domain.start(), domain.end());
+    let start = domain.start();
     finite(distance(start))?;
-    finite(distance(end))?;
     let stationary = trig::zeros(c, -b, 2.0 * e, -2.0 * d);
     let gap = move |t: f64| distance(t) - radius;
     // The stationary points of one turn from the start, in order. Between
@@ -117,7 +116,7 @@ pub(super) fn conic<'a>(
             .find_map(|turn| inside(t - turn).map(|parameter| (parameter, turn)))
     };
     for (&cut, _) in cuts.iter().zip(&touching).filter(|(_, touch)| **touch) {
-        if let Some((parameter, _)) = placed(cut) {
+        if let Some(parameter) = inside(cut) {
             let contact = Contact::Tangent;
             roots.push(Root { parameter, contact });
         }

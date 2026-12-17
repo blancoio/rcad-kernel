@@ -66,7 +66,7 @@ fn real_roots(c: &[f64]) -> Vec<f64> {
         .map(|(x, i)| x * i as f64)
         .collect();
     let mut cuts = vec![-bound];
-    cuts.extend(real_roots(&slope).into_iter().filter(|r| r.abs() < bound));
+    cuts.extend(real_roots(&slope));
     cuts.push(bound);
     let value = |z: f64| c.iter().rev().fold(0.0, |sum, x| sum * z + x);
     cuts.windows(2)

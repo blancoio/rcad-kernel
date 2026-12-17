@@ -32,7 +32,7 @@ fn from_axis(frame: &Frame, p: Point3) -> f64 {
 fn sampled_roots(curve: &dyn Curve, frame: &Frame, radius: f64, d: ParameterRange) -> Vec<f64> {
     let h = |t: f64| from_axis(frame, curve.evaluate(t).unwrap()) - radius;
     let steps = 20000;
-    let at = |i: usize| d.start() + (d.end() - d.start()) * i as f64 / steps as f64;
+    let at = |i: usize| (d.start() + (d.end() - d.start()) * i as f64 / steps as f64).min(d.end());
     let mut roots = Vec::new();
     for i in 0..steps {
         let (mut lo, mut hi) = (at(i), at(i + 1));
@@ -350,6 +350,61 @@ fn a_touch_in_the_domain_is_one_point_and_one_outside_it_is_not_reported() {
     assert!(solve(&circle, &cylinder_of(1.0 - 2.0 * t.linear()), t).is_empty());
 }
 
+#[test]
+fn an_arc_that_starts_between_a_touch_and_its_root_keeps_the_root_s_contact_at_its_end() {
+    let t = binary_tol();
+    let cylinder = cylinder_of(5.0 - 0.5 * t.linear());
+    for (start, end, at) in [(0.01, 1.0, 0.01), (-1.0, -0.01, -0.01)] {
+        let circle = offset_circle(2.0, 3.0, [0.0; 3], domain(start, end), t);
+        let result = solve(&circle, &cylinder, t);
+        expect_points(&circle, &cylinder, &result, t, &[(at, Transversal)]);
+    }
+}
+
+#[test]
+fn a_distance_from_the_axis_too_large_to_hold_is_a_geometry_error_though_the_sums_are_not() {
+    let far = frame([1.5e308, 1.5e308, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let circle = Circle::new(far, 0.01, ParameterRange::FULL_TURN, tol()).unwrap();
+    let result = intersect_curve_surface(&circle, &cylinder_of(1.0), tol());
+    assert_eq!(
+        result.unwrap_err(),
+        IntersectError::Geometry(GeometryError::Overflow)
+    );
+}
+
+#[test]
+fn a_stationary_point_of_higher_order_is_still_a_peak_or_a_touch() {
+    // About the axis the ellipse is `(-5 + 4 cos t, 6 sin t)`: its distance
+    // squared is `61 - 40 cos t - 20 cos^2 t`, whose slope has a triple zero
+    // at PI, where the distance is greatest, 9.
+    let t = binary_tol();
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let at = Point3::new(-5.0, 0.0, 0.0);
+    let f = Frame::new(at, f.z_axis(), f.x_axis(), tol()).unwrap();
+    let ellipse = Ellipse::new(f, 4.0, 6.0, domain(0.0, TAU), tol()).unwrap();
+    for t0 in [0.4_f64, 1.5, 2.5] {
+        let radius = (61.0 - 40.0 * t0.cos() - 20.0 * t0.cos().powi(2)).sqrt();
+        let cylinder = cylinder_of(radius);
+        let result = solve(&ellipse, &cylinder, t);
+        expect_points(
+            &ellipse,
+            &cylinder,
+            &result,
+            t,
+            &transversal(&[t0, TAU - t0]),
+        );
+    }
+    // A zero of order three is found to the cube root of the rounding, about
+    // 1e-5, which is as good as the touch needs: the point is on the cylinder.
+    let cylinder = cylinder_of(9.0 - 0.5 * t.linear());
+    let result = solve(&ellipse, &cylinder, t);
+    let [only] = result.points() else {
+        panic!("{result:?}");
+    };
+    assert_eq!(only.contact, Tangent);
+    assert!((only.parameter - PI).abs() < 1e-4, "{}", only.parameter);
+}
+
 fn cylinder_of(radius: f64) -> Cylinder {
     axis_cylinder([0.0; 3], radius)
 }
@@ -502,4 +557,93 @@ fn a_distance_too_large_to_measure_is_a_geometry_error() {
         result.unwrap_err(),
         IntersectError::Geometry(GeometryError::Overflow)
     );
+}
+
+/// A reproducible stream of numbers in `[-1, 1)`.
+struct Stream(u64);
+
+impl Stream {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+    }
+
+    fn vector(&mut self) -> Vector3 {
+        Vector3::new(self.next(), self.next(), self.next())
+    }
+}
+
+/// Whether the distance from the axis has a stationary point within three
+/// tolerances of `radius`, or an end of the domain is within two, where the
+/// rules about merging and ends make the answer differ from the sampled one.
+fn is_borderline(curve: &dyn Curve, frame: &Frame, radius: f64, d: ParameterRange) -> bool {
+    let steps = 20000;
+    let gap = |i: usize| {
+        let t = (d.start() + (d.end() - d.start()) * i as f64 / steps as f64).min(d.end());
+        from_axis(frame, curve.evaluate(t).unwrap()) - radius
+    };
+    let wide = 3.0 * tol().linear();
+    let values: Vec<f64> = (0..=steps).map(gap).collect();
+    let ends = values[0].abs() < wide || values[steps].abs() < wide;
+    let turns = values.windows(3).any(|w| {
+        let (a, b, c) = (w[0], w[1], w[2]);
+        ((b > a && b >= c) || (b < a && b <= c)) && b.abs() < wide
+    });
+    ends || turns
+}
+
+#[test]
+fn random_circles_and_ellipses_meet_random_cylinders_where_a_sampler_finds_them() {
+    let mut random = Stream(0x9E37_79B9_7F4A_7C15);
+    let mut checked = 0;
+    for _ in 0..400 {
+        let frame = Frame::new(
+            Point3::new(
+                5.0 * random.next(),
+                5.0 * random.next(),
+                5.0 * random.next(),
+            ),
+            random.vector(),
+            random.vector(),
+            tol(),
+        );
+        let Ok(frame) = frame else { continue };
+        let start = 3.0 * random.next();
+        let length = if random.next() > 0.0 {
+            TAU
+        } else {
+            0.5 + 2.0 * (random.next() + 1.0)
+        };
+        let d = domain(start, start + length);
+        let x_radius = 6.0 + 5.0 * random.next();
+        let y_radius = if random.next() > 0.0 {
+            x_radius
+        } else {
+            6.0 + 5.0 * random.next()
+        };
+        let ellipse = Ellipse::new(frame, x_radius, y_radius, d, tol()).unwrap();
+        let (s, t) = (
+            start + 0.5 * (random.next() + 1.0) * length,
+            start + 0.5 * (random.next() + 1.0) * length,
+        );
+        let axis = random.vector();
+        let Ok(_) = axis.normalized() else { continue };
+        let cylinder = through(&ellipse, s, t, axis, 3.0 * random.next());
+        let radius = cylinder.radius();
+        if is_borderline(&ellipse, cylinder.frame(), radius, d) {
+            continue;
+        }
+        let found = sampled_roots(&ellipse, cylinder.frame(), radius, d);
+        let expected: Vec<_> = found.iter().map(|&r| (r, Transversal)).collect();
+        let result = solve(&ellipse, &cylinder, tol());
+        if expected.is_empty() {
+            assert!(result.is_empty(), "{result:?}");
+        } else {
+            expect_points(&ellipse, &cylinder, &result, tol(), &expected);
+        }
+        checked += 1;
+    }
+    assert!(checked > 300, "{checked}");
 }

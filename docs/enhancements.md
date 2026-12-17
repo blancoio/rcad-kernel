@@ -3511,3 +3511,31 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 2 changes two lines in `crates/intersect/src/curve_surface/plane.rs`, and needs a test at a radius of 1e6 mm with a parameter compared to 1e-12.
 
 **Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
+
+## A stationary point of higher order on a conic's distance from an axis is located only to about the cube root of the rounding
+
+**What.** The roots of a circle or an ellipse with a cylinder are bisected between the stationary points of its distance from the axis, and those are the sign changes of a trigonometric polynomial of degree 2, found through a quartic. At a simple zero the angle is exact to rounding; at a zero of order three (a flat top, such as an ellipse `(-5 + 4 cos t, 6 sin t)` about the axis at its farthest point) it is only known to about 1e-5 rad, and a zero of order two (which does not change sign) is not a stationary point at all. A touch there is reported at that angle: the point read back from the curve is within the tolerance of the cylinder, because the distance is flat.
+
+**When it matters.** If P5-22 compares the parameter of such a touch against another parameter to better than 1e-5 rad.
+
+**Options**
+1. **Leave it.** Recommended: the distance from the cylinder at the reported point is exact to rounding, and a zero of order three needs a conic built for it.
+2. **Polish each stationary angle** by a few Newton steps on the derivative of the squared distance, which restores the accuracy at a simple zero and gains a little at a multiple one.
+
+**Cost.** Option 2 is a loop of about ten lines in `crates/intersect/src/curve_surface/trig.rs`, and a test with a flat top compared to 1e-9.
+
+**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/trig.rs`, `cylinder.rs`).
+
+## Two stationary points of a conic's distance from an axis closer than the rounding allows are found as one or as none
+
+**What.** Two zeros of the derivative of the squared distance that differ by less than about 1e-8 rad (a near-double zero) are told apart by the sign of a quartic at the zero of its slope, and rounding in that sign can lose both. The roots are then bisected over a stretch where the distance is not exactly monotone, by an amount of the order of 1e-16 of its size; so a root can be missed only if the curve is within that much of the cylinder over the whole stretch, which the tolerance already treats as a touch.
+
+**When it matters.** Not at any tolerance a caller can set, which is at least ten orders of magnitude larger; it is a limit of the method, recorded so that a future change of method knows it.
+
+**Options**
+1. **Leave it.** Recommended.
+2. **Sturm sequences** over the quartic, which count the real roots exactly in an interval.
+
+**Cost.** Option 2 is about forty lines in `crates/intersect/src/curve_surface/trig.rs` and a conic built to have a near-double zero.
+
+**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/trig.rs`).
