@@ -105,16 +105,3 @@ fn a_circle_with_a_cylinder_is_not_solved_yet() {
     let result = intersect_curve_surface(&circle, &cylinder, tol());
     assert_eq!(result.unwrap_err(), IntersectError::UnsupportedCurve);
 }
-
-#[test]
-fn a_circle_or_an_ellipse_with_a_plane_is_not_solved_yet() {
-    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
-    let big = ParameterRange::new(-10.0, 10.0).unwrap();
-    let plane = Plane::new(f, big, big, tol()).unwrap();
-    let circle = Circle::new(f, 1.0, ParameterRange::FULL_TURN, tol()).unwrap();
-    let result = intersect_curve_surface(&circle, &plane, tol());
-    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedCurve);
-    let ellipse = Ellipse::new(f, 2.0, 1.0, ParameterRange::FULL_TURN, tol()).unwrap();
-    let result = intersect_curve_surface(&ellipse, &plane, tol());
-    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedCurve);
-}
