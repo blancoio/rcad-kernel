@@ -519,3 +519,43 @@ fn a_radius_under_the_default_tolerance_has_its_own_slack_at_a_tighter_import_to
         .unwrap_or_else(|e| panic!("import failed: {e}"));
     assert_full_turn(&import.body, 8e-4 * (1.0 + 1e-9));
 }
+
+fn cylinder_with_lone_point(tilt: f64, point_angle: f64) -> String {
+    let (st, ct) = tilt.sin_cos();
+    let text = edit(
+        CYLINDER,
+        "#44=DIRECTION('',(1.0,0.0,0.0));",
+        &format!("#44=DIRECTION('',{});", triple([ct, st, 0.0])),
+    );
+    let (s, c) = (tilt + point_angle).sin_cos();
+    let text = edit(
+        &text,
+        "#47=ADVANCED_FACE('rcad:4',(#41),#46,.T.);",
+        "#47=ADVANCED_FACE('rcad:4',(#41,#103),#46,.T.);",
+    );
+    edit(
+        &text,
+        "#66=CLOSED_SHELL",
+        &format!(
+            "#100=CARTESIAN_POINT('',{});\n#101=VERTEX_POINT('rcad:90',#100);\n#102=VERTEX_LOOP('rcad:91',#101);\n#103=FACE_BOUND('',#102,.T.);\n#66=CLOSED_SHELL",
+            triple([c, s, 1.0])
+        ),
+    )
+}
+
+// A lone vertex (a VERTEX_LOOP) on the cylinder's face is part of the fit to
+// one turn. The loop starts at the seam, off the angle grid, so the grid turn
+// that starts at or below it ends a few rounding steps before the face's own
+// turn; a vertex in that sliver is moved back by a turn, and the face still
+// imports with a domain of exactly one turn.
+#[test]
+fn a_lone_vertex_in_the_sliver_past_the_grid_turn_still_imports_as_one_turn() {
+    let tilt = 0.3f64;
+    let step = 5.551115123125783e-17;
+    let at = |k: f64| loop_started_at(&cylinder_with_lone_point(tilt, -tilt - k * step), 3);
+    for k in [-5.0, 0.0, 1.0, 2.0, 49.0] {
+        let import = imported(&at(k));
+        assert_eq!(import.body.validate(import.tolerance), Ok(()), "{k}");
+        assert_full_turn(&import.body, 1e-9);
+    }
+}
