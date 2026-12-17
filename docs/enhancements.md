@@ -3426,3 +3426,73 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 1 adds one name to one `grep` in the workflow's `changes` job.
 
 **Source.** The README status section (`crates/topology/tests/progress_map.rs`; `.github/workflows/ci.yml`, the `changes` job).
+
+## A line that dips less than the tolerance into a cylinder is one touch, however far apart its two roots are
+
+**What.** `intersect_curve_surface` reports one `Tangent` point where the line's nearest approach to the cylinder is less than the tolerance, even if the line crosses the wall twice. A line `reach` inside a cylinder of radius `R` meets the wall at two points about `2 sqrt(2 R reach)` apart: with `reach` just under the default tolerance, that is 0.09 mm for `R` = 100 mm, 9000 times the tolerance, and 8.9 mm for `R` = 1e6 mm. The line is within the tolerance of the wall for that whole stretch, and the rule is a distance, as P5-13's are.
+
+**When it matters.** When P5-22 cuts an edge at its roots: two crossings 0.09 mm apart are above the guard band (100 x the tolerance, 0.001 mm, design.md:170), so the edge piece between them would be a legal one, and the merge hides it. P5-23 and P5-28 would classify that piece by its midpoint, which is "on" the surface, and P5-27 drops a ray that passes within the tolerance of a tangent. The same holds for a circle or an ellipse with a plane, from part 2 of this task.
+
+**Options**
+1. **Keep the distance rule.** Recommended: moving the surface by the tolerance moves each of the two roots by about the stretch between them, so their positions are not known to better than that, and one touch is the honest answer. A tangent contact is a typed error at design.md:363-366, raised at stage 2 of the booleans.
+2. **Report a shallow crossing as two `Transversal` roots, and merge only a miss or an exact touch.** P5-22 then cuts the edge at two vertices that the tolerance cannot place, with an arc between them that lies wholly inside the band.
+
+**Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
+
+## A curve and surface point does not say which side the curve enters
+
+**What.** A `Transversal` point of `CurveSurfaceIntersection` says that the curve crosses the surface, not from which side to which. The side is the sign of the curve's tangent against the surface's normal at the point.
+
+**When it matters.** When P5-27 classifies the pieces of an edge as inside or outside the other body: it has to know where each piece starts, and can get it by evaluating the tangent and normal itself.
+
+**Options**
+1. **Leave it** until P5-27 asks. Recommended: the information is one dot product from the curve and surface, and a field on `CurveSurfacePoint` is a cheap change under `#[non_exhaustive]`.
+2. **Add a `side` field** to `CurveSurfacePoint` now.
+
+**Cost.** Option 2 adds one field, set by a setter so that `new` keeps its arguments, and a sign to each solver.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
+
+## A ray that starts within the tolerance of a face gets a `Tangent` point at its start
+
+**What.** An end of a curve that is less than the tolerance from the surface is reported as a point at the end's own parameter, and replaces every root on the stretch of the curve from that end that stays within the tolerance. It is `Transversal` if it replaces one root, and `Tangent` if it replaces none or several. A ray cast from a point that is on a face, to within the tolerance, therefore gets a `Tangent` point at `t` = 0 for that face.
+
+**When it matters.** P5-27 casts rays to tell inside from outside, and drops a ray that passes within the tolerance of a tangent. A point on a face would drop every ray and end in `BudgetExceeded`.
+
+**Options**
+1. **P5-27 tests "on" a face with P5-18 before it casts a ray.** Recommended: "on" is an answer on its own, and rays are needed only for points that are on no face.
+2. **Add a "starts on the surface" mark to `CurveSurfacePoint`**, so that P5-27 can skip the start point of a ray and keep the others.
+
+**Cost.** Option 2 adds a field (or a `Contact` variant) under `#[non_exhaustive]`, and a rule for what the start of a ray that crosses at once means.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
+
+## A curve in the carrier of a surface is `LiesIn` even off the patch, and one that crosses the carrier off the patch is `Empty`
+
+**What.** "Lies in" is a statement about the carrier, the whole plane or cylinder, as `Coincident` is for two surfaces (decisions PR-314, PR-315); a curve that is wholly in the carrier but off the patch gives `LiesIn`, while the same curve moved to cross the carrier off the patch gives `Empty`. A cheap test of the surface's domain rectangle comes first, and P5-18 owns the test of the trimmed face.
+
+**When it matters.** When P5-27 casts a ray along a surface's carrier but off the face: it drops the ray as a `LiesIn`, though no point of the face is hit.
+
+**Options**
+1. **Keep the carrier rule.** Recommended: it matches `Coincident`, and the patch overlap is P5-38 and P5-39's.
+2. **Report `Empty` when the curve is off the patch**, which needs a patch test of a whole curve, not a point.
+
+**Cost.** Option 2 adds a test of the curve's extent against the domain rectangle to `finish` in `crates/intersect/src/curve_surface.rs`, and changes what `LiesIn` means.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
+
+## The parameters of a line nearly parallel to a cylinder's axis are known only to about the rounding error over the angle
+
+**What.** For a line at an angle `theta` to the axis of a cylinder, a root's parameter is conditioned like `1 / sin(theta)`: a rounding error of 1e-16 in the distance from the axis moves a root by about 1e-16 / `theta` along the line. At `theta` = 1e-9 that is about 1e-7 mm in the parameter, and the roots themselves move by `tol / theta` for a change of `tol` in the surface: 1e4 mm at the default tolerance.
+
+**When it matters.** For P5-22's vertices on a line that is almost a ruling: the position along the line is poor but the distance from the surface is not, since a point is read back through the curve and checked against the surface to the tolerance.
+
+**Options**
+1. **Leave it.** Recommended: it is the conditioning of the problem, not of the method, and the point read back is on the surface to within the tolerance.
+2. **Treat a line within a small angle of a ruling as `LiesIn` or a touch**, with an angular tolerance.
+
+**Cost.** Option 2 adds a rule on the angle, a new threshold in `crates/intersect/src/curve_surface/cylinder.rs` and tests at it.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).

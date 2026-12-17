@@ -4,11 +4,15 @@
 //! checks that every file is.
 
 // The checker for results, and the cases the tests build for it.
+pub mod curve_roots;
 pub mod fixtures;
 pub mod support;
 
 mod accepted;
 mod boundaries;
+mod curve_cylinder;
+mod curve_plane;
+mod curve_surface_types;
 mod damaged;
 mod damaged_parts;
 mod result_types;

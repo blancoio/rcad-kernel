@@ -25,14 +25,15 @@ pub enum Facing {
     Opposite,
 }
 
-/// Whether the surfaces cross or only touch along a curve.
+/// Whether two shapes cross or only touch where they meet: two surfaces along
+/// a curve, or a curve and a surface at a point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Contact {
-    /// The surfaces cross: each is on both sides of the other.
+    /// The shapes cross: each is on both sides of the other.
     Transversal,
-    /// The surfaces touch along the curve and stay on one side of each other
-    /// (a plane tangent to a cylinder).
+    /// The shapes touch and stay on one side of each other (a plane tangent
+    /// to a cylinder, a line grazing one).
     Tangent,
 }
 

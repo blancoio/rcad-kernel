@@ -8,8 +8,6 @@ autotests = false
 
 [dependencies]
 geometry.workspace = true
-
-[dev-dependencies]
 numeric.workspace = true
 
 [[test]]

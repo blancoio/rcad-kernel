@@ -1,0 +1,107 @@
+//! The types of a curve and surface result, and the errors, through the
+//! public API alone.
+
+use crate::fixtures::{frame, tol};
+use geometry::{
+    Circle, Cone, Cylinder, GeometryError, Line, ParameterRange, Plane, Point2, Point3, Sphere,
+    Vector3,
+};
+use intersect::{
+    Contact, CurveSurfaceIntersection, CurveSurfacePoint, IntersectError, intersect_curve_surface,
+};
+use std::error::Error;
+
+fn a_point(parameter: f64) -> CurveSurfacePoint {
+    CurveSurfacePoint::new(
+        Point3::new(parameter, 0.0, 0.0),
+        parameter,
+        Point2::new(1.0, 2.0),
+        Contact::Transversal,
+    )
+}
+
+#[test]
+fn no_points_is_an_empty_result() {
+    let result = CurveSurfaceIntersection::from_points(vec![]);
+    assert!(result.is_empty());
+    assert!(result.points().is_empty());
+}
+
+#[test]
+fn points_make_a_result_that_lists_them() {
+    let result = CurveSurfaceIntersection::from_points(vec![a_point(1.0), a_point(2.0)]);
+    assert!(!result.is_empty());
+    assert_eq!(result.points(), &[a_point(1.0), a_point(2.0)]);
+}
+
+#[test]
+fn a_curve_lying_in_the_surface_has_no_points() {
+    let result = CurveSurfaceIntersection::lies_in(0.5);
+    assert!(!result.is_empty());
+    assert!(result.points().is_empty());
+    assert!(matches!(
+        result,
+        CurveSurfaceIntersection::LiesIn { deviation, .. } if deviation == 0.5
+    ));
+}
+
+#[test]
+fn a_point_keeps_what_it_was_built_with() {
+    let p = a_point(3.0);
+    assert_eq!(p.parameter, 3.0);
+    assert_eq!(p.uv, Point2::new(1.0, 2.0));
+    assert_eq!(p.contact, Contact::Transversal);
+}
+
+#[test]
+fn a_geometry_error_converts_and_is_the_source() {
+    let error = IntersectError::from(GeometryError::Overflow);
+    assert_eq!(error, IntersectError::Geometry(GeometryError::Overflow));
+    assert!(error.source().is_some());
+    assert!(error.to_string().contains("geometry"), "{error}");
+    assert!(IntersectError::UnsupportedCurve.source().is_none());
+    assert!(!IntersectError::UnsupportedSurface.to_string().is_empty());
+}
+
+fn a_line() -> Line {
+    Line::new(
+        Point3::new(0.0, 0.0, 1.0),
+        Vector3::new(0.0, 0.0, -1.0),
+        ParameterRange::new(0.0, 2.0).unwrap(),
+        tol(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_surface_that_is_not_a_plane_or_cylinder_is_unsupported() {
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let half = ParameterRange::new(-1.0, 1.0).unwrap();
+    let sphere = Sphere::new(f, 1.0, ParameterRange::FULL_TURN, half, tol()).unwrap();
+    let result = intersect_curve_surface(&a_line(), &sphere, tol());
+    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedSurface);
+    let up = ParameterRange::new(0.0, 1.0).unwrap();
+    let cone = Cone::new(f, 0.5, 1.0, ParameterRange::FULL_TURN, up, tol()).unwrap();
+    let result = intersect_curve_surface(&a_line(), &cone, tol());
+    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedSurface);
+}
+
+#[test]
+fn a_curve_that_is_not_a_line_circle_or_ellipse_is_unsupported() {
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let big = ParameterRange::new(-10.0, 10.0).unwrap();
+    let plane = Plane::new(f, big, big, tol()).unwrap();
+    let curve = crate::fixtures::UnevaluableCurve(std::sync::Arc::new(a_line()));
+    let result = intersect_curve_surface(&curve, &plane, tol());
+    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedCurve);
+}
+
+#[test]
+fn a_circle_with_a_cylinder_is_not_solved_yet() {
+    let f = frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+    let circle = Circle::new(f, 1.0, ParameterRange::FULL_TURN, tol()).unwrap();
+    let height = ParameterRange::new(-1.0, 1.0).unwrap();
+    let cylinder = Cylinder::new(f, 1.0, ParameterRange::FULL_TURN, height, tol()).unwrap();
+    let result = intersect_curve_surface(&circle, &cylinder, tol());
+    assert_eq!(result.unwrap_err(), IntersectError::UnsupportedCurve);
+}
