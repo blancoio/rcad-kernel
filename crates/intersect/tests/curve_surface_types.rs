@@ -3,8 +3,8 @@
 
 use crate::fixtures::{frame, tol};
 use geometry::{
-    Circle, Cone, Cylinder, Ellipse, GeometryError, Line, ParameterRange, Plane, Point2, Point3,
-    Sphere, Vector3,
+    Circle, Cone, Cylinder, GeometryError, Line, ParameterRange, Plane, Point2, Point3, Sphere,
+    Vector3,
 };
 use intersect::{
     Contact, CurveSurfaceIntersection, CurveSurfacePoint, IntersectError, intersect_curve_surface,
