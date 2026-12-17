@@ -3509,4 +3509,4 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 changes two lines in `crates/intersect/src/curve_surface/plane.rs`, and needs a test at a radius of 1e6 mm with a parameter compared to 1e-12.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/plane.rs`).
+**Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
