@@ -67,7 +67,10 @@ fn one_parent_is_read_back_saved_and_loaded() {
     let saved = body.record().unwrap();
     assert_eq!(
         saved.parents,
-        vec![ParentsRecord { id: id_of(&body, entity), parents: vec![other] }]
+        vec![ParentsRecord {
+            id: id_of(&body, entity),
+            parents: vec![other]
+        }]
     );
     let loaded = load(&saved).unwrap();
     let handle = loaded.faces().handle(id_of(&body, entity)).unwrap();
@@ -121,7 +124,10 @@ fn a_removed_entity_takes_its_parents_with_it() {
     let saved = body.record().unwrap();
     assert_eq!(
         saved.parents,
-        vec![ParentsRecord { id: id_of(&body, kept), parents: vec![id(901)] }]
+        vec![ParentsRecord {
+            id: id_of(&body, kept),
+            parents: vec![id(901)]
+        }]
     );
     assert!(saved.parents.iter().all(|p| p.id != face_id));
     assert_eq!(body.parents(face), Err(TopologyError::StaleHandle));
@@ -146,7 +152,13 @@ fn a_renewed_entity_keeps_its_parents_under_its_new_id() {
     let new = body.renew_id(entity).unwrap();
     assert_eq!(body.parents(entity), Ok(&[id(900)][..]));
     let saved = body.record().unwrap();
-    assert_eq!(saved.parents, vec![ParentsRecord { id: new, parents: vec![id(900)] }]);
+    assert_eq!(
+        saved.parents,
+        vec![ParentsRecord {
+            id: new,
+            parents: vec![id(900)]
+        }]
+    );
 }
 
 #[test]
@@ -219,18 +231,17 @@ fn naming_itself_among_other_parents_is_refused() {
     let entity = first_face(&body);
     let own = id_of(&body, entity);
     body.set_parents(entity, &[id(900), own, id(901)]).unwrap();
-    assert_eq!(
-        refused(&body).map(|e| e.fault),
-        Some(Fault::SelfParent)
-    );
+    assert_eq!(refused(&body).map(|e| e.fault), Some(Fault::SelfParent));
 }
 
 #[test]
 fn the_ids_either_side_of_its_own_are_not_refused() {
     let mut body = sample();
-    let entity = first_vertex(&body);
+    let entity = first_face(&body);
     let own = id_of(&body, entity).get();
-    body.set_parents(entity, &[id(own - 1), id(own + 1)]).unwrap();
+    assert!(own > 1);
+    body.set_parents(entity, &[id(own - 1), id(own + 1)])
+        .unwrap();
     assert_eq!(refused(&body), None);
 }
 
@@ -238,7 +249,10 @@ fn the_ids_either_side_of_its_own_are_not_refused() {
 fn a_record_whose_entity_names_itself_is_refused_on_loading() {
     let mut record = sample().record().unwrap();
     let own = record.vertices[0].id;
-    record.parents = vec![ParentsRecord { id: own, parents: vec![own] }];
+    record.parents = vec![ParentsRecord {
+        id: own,
+        parents: vec![own],
+    }];
     assert!(matches!(
         load(&record),
         Err(LoadError::Invalid(e)) if e.fault == Fault::SelfParent
@@ -249,7 +263,10 @@ fn a_record_whose_entity_names_itself_is_refused_on_loading() {
 fn a_record_that_gives_parents_to_no_entity_is_refused() {
     let mut record = sample().record().unwrap();
     let missing = dead_id(&sample());
-    record.parents = vec![ParentsRecord { id: missing, parents: vec![id(900)] }];
+    record.parents = vec![ParentsRecord {
+        id: missing,
+        parents: vec![id(900)],
+    }];
     assert_eq!(load(&record).err(), Some(LoadError::UnknownId(missing)));
 }
 
@@ -258,8 +275,14 @@ fn a_record_that_lists_one_entity_twice_is_refused() {
     let mut record = sample().record().unwrap();
     let own = record.vertices[0].id;
     record.parents = vec![
-        ParentsRecord { id: own, parents: vec![id(900)] },
-        ParentsRecord { id: own, parents: vec![id(901)] },
+        ParentsRecord {
+            id: own,
+            parents: vec![id(900)],
+        },
+        ParentsRecord {
+            id: own,
+            parents: vec![id(901)],
+        },
     ];
     assert_eq!(load(&record).err(), Some(LoadError::DuplicateId(own)));
 }
