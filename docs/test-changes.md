@@ -948,3 +948,7 @@ Edit (2026-12-16): the implementation commit (662b80c) also changed `an_arc_leng
 ## The progress map test checks pictures instead of a text map — 2026-12-16
 
 The README's text map from #319 is replaced by SVG pictures, so two tests in `crates/topology/tests/progress_map.rs` change what they check. `readme_map_matches_the_progress_table` compared the README's text map with one worked out from docs/PROGRESS.md; it now checks that the README shows the score badge and both treemaps, and three new tests (`dark_treemap_matches_the_progress_table`, `light_treemap_matches_the_progress_table`, `badge_matches_the_progress_table`) compare the pictures with ones worked out from the table, byte for byte. `map_groups_features_by_area_in_table_order` compared a two-area text map; it now compares the grouping itself (same rows, same areas, same order). The score, area-word and parser tests are unchanged. No state in PROGRESS.md changed.
+
+## `BodyRecord` literals gain `parents` (P5-6a) — 2026-12-17
+
+`BodyRecord` has a new field, `parents`, so every test that builds one with a struct literal gains `parents: Vec::new()`. Additions only: no assertion, expected value or case changed. The literals are in `crates/topology/tests/body_kind.rs` (two), `body_kind_boundaries.rs`, `free_halfedges.rs`, `invert_free.rs` and `two_bodies.rs`; `crates/step/src/import/assemble.rs` (library code) gains the same line.

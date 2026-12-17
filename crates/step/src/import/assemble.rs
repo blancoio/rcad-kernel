@@ -348,6 +348,7 @@ pub(crate) fn assemble(
                     .collect(),
             })
             .collect(),
+        parents: Vec::new(),
     };
 
     let invalid = |body: Option<&Body>, error: ValidationError| {
