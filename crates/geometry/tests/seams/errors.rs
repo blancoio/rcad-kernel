@@ -70,7 +70,22 @@ fn a_point_that_is_not_finite_is_refused_and_nothing_is_moved() {
 
 #[test]
 fn a_face_no_wider_than_the_linear_tolerance_over_the_axis_is_refused_and_one_wider_is_not() {
-    let rows = [(Case { shape: Shape::Cone }, CONE_RADIUS)];
+    let rows = [
+        (
+            Case {
+                shape: Shape::Cone,
+                dir: Dir::U,
+            },
+            CONE_RADIUS,
+        ),
+        (
+            Case {
+                shape: Shape::Sphere,
+                dir: Dir::U,
+            },
+            SPHERE_RADIUS,
+        ),
+    ];
     for (case, rmax) in rows {
         let mut loops = vec![case.patch(0.0, 1.0, -0.25, 0.0)];
         let given = loops.clone();
@@ -95,7 +110,10 @@ fn a_face_no_wider_than_the_linear_tolerance_over_the_axis_is_refused_and_one_wi
 fn a_cone_face_below_its_apex_is_judged_by_its_largest_signed_radius() {
     // From the apex (about v = -3.66) down, the radius is negative: a face
     // there has no positive radius at all.
-    let case = Case { shape: Shape::Cone };
+    let case = Case {
+        shape: Shape::Cone,
+        dir: Dir::U,
+    };
     let mut loops = vec![case.patch(0.0, 1.0, -9.0, -5.0)];
     let r = case.place(&mut loops, &mut [], Tolerance::default());
     assert!(

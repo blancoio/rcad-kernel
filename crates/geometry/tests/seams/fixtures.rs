@@ -8,10 +8,10 @@
 
 use geometry::{
     Cone, Curve2, Cylinder, FaceExtent, Frame, Line2, LoopPcurve, ParameterRange, Point2, Point3,
-    SeamError, Surface, Vector2, Vector3, place_loops,
+    SeamError, Sphere, Surface, Torus, Vector2, Vector3, place_loops,
 };
 use numeric::Tolerance;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 /// The step to which closed circles' angles are rounded, `2^-47`.
 pub const GRID: f64 = 1.0 / (1u64 << 47) as f64;
@@ -19,25 +19,42 @@ pub const GRID: f64 = 1.0 / (1u64 << 47) as f64;
 pub const CYLINDER_RADIUS: f64 = 2.0;
 pub const CONE_RADIUS: f64 = 2.0;
 pub const CONE_HALF_ANGLE: f64 = 0.5;
+pub const SPHERE_RADIUS: f64 = 2.0;
+pub const MAJOR: f64 = 3.0;
+pub const MINOR: f64 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Shape {
     Cylinder,
     Cone,
+    Sphere,
+    Torus,
 }
 
-/// A shape under test: its `u` is what is placed.
+/// The periodic coordinate under test: the loops run along it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Dir {
+    U,
+    V,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Case {
     pub shape: Shape,
+    pub dir: Dir,
+}
+
+const fn case(shape: Shape, dir: Dir) -> Case {
+    Case { shape, dir }
 }
 
 /// Every periodic direction of every shape.
-pub const CASES: [Case; 2] = [
-    Case {
-        shape: Shape::Cylinder,
-    },
-    Case { shape: Shape::Cone },
+pub const CASES: [Case; 5] = [
+    case(Shape::Cylinder, Dir::U),
+    case(Shape::Cone, Dir::U),
+    case(Shape::Sphere, Dir::U),
+    case(Shape::Torus, Dir::U),
+    case(Shape::Torus, Dir::V),
 ];
 
 pub fn tol(linear: f64) -> Tolerance {
@@ -94,11 +111,25 @@ pub fn surface(shape: Shape) -> Box<dyn Surface> {
             )
             .unwrap(),
         ),
+        Shape::Sphere => Box::new(
+            Sphere::new(
+                world(),
+                SPHERE_RADIUS,
+                full,
+                range(-FRAC_PI_2, FRAC_PI_2),
+                t,
+            )
+            .unwrap(),
+        ),
+        Shape::Torus => Box::new(Torus::new(world(), MAJOR, MINOR, full, full, t).unwrap()),
     }
 }
 
-/// The surface of `case` whose slack is `linear / rmax`, for faces over
-/// `-0.25..0` across: a cylinder or cone of radius `rmax`.
+/// The surface of `shape` whose slack in the case's direction is `linear /
+/// rmax`, for faces over `-0.25..0` across: a cylinder, cone or sphere of
+/// radius `rmax`; a torus of major radius `0.75 * rmax` and minor radius
+/// `0.25 * rmax` for `u`, whose largest distance from the axis is `rmax`, and
+/// of minor radius `rmax` and major radius `3 * rmax` for `v`.
 ///
 /// The surface is built at a tolerance of a thousandth of `rmax`, so that its
 /// own checks of size accept a radius at any end of the range; `place_loops`
@@ -113,6 +144,17 @@ pub fn surface_reaching(case: Case, rmax: f64) -> Box<dyn Surface> {
         Shape::Cone => {
             Box::new(Cone::new(world(), rmax, CONE_HALF_ANGLE, full, range(0.0, rmax), t).unwrap())
         }
+        Shape::Sphere => {
+            Box::new(Sphere::new(world(), rmax, full, range(-FRAC_PI_2, FRAC_PI_2), t).unwrap())
+        }
+        Shape::Torus => {
+            let minor = if case.dir == Dir::V {
+                rmax
+            } else {
+                0.25 * rmax
+            };
+            Box::new(Torus::new(world(), 3.0 * minor, minor, full, full, t).unwrap())
+        }
     }
 }
 
@@ -121,6 +163,8 @@ pub fn profile(shape: Shape, v: f64) -> (f64, f64) {
     match shape {
         Shape::Cylinder => (CYLINDER_RADIUS, v),
         Shape::Cone => (CONE_RADIUS + v * CONE_HALF_ANGLE.tan(), v),
+        Shape::Sphere => (SPHERE_RADIUS * v.cos(), SPHERE_RADIUS * v.sin()),
+        Shape::Torus => (MAJOR + MINOR * v.cos(), MINOR * v.sin()),
     }
 }
 
@@ -147,10 +191,13 @@ pub fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 // ---- Loops ------------------------------------------------------------------
 
 impl Case {
-    /// A line whose `along` (`u`) and `across` (`v`) start at the given values
-    /// and change at the given rates.
+    /// A line whose `along` (the periodic coordinate under test) and `across`
+    /// (the other) start at the given values and change at the given rates.
     pub fn line(self, at: (f64, f64), rate: (f64, f64), length: f64, forwards: bool) -> LoopPcurve {
-        let (o, w) = (at, rate);
+        let (o, w) = match self.dir {
+            Dir::U => ((at.0, at.1), (rate.0, rate.1)),
+            Dir::V => ((at.1, at.0), (rate.1, rate.0)),
+        };
         let line = Line2::new(
             Point2::new(o.0, o.1),
             Vector2::new(w.0, w.1),
@@ -194,8 +241,12 @@ impl Case {
             .map(|l| {
                 l.iter()
                     .map(|p| {
+                        let rate = match self.dir {
+                            Dir::U => p.pcurve.velocity().u,
+                            Dir::V => p.pcurve.velocity().v,
+                        };
                         let origin = self.origin(p);
-                        if p.pcurve.velocity().u == 0.0 {
+                        if rate == 0.0 {
                             self.turn_origin(p, (wrap_pi(origin) - origin) / TAU)
                         } else {
                             *p
@@ -239,19 +290,28 @@ impl Case {
         place_loops(&*surface_reaching(self, rmax), loops, points, tolerance)
     }
 
-    /// The range of `u`, the periodic coordinate.
+    /// The range along the case's periodic coordinate.
     pub fn along(self, r: FaceExtent) -> (f64, f64) {
-        r.u
+        match self.dir {
+            Dir::U => r.u,
+            Dir::V => r.v,
+        }
     }
 
-    /// The range of `v`, across it.
+    /// The range across it.
     pub fn across(self, r: FaceExtent) -> (f64, f64) {
-        r.v
+        match self.dir {
+            Dir::U => r.v,
+            Dir::V => r.u,
+        }
     }
 
     /// The periodic coordinate of a point.
     pub fn coord(self, p: Point2) -> f64 {
-        p.u
+        match self.dir {
+            Dir::U => p.u,
+            Dir::V => p.v,
+        }
     }
 
     /// The periodic coordinate of a p-curve's origin.
@@ -262,7 +322,10 @@ impl Case {
     /// `p` with `turns` whole turns added to its periodic origin.
     pub fn turn_origin(self, p: &LoopPcurve, turns: f64) -> LoopPcurve {
         let mut o = p.pcurve.origin();
-        o.u += turns * TAU;
+        match self.dir {
+            Dir::U => o.u += turns * TAU,
+            Dir::V => o.v += turns * TAU,
+        }
         let line = Line2::new(o, p.pcurve.velocity(), p.pcurve.domain()).unwrap();
         LoopPcurve::new(line, p.forwards)
     }
@@ -271,7 +334,10 @@ impl Case {
     /// is run.
     pub fn ends(self, p: &LoopPcurve) -> [f64; 2] {
         let (o, w, d) = (p.pcurve.origin(), p.pcurve.velocity(), p.pcurve.domain());
-        let at = |t: f64| o.u + w.u * t;
+        let at = |t: f64| match self.dir {
+            Dir::U => o.u + w.u * t,
+            Dir::V => o.v + w.v * t,
+        };
         let (a, b) = (at(d.start()), at(d.end()));
         if p.forwards { [a, b] } else { [b, a] }
     }
@@ -283,13 +349,16 @@ impl Case {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// The slack that is exact in the boundary tests: `linear` over the
-    /// distance from the axis at `v = 0`, where both shapes have a round
-    /// number.
+    /// The largest `rho` that makes the slack exact in the boundary tests:
+    /// the distance from the axis at `v = 0`, where every shape is a round
+    /// number; for the torus's `v`, its minor radius.
     pub fn exact_slack(self, linear: f64) -> f64 {
-        match self.shape {
-            Shape::Cylinder => linear / CYLINDER_RADIUS,
-            Shape::Cone => linear / CONE_RADIUS,
+        match (self.shape, self.dir) {
+            (Shape::Torus, Dir::V) => linear / MINOR,
+            (Shape::Torus, Dir::U) => linear / (MAJOR + MINOR),
+            (Shape::Cylinder, _) => linear / CYLINDER_RADIUS,
+            (Shape::Cone, _) => linear / CONE_RADIUS,
+            (Shape::Sphere, _) => linear / SPHERE_RADIUS,
         }
     }
 }

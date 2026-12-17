@@ -1,7 +1,7 @@
 //! Where a face lies round a periodic surface: the turn each p-curve is in.
 //!
-//! A p-curve on a cylinder or cone has `u`, the angle about the axis, known
-//! only to a whole number of turns.
+//! A p-curve on a cylinder, cone, sphere or torus has `u` (and on a torus
+//! `v`), the angle about an axis, known only to a whole number of turns.
 //! [`place_loops`] picks the turns, so that each loop is continuous, its holes
 //! lie beside its outer loop, and a face that goes right round gets exactly
 //! one turn, and returns the range of `u` and `v` the face covers. STEP import,
@@ -9,7 +9,8 @@
 
 use crate::pcurve::{ANGLE_GRID, on_angle_grid};
 use crate::{
-    Cone, Curve2, Cylinder, GeometryError, Line2, ParameterRange, Point2, Surface, Vector2,
+    Cone, Curve2, Cylinder, GeometryError, Line2, ParameterRange, Point2, Sphere, Surface, Torus,
+    Vector2,
 };
 use numeric::Tolerance;
 use std::f64::consts::{PI, TAU};
@@ -113,12 +114,17 @@ impl std::error::Error for SeamError {
 /// |---|---|---|
 /// | [`Cylinder`] | `u` | `linear / radius` |
 /// | [`Cone`] | `u` | `linear / rmax`, `rmax` the largest `radius + v * tan(half_angle)` |
+/// | [`Sphere`] | `u` | `linear / rmax`, `rmax` the largest `radius * cos(v)` |
+/// | [`Torus`] | `u` | `linear / rmax`, `rmax` the largest `major + minor * cos(v)` |
+/// | [`Torus`] | `v` | `linear / minor_radius` |
 ///
-/// `rmax` is taken over every p-curve end and every point. An `rmax` that is
-/// at most the linear tolerance is
+/// `rmax` is taken over every p-curve end and every point, and, where `v` of a
+/// p-curve passes a multiple of a turn, over the peak of the sphere's or the
+/// torus's `cos(v)` inside it: a p-curve from `v = -0.5` to `0.5` reaches
+/// `radius`, which neither end does. An `rmax` that is at most the linear
+/// tolerance is
 /// [`ExtentBelowTolerance`](GeometryError::ExtentBelowTolerance). Any other
-/// surface, a sphere or a torus too, is
-/// [`NotPeriodic`](SeamError::NotPeriodic).
+/// surface is [`NotPeriodic`](SeamError::NotPeriodic).
 ///
 /// Each periodic direction is placed on its own coordinate:
 ///
@@ -156,7 +162,9 @@ pub fn place_loops(
     let any = surface.as_any();
     let cylinder = any.downcast_ref::<Cylinder>();
     let cone = any.downcast_ref::<Cone>();
-    if cylinder.is_none() && cone.is_none() {
+    let sphere = any.downcast_ref::<Sphere>();
+    let torus = any.downcast_ref::<Torus>();
+    if cylinder.is_none() && cone.is_none() && sphere.is_none() && torus.is_none() {
         return Err(SeamError::NotPeriodic);
     }
     if loops.iter().all(Vec::is_empty) {
@@ -168,34 +176,54 @@ pub fn place_loops(
         return Err(GeometryError::NonFinitePoint.into());
     }
     let linear = tolerance.linear();
+    let reach = |at: &dyn Fn(f64) -> f64, peak: Option<f64>| {
+        let rmax = largest(loops, points, at, peak);
+        if rmax <= linear {
+            return Err(GeometryError::ExtentBelowTolerance { extent: rmax });
+        }
+        Ok(Some(linear / rmax))
+    };
     let slack = if let Some(cylinder) = cylinder {
-        linear / cylinder.radius()
+        [Some(linear / cylinder.radius()), None]
     } else if let Some(cone) = cone {
         let slope = cone.half_angle().tan();
-        let rmax = largest(loops, points, &|v| cone.radius() + v * slope);
-        if rmax <= linear {
-            return Err(GeometryError::ExtentBelowTolerance { extent: rmax }.into());
-        }
-        linear / rmax
+        [reach(&|v| cone.radius() + v * slope, None)?, None]
+    } else if let Some(sphere) = sphere {
+        let r = sphere.radius();
+        [reach(&|v| r * v.cos(), Some(r))?, None]
+    } else if let Some(torus) = torus {
+        let (major, minor) = (torus.major_radius(), torus.minor_radius());
+        let u = reach(&|v| major + minor * v.cos(), Some(major + minor))?;
+        [u, Some(linear / minor)]
     } else {
         return Err(SeamError::NotPeriodic);
     };
-    let slack = [Some(slack), None];
     place(loops, points, slack)
 }
 
 /// The largest `distance(v)` over the `v` of every point and every p-curve
-/// end.
-fn largest(loops: &[Vec<LoopPcurve>], points: &[Point2], distance: &dyn Fn(f64) -> f64) -> f64 {
+/// end. Where a p-curve's `v` passes a multiple of a turn, `peak`, the
+/// distance there, is included too.
+fn largest(
+    loops: &[Vec<LoopPcurve>],
+    points: &[Point2],
+    distance: &dyn Fn(f64) -> f64,
+    peak: Option<f64>,
+) -> f64 {
     let mut largest = f64::NEG_INFINITY;
     for p in points {
         largest = largest.max(distance(p.v));
     }
     for l in loops.iter().flatten() {
         let (o, w, d) = (l.pcurve.origin(), l.pcurve.velocity(), l.pcurve.domain());
-        largest = largest
-            .max(distance(o.v + w.v * d.start()))
-            .max(distance(o.v + w.v * d.end()));
+        let (a, b) = (o.v + w.v * d.start(), o.v + w.v * d.end());
+        largest = largest.max(distance(a)).max(distance(b));
+        let (low, high) = (a.min(b), a.max(b));
+        if let Some(peak) = peak
+            && (low / TAU).ceil() * TAU <= high
+        {
+            largest = largest.max(peak);
+        }
     }
     largest
 }

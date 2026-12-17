@@ -1248,9 +1248,9 @@ two grid tests.
 
 ### Seam placement: the slack is set by the face's widest rim
 
-**Limit.** On a cone, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
+**Limit.** On a cone, a sphere or a torus, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex, a sphere's pole or a torus's inner equator) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
 
-**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a cone cut near its apex.
+**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a spherical cap or a cone cut near its apex.
 
 **Options**
 1. **Keep the face-wide slack.** Recommended: a snap never moves a point of the face by more than the linear tolerance, and a gap left open is reported by the checks that measure gaps.
@@ -3439,7 +3439,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/plane.rs` and `cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/plane.rs`, `cylinder.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/plane.rs`, `cylinder.rs`).
 
 ## A curve and surface point does not say which side the curve enters
 
@@ -3453,7 +3453,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds one field, set by a setter so that `new` keeps its arguments, and a sign to each solver.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
 
 ## A ray that starts within the tolerance of a face gets a `Tangent` point at its start
 
@@ -3467,7 +3467,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a field (or a `Contact` variant) under `#[non_exhaustive]`, and a rule for what the start of a ray that crosses at once means.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
 
 ## A curve in the carrier of a surface is `LiesIn` even off the patch, and one that crosses the carrier off the patch is `Empty`
 
@@ -3481,7 +3481,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a test of the curve's extent against the domain rectangle to `finish` in `crates/intersect/src/curve_surface.rs`, and changes what `LiesIn` means.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
 
 ## The parameters of a line nearly parallel to a cylinder's axis are known only to about the rounding error over the angle
 
@@ -3495,7 +3495,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a rule on the angle, a new threshold in `crates/intersect/src/curve_surface/cylinder.rs` and tests at it.
 
-**Source.** P5-16 (PR #PRNUM, `crates/intersect/src/curve_surface/cylinder.rs`).
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
 
 ## The roots of a plane that nearly touches a circle are known to about one part in 1e5 of their spread
 
