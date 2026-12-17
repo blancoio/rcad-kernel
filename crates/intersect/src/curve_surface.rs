@@ -203,10 +203,6 @@ fn finish(
             ends.push((parameter, curve.evaluate(parameter)?));
         }
     }
-    let closed = matches!(
-        &ends[..],
-        [(_, first), (_, last)] if first.coincides_with(*last, tolerance)
-    );
     let mut roots = Vec::new();
     let mut replaced = vec![Vec::new(); ends.len()];
     for root in found.roots {
@@ -215,12 +211,9 @@ fn finish(
             tolerance.is_zero(deviation(from, to))
         };
         match ends.iter().position(|&(end, _)| in_band(end)) {
-            Some(i) => replaced[if closed { 0 } else { i }].push(root.contact),
+            Some(i) => replaced[i].push(root.contact),
             None => roots.push((curve.evaluate(root.parameter)?, root)),
         }
-    }
-    if closed {
-        ends.pop();
     }
     for ((parameter, point), replaced) in ends.into_iter().zip(replaced) {
         let contact = match replaced[..] {
