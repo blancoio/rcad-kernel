@@ -502,3 +502,20 @@ fn a_loop_starting_on_the_back_of_the_axis_keeps_its_vertex_angle() {
         );
     }
 }
+
+// The seam's slack is the linear tolerance over the cylinder's radius, and
+// the tolerance is the caller's: a radius under the kernel's default
+// tolerance but over a tighter import one is a real cylinder, and the slack
+// is its own. Here the radius is 1e-6 mm and the tolerance 1e-9 mm, so the
+// slack is 1e-3 rad; the two vertices are 4e-4 rad either side of the seam
+// line, a span 8e-4 rad over a turn, which is an arc of 8e-10 mm.
+#[test]
+fn a_radius_under_the_default_tolerance_has_its_own_slack_at_a_tighter_import_tolerance() {
+    let angular = ImportOptions::default().tolerance.angular();
+    let tolerance = numeric::Tolerance::new(1e-9, angular).unwrap();
+    let text = cylinder_with_seam_vertices(1e-6, 4e-4, -4e-4);
+    let file = step::read(text.as_bytes()).unwrap();
+    let import = import_body(&file, &ImportOptions { tolerance }, IdSource::new())
+        .unwrap_or_else(|e| panic!("import failed: {e}"));
+    assert_full_turn(&import.body, 8e-4 * (1.0 + 1e-9));
+}

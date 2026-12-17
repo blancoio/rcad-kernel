@@ -484,11 +484,11 @@ fn plane_domain(
 /// cover, not widened.
 ///
 /// The cylinder is a stand-in with the face's frame and radius and a
-/// placeholder `v` domain, built at the kernel's tolerance: `place_loops`
-/// reads only where the surface is and its radius, with the import's
-/// `tolerance` given on its own. A radius that the cylinder refuses is built
-/// as one, and its face is refused later by its surface's record, as it was
-/// before import called `place_loops`, not here. A face with no edges leaves
+/// placeholder `v` domain, built at the import's `tolerance`, which sets the
+/// seam's slack with the radius. A radius that the cylinder refuses there is
+/// built at the kernel's tolerance, and one it refuses there too as a radius
+/// of one: its face is refused later by its surface's record, as it was before
+/// import called `place_loops`, not here. A face with no edges leaves
 /// its extent round the cylinder unknown, and is `Malformed`.
 ///
 /// Each loop's first p-curve is first turned to the angle of its vertex.
@@ -512,12 +512,14 @@ fn cylinder_domain(
         error,
     };
     let unit = ParameterRange::new(0.0, 1.0).map_err(refused)?;
-    let stand_in = |radius| {
+    let stand_in = |radius, tolerance| {
         let turn = ParameterRange::FULL_TURN;
-        Cylinder::new(*frame, radius, turn, unit, Tolerance::default())
+        Cylinder::new(*frame, radius, turn, unit, tolerance)
     };
-    let cylinder = stand_in(radius)
-        .or_else(|_| stand_in(1.0))
+    let kernel = Tolerance::default();
+    let cylinder = stand_in(radius, tolerance)
+        .or_else(|_| stand_in(radius, kernel))
+        .or_else(|_| stand_in(1.0, kernel))
         .map_err(refused)?;
     let malformed = |detail: &str| ImportError::Malformed {
         keyword: surface.tag.keyword.clone(),
