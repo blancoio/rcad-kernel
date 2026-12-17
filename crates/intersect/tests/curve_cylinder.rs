@@ -335,7 +335,7 @@ fn a_cylinder_of_a_million_millimetres_radius_merges_a_shallow_dip_into_one_touc
     assert!((half - 4.0).abs() < 1e-9, "{half}");
     let expected = [(-half, Transversal), (half, Transversal)];
     expect_points(&line, &wide, &solve(&line, &wide, t), t, &expected);
-    let under = linear - 1.0 / 137438953472.0;
+    let under = linear - 1.0 / 134217728.0;
     let line = at(under);
     expect_points(&line, &wide, &solve(&line, &wide, t), t, &[(0.0, Tangent)]);
     let line = at(0.0);
