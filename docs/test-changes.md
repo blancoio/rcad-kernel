@@ -948,3 +948,7 @@ Edit (2026-12-16): the implementation commit (662b80c) also changed `an_arc_leng
 ## The progress map test checks pictures instead of a text map — 2026-12-16
 
 The README's text map from #319 is replaced by SVG pictures, so two tests in `crates/topology/tests/progress_map.rs` change what they check. `readme_map_matches_the_progress_table` compared the README's text map with one worked out from docs/PROGRESS.md; it now checks that the README shows the score badge and both treemaps, and three new tests (`dark_treemap_matches_the_progress_table`, `light_treemap_matches_the_progress_table`, `badge_matches_the_progress_table`) compare the pictures with ones worked out from the table, byte for byte. `map_groups_features_by_area_in_table_order` compared a two-area text map; it now compares the grouping itself (same rows, same areas, same order). The score, area-word and parser tests are unchanged. No state in PROGRESS.md changed.
+
+## A circle with a cylinder is solved, so its "not solved yet" test goes (P5-16, part 2) — 2026-12-17
+
+`a_circle_with_a_cylinder_is_not_solved_yet` in `crates/intersect/tests/curve_surface_types.rs` (from #322) asserted `UnsupportedCurve` for a pair this PR now solves, so it is removed, with the `Circle` and `Cylinder` imports only it used. It was a placeholder for the missing case, not a check of behaviour that stays. `a_curve_that_is_not_a_line_circle_or_ellipse_is_unsupported` still covers `UnsupportedCurve`, and the new `crates/intersect/tests/curve_conic_cylinder.rs` covers the solved pair. No other test changed.
