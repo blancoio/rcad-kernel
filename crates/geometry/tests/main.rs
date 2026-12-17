@@ -28,6 +28,8 @@ mod normal_curvatures;
 mod range_ends;
 mod rigid;
 mod rigid_boundaries;
+#[path = "seams/main.rs"]
+mod seams;
 #[path = "shapes/main.rs"]
 mod shapes;
 mod signed_area;
