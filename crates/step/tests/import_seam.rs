@@ -454,3 +454,51 @@ fn a_span_of_exactly_a_turn_plus_the_tolerance_is_refused() {
     assert_eq!(excess(import_at(over)), over);
     assert_full_turn(&import_at(over.next_up()).unwrap().body, 1.1e-4);
 }
+
+// A loop's first p-curve starts at the angle of its first vertex, in
+// (-π, π]. With the vertex at exactly -π or π, or a rounding or a billionth
+// either side, the p-curve's own start can be a turn off that, and the
+// domain with it. These are the domains import gave before `place_loops`
+// placed the face, which reduces a first p-curve to (-π, π] from its own
+// start: `(flip, tilt, start, end)` for a reference direction of
+// `(-1, tilt, 0)` and an axis of `(0, 0, flip)`.
+#[test]
+fn a_loop_starting_on_the_back_of_the_axis_keeps_its_vertex_angle() {
+    let cases: [(f64, f64, f64, f64); 8] = [
+        (1.0, 0.0, 3.1415926535897967, 9.424777960769383),
+        (1.0, 1e-17, -3.1415926535897967, 3.1415926535897896),
+        (1.0, 1e-9, -3.141592652589793, 3.141592654589793),
+        (1.0, -1e-9, 3.141592652589793, 9.42477795976938),
+        (-1.0, 0.0, -3.1415926535897896, 3.1415926535897967),
+        (-1.0, 1e-17, -3.1415926535897896, 3.1415926535897967),
+        (-1.0, 1e-9, -3.141592654589793, 3.141592652589793),
+        (-1.0, -1e-9, -9.42477795976938, -3.141592652589793),
+    ];
+    for (flip, tilt, start, end) in cases {
+        let text = edit(
+            CYLINDER,
+            "#43=DIRECTION('',(0.0,0.0,1.0));",
+            &format!("#43=DIRECTION('',(0.0,0.0,{flip:?}));"),
+        );
+        let text = edit(
+            &text,
+            "#44=DIRECTION('',(1.0,0.0,0.0));",
+            &format!("#44=DIRECTION('',{});", triple([-1.0, tilt, 0.0])),
+        );
+        let import = imported(&text);
+        let record = import.body.record().expect("records");
+        let u = record
+            .faces
+            .iter()
+            .find_map(|f| match f.surface {
+                SurfaceRecord::Cylinder { u_domain, .. } => Some(u_domain),
+                _ => None,
+            })
+            .expect("one cylinder");
+        assert_eq!(
+            (u.start.to_bits(), u.end.to_bits()),
+            (start.to_bits(), end.to_bits()),
+            "axis {flip}, tilt {tilt:e}: {u:?}"
+        );
+    }
+}
