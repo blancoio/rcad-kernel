@@ -52,18 +52,20 @@ fn a_patch_across_the_seam_matches_the_same_patch_turned_off_it() {
                     );
                     assert_continuous_and_inside(case, &b, rb, &what);
                     assert_same_model(case.shape, &before, &b, &frame, ERROR, &what);
-                    let turned_frame = turned(&frame, phi);
-                    let (base_at, turned_at) = (&a[0], &b[0]);
-                    for (p, q) in base_at.iter().zip(turned_at) {
-                        let ts = samples(p.pcurve.domain()).into_iter();
-                        for (t, s) in ts.zip(samples(q.pcurve.domain())) {
-                            let (x, y) =
-                                (p.pcurve.evaluate(t).unwrap(), q.pcurve.evaluate(s).unwrap());
-                            let miss = distance(
-                                point(case.shape, &frame, x.u, x.v),
-                                point(case.shape, &turned_frame, y.u, y.v),
-                            );
-                            assert!(miss <= ERROR, "{what}: t = {t}: {miss:e}");
+                    if case.dir == Dir::U {
+                        let turned_frame = turned(&frame, phi);
+                        let (base_at, turned_at) = (&a[0], &b[0]);
+                        for (p, q) in base_at.iter().zip(turned_at) {
+                            let ts = samples(p.pcurve.domain()).into_iter();
+                            for (t, s) in ts.zip(samples(q.pcurve.domain())) {
+                                let (x, y) =
+                                    (p.pcurve.evaluate(t).unwrap(), q.pcurve.evaluate(s).unwrap());
+                                let miss = distance(
+                                    point(case.shape, &frame, x.u, x.v),
+                                    point(case.shape, &turned_frame, y.u, y.v),
+                                );
+                                assert!(miss <= ERROR, "{what}: t = {t}: {miss:e}");
+                            }
                         }
                     }
                 }

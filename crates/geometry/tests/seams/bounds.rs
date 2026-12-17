@@ -1,7 +1,7 @@
 //! Every threshold, exactly at it, one step under and one step over, with the
-//! `<` or `<=` it uses. The slack is `linear` over the largest distance of
-//! the face from the axis, and the values are chosen so that it is exact in
-//! `f64`.
+//! `<` or `<=` it uses. The slack of a direction is `linear` over the
+//! largest distance of the face from the axis (`linear / r` for a torus's
+//! `v`), and the values are chosen so that it is exact in `f64`.
 
 use super::fixtures::*;
 use geometry::{LoopPcurve, Point2};
@@ -55,12 +55,93 @@ fn two_ends_closer_than_the_slack_are_joined_and_at_the_slack_they_are_not() {
 }
 
 /// The slack is over the largest radius on the face, which for a cone is at an
-/// end of the p-curves.
+/// end of the p-curves, and for a sphere or a torus can be inside one.
 #[test]
 fn the_slack_uses_the_largest_radius_on_the_face() {
     let cone_rmax = CONE_RADIUS + 1.0 * CONE_HALF_ANGLE.tan();
-    let cone = Case { shape: Shape::Cone };
-    let rows = [(cone, 0.0, 1.0, cone_rmax), (cone, -1.0, 0.0, CONE_RADIUS)];
+    let rows = [
+        (
+            Case {
+                shape: Shape::Cone,
+                dir: Dir::U,
+            },
+            0.0,
+            1.0,
+            cone_rmax,
+        ),
+        (
+            Case {
+                shape: Shape::Cone,
+                dir: Dir::U,
+            },
+            -1.0,
+            0.0,
+            CONE_RADIUS,
+        ),
+        (
+            Case {
+                shape: Shape::Sphere,
+                dir: Dir::U,
+            },
+            -0.5,
+            0.5,
+            SPHERE_RADIUS,
+        ),
+        (
+            Case {
+                shape: Shape::Sphere,
+                dir: Dir::U,
+            },
+            0.2,
+            1.0,
+            SPHERE_RADIUS * 0.2f64.cos(),
+        ),
+        (
+            Case {
+                shape: Shape::Sphere,
+                dir: Dir::U,
+            },
+            -1.0,
+            -0.2,
+            SPHERE_RADIUS * 0.2f64.cos(),
+        ),
+        (
+            Case {
+                shape: Shape::Torus,
+                dir: Dir::U,
+            },
+            -0.5,
+            0.5,
+            MAJOR + MINOR,
+        ),
+        (
+            Case {
+                shape: Shape::Torus,
+                dir: Dir::U,
+            },
+            0.2,
+            1.0,
+            MAJOR + MINOR * 0.2f64.cos(),
+        ),
+        (
+            Case {
+                shape: Shape::Torus,
+                dir: Dir::U,
+            },
+            5.5,
+            7.0,
+            MAJOR + MINOR,
+        ),
+        (
+            Case {
+                shape: Shape::Torus,
+                dir: Dir::U,
+            },
+            2.0,
+            4.0,
+            MAJOR + MINOR * 2.0f64.cos(),
+        ),
+    ];
     for (case, lo, hi, rmax) in rows {
         let slack = LINEAR / rmax;
         for (gap, joined) in [(slack * (1.0 - 1e-6), true), (slack * (1.0 + 1e-6), false)] {
@@ -81,7 +162,10 @@ fn the_slack_uses_the_largest_radius_on_the_face() {
 /// larger of the two, wherever the p-curve begins.
 #[test]
 fn the_slack_counts_both_ends_of_a_p_curve() {
-    let case = Case { shape: Shape::Cone };
+    let case = Case {
+        shape: Shape::Cone,
+        dir: Dir::U,
+    };
     let rmax = CONE_RADIUS + CONE_HALF_ANGLE.tan();
     let slack = LINEAR / rmax;
     for (start, rate) in [(1.0, -1.0), (0.0, 1.0)] {
@@ -223,7 +307,10 @@ fn a_lone_point_goes_to_one_turn_from_the_lowest_and_stays_if_it_is_there() {
             (-1.0 + 5.0 * TAU, -1.0),
             (-1.0 - 5.0 * TAU, -1.0),
         ] {
-            let (u, v) = (point, 0.1);
+            let (u, v) = match case.dir {
+                Dir::U => (point, 0.1),
+                Dir::V => (0.1, point),
+            };
             let mut loops = outer.clone();
             let mut points = vec![Point2::new(u, v)];
             let r = case.place(&mut loops, &mut points, tol(LINEAR)).unwrap();
