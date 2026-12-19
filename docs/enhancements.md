@@ -3118,7 +3118,23 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 1: splines are a task with its own oracle; then one branch each in `foot_on_surface` and `foot_on`.
 
-**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`.
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`. `NurbsSurface::nearest_point` (the spline half of the nearest point) by PR #PRNUM; `locate.rs` does not call it yet, so option 1's second step (widening the two matches) remains.
+
+## Nearest point on a spline surface can miss a narrow minimum and costs a grid per cell
+
+**What.** `NurbsSurface::nearest_point` samples the distance on `3 * (degree + 1)` steps per parameter in every knot-span cell and descends from each sampled local minimum. There is no pruning by the control-point hull, so the cost grows with the number of cells and with the degree, whether or not the point is near them. A minimum narrower than one sample step, such as the tip of a sharp dent that a far point faces, is not seeded and is missed. A direction is taken as closed if its two edges agree within the linear tolerance at the knots and the middles of the spans of the other parameter; a surface that touches itself there by chance only at those samples is taken as closed. At a corner of two closed directions the foot is checked across each seam separately, not across the diagonal.
+
+**When it matters.** For surfaces with many spans or high degree (the cost), for a point near a feature narrower than a sample step (a missed foot, hence a wrong nearest), and for a point whose nearest foot is a pole or a collapsed side, which answers `UndefinedNormal` although the foot is well defined.
+
+**Options**
+1. **Leave it** until a body shows one of these. Recommended: the kernel's spline faces are few, and a miss needs a feature narrower than a third of a span for a cubic.
+2. **Prune cells by their control-point hull**: skip a cell whose hull is farther from `p` than the best foot so far, and order cells by that distance. Cuts the cost to the cells near `p`.
+3. **Seed from the Bezier hull's minima** and refine, or raise the samples per cell near high curvature, for the missed minima.
+4. **Return a pole or collapsed-side foot** as a foot, by the limit of the normal, instead of `UndefinedNormal`.
+
+**Cost.** Option 2: one distance bound per cell and a sort, in `nearest_point_surface.rs`. Option 3: a sample count that follows the curvature, same file. Option 4: a new result shape or error (public, so GP-only).
+
+**Source.** PR #PRNUM, `crates/nurbs/src/nearest_point_surface.rs`.
 
 ## A curved p-curve is flattened by sampling, with no certified bound
 

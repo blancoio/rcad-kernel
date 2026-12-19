@@ -705,3 +705,83 @@ fn the_result_is_the_same_every_time() {
     let p = p3(3.3, 4.1, 1.7);
     assert_eq!(s.nearest_point(p, tol(1e-5)), s.nearest_point(p, tol(1e-5)));
 }
+
+/// Two parallel walls `x = -1` and `x = 1` joined far below at `y = -7`, over `z` in
+/// `[0, 3]`: the walls are 2 apart, and a point at `x` is `1 + x` from one and
+/// `1 - x` from the other.
+fn channel() -> NurbsSurface {
+    let mut points = Vec::new();
+    for (x, y) in [(-1.0, 1.0), (-1.0, -7.0), (1.0, -7.0), (1.0, 1.0)] {
+        for z in [0.0, 3.0] {
+            points.push(p3(x, y, z));
+        }
+    }
+    NurbsSurface::new(
+        knots(1, &[0.0, 0.0, 1.0, 2.0, 3.0, 3.0]),
+        knots(1, &[0.0, 0.0, 3.0, 3.0]),
+        points,
+        vec![1.0; 8],
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_tie_at_exactly_the_tolerance_is_a_tie_and_over_it_is_not() {
+    // Distances differ by `2 * x`; `x` and the tolerance are powers of two.
+    let s = channel();
+    let x = 2.0_f64.powi(-10);
+    let linear = 2.0 * x;
+    let at = p3(x, 0.5, 1.0);
+    assert_eq!(
+        s.nearest_point(at, tol(linear)).unwrap_err(),
+        GeometryError::AmbiguousNearest { point: at }
+    );
+    let over = p3(x * (1.0 + 2.0_f64.powi(-20)), 0.5, 1.0);
+    assert!(s.nearest_point(over, tol(linear)).unwrap().u > 2.0);
+    let under = p3(x * (1.0 - 2.0_f64.powi(-20)), 0.5, 1.0);
+    assert!(matches!(
+        s.nearest_point(under, tol(linear)),
+        Err(GeometryError::AmbiguousNearest { .. })
+    ));
+}
+
+#[test]
+fn feet_exactly_the_tolerance_apart_are_not_apart() {
+    // The walls' feet are 2 apart; `>` the tolerance makes them two feet.
+    let s = channel();
+    let p = p3(2.0_f64.powi(-10), 0.5, 1.0);
+    let n = s.nearest_point(p, tol(2.0)).unwrap();
+    assert!(n.u > 2.0);
+    assert!(matches!(
+        s.nearest_point(p, tol(2.0 - 1e-9)),
+        Err(GeometryError::AmbiguousNearest { .. })
+    ));
+}
+
+#[test]
+fn a_point_on_the_surface_at_a_knot_line_is_its_own_foot() {
+    // The slope across the knot is exactly zero, and its bound too.
+    let n = groove()
+        .nearest_point(p3(0.0, 0.0, 1.5), tol(1e-5))
+        .unwrap();
+    assert_eq!(n.u, 1.0);
+    assert_eq!(n.distance, 0.0);
+    let n = plane()
+        .insert_knot_v(1.5, 1)
+        .unwrap()
+        .nearest_point(p3(1.0, 1.5, 0.0), tol(1e-5))
+        .unwrap();
+    assert_eq!(n.v, 1.5);
+    assert_eq!(n.distance, 0.0);
+}
+
+#[test]
+fn two_edges_exactly_the_tolerance_apart_are_closed() {
+    // `plane` is 2 wide in `u`: closed at a tolerance of 2 (`<=`), where the
+    // end of the domain is a seam and a foot past it is no foot; open just
+    // under.
+    let s = plane();
+    let p = p3(2.5, 1.0, 0.2);
+    assert!(s.nearest_point(p, tol(2.0)).is_err());
+    assert_eq!(s.nearest_point(p, tol(2.0 - 1e-9)).unwrap().u, 2.0);
+}

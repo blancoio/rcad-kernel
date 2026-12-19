@@ -315,35 +315,17 @@ impl NurbsSurface {
         let own = (inside(cell.u, u), inside(cell.v, v));
         let across_u = Across::new(cell.u, ud, closed.0);
         let across_v = Across::new(cell.v, vd, closed.1);
-        if let Some((at, side)) = across_u.after(u) {
-            if self
-                .slope((at, v), (side, own.1), p)
-                .map(|s| s.gu < -KNOT_SLACK * s.scale_u)?
-            {
+        if let Some((at, side, after)) = across_u.edge(u) {
+            let s = self.slope((at, v), (side, own.1), p)?;
+            let bound = KNOT_SLACK * s.scale_u;
+            if (after && s.gu < -bound) || (!after && s.gu > bound) {
                 return Ok(None);
             }
         }
-        if let Some((at, side)) = across_u.before(u) {
-            if self
-                .slope((at, v), (side, own.1), p)
-                .map(|s| s.gu > KNOT_SLACK * s.scale_u)?
-            {
-                return Ok(None);
-            }
-        }
-        if let Some((at, side)) = across_v.after(v) {
-            if self
-                .slope((u, at), (own.0, side), p)
-                .map(|s| s.gv < -KNOT_SLACK * s.scale_v)?
-            {
-                return Ok(None);
-            }
-        }
-        if let Some((at, side)) = across_v.before(v) {
-            if self
-                .slope((u, at), (own.0, side), p)
-                .map(|s| s.gv > KNOT_SLACK * s.scale_v)?
-            {
+        if let Some((at, side, after)) = across_v.edge(v) {
+            let s = self.slope((u, at), (own.0, side), p)?;
+            let bound = KNOT_SLACK * s.scale_v;
+            if (after && s.gv < -bound) || (!after && s.gv > bound) {
                 return Ok(None);
             }
         }
@@ -384,29 +366,27 @@ impl Across {
         }
     }
 
-    /// Where the slope after `t` must be looked at, if `t` is the cell's end:
-    /// at `t` if that is a knot, at the start of the domain if it is the seam
-    /// of a closed direction, nowhere if nothing lies after.
-    fn after(&self, t: f64) -> Option<(f64, Side)> {
-        if t != self.cell.1 {
-            None
-        } else if t < self.domain.end() {
-            Some((t, Side::After))
+    /// Where the slope across the edge of the cell that `t` is on must be
+    /// looked at, and on which side (`true` for after the cell's end): at `t`
+    /// if that is a knot, at the other end of the domain if it is the seam of
+    /// a closed direction, nowhere if nothing lies across or `t` is inside.
+    fn edge(&self, t: f64) -> Option<(f64, Side, bool)> {
+        if t == self.cell.1 {
+            if t < self.domain.end() {
+                Some((t, Side::After, true))
+            } else {
+                self.closed
+                    .then_some((self.domain.start(), Side::After, true))
+            }
+        } else if t == self.cell.0 {
+            if t > self.domain.start() {
+                Some((t, Side::Before, false))
+            } else {
+                self.closed
+                    .then_some((self.domain.end(), Side::Before, false))
+            }
         } else {
-            self.closed.then_some((self.domain.start(), Side::After))
-        }
-    }
-
-    /// Where the slope before `t` must be looked at, if `t` is the cell's
-    /// start: at `t` if that is a knot, at the end of the domain if it is the
-    /// seam of a closed direction, nowhere if nothing lies before.
-    fn before(&self, t: f64) -> Option<(f64, Side)> {
-        if t != self.cell.0 {
             None
-        } else if t > self.domain.start() {
-            Some((t, Side::Before))
-        } else {
-            self.closed.then_some((self.domain.end(), Side::Before))
         }
     }
 }
