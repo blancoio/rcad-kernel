@@ -1,4 +1,4 @@
-## PR #PRNUM — 2026-12-19
+## PR #338 — 2026-12-19
 
 Nearest point on a spline curve (P5-4's conventions, for `NurbsCurve`). Chosen: an inherent `NurbsCurve::nearest_point(p, tolerance) -> Result<CurveNearest, GeometryError>` in `nurbs` (crates/nurbs/src/nearest_point.rs), as PR #258 did for the analytic curves (docs/decisions/PR-258.md:3). `nurbs` already depends on `geometry`, so there is no cycle and no new edge. Conventions as P5-4's: the parameter is inside the domain, ends clamp (`clamp` at crates/geometry/src/nearest_point.rs:55), `AmbiguousNearest` on a tie with `<=` on the tolerance (PR-258.md:7-8), `NonFinitePoint` and `Overflow` as the other shapes.
 

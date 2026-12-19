@@ -3108,7 +3108,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 ## A point can be placed only on faces on analytic surfaces, with line, circle or ellipse edges
 
-**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. `nurbs` now has the nearest point for `NurbsCurve` (`NurbsCurve::nearest_point`, PR #PRNUM), but `locate.rs` does not yet match it. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
+**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. `nurbs` now has the nearest point for `NurbsCurve` (`NurbsCurve::nearest_point`, PR #338), but `locate.rs` does not yet match it. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
 
 **When it matters.** For P5-19 on bodies with a spline face, and for faces whose edges are splines (phase 4's caps). P5-18 stays unticked until splines are done.
 
@@ -3133,7 +3133,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a root bound with its own tests at the bound; option 3 is one constant and a test.
 
-**Source.** PR #PRNUM (`crates/nurbs/src/nearest_point.rs`).
+**Source.** PR #338 (`crates/nurbs/src/nearest_point.rs`).
 
 ## A curved p-curve is flattened by sampling, with no certified bound
 
