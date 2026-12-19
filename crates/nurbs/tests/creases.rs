@@ -640,6 +640,13 @@ enum Stall {
 }
 
 impl Curve for Stall {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         ParameterRange::new(0.0, 2.0).unwrap()
     }
@@ -683,6 +690,14 @@ impl Curve for Stall {
 
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

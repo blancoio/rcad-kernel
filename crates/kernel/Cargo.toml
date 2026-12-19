@@ -7,13 +7,13 @@ publish.workspace = true
 autotests = false
 
 [dependencies]
-topology = { path = "../topology", version = "0.1.0" }
+topology = { path = "../topology", version = "0.5.0" }
+numeric.workspace = true
 
 [dev-dependencies]
 # The tests load the box fixture of `topology` as a real body.
-topology = { path = "../topology", version = "0.1.0", features = ["serde"] }
+topology = { path = "../topology", version = "0.5.0", features = ["serde"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
-numeric.workspace = true
 # To make and remove entities with the Euler operators in the tests.
 geometry.workspace = true
 

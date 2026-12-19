@@ -2,17 +2,25 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # Bot branches get a reduced run on push (Linux tests, release, check,
+    # deny), skipped once the branch has an open PR, which runs it all.
+    branches: [main, 'aws/**']
   pull_request:
   # The merge queue on gpullela/dev tests each queued PR (or batch) merged
   # with the branch, once, as it will land. The changes job runs everything
   # for it (its event is not pull_request).
   merge_group:
 
-# A new push to a PR cancels that PR's run still in progress.
+# A new push to a PR, or to a bot branch, cancels its run still in progress.
+# Required checks are named check and deny; on a push they are named
+# "push check" and "push deny" (a skipped one shows its name unevaluated),
+# so a push run skipped for an open PR never stands in for the PR's own.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref) || github.sha }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -36,12 +44,33 @@ jobs:
   # the required checks.
   changes:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
+      run: ${{ steps.pr.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+
+      # A push to a branch that has an open PR is tested by the PR's run.
+      - name: Branch has no open PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          if [ "${{ github.event_name }}" = push ] && [ "$GITHUB_REF_NAME" != main ]; then
+            open=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+                     -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq length)
+            case $open in ''|*[!0-9]*) echo "::error::cannot list the open PRs: $open"; exit 1;; esac
+            if [ "$open" != 0 ]; then
+              echo "Open PR for $GITHUB_REF_NAME: its run tests this commit."; run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       - name: Code or docs only
         id: diff
@@ -63,17 +92,20 @@ jobs:
           fi
 
   check:
+    name: ${{ github.event_name == 'push' && 'push check' || 'check' }}
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
 
       - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Format
         run: cargo fmt --all --check
@@ -96,7 +128,7 @@ jobs:
           crates = {p["name"] for p in json.load(sys.stdin)["packages"]}
           jobs = yaml.safe_load(open(".github/workflows/ci.yml"))["jobs"]
           bad = 0
-          for job in ("test-split", "test-i686"):
+          for job in ("test-macos", "test-windows", "test-i686"):
               seen = collections.defaultdict(set)
               for e in jobs[job]["strategy"]["matrix"]["include"]:
                   seen[e.get("os", job)].update(e["crates"].replace("-p ", "").split())
@@ -144,7 +176,7 @@ jobs:
   # test-i686, so every platform still runs every test once.
   test:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run == 'true'
     name: test (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -152,12 +184,12 @@ jobs:
         os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-nextest
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test
         run: cargo nextest run --workspace --all-features --profile ci
       # nextest does not run doctests.
@@ -168,35 +200,62 @@ jobs:
   # macOS and Windows jobs slow, so these are split by crate group: each job
   # builds only its own crates' test binaries. The check job fails if a
   # workspace crate is in no group of some platform.
-  test-split:
+  #
+  # macOS and Windows are not part of the gate that gpullela/dev requires: they
+  # run on every PR and merge group, but only main's ruleset requires them
+  # (gate-main).
+  test-macos:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     name: test (${{ matrix.os }}, ${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
-          - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
+          - { os: macos-latest, name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel -p intersect" }
+          - { os: macos-latest, name: topology-side, crates: "-p topology -p fit -p records -p numeric" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+      - name: Test
+        run: cargo nextest run --all-features --profile ci ${{ matrix.crates }}
+      - name: Doctests
+        run: cargo test --doc --all-features ${{ matrix.crates }}
+
+  # Not part of the dev gate, as for macOS: main requires it (gate-main).
+  test-windows:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
+    name: test (${{ matrix.os }}, ${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - { os: windows-latest, name: nurbs, crates: "-p nurbs -p shape-checks -p test-bodies" }
-          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel" }
+          - { os: windows-latest, name: construct, crates: "-p construct -p geometry -p kernel -p intersect" }
           - { os: windows-latest, name: topology, crates: "-p topology" }
           - { os: windows-latest, name: fit, crates: "-p fit" }
-          - { os: windows-latest, name: step, crates: "-p step -p records -p numeric" }
+          - { os: windows-latest, name: records, crates: "-p records -p numeric" }
     runs-on: ${{ matrix.os }}
     steps:
       # The runner is thrown away after the job, so stopping Defender from
       # scanning every file the build writes costs nothing and saves time.
       - name: Exclude the workspace from Defender
-        if: runner.os == 'Windows'
         shell: pwsh
         run: Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:USERPROFILE\.cargo, $env:USERPROFILE\.rustup
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-nextest
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.name }}
       - name: Test
@@ -207,26 +266,45 @@ jobs:
   # 32-bit: catches code that assumes a 64-bit usize. Split as macOS is.
   test-i686:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     name: test-i686 (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel" }
-          - { name: topology-side, crates: "-p topology -p fit -p step -p records -p numeric" }
+          - { name: geometry-side, crates: "-p nurbs -p shape-checks -p test-bodies -p construct -p geometry -p kernel -p intersect" }
+          - { name: topology-side, crates: "-p topology -p fit -p records -p numeric" }
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install 32-bit C toolchain
-        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
-      - uses: dtolnay/rust-toolchain@stable
+        # The Ubuntu mirrors fail now and then: try again, with a fresh
+        # package index each time, before giving up. apt-get update exits 0
+        # when some index files fail to download, so its W: and E: lines
+        # count as a failed attempt too (on the last attempt only E: does,
+        # since what matters then is that the install works).
+        run: |
+          set -o pipefail
+          log=$RUNNER_TEMP/apt-update.log
+          for attempt in 1 2 3; do
+            if sudo apt-get update 2>&1 | tee "$log"; then
+              if [ "$attempt" -lt 3 ]; then pat='^(W|E):'; else pat='^E:'; fi
+              if ! grep -qE "$pat" "$log" && sudo apt-get install -y gcc-multilib; then
+                exit 0
+              fi
+            fi
+            echo "::warning::apt attempt $attempt of 3 failed"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 20)); fi
+          done
+          echo "::error::gcc-multilib could not be installed after 3 attempts"
+          exit 1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: i686-unknown-linux-gnu
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-nextest
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: i686-${{ matrix.name }}
       - name: Test
@@ -239,16 +317,16 @@ jobs:
   # tests run more cases here. One platform is enough for that.
   test-release:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.run == 'true'
     name: test (release)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-nextest
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test
         run: cargo nextest run --workspace --all-features --release --profile ci
       - name: Doctests
@@ -257,7 +335,7 @@ jobs:
   # Targets that build but whose tests cannot run on a hosted runner.
   build:
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && (github.event_name != 'push' || github.ref == 'refs/heads/main')
     name: build (${{ matrix.target }})
     strategy:
       fail-fast: false
@@ -265,18 +343,148 @@ jobs:
         target: [wasm32-unknown-unknown, aarch64-unknown-linux-gnu, aarch64-apple-ios]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build
         run: cargo build --workspace --lib --all-features --target ${{ matrix.target }}
 
   deny:
+    name: ${{ github.event_name == 'push' && 'push deny' || 'deny' }}
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.changes.outputs.run == 'true') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check licenses bans sources
+
+  # The one check gpullela/dev requires for the tests (with check and deny),
+  # shown as "dev gate". A job that a failed need skips counts as passed to
+  # GitHub, so a required list of test jobs could pass with tests that never
+  # ran; this job passes only when every needed job succeeded, or was skipped
+  # because the change is docs-only (the changes job's code output). Not run
+  # on pushes to bot branches, where the platform jobs are skipped by design;
+  # it runs on pull requests, merge groups and pushes to main. On a push it
+  # is named "push dev gate" (a skipped one shows its name unevaluated), so a
+  # skipped push run never stands in for the PR's own "dev gate", the same
+  # way as for check and deny. It fails closed: bad needs JSON, or a needs
+  # list that is not exactly the expected jobs, fails it.
+  gate:
+    name: ${{ github.event_name == 'push' && 'push dev gate' || 'dev gate' }}
+    needs: [changes, check, deny, test, test-release, test-i686]
+    if: ${{ always() && (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every needed job passed, or was skipped as docs-only
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CODE: ${{ needs.changes.outputs.code }}
+          EXPECTED: changes check deny test test-release test-i686
+          SKIPPABLE: test test-release test-i686
+        run: |
+          if ! rows=$(jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<<"$NEEDS"); then
+            echo "::error::needs is not valid JSON"; exit 1
+          fi
+          got=$(printf '%s\n' "$rows" | awk 'NF {print $1}' | LC_ALL=C sort | tr '\n' ' ')
+          want=$(printf '%s\n' $EXPECTED | LC_ALL=C sort | tr '\n' ' ')
+          if [ "$got" != "$want" ]; then
+            echo "::error::needs is '$got', expected '$want'"; exit 1
+          fi
+          bad=0
+          while read -r job result; do
+            case "$result" in
+              success) ;;
+              skipped)
+                # Only the jobs that a docs-only change skips, and only then.
+                case " $SKIPPABLE " in
+                  *" $job "*)
+                    if [ "$CODE" = false ]; then
+                      echo "$job: skipped, docs only"
+                    else
+                      echo "::error::$job was skipped but the change is not docs-only (code=$CODE)"; bad=1
+                    fi ;;
+                  *) echo "::error::$job: skipped"; bad=1 ;;
+                esac ;;
+              *) echo "::error::$job: $result"; bad=1 ;;
+            esac
+          done <<<"$rows"
+          # An empty or unexpected code output must not read as docs-only.
+          case "$CODE" in true|false) ;; *) echo "::error::changes gave code='$CODE'"; bad=1 ;; esac
+          exit $bad
+
+  # What main requires, on top of check and deny: the dev gate, plus macOS,
+  # Windows and the build-only targets, shown as "main gate" ("push main gate"
+  # on a push). The same rule as gate: success, or skipped as docs-only; fails
+  # closed. On a pull request into main it also needs a green nightly on this
+  # exact commit: a nightly-good-* tag (made by nightly.yml only when every
+  # sweep, golden and mutation job passed) must point at the PR's head SHA.
+  # Other events (pull requests into dev, merge groups, pushes to main) are not
+  # that merge, so the tag check is skipped for them.
+  gate-main:
+    name: ${{ github.event_name == 'push' && 'push main gate' || 'main gate' }}
+    needs: [changes, gate, test-macos, test-windows, build]
+    permissions:
+      contents: read
+    if: ${{ always() && (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate, macOS, Windows and the build jobs passed, or were skipped as docs-only
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          CODE: ${{ needs.changes.outputs.code }}
+          EXPECTED: changes gate test-macos test-windows build
+          SKIPPABLE: test-macos test-windows build
+        run: |
+          if ! rows=$(jq -r 'to_entries[] | "\(.key) \(.value.result)"' <<<"$NEEDS"); then
+            echo "::error::needs is not valid JSON"; exit 1
+          fi
+          got=$(printf '%s\n' "$rows" | awk 'NF {print $1}' | LC_ALL=C sort | tr '\n' ' ')
+          want=$(printf '%s\n' $EXPECTED | LC_ALL=C sort | tr '\n' ' ')
+          if [ "$got" != "$want" ]; then
+            echo "::error::needs is '$got', expected '$want'"; exit 1
+          fi
+          bad=0
+          while read -r job result; do
+            case "$result" in
+              success) ;;
+              skipped)
+                case " $SKIPPABLE " in
+                  *" $job "*)
+                    if [ "$CODE" = false ]; then
+                      echo "$job: skipped, docs only"
+                    else
+                      echo "::error::$job was skipped but the change is not docs-only (code=$CODE)"; bad=1
+                    fi ;;
+                  *) echo "::error::$job: skipped"; bad=1 ;;
+                esac ;;
+              *) echo "::error::$job: $result"; bad=1 ;;
+            esac
+          done <<<"$rows"
+          case "$CODE" in true|false) ;; *) echo "::error::changes gave code='$CODE'"; bad=1 ;; esac
+          exit $bad
+
+      # Fails closed: a failed lookup, or no tag on exactly this commit, fails.
+      - name: A nightly-good tag points at the PR head commit
+        if: ${{ always() && github.event_name == 'pull_request' && github.base_ref == 'main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$HEAD_SHA" in
+            *[!0-9a-f]*|"") echo "::error::no valid head SHA: '$HEAD_SHA'"; exit 1 ;;
+          esac
+          if [ ${#HEAD_SHA} -ne 40 ]; then echo "::error::head SHA is not 40 characters"; exit 1; fi
+          if ! tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/nightly-good-" \
+                        --jq '.[] | select(.object.type == "commit") | "\(.object.sha) \(.ref)"'); then
+            echo "::error::could not list the nightly-good tags"; exit 1
+          fi
+          if printf '%s\n' "$tags" | grep -q "^$HEAD_SHA "; then
+            echo "Nightly green on $HEAD_SHA: $(printf '%s\n' "$tags" | grep "^$HEAD_SHA " | cut -d' ' -f2 | tr '\n' ' ')"
+          else
+            echo "::error::no nightly-good-* tag points at $HEAD_SHA. Only a scheduled Nightly run on main's workflow tags a commit, and a manual run never does: wait for the next night (03:23 UTC) to test this commit, then rerun this check."
+            exit 1
+          fi

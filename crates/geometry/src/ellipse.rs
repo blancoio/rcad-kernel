@@ -1,9 +1,10 @@
 use crate::circle::{arc_bounding_box, unit_circle_derivative};
 use crate::parameter_range::check_extent;
 use crate::{BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, ParameterRange};
-use crate::{Point3, Vector3};
+use crate::{Point3, RigidTransform, Vector3};
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// An ellipse or an arc of one,
 /// `C(u) = origin + x_radius * cos(u) * x_axis + y_radius * sin(u) * y_axis`
@@ -159,5 +160,30 @@ impl Curve for Ellipse {
             self.frame.y_axis() * self.y_radius,
         );
         arc_bounding_box(self.domain, x, y, |u| self.point_at(u))
+    }
+
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        }))
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        check_extent(self.x_radius, tol)?;
+        check_extent(self.y_radius, tol)?;
+        check_arc_length(self.x_radius, self.y_radius, range, tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }

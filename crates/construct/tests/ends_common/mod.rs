@@ -286,6 +286,12 @@ impl Surface for Sphere {
     fn as_any(&self) -> &dyn Any {
         self
     }
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn Surface + Send + Sync>, GeometryError> {
+        unimplemented!("not moved in this test")
+    }
     fn u_domain(&self) -> ParameterRange {
         self.curve.domain()
     }
@@ -391,6 +397,13 @@ impl Curve2 for AnglePath {
             1 => Vector2::new(speed / self.radius, 0.0),
             _ => Vector2::new(c1.dot(c2) / (self.radius * speed), 0.0),
         })
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

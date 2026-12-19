@@ -384,6 +384,13 @@ impl Kinked {
 }
 
 impl Curve for Kinked {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -446,6 +453,14 @@ impl Curve for Kinked {
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         // y peaks at u = 2: J / 6.
         BoundingBox::from_corners(Point3::new(0.0, 0.0, 0.0), Point3::new(2.0, J / 6.0, 0.0))
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

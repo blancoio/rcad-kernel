@@ -10,6 +10,9 @@ autotests = false
 [dependencies]
 geometry.workspace = true
 
+[dev-dependencies]
+numeric.workspace = true
+
 [[test]]
 name = "shape_checks_tests"
 path = "tests/main.rs"

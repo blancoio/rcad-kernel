@@ -1,7 +1,9 @@
+use crate::restrict::restrict_error;
 use crate::shared::{Coords, Core, Derivatives};
 use crate::{KnotVector, NurbsError};
 use geometry::{Curve2, Curve2Derivatives, GeometryError, ParameterRange, Point2, Side, Vector2};
 use std::any::Any;
+use std::sync::Arc;
 
 impl Coords<2> for Point2 {
     fn to_array(self) -> [f64; 2] {
@@ -209,5 +211,14 @@ impl Curve2 for NurbsCurve2 {
 
     fn breaks(&self) -> Vec<f64> {
         self.core.breaks()
+    }
+
+    /// [`restrict`](Self::restrict), as for
+    /// [`NurbsCurve`](crate::NurbsCurve)'s `restricted`.
+    fn restricted(
+        &self,
+        range: ParameterRange,
+    ) -> Result<Arc<dyn Curve2 + Send + Sync>, GeometryError> {
+        Ok(Arc::new(self.restrict(range).map_err(restrict_error)?))
     }
 }

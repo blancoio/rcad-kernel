@@ -21,12 +21,17 @@ mod creases;
 mod curvature_boundary;
 mod curve;
 mod curve2;
+mod curve_part;
 mod derivatives;
 mod elevate_degree;
 mod first_knot;
 mod insert_knot;
 mod join;
 mod knot_vector;
+mod moved_curve;
+mod moved_curve_boundaries;
+mod moved_surface;
+mod moved_surface_boundaries;
 mod pcurve_on_plane;
 #[path = "remove_knot/main.rs"]
 mod remove_knot;

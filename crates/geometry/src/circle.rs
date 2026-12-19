@@ -1,9 +1,10 @@
 use crate::parameter_range::check_extent;
 use crate::{BoundingBox, Curve, CurveDerivatives, Frame, GeometryError, ParameterRange};
-use crate::{Point3, Vector3};
+use crate::{Point3, RigidTransform, Vector3};
 use numeric::Tolerance;
 use std::any::Any;
 use std::f64::consts::{PI, TAU};
+use std::sync::Arc;
 
 /// A circle or an arc of one,
 /// `C(u) = origin + radius * (cos(u) * x_axis + sin(u) * y_axis)` in its
@@ -67,6 +68,14 @@ impl Circle {
         (self.frame.x_axis() * x + self.frame.y_axis() * y) * self.radius
     }
 
+    /// This circle moved by `transform`, with the same radius and domain.
+    pub(crate) fn moved_circle(&self, transform: &RigidTransform) -> Result<Self, GeometryError> {
+        Ok(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        })
+    }
+
     /// The position at `u`, whether or not it is in the domain.
     fn point_at(&self, u: f64) -> Point3 {
         self.frame.origin() + self.radial(u) * self.radius
@@ -109,6 +118,27 @@ impl Curve for Circle {
         arc_bounding_box(self.domain, self.frame.x_axis(), self.frame.y_axis(), |u| {
             self.point_at(u)
         })
+    }
+
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        Ok(Arc::new(self.moved_circle(transform)?))
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        check_extent(self.radius, tol)?;
+        check_extent(self.radius * range.length(), tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }
 

@@ -631,18 +631,24 @@ fn small_and_far() -> Body {
 
 /// The payload is the faces' best summed and brackets the exact value. Its
 /// error is above the whole target when the faces' errors add up past it; at
-/// 3e-9 they do not, though a face missed its share.
+/// 3e-9 they do not, so the sum is returned though a face missed its share.
 fn assert_whole_best(
     result: Result<Measure, MeasureError>,
     exact: f64,
     target: f64,
     faces: (f64, f64, bool),
 ) {
+    let (value, error, missed) = faces;
+    assert!(missed, "no face missed its share of {target}");
+    if error <= target {
+        let met = result.unwrap();
+        assert_eq!((met.value(), met.error()), (value, error));
+        assert!(met.error() <= target);
+        return;
+    }
     let Err(MeasureError::ErrorNotReached(best)) = result else {
         panic!("{result:?}");
     };
-    let (value, error, missed) = faces;
-    assert!(missed, "no face missed its share of {target}");
     assert!(
         (best.value() - exact).abs() <= best.error(),
         "value {}, error {}",
@@ -683,4 +689,130 @@ fn a_shell_volume_that_misses_its_target_carries_the_best_of_the_whole_shell() {
         let whole = MeasureOptions::default().with_error(target);
         assert_whole_best(body.shell_volume(shell, &whole), 3.0, target, expected);
     }
+}
+
+fn whole(target: f64) -> MeasureOptions {
+    MeasureOptions::default().with_error(target)
+}
+
+fn assert_met(result: Result<Measure, MeasureError>, exact: f64, target: f64) {
+    let measured = result.unwrap_or_else(|e| panic!("target {target}: {e:?}"));
+    assert!(measured.error() <= target, "error {}", measured.error());
+    assert!(
+        (measured.value() - exact).abs() <= measured.error(),
+        "value {}, error {}",
+        measured.value(),
+        measured.error()
+    );
+}
+
+/// The smallest target in `[under, met]` that the call meets, given that it
+/// fails at `under` and succeeds at `met`: the two returned are neighbours.
+fn flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, under: f64, met: f64) -> (f64, f64) {
+    assert!(matches!(call(under), Err(MeasureError::ErrorNotReached(_))));
+    assert!(call(met).is_ok());
+    let (mut under, mut met) = (under, met);
+    while under.next_up() < met {
+        let mid = under + (met - under) / 2.0;
+        if call(mid).is_ok() {
+            met = mid;
+        } else {
+            under = mid;
+        }
+    }
+    (under, met)
+}
+
+fn assert_flip(call: impl Fn(f64) -> Result<Measure, MeasureError>, exact: f64) {
+    assert_flip_between(call, exact, 1e-9, 3e-9);
+}
+
+fn assert_flip_between(
+    call: impl Fn(f64) -> Result<Measure, MeasureError>,
+    exact: f64,
+    failing: f64,
+    meeting: f64,
+) {
+    let (under, met) = flip(&call, failing, meeting);
+    assert_met(call(met), exact, met);
+    let Err(MeasureError::ErrorNotReached(best)) = call(under) else {
+        panic!("{under} should fail");
+    };
+    assert!(best.error() > under, "payload {} at {under}", best.error());
+}
+
+#[test]
+fn a_volume_whose_summed_error_meets_the_whole_target_is_returned() {
+    let body = small_and_far();
+    assert_met(body.volume(&whole(3e-9)), 3.0, 3e-9);
+    let (shell, _) = body.shells().iter().next().unwrap();
+    assert_met(body.shell_volume(shell, &whole(3e-9)), 3.0, 3e-9);
+}
+
+#[test]
+fn a_volume_target_flips_from_failing_to_met_where_the_sum_meets_it() {
+    let body = small_and_far();
+    assert_flip(|target| body.volume(&whole(target)), 3.0);
+    let (shell, _) = body.shells().iter().next().unwrap();
+    assert_flip(|target| body.shell_volume(shell, &whole(target)), 3.0);
+}
+
+#[test]
+fn faces_converging_at_different_rates_meet_a_target_their_sum_meets() {
+    let made = cylinder(3.0, 2.0, &world(), tolerance()).unwrap();
+    let capped = |target: f64| whole(target).with_max_points(16);
+    let faces: Vec<_> = made.body.faces().iter().map(|(face, _)| face).collect();
+    let best_sum: f64 = faces
+        .iter()
+        .map(|&face| reached(made.body.face_volume(face, &capped(0.0))).error())
+        .sum();
+    let target = best_sum * 1.05;
+    let share = capped(target / faces.len() as f64);
+    let (_, error, missed) = sum_of_faces(&made.body, &faces, &share);
+    assert!(missed, "every face met its share");
+    assert!(error <= target, "the faces add up to {error}");
+    let exact = PI * 9.0 * 2.0;
+    let volume = made.body.volume(&capped(target)).unwrap();
+    assert!(volume.error() <= target);
+    assert!((volume.value() - exact).abs() <= volume.error());
+    let (shell, _) = made.body.shells().iter().next().unwrap();
+    assert!(made.body.shell_volume(shell, &capped(target)).is_ok());
+    let under = made.body.volume(&capped(best_sum / 2.0));
+    assert!(matches!(
+        under,
+        Err(MeasureError::ErrorNotReached(best)) if best.error() > best_sum / 2.0
+    ));
+}
+
+fn inverted_small_and_far() -> Body {
+    let mut body = small_and_far();
+    body.invert().unwrap();
+    body
+}
+
+#[test]
+fn an_inverted_volume_whose_summed_error_meets_the_whole_target_is_returned() {
+    let body = inverted_small_and_far();
+    for target in [1e-8, 1e-7] {
+        assert_met(body.volume(&whole(target)), -3.0, target);
+        let (shell, _) = body.shells().iter().next().unwrap();
+        assert_met(body.shell_volume(shell, &whole(target)), -3.0, target);
+    }
+}
+
+/// The inverted body's faces add up to about 5.6e-9, so 3e-9 fails (as
+/// `assert_whole_best` has it) and 1e-8 is met. The target is met when the
+/// summed error is `<=` it, so the two bounds returned by the search are
+/// neighbouring floats with the sum at the upper one.
+#[test]
+fn an_inverted_volume_target_flips_from_failing_to_met_where_the_sum_meets_it() {
+    let body = inverted_small_and_far();
+    assert_flip_between(|target| body.volume(&whole(target)), -3.0, 3e-9, 1e-8);
+    let (shell, _) = body.shells().iter().next().unwrap();
+    assert_flip_between(
+        |target| body.shell_volume(shell, &whole(target)),
+        -3.0,
+        3e-9,
+        1e-8,
+    );
 }

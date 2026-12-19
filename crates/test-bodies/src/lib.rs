@@ -24,10 +24,13 @@
 
 mod blind_hole;
 mod block;
+pub mod cells;
 mod cylinder;
 mod half_cylinder;
 pub mod measure;
+pub mod membership;
 mod place;
+pub mod placements;
 mod prism;
 
 pub use blind_hole::{BlindHole, block_with_blind_hole};

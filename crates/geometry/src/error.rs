@@ -61,7 +61,9 @@ pub enum GeometryError {
     ExtentBelowTolerance { extent: f64 },
     /// A result had a coordinate or length too large for an `f64`, though
     /// every input was finite. A rational spline also gives this for a
-    /// derivative that its very uneven weights leave no sure digits for.
+    /// derivative that its very uneven weights leave no sure digits for, and
+    /// for a part of it ([`Curve::restricted`](crate::Curve::restricted))
+    /// whose weights are too far apart to insert a knot.
     Overflow,
     /// Two surfaces meant to share a boundary were `gap` mm apart at this
     /// parameter, which is not strictly less than the tolerance.

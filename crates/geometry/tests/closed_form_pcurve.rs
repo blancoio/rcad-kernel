@@ -291,6 +291,13 @@ fn an_oblique_ellipse_on_a_cylinder_has_no_closed_form() {
 struct Unknown(Line);
 
 impl Curve for Unknown {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.0.domain()
     }
@@ -309,6 +316,14 @@ impl Curve for Unknown {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 
@@ -341,6 +356,12 @@ impl Surface for UnknownSurface {
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
     }
 }
 

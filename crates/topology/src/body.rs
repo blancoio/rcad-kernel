@@ -1,4 +1,7 @@
-use crate::{Edge, Entities, Face, HalfEdge, Handle, IdSource, Loop, Shell, TopologyError, Vertex};
+use crate::{
+    Edge, Entities, Entity, Face, HalfEdge, Handle, IdSource, Loop, Shell, StableId, TopologyError,
+    Vertex,
+};
 
 /// Whether a body is meant to enclose a volume. It is stated when the body is
 /// built, and the body's free halfedges are the fact it is checked against: see
@@ -79,15 +82,22 @@ impl Body {
     /// it by [`Tolerance::with_linear_at_least`](numeric::Tolerance::with_linear_at_least):
     /// one below the session's is stored as given and has no effect.
     ///
-    /// Only the vertex changes: not its edges, and not its ID. No operator
-    /// splits an edge or merges two entities today. One that does must copy
-    /// the value to both pieces of a split, and keep the larger value of a
-    /// merge.
+    /// Only the vertex changes: not its edges, and not its ID. An operator
+    /// that splits an entity copies the value to both pieces, and one that
+    /// merges two keeps the larger value, as
+    /// [`split_edge_make_vertex`](Self::split_edge_make_vertex) and
+    /// [`join_edges_kill_vertex`](Self::join_edges_kill_vertex) do for edges.
     ///
     /// Fails, leaving the body as it was, with
     /// [`TopologyError::StaleHandle`] if the vertex is not in this body, or,
     /// checked second, [`TopologyError::InvalidTolerance`] if the value is
-    /// zero, negative, NaN or infinite. There is no upper limit here.
+    /// zero, negative, NaN or infinite. There is no upper limit here, because
+    /// the body does not know the session's tolerance:
+    /// [`validate`](Self::validate) and
+    /// [`validate_structure`](Self::validate_structure) refuse a value above
+    /// [`Tolerance::max_entity_linear`](numeric::Tolerance::max_entity_linear)
+    /// with [`Fault::ToleranceTooLoose`](crate::Fault::ToleranceTooLoose). So
+    /// loosening a vertex can make a valid body invalid; validate again.
     pub fn set_vertex_tolerance(
         &mut self,
         vertex: Handle<Vertex>,
@@ -112,6 +122,52 @@ impl Body {
         check_tolerance(tolerance)?;
         edge.tolerance = tolerance;
         Ok(())
+    }
+
+    /// The IDs `entity` came from, in the order they were set; empty if none
+    /// were. They may name entities that no longer exist, and nothing follows
+    /// them: [`validate`](Self::validate) reads them only to refuse an entity
+    /// that names itself, with [`Fault::SelfParent`](crate::Fault::SelfParent).
+    /// They are saved with the body by [`record`](Self::record).
+    ///
+    /// Fails with [`TopologyError::StaleHandle`] if the entity is not in this
+    /// body.
+    pub fn parents(&self, entity: Entity) -> Result<&[StableId], TopologyError> {
+        match entity {
+            Entity::Vertex(h) => self.vertices.parents(h),
+            Entity::HalfEdge(h) => self.halfedges.parents(h),
+            Entity::Edge(h) => self.edges.parents(h),
+            Entity::Loop(h) => self.loops.parents(h),
+            Entity::Face(h) => self.faces.parents(h),
+            Entity::Shell(h) => self.shells.parents(h),
+        }
+    }
+
+    /// Replaces the IDs `entity` came from; an empty list clears them. The
+    /// list is kept as given and nothing is checked, so it may name the entity
+    /// itself, which [`validate`](Self::validate) then refuses. No operator
+    /// sets parents: the caller that knows where an entity came from does. The
+    /// list goes when the entity is removed, stays with it through
+    /// [`renew_id`](Self::renew_id), and is copied with it by
+    /// [`copy_from`](Self::copy_from) and
+    /// [`copy_from_with_new_ids`](Self::copy_from_with_new_ids), which renames
+    /// the parents that were in the copied body and drops the others, whose IDs the new IDs could now equal.
+    ///
+    /// Fails, changing nothing, with [`TopologyError::StaleHandle`] if the
+    /// entity is not in this body.
+    pub fn set_parents(
+        &mut self,
+        entity: Entity,
+        parents: &[StableId],
+    ) -> Result<(), TopologyError> {
+        match entity {
+            Entity::Vertex(h) => self.vertices.set_parents(h, parents),
+            Entity::HalfEdge(h) => self.halfedges.set_parents(h, parents),
+            Entity::Edge(h) => self.edges.set_parents(h, parents),
+            Entity::Loop(h) => self.loops.set_parents(h, parents),
+            Entity::Face(h) => self.faces.set_parents(h, parents),
+            Entity::Shell(h) => self.shells.set_parents(h, parents),
+        }
     }
 
     pub fn vertices(&self) -> &Entities<Vertex> {

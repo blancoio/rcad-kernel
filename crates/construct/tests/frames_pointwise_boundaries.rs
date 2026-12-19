@@ -71,6 +71,13 @@ impl Parabola {
 }
 
 impl Curve for Parabola {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
@@ -97,6 +104,14 @@ impl Curve for Parabola {
     fn as_any(&self) -> &dyn Any {
         self
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `(u^2, 0, 0)` on `[0, 1]`: the first derivative vanishes at 0 and the
@@ -106,6 +121,13 @@ struct Cusp {
 }
 
 impl Curve for Cusp {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn domain(&self) -> ParameterRange {
         self.domain
     }
@@ -130,6 +152,14 @@ impl Curve for Cusp {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

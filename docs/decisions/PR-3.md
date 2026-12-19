@@ -23,3 +23,4 @@ construction. Rejected: accepting them and leaving `validate()` to find them.
 type, revisited as the `Tolerance` entry asked; two crates' errors still have
 no variant in common.
 
+Edit (2026-12-15): Sources (lines as of ebcd628): https://github.com/oakprow-labs/rcad-kernel/pull/3; crates/geometry/src/derivatives.rs:8 (`MAX_DERIVATIVE_ORDER`) and :12 (`UnsupportedDerivativeOrder`); crates/geometry/src/curve.rs:29 and crates/geometry/src/surface.rs:33 (order cap doc); crates/geometry/src/surface.rs:44 (`normal`, S_u × S_v) and crates/geometry/src/plane.rs:76; crates/geometry/src/line.rs:29 (normalized direction) and :73 (`ExtentBelowTolerance`); crates/geometry/src/error.rs:7 (`GeometryError`); docs/design.md:496-500 (order cap of 16). The rejected options are the author's own, no source.

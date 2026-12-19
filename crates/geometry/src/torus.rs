@@ -1,11 +1,13 @@
 use crate::circle::{arc_bounding_box, unit_circle_derivative};
 use crate::parameter_range::check_extent;
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, RigidTransform, Surface,
+    SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
 use std::f64::consts::{PI, TAU};
+use std::sync::Arc;
 
 /// A torus, or a patch of one,
 /// `S(u, v) = origin + (R + r * cos(v)) * (cos(u) * x_axis + sin(u) * y_axis) + r * sin(v) * z_axis`
@@ -278,5 +280,17 @@ impl Surface for Torus {
             bounds = bounds.union(meridian);
         }
         Ok(bounds)
+    }
+
+    /// Only the frame changes. The radii and domains do not depend on where
+    /// the torus is.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        }))
     }
 }

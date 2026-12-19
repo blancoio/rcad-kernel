@@ -86,6 +86,13 @@ impl Poly {
 }
 
 impl Curve for Poly {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -115,6 +122,14 @@ impl Curve for Poly {
         // use a generous one.
         BoundingBox::from_corners(Point3::new(-1e6, -1e6, -1e6), Point3::new(1e6, 1e6, 1e6))
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// The same polynomial as a curve in parameter space (x and y only).
@@ -143,6 +158,13 @@ impl Curve2 for Poly2 {
             Vector2::new(d[0], d[1])
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// On `[0, 2]`, `(u, 0, 0)` before `u = 1` and `(1, u - 1, 0)` from there on:
@@ -151,6 +173,13 @@ impl Curve2 for Poly2 {
 struct Corner;
 
 impl Curve for Corner {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }
@@ -209,6 +238,14 @@ impl Curve for Corner {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         BoundingBox::from_corners(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 1.0, 0.0))
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }
 

@@ -1,9 +1,13 @@
+use crate::restrict::restrict_error;
 use crate::shared::{Coords, Core, Derivatives};
 use crate::{KnotVector, NurbsError};
 use geometry::{
-    BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Side, Vector3,
+    BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, RigidTransform,
+    Side, Vector3,
 };
+use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 impl Coords<3> for Point3 {
     fn to_array(self) -> [f64; 3] {
@@ -207,6 +211,45 @@ impl Curve for NurbsCurve {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         control_box(self.core.points())
+    }
+
+    /// Each control point is moved and the weights and knots are kept, which
+    /// moves a rational curve exactly: its points are weighted averages of
+    /// the control points, and a rigid move commutes with those. The only
+    /// error is [`GeometryError::Overflow`].
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            core: self.core.map_points(|p| transform.apply_point(*p))?,
+        }))
+    }
+
+    /// [`restrict`](Self::restrict), which inserts knots at the ends of
+    /// `range` (Piegl and Tiller, The NURBS Book, ch. 5, knot
+    /// insertion).
+    ///
+    /// The length checked is that of the part's control polygon, which is
+    /// never shorter than the curve: a part is refused only where the curve
+    /// is surely shorter than the tolerance, and one a little shorter can
+    /// pass. A closed curve over its whole domain has a polygon of positive
+    /// length, though its ends meet.
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        let part = self.restrict(range).map_err(restrict_error)?;
+        let polygon: f64 = part
+            .control_points()
+            .windows(2)
+            .map(|pair| (pair[1] - pair[0]).length())
+            .sum();
+        if tol.is_zero(polygon) {
+            return Err(GeometryError::ExtentBelowTolerance { extent: polygon });
+        }
+        Ok(Arc::new(part))
     }
 }
 

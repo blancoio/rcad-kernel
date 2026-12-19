@@ -22,7 +22,7 @@ kernel cannot store a surface with a real boundary edge. An open surface is
 built as a two-sided sheet instead. A mesh with a gap or a hole cannot be
 stored at all.
 
-**When it matters.** When importing meshes or STEP open shells, and whenever
+**When it matters.** When importing meshes, and whenever
 a body meant to be a solid has a gap.
 
 **Options**
@@ -33,7 +33,6 @@ a body meant to be a solid has a gap.
      topological and exact, with no geometry and no tolerance.
    - `validate()` names the free edges, so a gap in a body meant to be a
      solid is reported where it is.
-   - This would also replace the STEP export rule below.
 2. **Body kind flag (solid or sheet)**, set when the body is built, as
    Parasolid and ACIS do. It records intent, not fact: it cannot find a gap
    by itself. It is best combined with option 1, so that "solid with a free
@@ -49,28 +48,17 @@ means changes to design.md, the Euler operators, `validate()` and the record
 format.
 
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
-add free halfedges, their operators and a body kind, B5 and B6 read and write
-open shells with boundary edges, and B7 replaced the STEP export rule below.
+add free halfedges, their operators and a body kind, B7 replaced the old
+rule that called a shell open when its faces lay on one plane or one cylinder.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
 `remove_face` makes one. B4 is done: a body has a kind, and `validate()`
 reports a solid with a free edge, naming the edge of the first one in storage
-order. A solid with a gap is no longer silent. B5 is done: STEP import reads
-an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
-the model. The rest is not done.
+order. A solid with a gap is no longer silent. The rest is not done.
 
-**Status of STEP export (B2, B6).** B6 made export go by kind and free edges:
-a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
-halfedge. What remains is a solid with a free halfedge, which is not valid and
-is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
-1. leave it, documented on `export_body` (recommended; no breaking change);
-2. refuse it with a new `ExportError` variant, which no longer breaks callers
-since B7 marked the enum `#[non_exhaustive]`; the check is one line in
-`crates/step/src/export.rs`. Source: PR #176 (B2), PR #245 (B6).
-
-**Source.** PR #81: the STEP export rule called a shell open when all its faces
-lay on one plane or one cylinder. B7 removed the rule: the kind picks the
-model, the free halfedges pick the shell, and a solid whose faces all lie on
+**Source.** PR #81: the old rule called a shell open when all its faces
+lay on one plane or one cylinder. B7 removed the rule: the kind and the
+free halfedges decide, and a solid whose faces all lie on
 one plane is refused. A solid whose faces all lie on one cylinder is not.
 
 ### Which shell a boundary cycle is counted in
@@ -155,22 +143,6 @@ additive. Option 2 needs two operators that are not planned.
 
 **Source.** S1, part 1 (`Body::invert`).
 
-### `remove_faces` has no inverse that joins shells again
-
-**Limit.** `remove_faces` can split a shell into several. `cap_boundary` closes
-one boundary cycle within one shell, so no operator joins the parts again.
-
-**When it matters.** When an operation that removed faces must be undone, or
-when two open shells are to be sewn into one.
-
-**Options**
-
-1. **Undo through history**, keeping the body from before the removal.
-   Recommended: it needs no new operator.
-2. **A `join_shells` operator**, or a cap that may span cycles of two shells.
-
-**Source.** B3 part 3.
-
 ### A boundary cannot touch itself at a vertex
 
 **Limit.** B2 allows at most one free halfedge to start at a vertex, so
@@ -178,24 +150,19 @@ when two open shells are to be sewn into one.
 that would leave two: two holes that meet at a corner, or a boundary that
 passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
 an edge already free on its other side, or the only face of a shell, where
-`remove_faces` with the same face succeeds. STEP import refuses it too, as
-`ImportError::Invalid` with `PinchedBoundary` on the vertex (B5): a sheet whose
-open shell touches itself at a corner, such as two squares meeting at one
-point, cannot be read.
+`remove_faces` with the same face succeeds.
 
 **When it matters.** In phase 5, when a boolean removes faces whose boundary
-meets another at a single vertex; and when a STEP file has a sheet whose
-boundary touches itself.
+meets another at a single vertex.
 
 **Options**
 
 1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
-   free halfedges link there, in B2's check, in the relinking of
-   `remove_faces`, and in the linking of free halfedges in
-   `import/model.rs`. Recommended when a boolean or a real file needs it.
+   free halfedges link there, in B2's check and in the relinking of
+   `remove_faces`. Recommended when a boolean needs it.
 2. **Keep the refusal**, and have the caller split the faces first.
 
-**Source.** B3 part 3; B5 for the import.
+**Source.** B3 part 3.
 
 ### A sheet's front is not checked across faces
 
@@ -205,8 +172,8 @@ and from each loop winding about the side its face's sense gives, so a loop
 whose winding is skipped (a NURBS p-curve) leaves
 its face unjudged, as it does for a solid.
 
-**When it matters.** Now: B5 reads open shells from STEP, whose faces may
-have mixed senses, and the import does not compare them across an edge.
+**When it matters.** When a sheet is built from faces whose senses may be
+mixed, since nothing compares them across an edge.
 
 **Options**
 
@@ -216,28 +183,6 @@ have mixed senses, and the import does not compare them across an edge.
    fails at a crease.
 
 **Source.** B4.
-
-### A once-used edge in a closed shell is refused
-
-**The limit.** STEP import accepts an edge used once only in an `OPEN_SHELL`.
-In a `CLOSED_SHELL`, whether of a `MANIFOLD_SOLID_BREP` or of a
-`SHELL_BASED_SURFACE_MODEL`, it is `ImportError::EdgeNotPaired`, as is an edge
-used three times or twice the same way. A file from another system that
-writes an open sheet as a `CLOSED_SHELL`, or a solid with a gap, is refused
-whole, with no way to read it as a sheet.
-
-**When it matters.** When real files from other systems are read.
-
-**Options**
-
-1. **Keep the refusal** (design.md: rejection, not repair). Recommended until
-   such files are seen.
-2. **An import option to read a `CLOSED_SHELL` with once-used edges as an open
-   sheet.** `pair_twins` in `crates/step/src/import/model.rs` already takes
-   whether once-used edges are allowed; the option would set it, a new public
-   field on `ImportOptions`.
-
-**Source.** B5.
 
 ### Which free edge a solid's fault names
 
@@ -356,13 +301,37 @@ cap the vertices per grid cell in `from_record` and refuse the record.
 
 **Source.** Stress test of the topology freeze (coincidence speed fix).
 
+### The coincidence grid is as wide as the loosest vertex
+
+**Limit.** `check_coincidence` finds the neighbours of a vertex in a grid of
+cells twice as wide as the largest tolerance of any vertex in the body. One
+vertex stored at the growth limit, 10 times the session's, makes the cells 10
+times as wide on each axis, so a query near a tight vertex visits up to about
+1000 times as many candidates as with one tolerance. Each candidate costs one
+exact comparison. The answers do not change; only the time.
+
+**When it matters.** A body with one loose vertex among very many tight ones
+packed within a few tolerances of each other. Imported bodies, with the import
+tolerance on every vertex, have equal values and do not pay for it. A test
+with one loose vertex among 2000 tight ones runs in well under a second.
+
+**Options**
+
+1. **One grid for each distinct tolerance value**, queried for each. Recommended
+   when it is needed: each grid is as wide as its own tolerance, and the
+   queries from a vertex are as wide as the larger of the two.
+2. **Leave it.** The growth limit bounds the factor, and a loose vertex is rare.
+
+**Source.** T2 (part 2).
+
 ### The genus operator works within one shell
 
 **Limit.** `kill_face_make_handle` and `make_face_kill_handle` refuse faces of
 different shells (`DifferentShells`) and a hole whose removal would leave the
 shell in two parts (`ShellWouldSplit`). Mäntylä's KFMRH joins the two shells
 instead and leaves the genus unchanged; no operator here joins shells or splits
-one except `remove_faces`, which splits.
+one except `remove_faces`, which splits, and `sew_edges` (P5-7), which joins
+them along an edge, not through a face.
 
 **When it matters.** When sewing, or P5-1's counting, needs to join two shells
 through a face.
@@ -374,6 +343,58 @@ through a face.
    "handle", which is right only when the shell count stays the same.
 
 **Source.** P4-20.
+
+### Sewing cannot tell that two halfedges run the same way
+
+**Limit.** `sew_edges` compares nothing by position, so it cannot see the
+direction of the halfedges it is given. It refuses a same-way pairing
+(`HalfEdgesRunSameWay`) only when a survivor names `gone`'s vertex at the wrong
+end. A caller who pairs two halfedges that really run the same way, and names
+`keep`'s own two vertices, gets a valid structure with P sewn to the far end of
+`gone`: a twisted seam in the geometry.
+
+**When it matters.** When a caller pairs halfedges from its own data, as the
+imprint and sewing stages of phase 5 will, and could pass them the wrong way
+round.
+
+**Options**
+
+1. **Check in the caller**, which knows its geometry: compare the ends of the
+   two curves before sewing. Recommended: it keeps the operator free of
+   positions, as the plan asks.
+2. **A checked sew beside this one**, which compares the ends of the curves, or
+   their directions, within tolerance and refuses a mismatch. The present
+   operator stays as it is.
+
+**Source.** P5-7, part 1 (`Body::sew_edges`).
+
+### No call sews a run of edge pairs
+
+**Limit.** `sew_edges` sews one pair of free halfedges. Joining two
+boundaries along a run of edges, such as an imprint's seam, takes one call per
+pair, and the caller walks both cycles, pairs each halfedge with the one across
+and names the survivors every time. A failure part way leaves the run half
+sewn, since each call is all-or-nothing on its own only.
+
+**When it matters.** When phase 5's sewing stage joins whole free cycles along
+each imprint, as the P5-1 trial in `sew_or_count` does with a loop, and when
+import repair sews a seam of many edges.
+
+**Options**
+
+1. **A zip helper beside `sew_edges`**, which takes a first pair and the number
+   of pairs, walks `keep` forward and `gone` backward along their cycles, keeps
+   the vertices on `keep`'s side, checks every pair before changing anything,
+   and returns the sewn halfedges. Recommended: one call for one seam, and the
+   walk and pairing rule are written once. Cost: a new public operator, whose
+   name and arguments go to the owner, and a check that the two runs do not
+   meet part way.
+2. **Leave the loop to callers**, as the trial does. Nothing new, but each
+   caller repeats the walk, and a run that fails part way is theirs to undo.
+3. **A batch `sew_edges`** taking a list of (keep, gone, survivors). It checks
+   the whole list first, but the caller still pairs every halfedge.
+
+**Source.** P5-7, part 3 (PR 310).
 
 ### No test body has a hole right through it
 
@@ -388,42 +409,134 @@ the body can be built. P4-23 takes it up.
 
 **Source.** Task S2.
 
-### Stored tolerances have no upper limit yet
+### A free side of a split edge still takes a p-curve
 
-**Limit.** `set_vertex_tolerance`, `set_edge_tolerance` and `from_record`
-accept any positive finite value, `f64::MAX` included, and keep a value below
-the session's as given. Nothing reads the values yet, so a huge one does no
-harm today; once `validate()` reads them, it would let any two points
-coincide.
+**Limit.** `split_edge_make_vertex` and `join_edges_kill_vertex` take an
+`EdgeGeometry` for each new edge, which always has both p-curves. On a free
+side the p-curve given is not used, so a caller must pass a placeholder that
+is silently dropped.
 
-**When it matters.** From T2, when `validate()` compares at the stored values.
-
-**Options**
-
-1. **The growth limit T2 plans, checked in `validate()`**, a named constant in
-   `numeric`. Recommended, and already planned.
-2. **A limit in the setters.** The body does not know the session's tolerance,
-   so each setter would need it passed in.
-
-**Source.** T1 (part 2).
-
-### No operator splits an edge or merges entities
-
-**Limit.** The rule for a split (copy the edge's value to both pieces) and for
-a merge (keep the larger value) is written in the setters' docs and in
-usage.md. No operator does either today, so nothing applies the rule and no
-test checks it.
-
-**When it matters.** When an operator that splits an edge or merges vertices
-or edges is added (phases 4 and 5).
+**When it matters.** When callers find the placeholder confusing, or pass a
+real p-curve and expect it kept on a side that has no face.
 
 **Options**
 
-1. **Apply the rule in that operator, with tests of both cases.** Recommended.
-2. **A shared helper on `Body`** that each such operator calls. More code
-   before there is a caller.
+1. **Leave it, documented.** Recommended while every caller has both
+   p-curves at hand (P5-24 splits edges of whole faces).
+2. **Optional p-curves in a new geometry type** for these operators. A new
+   public type, and two ways to describe an edge's geometry.
+3. **Refuse a free side unless its p-curve is a marker value.** Clumsy, and
+   still a placeholder.
 
-**Source.** T1 (part 2).
+**Source.** PR #301 (task P5-5).
+
+### The geometric validity check samples
+
+**Limit.** `validate_geometry` compares the surface at each p-curve with the
+curve at 17 points per smooth piece, and tests the p-curve against the
+surface's domain at the same points. A bump between two points is missed, and
+so is a p-curve that leaves the domain and comes back between them. A fault
+narrower than a sixteenth of a piece can pass.
+
+**When it matters.** For a spline edge with a local wiggle, or a long edge
+whose p-curve strays briefly. Smooth analytic shapes are unaffected in
+practice.
+
+**Options**
+
+1. **A proven distance bound** per pair of shapes, from phase 5's surface
+   bounds. Recommended: it cannot miss, and replaces the sampler in
+   `crates/topology/src/geometric.rs` with the same API.
+2. **More samples**, or refine where the distance is largest. Cheap, but still
+   only a sample.
+
+**Cost.** Option 1 is a task of its own, after the bounds exist. Option 2 is
+a constant (`Body::GEOMETRY_SAMPLES_PER_PIECE`).
+
+**Source.** S3 (part a).
+
+### The loop check scales a gap to first order
+
+**Limit.** `validate_geometry` scales the gap between two consecutive p-curves
+by the surface's first derivatives at the end of the first, `|S_u du + S_v dv|`.
+That is the length along the tangent plane there, not along the surface. For a
+gap much smaller than the surface's radius of curvature the two agree to
+second order (on a cylinder of radius `r`, a gap of `δ` in `u` is `r δ`, the
+chord `2 r sin(δ / 2)`); for a gap of a sizeable part of a turn it overstates
+the distance in space, which errs towards a fault. The speed is taken at one
+end only, so a surface whose speed changes fast across the gap is measured at
+that end's speed.
+
+**When it matters.** Only near the tolerance on a sharply curved surface, or
+where the speed changes over the gap: a NURBS patch with a very uneven
+parametrisation.
+
+**Options**
+
+1. **The proven bound of phase 5**, which gives the distance along the surface
+   between the two (u, v) points. Recommended, with the sampler's bound above.
+2. **The larger of the speeds at the two ends.** Cheap, still first order.
+
+**Source.** S3 (part b).
+
+### A jump along a collapsed side passes the loop check
+
+**Limit.** At a collapsed side (a cone's apex, a sphere's pole) the surface's
+speed across it is about zero, so a jump in (u, v) there scales to about zero
+and passes, whether it is meant or not.
+
+**When it matters.** When P4-18 and P4-19 add the marker for collapsed sides.
+The loop check has a private place for it (`corner_gap_allowed` in
+`crates/topology/src/geometric.rs`), which allows no gap today.
+
+**Options**
+
+1. **P4-19 makes a marked corner check the marker's path** in place of the
+   jump, as plan.md has it, and decides whether an unmarked jump along a
+   collapsed side is a fault. Recommended.
+2. **A tolerance in (u, v)** at such a corner. Needs a parameter-space
+   tolerance, which design.md does not give.
+
+**Source.** S3 (part b).
+
+### The geometric validity check does not cut pieces at surface breaks
+
+**Limit.** Pieces are cut at the breaks of the curve and of the p-curve, not
+of the surface. A p-curve's parameter does not map onto a surface's break
+simply, so the points near a crease of a surface with breaks are not placed to
+fall on either side of it.
+
+**When it matters.** For a face on a surface with breaks, such as a NURBS
+surface with interior knots of reduced continuity, where a p-curve crosses
+one.
+
+**Options**
+
+1. **Cut at the parameters where the p-curve crosses a surface break.**
+   Recommended, with the proven bound above, which needs them anyway.
+2. **Leave as is** and rely on the sample count.
+
+**Source.** S3 (part a).
+
+### The loop check's corner test has no room for rounding
+
+**Limit.** The check that the p-curves of a loop meet at each corner (S3b,
+#295) compares their gap with the bare tolerance. The p-curve check next to
+it allows a few units of rounding on top of an edge's stored value (#293);
+the corner test does not.
+
+**When it matters.** When an imported body has a p-curve that is off by its
+stored value at a corner, so the gap lands just over the tolerance through
+rounding alone. No such file has been seen; the tests of #293 keep their
+corners closed so that only the allowance decides them.
+
+**Options**
+
+1. **Give the corner test the same allowance**, scaled by the largest
+   coordinate, as the p-curve check uses. Recommended if a real file trips it.
+2. **Leave it exact**, and fix such files on import by storing a larger value.
+
+From PR #293.
 
 ## Geometry
 
@@ -761,7 +874,7 @@ over the `v` domain used is at most the linear tolerance
 apple cut that reaches the axis, cannot be built as a `Torus`.
 
 **When it matters.** If P4-27 (revolving a circle that touches or crosses the
-axis) or STEP import meets such a surface.
+axis) meets such a surface.
 
 **Options**
 
@@ -776,7 +889,7 @@ axis) or STEP import meets such a surface.
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187; task G7, part 4 (the record and STEP).
+**Source.** PR #187; task G7, part 4 (the record).
 
 ### Mirroring and scaling of shapes
 
@@ -904,12 +1017,21 @@ or lens. Straight loops keep the exact rule and are not affected.
 exactly square to the surface, and a p-curve its constructor refuses. It does
 not check that the curve lies on the surface: a curve off it gets the p-curve
 of its projection (a ruling's angle and height, a circle's centre and start
-direction). On a cylinder the radius and a circle's centre are not read.
+direction). On a cylinder the radius and a circle's centre are not read. On a
+cone (G4 part 3) the same holds: a circle tilted off the axis gets the p-curve
+of the circle about the axis through its centre and start, and a line that is
+not a ruling gets that of the ruling through its far end. An exact test for
+"about the axis" or "is a ruling" is not possible there. Normalizing some
+unit axes again changes their last bits (one of eight skew axes tried,
+`(-0.3, 0.8, -0.2)`), so every circle whose frame is built on such a cone's own
+z axis would be refused; and a true ruling's direction in a skew frame is
+coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
-"this curve is not on this surface" checks the distance itself, as STEP
-import's gap check does. Cones, spheres and tori give `None` until the later
-parts of G4 add their rows.
+"this curve is not on this surface" checks the distance itself. On a sphere (G4 part 4a) a circle whose axis is
+within the angular tolerance of the sphere's gets the p-curve of the latitude
+of its centre's height and its radius, wherever its centre is; on a torus (G4
+part 4b) a parallel does the same, and a tube circle's radius is not read.
 
 **Options**
 
@@ -917,13 +1039,147 @@ parts of G4 add their rows.
    closed form, cannot lie, constructor failure), keeping this one.
    Recommended when a second caller needs the reason. The owner kept G4's
    first part to one public name.
-2. **Check the distance inside,** with the linear tolerance. Moves import's
-   `CurveOffSurface` refusals to a different check.
+2. **Check the distance inside,** with the linear tolerance. Moves the
+   refusals to a different check.
 
 **Cost.** Option 1 is a new function and error type in
 `crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
 
-**Source.** G4 part 1 (PR #252).
+**Source.** G4 part 1 (PR #252); the cone, G4 part 3.
+
+### A cylinder ruling's angle can be `-π`, and a circle's start `-0`
+
+**Limit.** On a cylinder, `closed_form_pcurve` gives a ruling the angle
+`atan2(y, x) + 0.0`, which is `-π`, not `π`, when `y` is a negative zero and
+`x` is negative (a line at `(-1, -0.0, -2)` on a cylinder about model z), so
+the documented range `(-π, π]` does not hold there. A circle's start is
+rounded to the angle grid after the `+ 0.0`, so a start angle of about
+`-1e-17` comes out as `-0.0`. The cone rows map `-π` to `π` and add `0.0`
+after the rounding; the cylinder rows are left as they are.
+
+**When it matters.** A caller that builds a domain from the start, or
+compares the angle with `π`, sees `-π` or `-0.0` on these inputs. Both name the
+same point, so nothing is placed wrongly.
+
+**Options**
+
+1. **Apply the cone's two fixes to the cylinder rows**,
+   with the existing tests as the check that nothing else moved.
+   Recommended.
+2. **Leave them,** and say in the doc that the range is `[-π, π]`.
+
+**Cost.** Two lines in `crates/geometry/src/pcurve.rs` and a test each.
+
+**Source.** G4 part 3.
+
+### A closed tube circle in a skew frame spans one turn only to rounding
+
+**Limit.** `closed_form_pcurve` gives a tube circle on a torus a `v` that
+starts at `θ0`, the angle of the circle's x axis from the outermost circle, as
+`atan2` gives it. It is not put on the 2^-47 rad grid that a circle's start
+along `u` is, since the grid would move `π/2` and `π`, the starts at the top
+and the innermost circle. So a closed tube circle whose `θ0` is not on the grid
+has a p-curve whose ends are one turn apart only to rounding, and may not fit a
+`v` domain of exactly one turn. A frame aligned with the torus's (`θ0` of `0`,
+`±π/2` or `π`) is exact.
+
+**When it matters.** When G10 or G8 builds a whole torus's `v` domain from a
+tube circle's p-curve and the seam's frame is skew.
+
+**Options**
+
+1. **The caller snaps** the domain's end to the start plus one turn, as
+   `fit_turn` does for a cylinder. Recommended: it is where the seam is placed
+   (G8) already.
+2. **Put `θ0` on the grid,** and lose the exact `π/2` and `π` starts.
+3. **Put `θ0` on the grid only off the aligned values.** Exact both ways, but
+   a rule with special cases.
+
+**Cost.** Option 1 is in the caller; option 2 one call in
+`crates/geometry/src/pcurve.rs` and a changed test.
+
+**Source.** G4 part 4b.
+
+### A meridian's p-curve may end past a pole, where the sphere does not evaluate
+
+**Limit.** `closed_form_pcurve` gives a meridian whose domain passes a pole by
+up to an arc of the linear tolerance a p-curve whose `v` there is past `π/2`,
+by up to `linear / radius`. `Sphere::new` and `Sphere::evaluate` refuse any
+latitude past a pole, so the surface cannot be evaluated at that end of the
+p-curve, and a face's `v` domain cannot hold it.
+
+**When it matters.** A caller that evaluates the surface at the p-curve's ends,
+or builds the face's `v` domain from them,
+gets `ParameterOutOfDomain` for such an edge. Only edges that end within the
+linear tolerance past a pole reach it.
+
+**Options**
+
+1. **The caller clamps** the end to `±π/2`, where it splits the meridian at the
+   pole. Recommended: the split is the caller's already, and the clamp moves
+   the point by at most the linear tolerance.
+2. **The function clamps** by moving the p-curve's origin so that the end is
+   exactly at the pole. The p-curve then no longer matches the curve's
+   parameter to rounding, by up to the slack.
+3. **Accept no slack** and give `None` one float past `π/2`. A meridian built
+   in a skew frame to end at the pole is not exact there, and one that
+   rounds past it would then be fitted.
+
+**Cost.** Option 1 is a clamp at the caller; option 2 a few lines in
+`crates/geometry/src/pcurve.rs` and its tests.
+
+**Source.** G4 part 4a (the sphere rows); the question was open in the G4 spec.
+
+### The sphere's meridian test of the centre is tight for a small sphere far out
+
+**Limit.** A circle is a meridian only if its centre's offset from the
+sphere's, seen from the circle, `atan2(|d|, r)`, is below the angular
+tolerance. At the default `1e-11` rad that is `r * 1e-11`: for a sphere of
+radius 1 mm about `1e5` mm from the origin, one ulp of a coordinate (about
+`1.5e-11` mm) is already past it, so a meridian whose centre was computed
+there can be refused by rounding alone.
+
+**When it matters.** The answer is then `None`, and the caller fits the
+p-curve instead of using the exact one: safe, but slower and inexact.
+
+**Options**
+
+1. **Leave it** until a caller hits it. Recommended: it errs towards fitting.
+2. **Compare the offset with the linear tolerance** instead, `|d| < linear`,
+   which does not shrink with the radius; or take the larger of the two.
+
+**Cost.** One comparison in `on_sphere` in `crates/geometry/src/pcurve.rs`
+and its boundary test.
+
+**Source.** G4 part 4a (the sphere rows).
+
+### Seam placement moves only line p-curves
+
+**Limit.** `place_loops` places the `Line2` p-curves that the closed forms give. A spline p-curve, such as the fitted one of a curve cut from a cylinder, has no step that moves it by a whole turn, so a face with one cannot be placed.
+
+**When it matters.** When G9 (cutting a cylinder obliquely) and the booleans build faces whose edges are fitted `NurbsCurve2` p-curves on a periodic surface.
+
+**Options**
+1. **A translate step for spline p-curves** in `crates/geometry/src/seam/`, beside the `Line2` one: a spline's control points shifted by whole turns of its periodic coordinate. Recommended: the walk and the checks stay as they are.
+2. **Take a closure** that moves any p-curve, supplied by the caller. The caller writes the same step each time.
+
+**Cost.** Option 1 is a small enum over the two p-curve types and the end-point readers for a spline, with the tests of the walk run again on splines.
+
+**Source.** task G8, part 1a, PR #321 (`crates/geometry/src/seam/mod.rs`).
+
+### Seam placement: the slack is set by the face's widest rim
+
+**Limit.** On a cone, a sphere or a torus, `place_loops` treats two ends as the same point when their angles differ by less than `linear / rmax`, `rmax` the largest distance from the axis over the face's p-curves and lone points. Near a narrow end of the face (towards a cone's apex, a sphere's pole or a torus's inner equator) that angle is an arc shorter than the linear tolerance, so a gap there that is under the tolerance, measured round the surface, may not be snapped and stays a gap. No end is ever snapped by more than the tolerance.
+
+**When it matters.** A face that is wide at one rim and reaches close to the axis at the other, such as a spherical cap or a cone cut near its apex.
+
+**Options**
+1. **Keep the face-wide slack.** Recommended: a snap never moves a point of the face by more than the linear tolerance, and a gap left open is reported by the checks that measure gaps.
+2. **A slack per end**, `linear / (distance from the axis there)`. It grows without bound towards the axis, where it would join ends a turn apart.
+
+**Cost.** None until a case is found; option 2 is local to the rows of `place_loops` in `crates/geometry/src/seam/mod.rs`.
+
+**Source.** task G8, part 1a, PR #321.
 
 ## Numerics
 
@@ -982,6 +1238,28 @@ because the filter cannot decide and the exact expansion runs.
 adaptive evaluation that stops early.
 
 **Source.** Stress test of aa7f2c2.
+
+### Ten times a decimal session tolerance can be a step under the decimal value
+
+**Limit.** The growth limit is the `f64` product `10 * linear`, rounded to
+nearest, and a stored value is compared with it as plain `f64`. With a session
+tolerance of `1e-6` the limit is `9.999999999999999e-6`, so the literal `1e-5`
+is refused by one step; with `1e-5` the limit is exactly the literal `1e-4`.
+
+**When it matters.** A caller that sets an entity to "ten times the session
+tolerance" as a decimal literal, for a session that is not `1e-5`.
+
+**Options**
+
+1. **Keep it, and say so in the docs.** Recommended: callers can read the limit
+   from `max_entity_linear()` and pass that. It is cheap to change later in
+   `Tolerance::max_entity_linear`.
+2. **A few steps of slack** in the comparison. A value just over the limit then
+   passes, and "exactly at the limit" has no clear meaning.
+3. **The exact real comparison `x <= 10 * s`.** The bound is not an `f64`, so
+   no caller or test can name the value exactly at it.
+
+**Source.** T2 (part 1).
 
 ## Fitting
 
@@ -1538,306 +1816,6 @@ circle 100 m from the origin has join angles near 1e-10.
 **Cost.** Option 2 is a few hours.
 
 **Source.** PR #154.
-
-## STEP
-
-### Checking against a real reader
-
-**Limit.** The exported files have been checked only by our own tests. Some
-details have never been checked against a real STEP reader:
-- the AP242 protocol year;
-- `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for open bodies;
-- two coincident faces with opposite sense in one `OPEN_SHELL`.
-
-**Option.** Read the golden files in one or more independent STEP readers,
-and record which ones accept them. This could run in CI if a reader under an
-allowed licence can run there.
-
-**Source.** PRs #66 and #81.
-
-### Voids, shared surfaces, per-entity tolerance
-
-- **Voids.** A body with more than one shell is refused. With voids it would
-  become `BREP_WITH_VOIDS`.
-- **Shared surfaces.** One surface entity is written per face. Sharing them
-  would make files with many faces on one surface smaller.
-- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
-  Once entities carry tolerances, it would be the largest of them, using
-  `context_uncertainty`.
-
-**Source.** PR #81.
-
-### Import tolerance held once per body
-
-**Limit.** design.md says imported entities keep the import tolerance as
-their own (Tier 2). Vertices and edges can store a tolerance since T1, but
-import does not set it yet, so `import_body` returns one tolerance for the
-whole body in `ImportedBody::tolerance`, and the caller must pass it to
-`validate()` and to later operations. A body
-merged with a kernel-built one has no record of which entities are looser.
-
-**When it matters.** When imported and kernel-built geometry meet, as in a
-Boolean between them (phase 5).
-
-**Options**
-
-1. **A tolerance on vertices and edges**, as Tier 2 describes, set by import
-   and by any operation that loosens geometry; `validate()` then uses each
-   entity's own. Recommended, when phase 5 needs it.
-2. **A tolerance on the body.** Cheap, but a merged body would still need
-   per-entity values.
-
-**Cost.** Option 1 changes the entity types, the records and `validate()`.
-
-**Plan.** T1 in plan.md stores it, and is done. T2 checks it, and T3 sets it on
-import. Neither is done yet.
-
-**Source.** PR #89 (task 37).
-
-### What import accepts beyond the exporter's output
-
-**Limit.** Import reads what `export_body` writes, and a few equivalent
-forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
-plain `FACE_BOUND`, integers where reals are meant. Files from other systems
-may also have:
-- a length unit other than the millimetre (refused by name, not converted);
-- several bounds with none marked outer;
-- p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
-- shared `ORIENTED_EDGE` instances, or two bodies in one file.
-
-The file's own uncertainty is not read; the caller's tolerance is used.
-
-**When it matters.** When the corpus of real files the plan mentions is
-built.
-
-**Option.** Add each form with a file that needs it and a test for it, as
-the corpus grows. Converting units is a scale on every length read, in
-`import/model.rs`; X2 in plan.md is that task, and is not done yet.
-
-**Source.** PR #89 (task 37).
-
-### Faults found while linking an imported body
-
-**Limit.** `Body::from_record` runs `validate_structure()` and drops the body
-when it fails, so its `ValidationError` holds handles to nothing. The import
-then names the shell's instance for that fault, not the vertex or loop it
-was found at. Faults found by `validate()` afterwards (winding) name their
-own entity.
-
-**When it matters.** When a malformed file is non-manifold at a vertex, or
-has vertices whose coincidence is not transitive.
-
-**Option.** Have `LoadError::Invalid` carry the stable ID of the entity, as
-well as or instead of the handle. This is a change to `topology`'s public
-error type.
-
-**Source.** PR #89 (task 37).
-
-### Values the writer accepts and the reader refuses
-
-**Limit.** `Part21Writer` accepts a value nested deeper than the reader's
-default limit of 64 levels, and writes it; `step::read` then refuses the
-file with `NestingTooDeep`. The writer's documentation says what it accepts
-is validated as it goes in. Nothing the exporter writes nests that deep, so
-only hand-built values are affected.
-
-**When it matters.** When a caller builds deeply nested values by hand and
-expects any file the writer produces to read back.
-
-**Options**
-
-1. **Have the writer refuse values deeper than the reader's default limit.**
-   Recommended: one depth check where values are validated, and the writer
-   and reader then agree.
-2. **Document the mismatch** on the writer and leave it.
-
-**Cost.** Small: a recursive depth count in the writer and a test at the
-limit and one past it.
-
-**Source.** Stress test of aa7f2c2.
-
-### Reals that underflow read as zero
-
-**Limit.** A real too small for `f64`, such as `1.E-400`, is read as `0.0`,
-while one too large is `RealOutOfRange` (PR #82 chose this). A non-zero value
-in the file silently becomes zero.
-
-**When it matters.** Only for hand-written or corrupted files; the writer
-never produces such a value.
-
-**Options**
-
-1. **Refuse a non-zero literal that reads as zero**, as overflow is refused.
-   Recommended if any file in the wild is found to rely on it.
-2. **Keep it** and document it at the reader.
-
-**Cost.** Small: check the mantissa's digits for a non-zero one when the
-parsed value is zero, and a test each way.
-
-**Source.** Stress test of aa7f2c2.
-
-### A body the exporter writes that import refuses
-
-**Limit.** A face on a cylinder bounded only by a lone vertex validates and
-exports, but import refuses it ("a face on a cylinder must have edges"),
-because without edges its extent round the cylinder is unknown. The same
-body on a plane round-trips. design.md expects import to accept what the
-exporter writes.
-
-**When it matters.** For bodies built with a lone-vertex face on a cylinder,
-which no current operation makes on purpose.
-
-**Options**
-
-1. **Import such a face as covering the full turn**, with the `v` range from
-   the vertex widened by the tolerance. Recommended if such bodies are made.
-2. **Refuse it at export** so the asymmetry is caught earlier.
-3. **Document it** as a known limit.
-
-**Cost.** Small for any option; option 1 needs a decision on the `v` range.
-
-**Source.** Stress test of aa7f2c2.
-
-### Short edges the exporter writes and import refuses
-
-**Limit.** The kernel accepts an edge longer than its own tolerance, 1e-5 mm,
-and `export_body` writes it. `import_body` at its default tolerance refuses a
-line shorter than 1e-4 mm ("extent ... is zero within tolerance"); one of
-exactly 1e-4 mm is read. So a valid block 5e-5 mm thick does not read back.
-With the kernel's tolerance in `ImportOptions` it does.
-
-**When it matters.** For bodies with edges between 1e-5 and 1e-4 mm, such as
-slivers left by an operation.
-
-**Options**
-
-1. **Document it** on `export_body` and `ImportOptions`: read a file this
-   kernel wrote at the kernel's tolerance. Recommended, since it works today.
-2. **Let the caller ask import to use the file's own uncertainty** when it is
-   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
-   this only for a larger one.
-3. **Refuse such a body at export.** This would stop files that other systems
-   may read.
-
-**Cost.** Small for any option. Test an edge at, just under and just over
-1e-4 mm.
-
-**Source.** Stress test of 88de55b.
-
-### An arc with the wrong sense is accepted
-
-**Limit.** An `EDGE_CURVE` on a circle whose `same_sense` is wrong names the
-other arc between the same two vertices. For a line, import sees that the
-vertices run against it. For an arc both choices fit, so import can accept the
-wrong one. On a half-cylinder, changing the top arc's `.T.` to `.F.` puts that
-arc on the wrong side, and `validate()` passes. The bottom arc's is refused,
-for the winding of the side face.
-
-**When it matters.** For files from other systems that get this flag wrong on
-part of a circle.
-
-**Options**
-
-1. **Wait for the planned checks** (S3 and S8 in plan.md), and have import run
-   them. Recommended. Either would catch the half-cylinder:
-   - S3b, on the side face: the p-curves do not meet. The loop ends a full
-     turn in `u` from where it starts.
-   - S8a, on the top face: its loop of a line and an arc runs the wrong way
-     round.
-
-   S3a would not: the p-curve is made from the wrong arc, so the two agree.
-2. **Check in import alone** that each loop on a cylinder closes in `u`. This
-   is less work, but repeats part of S3b and does not cover planes.
-
-**Cost.** Option 1 adds a call in import and a test with this file, once
-either task is done.
-
-**Source.** Stress test of 88de55b.
-
-### Plane origins far from the face
-
-**Limit.** A plane whose placement origin is very far along the plane (about
-1e15 mm) from its face imports and validates, but its p-curves, computed
-relative to that origin, lose precision: they evaluate through the surface
-about 0.06 mm from the edges' curves. Origins up to 1e6 mm were fine.
-
-**When it matters.** Only for files with absurd placements; no real model is
-that large.
-
-**Options**
-
-1. **Refuse a placement origin beyond a sanity limit** (for example the
-   model-size bound design.md assumes), naming the instance. Recommended if
-   this is ever met.
-2. **Re-centre the plane's origin** near the face before computing p-curves;
-   this changes the surface's stored frame, so a round trip would not keep
-   it.
-
-**Cost.** Small for option 1.
-
-**Source.** Stress test of aa7f2c2.
-
-### Cylinder faces near the import tolerance
-
-**Limit.** Import checks each gap alone, and places p-curves by rounding, so on
-a cylinder:
-- gaps that are each under the tolerance can add up: a circle centre and a seam
-  vertex both off left p-curves up to 1.6 tolerances from their edge curves;
-- seam vertices off to opposite sides, more than a tolerance apart in all, are
-  refused as "longer than a full turn", which is a misleading message. Whether
-  such a face is refused can depend on the edge its loop starts at; one that
-  is accepted is sound;
-- a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
-  face is refused;
-- a band bounded by two circles with no seam edge is refused;
-- from a radius of about 3e10 mm, far outside the model range, the 2^-47 rad
-  grid makes valid circles fail, and a few pass with p-curves over tolerance.
-
-**When it matters.** Files from systems that write periodic faces without a
-seam edge, and parts with several loose gaps on one face.
-
-**Options**
-
-1. **Add the missing seam** to a band with two rims on import. Recommended
-   first, since such files are valid STEP.
-2. **Check each p-curve against its edge curve** after import, with the
-   geometric validity check (S3 in plan.md, not done yet), which bounds the
-   total gap.
-3. **Refuse a radius past the model range** by name.
-
-PR #100 tests that a hole is moved by a whole turn when it should be. The hole
-close to the seam line is still open.
-
-**Source.** Stress test of c8c4d0b.
-
-### The default reference direction is the kernel's own
-
-**Limit.** A placement that leaves out its reference direction gets one that
-the kernel picks. That is right for planes, cylinders and circles, whose shape
-does not depend on it. It would be wrong for an ellipse, or anything else that
-is not round about its axis.
-
-**When it matters.** When import gains ellipses or other such shapes.
-
-**Options**
-
-1. **Refuse an ellipse that leaves it out,** by name. Recommended until the
-   format's own default can be taken from a source whose terms allow it.
-2. **Use the format's default** once there is such a source.
-
-**Source.** PR #94.
-
-### Splines in STEP
-
-**Limit.** Export refuses a body with a `NurbsCurve` edge or a `NurbsSurface`
-face, and import refuses spline entities. A body with only spline p-curves
-exports, since p-curves are not written.
-
-**When it matters.** As soon as a body has a fitted or lofted edge.
-
-**Plan.** Tasks S4 to S6 in plan.md, not done yet.
-
-**Source.** PR #126 and PR #129.
 
 ### Reversing a reversed curve can fail
 
@@ -2764,40 +2742,45 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Source.** M1 part 2 (volume), PR #263. The small-body case from the release-4 stress run, PR #271.
 
 
-## The area's error can be exceeded by a few ulps of evaluation
+## The area's error does not cover a few ulps of evaluation
 
-**Must fix (GP, 2026-12-15).** Known issue in release 4; one of the first two tasks after it, at the highest priority. Leaving it is no longer an option.
+**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. No case is known where that part is larger than the margin.
 
-**Limit.** The error that `face_area`, `shell_area` and `area` return covers the quadrature and the rounding of the sums, but not `evaluate` and `derivatives` being a few ulps off, as the doc comment of `Measure` says. On some small cylinders that part is larger than the margin: on a cylinder of radius 4.089 mm and height 3.599 mm, rotated, `area` is off by 2.10e-12 mm2 against a bound of 2.03e-12 mm2, and the inverted body the same. Across the cases the release-4 stress run found, the excess is 7 to 20% of the bound, about 1e-14 of the area. The rerun on the freeze commit found up to 3.7 times the bound, about 3.5e-14 of the area, on cylinders and half-cylinders placed in random rotated frames with origins up to 1000 mm from zero. A sweep of 1500 random rotated cylinders per origin distance found no excess at 0, 1, 10 or 100 mm and 12 cases at about 1000 mm (worst 3.5 times the bound, 2.6e-14 of the area); an axis-aligned frame at 1000 mm and a rotated frame at the origin stayed well inside. The likely cause is the rounding of placed positions, of the order of ulp(|origin|), which the bound has no term for.
+The release-4 stress run reported such cases (finding VA-1, issue #279): up to 3.7 times the bound, about 3.5e-14 of the area, on rotated cylinders and half-cylinders about 1000 mm from the origin. That was not evaluation rounding. The test bodies gave a seam or an upright a p-curve of unit speed in `v` over the domain of its 3D line, whose length is the distance between two placed vertices and differs from the nominal height by about ulp(|origin|); the rims were at exactly `v = height`. The loops did not close in (u, v), so the bodies had another area than the nominal one the sweep compared with. Against the body as built, the error held in every case (worst 0.27 of the bound). The builders are fixed and the far-origin sweep is a test (crates/topology/tests/area_far_from_origin.rs). The first run's case on a rotated cylinder of radius 4.089 mm and height 3.599 mm (7 to 20% over the bound) has the same cause: replayed, it fails only in a frame about 1365 mm from the origin, and against the body as built it is at 0.07 of the bound.
 
-**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly, at a target near the rounding floor, on a small face or on a rotated body about 1000 mm or more from the origin. The excess seen is up to about 3.5e-14 of the area, so only targets that close to the floor can be met by a result whose error is understated.
-
-**Options**
-1. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term. Recommended; cheap, and the area's bound then covers what the volume's does. It may not cover the far-origin case, whose error grows with the distance of the points from the origin rather than with the integrand; that needs a term in the magnitude of the evaluated points, to be checked against the far-origin sweep.
-2. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
-3. **Leave it and keep the documented exclusion.**
-
-**Cost.** Option 1 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 2 is a method on `Surface`.
-
-**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; no code changed. Size and the far-origin case from the rerun on the freeze commit 7469308 and its verify stage.
-
-
-## A shell or body can miss its target with an error that meets it
-
-**Must fix (GP, 2026-12-15).** Known issue in release 4; one of the first two tasks after it, at the highest priority. Leaving it is no longer an option.
-
-**Limit.** `area`, `volume`, `shell_area` and `shell_volume` give each face an equal share of the target and fail with `ErrorNotReached` if any face misses its share, even when the faces' best errors add up to no more than the whole target. On the stress run's tetrahedron, at a target of 3e-9 mm3, two faces miss their share of 7.5e-10 but the errors sum to 2.58e-9, and `volume` fails with a payload whose error meets the target.
-
-**When it matters.** A body whose faces differ widely in how well they converge, measured at a target near what they reach; a caller then gets an error where the result met what it asked for.
+**When it matters.** A caller that relies on `|exact - value| <= error` holding strictly at a target near the rounding floor, on a surface whose evaluation loses more digits than a plane's or a cylinder's does.
 
 **Options**
-1. **Return `Ok` when the summed error meets the whole target,** whether or not each face met its share. Recommended: the result then follows "a result whose error is `<=` the target is returned", and the payload of `ErrorNotReached` is always above the target. It changes which calls succeed, so it is a behaviour change to make outside a freeze.
-2. **Share the target by what each face reaches,** measuring again with the slack that the faces under their share leave. More calls succeed, at the cost of a second pass.
-3. **Leave it,** as documented on `ErrorNotReached` and in usage.md.
+1. **Leave it and keep the documented exclusion,** until a case shows the excess on a body whose loops close. Recommended.
+2. **Widen the bound by a few ulps of each sample's magnitude,** as `EVALUATION_ROUNDOFFS` already does for volume: the area's integrand has a `reach` of 0 today (crates/topology/src/measure.rs, `Integrand::at`), and giving it `|S_u| |S_v|` would add `EVALUATION_ROUNDOFFS·u` of it to the rounding term.
+3. **A per-surface evaluation bound,** from each surface's own formula (a rotated quadric, a spline by degree). Tighter, but needs a bound for every surface type.
 
-**Cost.** Option 1 is the final test in `total()` in crates/topology/src/measure.rs and the docs of `MeasureOptions::with_error`; the tests that pin `ErrorNotReached` for a shell or body would change. Option 2 is a second loop in `sum()`.
+A term in the magnitude of the evaluated points, which issue #279 first asked for, is not needed for the analytic surfaces: on their area's path nothing reads a position, only `S_u` and `S_v`, which come from the axes and radii. A `NurbsSurface` is different: its derivatives come from absolute control points, so their rounding grows with the distance from the origin. That case is untested.
 
-**Source.** Release-4 stress run (finding VA-2), PR #271.
+**Cost.** Option 2 is a term in `face_measure` and a re-run of the boundary tests whose expected errors are exact; option 3 is a method on `Surface`.
+
+**Source.** Release-4 stress run (finding VA-1), recorded in PR #271; size and the far-origin case from the rerun on the freeze commit 7469308 (#275). Cause found and the builders fixed in M1a (issue #279).
+
+
+## A loop that does not close in (u, v) is measured as given
+
+**Decision for GP, through the review panel:** it changes what the error of a public result means, or what `validate()` refuses.
+
+**Limit.** `face_area` and `face_volume` integrate round the p-curves of a face's loops as they are. If one p-curve ends a little away from where the next one starts, the result is the integral round that open path: it differs from the area of the face by about the gap times the width of the face there, and the returned error has no term for it. `validate()` checks each p-curve against its 3D curve and vertices, within the tolerance, but does not compare one p-curve's end with the next one's start (crates/topology/src/validate.rs).
+
+**When it matters.** A body whose p-curves were made separately and each fits within the tolerance. The test bodies had a gap of about ulp(|origin|), which is how this was found (M1a, issue #279).
+
+**Options**
+1. **A closure term in the error:** `face_measure` adds, for each join, the gap times a bound of the integrand along it. Recommended for now: the error then stays true for any body that validates, at the cost of an error that cannot go under the gap's share.
+2. **Refuse the body in `validate()`** when a join is open by more than a tolerance in parameter space. Needs a new fault and a rule for what a parameter-space tolerance is on each surface.
+3. **Close the loops on import,** snapping each p-curve's end to the next one's start, and leave the measure as it is.
+4. **Document it:** the error is for the loop as given.
+
+**Cost.** Option 1 is a pass over the joins in `face_measure` and a term in the bound; tests with exact expected errors stay as they are for closed loops. Option 2 is a new `Fault` variant, public. Option 3 is in the importer only.
+
+**Source.** M1a (issue #279), found while tracing finding VA-1 of the release-4 stress run.
+
+**Update (S3b).** `Body::validate_geometry` now compares each p-curve's end with the next one's start, scaled to millimetres by the surface's speed, and refuses a join at or over the tolerance (`MisfitKind::PcurvesApart`). That is option 2's check in the geometric level rather than in `validate()`, with the scaling in place of a parameter-space tolerance. Joins open by less than the tolerance still pass, so the measure's error still has no term for them, and this decision stays open.
 
 
 ## Nearest point on an ellipse can miss a pair of stationary points near a cusp
@@ -2816,21 +2799,6 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Source.** P5-4 (nearest point).
 
 
-## STEP spline flags are conservative
-
-**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
-
-**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
-
-**Options**
-1. **Leave them.** Recommended until a reader is found that needs them.
-2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
-3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
-
-**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
-
-**Source.** S4, PR #259.
-
 ## The fold check samples the profile's reach and the path
 
 **What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
@@ -2844,20 +2812,6 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
 
 **Source.** P4-17 part 2, PR #261.
-
-## A clamped closed spline with its vertex inside is not read
-
-**What.** `import_body` reads a closed edge on one vertex whose spline curve is unclamped or periodic by restarting it at the vertex. A clamped closed curve whose single vertex is not at an end of its domain is `Unsupported`, naming the curve; so is an unclamped one that has a crease where its ends meet, or whose first and last point differ, since the restart refuses those.
-
-**When it matters.** A file from a writer that clamps a closed curve and puts the one vertex away from its seam, such as a circle with its seam elsewhere.
-
-**Options**
-1. **Restart the clamped curve at the vertex as well,** with the same restart as the unclamped case, over its own period. Recommended once a file needs it. It needs the clamped curve's ends to meet smoothly.
-2. **Split the edge at the vertex into two edges,** which changes the body's vertex count and so is not what the file says.
-
-**Cost.** Option 1 is a few lines in `crates/step/src/import/spline.rs`, `trim`, and a test; the crease case stays refused.
-
-**Source.** S5.
 
 ## A vertex is found on a spline by sampling
 
@@ -2946,3 +2900,208 @@ The cancellation is in the absolute error, so it hurts a small body most. The in
 **Cost.** Option 2 is two small functions and two inline tests in `sweep.rs`.
 
 **Source.** Release-4 freeze mutation checks on `7469308` (mut-27, mut-29); the mutants and logs are kept outside the repository.
+
+## Body::transform checks only vertices against the dynamic range
+
+**What.** `Body::transform` refuses a move that puts a vertex coordinate at or past `1e11` times the linear tolerance, but does not hold curves or surfaces to that limit. A face whose surface bulges well past its vertices (a large spherical cap, a spline face), or an edge whose curve does, can end up partly past the limit while every vertex is inside it.
+
+**When it matters.** Only for a body within about its own size of the limit (1 km at the default tolerance), with a face or edge reaching past its vertices. The rounding there is still four digits under the tolerance at the limit, so it is a loss of guard band, not of correctness.
+
+**Options**
+1. **Check each moved edge's curve over its domain with `Curve::bounding_box`.** Recommended: curves end at their vertices, so the box is close; a circle's box is its whole circle, which can refuse a little early.
+2. **Also check each face's surface box.** A surface's domain can run well past its faces (a test body's cap plane reaches twice its radius), so this would refuse bodies that are in range; it needs the face's own extent, which no function gives yet.
+3. **Leave it.**
+
+**Cost.** Option 1 is a few lines in `crates/topology/src/transform.rs` and boundary tests with an arc at the limit.
+
+**Source.** PR #300 (task G2, `Body::transform`).
+
+## The cell oracle counts non-manifold pieces by one convention only
+
+**What.** `test_bodies::cells` joins two cells, inside or outside, only when they share a face. Where a result is not manifold, its lump and cavity counts follow that choice: two cubes on one edge are two lumps, and two gaps on one corner are two cavities. Joining by edges or corners as well would give one. `genus()` returns `None` there, and `boundary_euler()` counts a shared edge or corner once. `cavities()` walks every empty cell of the bounding box, so its cost grows with that box's volume, not with the number of cells.
+
+**When it matters.** When a later task compares the kernel's count of lumps or shells for a non-manifold result (P5-40's 116 non-manifold unions) with the oracle's, if the kernel joins pieces at an edge or corner; and for oracle cases with cells far apart, where the bounding box is large.
+
+**Options**
+1. **Leave it.** Recommended: the draft's table classes a non-manifold result as such before counting lumps, and the cells reproduce that table exactly; a different count belongs with the kernel's own rule for non-manifold results, once there is one.
+2. **Add a count that joins at edges and corners too**, for comparison with a kernel that does.
+3. **Walk only the empty cells next to the solid**, flood-filling from them, so the cost follows the area.
+
+**Cost.** Option 2 is a second neighbour list and a parameter; option 3 is about twenty lines in `cavities()`.
+
+**Source.** P5-10, the cell oracle (`crates/test-bodies/src/cells.rs`).
+
+## Membership covers blocks and cylinders only, and rounds a general placement
+
+**What.** `test_bodies::membership` answers inside, outside or in the band for a block or a cylinder placed by a frame. Two limits. First, a point's local coordinates are its offset from the frame's origin dotted with the axes, so under a placement that is not a quarter turn they carry rounding of a few ulps of the coordinates (about `1e-10` mm at 1 km); a point nearer the boundary or the band edge than that rounding can get the wrong answer, and with a band narrower than it, inside for outside. Second, there is no membership for the other test bodies (the half cylinder, the block with a blind hole) or for cones, spheres and tori.
+
+**When it matters.** When a boolean test samples points with a band under a few ulps of its coordinates (about `1e-9` mm at 1 km); and when a later stage needs membership for the other test bodies or for the analytic shapes of G5 to G7.
+
+**Options**
+1. **Keep it, and take the band at least the linear tolerance in tests.** Recommended: the band the draft asks for is round every face, and the tolerance is far above the rounding.
+2. **Add `Primitive` variants as the shapes are needed**: the blind hole as a block less a cylinder through `difference`, the half cylinder as a cylinder intersected with a block.
+3. **Exact local coordinates**, by working in the frame's own axes through a rational or double-double dot product.
+
+**Cost.** Option 2 is a few lines a shape and their hand-computed points; option 3 is a numeric routine for a gain no test needs yet.
+
+**Source.** P5-10, the membership oracle (`crates/test-bodies/src/membership.rs`).
+
+## Seeded placements rely on atan2 at one threshold, and restate transform's limit
+
+**What.** `test_bodies::placements` makes every value with `+`, `-`, `*`, `/` and `sqrt`, so a seed gives the same placements on every platform, except at one point: `Frame::new` decides whether a hint is parallel to the z axis with `atan2`, which IEEE 754 does not require to be correctly rounded. A draw within a few ulps of the angular tolerance from parallel could be accepted on one platform and refused on another, and the rest of the sequence would then differ. Separately, the module restates `Body::transform`'s limit, `1e11` linear tolerances, as its own constant, since the topology crate does not export it.
+
+**When it matters.** The first only if a test compares a seeded sequence across platforms and a draw lands at that threshold, which with the default angular tolerance of `1e-11` rad is far below one in a billion draws. The second if `Body::transform`'s limit changes; `a_block_of_full_reach_is_moved_by_every_placement_at_a_fine_tolerance` fails if the restatement is too loose.
+
+**Options**
+1. **Leave both.** Recommended: neither has a case a test meets.
+2. **Draw general rotations without `Frame::new`'s check**, building the axes by Gram-Schmidt from two draws and refusing only a zero cross product, so the decision uses only correctly rounded operations.
+3. **Export the limit from `topology`** (a public constant), so placements reads it instead of restating it. That adds public API to the kernel.
+
+**Cost.** Option 2 is a few lines in `crates/test-bodies/src/placements.rs`; option 3 is one public constant and needs the owner's call.
+
+**Source.** P5-10, the seeded placements (`crates/test-bodies/src/placements.rs`), #306.
+
+## A NURBS part is measured by its control polygon
+
+**What.** `Curve::restricted` on a `NurbsCurve` refuses a part whose control polygon is shorter than the linear tolerance. The polygon is never shorter than the curve, so no part that is long enough is refused, but a part a little shorter than the tolerance whose polygon is longer passes. The analytic curves measure their length as their constructors do, and `NurbsCurve::new` checks no length at all, so a spline shorter than the tolerance exists and is refused even over its whole domain. Separately, `shape-checks` has no contract check for `restricted`, so a new `Curve` type's parts are tested only by that type's own tests.
+
+**When it matters.** The first when an edge on a strongly curved spline is split into a piece shorter than the tolerance and later code relies on every edge being at least that long. The second when a curve type other than the eight in the kernel gains `restricted`.
+
+**Options**
+1. **Keep the control polygon.** Recommended: cheap, and never refuses a part that is long enough.
+2. **Measure the curve**, by a polygon inscribed in it at enough samples to bound the error, as `Ellipse` does, refusing only when that is under the tolerance.
+3. **Add a `restricted` contract check to `shape-checks`**: the part's domain, its points at shared parameters, the type kept, and the end-outside and length errors.
+
+**Cost.** Option 2 is a sampling loop with an error bound in `crates/nurbs/src/curve.rs`; option 3 is a check of a few dozen lines in `crates/shape-checks`.
+
+**Source.** P5-3 (`crates/nurbs/src/curve.rs`, `NurbsCurve`'s `restricted`).
+
+## Removed IDs are not remembered by a shared ID source
+
+**What.** `Body::copy_from` refuses an ID that is live in both bodies, or, for bodies on unrelated sources, an ID at or below the target's `last()`. A source shared by both bodies keeps no list of IDs it gave out and that were then removed. So with a shared source, an entity removed from a body, or renewed with `renew_id`, can be copied back into it under its old ID (for example from an earlier `duplicate`), because nothing live clashes.
+
+**When it matters.** When a feature tree holds an ID of an entity that was removed or renewed and a later copy puts a different entity under it. It cannot happen through `copy_from_with_new_ids`, which always takes new IDs, and a copy from an unrelated source cannot go below the target's `last()`.
+
+**Options**
+1. **Leave it.** Recommended: the body that is copied in is the same entity that left, which is what a caller meaning to undo a removal wants.
+2. **Keep a set of retired IDs in the `IdSource`**, and refuse any ID in it. Memory grows with every removal.
+3. **Keep tombstones in each `Entities` store**, so a body refuses its own retired IDs. The same cost, and a copy would need the target's tombstones merged.
+
+**Cost.** Option 2 is a set behind the source's `Arc` and a lock or atomic structure; option 3 adds a field to `Entities` and to `Body::duplicate`.
+
+**Source.** P5-6 (`crates/topology/src/two_bodies.rs`, `Body::copy_from`).
+
+## The result checker sees only what its sign grid sees
+
+**What.** The checker for intersection results (`crates/intersect/tests/support/mod.rs`) finds a missing branch from a sign change of the second surface's signed distance along the edges of a grid over the first surface, and a missing touch from grid nodes within the tolerance of the second surface. A touch that falls between nodes, with no sign change, is not seen, and neither is a loop of the result smaller than a cell. Where the tolerance is large against the surfaces, the band of nodes within it around a tangent line is wider than a cell, and the contact rule then asks less of the result than it should.
+
+The checker also does not look at three kinds of damage: a `contact` flipped between `Tangent` and `Transversal`; a crossing point dropped from a result whose curves still cover it; and an isolated point that lies on a reported curve (its kind is wrong, but only a listed curve is compared, not the polyline). Nor does the checker look at a stated `error` that is too large: it takes `error` as an upper bound only on what it measures, so an inflated or slightly negative `error` passes, though the edge built from it would take that as its tolerance.
+
+**When it matters.** When a task after P5-11 (P5-13 to P5-15, P5-56) must catch a result that lacks a small loop or a touch away from a grid node, for example two cylinders whose axes pass at nearly the sum of their radii.
+
+**Options**
+1. **Keep the grid**, and have each such task add the cases it needs with nodes placed on them. Recommended: the checker stays deterministic and simple.
+2. **Refine the grid** near cells where `|f|` is small, by a few levels of subdivision, so that a minimum of `|f|` is found and compared with the tolerance.
+3. **Add the missing rules**: parallel normals at curve samples for `contact`, a crossing wherever two reported curves pass within the tolerance of each other, and an isolated point within the tolerance of a curve's polyline.
+
+**Cost.** Option 2 is a recursive cell search of a few dozen lines in the support module; option 3 is three rules and their damaged cases.
+
+**Source.** P5-11 (`crates/intersect/tests/support/mod.rs`).
+
+## A pull request that changes only PROGRESS.md is not checked on the pull request
+
+**What.** `crates/topology/tests/progress_map.rs` checks the progress pictures in `docs/progress/`, the README's status words and the score in docs/PROGRESS.md against the feature table in PROGRESS.md. CI skips the test jobs for a pull request that changes only docs (`docs/` and root Markdown files, except README.md and docs/usage.md), so a pull request that edits only PROGRESS.md or the pictures runs no test. The merge queue's run (`merge_group`) does run the tests, but `dev-protect` requires only `check` and `deny`, so the queue merges without waiting for them. Once `dev gate` (#318) is a required check there, the queue catches the drift, after review rather than before.
+
+**When it matters.** When a pull request changes a row in PROGRESS.md and not the pictures: the reviewer sees a green PR, and until `dev gate` is required, so does the queue.
+
+**Options**
+1. **Count docs/PROGRESS.md as code** in the docs-only filter, beside README.md and docs/usage.md. Recommended: one pattern in `.github/workflows/ci.yml`, which is protected, so it needs the owner's OK.
+2. **Leave it**, and rely on the merge queue once `dev gate` is required, and on the next code change's run.
+
+**Cost.** Option 1 adds one name to one `grep` in the workflow's `changes` job.
+
+**Source.** The README status section (`crates/topology/tests/progress_map.rs`; `.github/workflows/ci.yml`, the `changes` job).
+
+## A curve that dips less than the tolerance into a surface is one touch, however far apart its two roots are
+
+**What.** `intersect_curve_surface` reports one `Tangent` point where the curve's nearest approach to the surface is less than the tolerance, even if the curve crosses it twice. A line `reach` inside a cylinder of radius `R`, or a circle of radius `R` that passes `reach` over a plane, meets the surface at two points about `2 sqrt(2 R reach)` apart: with `reach` just under the default tolerance, that is 0.09 mm for `R` = 100 mm, 9000 times the tolerance, and 8.9 mm for `R` = 1e6 mm. The curve is within the tolerance of the surface for that whole stretch, and the rule is a distance, as P5-13's are.
+
+**When it matters.** When P5-22 cuts an edge at its roots: two crossings 0.09 mm apart are above the guard band (100 x the tolerance, 0.001 mm, design.md:170), so the edge piece between them would be a legal one, and the merge hides it. P5-23 and P5-28 would classify that piece by its midpoint, which is "on" the surface, and P5-27 drops a ray that passes within the tolerance of a tangent.
+
+**Options**
+1. **Keep the distance rule.** Recommended: moving the surface by the tolerance moves each of the two roots by about the stretch between them, so their positions are not known to better than that, and one touch is the honest answer. A tangent contact is a typed error at design.md:363-366, raised at stage 2 of the booleans.
+2. **Report a shallow crossing as two `Transversal` roots, and merge only a miss or an exact touch.** P5-22 then cuts the edge at two vertices that the tolerance cannot place, with an arc between them that lies wholly inside the band.
+
+**Cost.** Option 2 replaces the comparison on `reach` in `crates/intersect/src/curve_surface/plane.rs` and `cylinder.rs` with one on the distance between the roots; the boundary tests move with it.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/plane.rs`, `cylinder.rs`).
+
+## A curve and surface point does not say which side the curve enters
+
+**What.** A `Transversal` point of `CurveSurfaceIntersection` says that the curve crosses the surface, not from which side to which. The side is the sign of the curve's tangent against the surface's normal at the point.
+
+**When it matters.** When P5-27 classifies the pieces of an edge as inside or outside the other body: it has to know where each piece starts, and can get it by evaluating the tangent and normal itself.
+
+**Options**
+1. **Leave it** until P5-27 asks. Recommended: the information is one dot product from the curve and surface, and a field on `CurveSurfacePoint` is a cheap change under `#[non_exhaustive]`.
+2. **Add a `side` field** to `CurveSurfacePoint` now.
+
+**Cost.** Option 2 adds one field, set by a setter so that `new` keeps its arguments, and a sign to each solver.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
+
+## A ray that starts within the tolerance of a face gets a `Tangent` point at its start
+
+**What.** An end of a curve that is less than the tolerance from the surface is reported as a point at the end's own parameter, and replaces every root on the stretch of the curve from that end that stays within the tolerance. It is `Transversal` if it replaces one root, and `Tangent` if it replaces none or several. A ray cast from a point that is on a face, to within the tolerance, therefore gets a `Tangent` point at `t` = 0 for that face.
+
+**When it matters.** P5-27 casts rays to tell inside from outside, and drops a ray that passes within the tolerance of a tangent. A point on a face would drop every ray and end in `BudgetExceeded`.
+
+**Options**
+1. **P5-27 tests "on" a face with P5-18 before it casts a ray.** Recommended: "on" is an answer on its own, and rays are needed only for points that are on no face.
+2. **Add a "starts on the surface" mark to `CurveSurfacePoint`**, so that P5-27 can skip the start point of a ray and keep the others.
+
+**Cost.** Option 2 adds a field (or a `Contact` variant) under `#[non_exhaustive]`, and a rule for what the start of a ray that crosses at once means.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`).
+
+## A curve in the carrier of a surface is `LiesIn` even off the patch, and one that crosses the carrier off the patch is `Empty`
+
+**What.** "Lies in" is a statement about the carrier, the whole plane or cylinder, as `Coincident` is for two surfaces (decisions PR-314, PR-315); a curve that is wholly in the carrier but off the patch gives `LiesIn`, while the same curve moved to cross the carrier off the patch gives `Empty`. A cheap test of the surface's domain rectangle comes first, and P5-18 owns the test of the trimmed face.
+
+**When it matters.** When P5-27 casts a ray along a surface's carrier but off the face: it drops the ray as a `LiesIn`, though no point of the face is hit.
+
+**Options**
+1. **Keep the carrier rule.** Recommended: it matches `Coincident`, and the patch overlap is P5-38 and P5-39's.
+2. **Report `Empty` when the curve is off the patch**, which needs a patch test of a whole curve, not a point.
+
+**Cost.** Option 2 adds a test of the curve's extent against the domain rectangle to `finish` in `crates/intersect/src/curve_surface.rs`, and changes what `LiesIn` means.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface.rs`; `crates/geometry/src/surface.rs:22`, where evaluating outside the domain is refused).
+
+## The parameters of a line nearly parallel to a cylinder's axis are known only to about the rounding error over the angle
+
+**What.** For a line at an angle `theta` to the axis of a cylinder, a root's parameter is conditioned like `1 / sin(theta)`: a rounding error of 1e-16 in the distance from the axis moves a root by about 1e-16 / `theta` along the line. At `theta` = 1e-9 that is about 1e-7 mm in the parameter, and the roots themselves move by `tol / theta` for a change of `tol` in the surface: 1e4 mm at the default tolerance.
+
+**When it matters.** For P5-22's vertices on a line that is almost a ruling: the position along the line is poor but the distance from the surface is not, since a point is read back through the curve and checked against the surface to the tolerance.
+
+**Options**
+1. **Leave it.** Recommended: it is the conditioning of the problem, not of the method, and the point read back is on the surface to within the tolerance.
+2. **Treat a line within a small angle of a ruling as `LiesIn` or a touch**, with an angular tolerance.
+
+**Cost.** Option 2 adds a rule on the angle, a new threshold in `crates/intersect/src/curve_surface/cylinder.rs` and tests at it.
+
+**Source.** P5-16 (PR #322, `crates/intersect/src/curve_surface/cylinder.rs`).
+
+## The roots of a plane that nearly touches a circle are known to about one part in 1e5 of their spread
+
+**What.** The two roots of a circle or an ellipse with a plane are at `phase +- acos(-a / radius)`. Near a touch the argument of `acos` is close to 1, where `acos` loses accuracy: the root parameters are off by about `1e-16 / sin(spread)`, which is 3e-11 rad for a circle of radius 1e6 mm whose plane passes the tolerance (1e-5 mm) over its edge. The point read back from the curve is still within the tolerance of the plane, because the height is flat there.
+
+**When it matters.** If P5-22 ever compares parameters of two roots against each other, or against the parameter of an end, to better than 1e-10 rad near a touch.
+
+**Options**
+1. **Leave it.** Recommended: the error in position along the curve is below 1e-4 mm at 1e6 mm radius, and the distance from the plane is exact to rounding.
+2. **Use the half-angle form** `2 atan2(sqrt(reach), sqrt(radius + |a|))`, which keeps full relative accuracy for the spread.
+
+**Cost.** Option 2 changes two lines in `crates/intersect/src/curve_surface/plane.rs`, and needs a test at a radius of 1e6 mm with a parameter compared to 1e-12.
+
+**Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).

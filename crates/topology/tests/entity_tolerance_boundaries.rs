@@ -7,7 +7,8 @@
 //!
 //! - a value is valid iff `v > 0.0 && v.is_finite()`; refused: `0.0`, `-0.0`,
 //!   `-5e-324`, `-1.0`, NaN, `+inf`, `-inf`; accepted: `5e-324`
-//!   (`f64::from_bits(1)`) and `f64::MAX` (no growth limit in T1);
+//!   (`f64::from_bits(1)`) and `f64::MAX` (the setters have no growth limit;
+//!   `from_record` refuses a value above 10x the load tolerance, T2);
 //! - a setter checks the handle first (`StaleHandle`), then the value
 //!   (`InvalidTolerance`), and changes nothing on an error;
 //! - `from_record` checks `DuplicateId`, then in list order the vertices'
@@ -42,8 +43,8 @@ use records::CurveRecord;
 use std::sync::Arc;
 use test_bodies::{block, world};
 use topology::{
-    Body, BodyRecord, Corner, Edge, EdgeGeometry, Handle, IdSource, LoadError, LoopBoundary,
-    StableId, TopologyError, Vertex,
+    Body, BodyRecord, Corner, Edge, EdgeGeometry, Entity, Fault, Handle, IdSource, LoadError,
+    LoopBoundary, StableId, TopologyError, ValidationError, Vertex,
 };
 
 fn tol() -> Tolerance {
@@ -298,7 +299,7 @@ fn the_threshold_is_the_first_positive_value() {
 
 #[test]
 fn the_top_of_the_range_is_accepted() {
-    // No growth limit in T1: `f64::MAX` is stored. `+inf`, the next bit
+    // The setters have no growth limit (T2): `f64::MAX` is stored. `+inf`, the next bit
     // pattern, is not.
     assert_eq!(next(f64::MAX), f64::INFINITY);
     let mut body = box_body();
@@ -374,9 +375,9 @@ fn setting_one_entity_changes_nothing_else() {
 }
 
 #[test]
-fn a_box_with_the_largest_values_still_validates() {
-    // T1 does not read the stored values in `validate`: the growth limit is
-    // T2's.
+fn a_box_with_the_largest_values_is_refused_by_validate() {
+    // The setters keep the values; `validate` has the growth limit (T2), so the
+    // first vertex in storage order is too loose.
     let mut body = box_body();
     for v in vertex_handles(&body) {
         body.set_vertex_tolerance(v, Some(f64::MAX)).unwrap();
@@ -384,7 +385,13 @@ fn a_box_with_the_largest_values_still_validates() {
     for e in edge_handles(&body) {
         body.set_edge_tolerance(e, Some(f64::MAX)).unwrap();
     }
-    assert_eq!(body.validate(tol()), Ok(()));
+    assert_eq!(
+        body.validate(tol()),
+        Err(ValidationError {
+            fault: Fault::ToleranceTooLoose,
+            entity: Entity::Vertex(vertex_handles(&body)[0]),
+        })
+    );
 }
 
 // ------------------------------------------------------------------ records
@@ -430,9 +437,17 @@ fn trip_values() -> [f64; 6] {
     [5e-324, prev(1e-5), 1e-5, next(1e-5), 1e-4, f64::MAX]
 }
 
+/// `trip_values` with the top one brought down to the growth limit (T2), so a
+/// record with them loads under the default tolerance: the limit is 1e-4.
+fn load_values() -> [f64; 6] {
+    let mut values = trip_values();
+    values[5] = prev(1e-4);
+    values
+}
+
 fn with_values() -> BodyRecord {
     let mut record = base();
-    for (k, v) in trip_values().into_iter().enumerate() {
+    for (k, v) in load_values().into_iter().enumerate() {
         record.vertices[k].tolerance = Some(v);
         record.edges[k].tolerance = Some(v);
     }
@@ -443,7 +458,7 @@ fn with_values() -> BodyRecord {
 fn values_round_trip_through_a_body() {
     let body = load(&with_values()).unwrap();
     let saved = body.record().unwrap();
-    for (k, v) in trip_values().into_iter().enumerate() {
+    for (k, v) in load_values().into_iter().enumerate() {
         assert_eq!(
             bits(saved.vertices[k].tolerance),
             bits(Some(v)),
@@ -461,14 +476,14 @@ fn values_round_trip_through_a_body() {
 fn values_round_trip_through_the_setters() {
     let mut body = box_body();
     let (vs, es) = (vertex_handles(&body), edge_handles(&body));
-    for (k, v) in trip_values().into_iter().enumerate() {
+    for (k, v) in load_values().into_iter().enumerate() {
         body.set_vertex_tolerance(vs[k], Some(v)).unwrap();
         body.set_edge_tolerance(es[k], Some(v)).unwrap();
     }
     let saved = body.record().unwrap();
     let again = load(&saved).unwrap().record().unwrap();
     assert_eq!(again, saved);
-    for (k, v) in trip_values().into_iter().enumerate() {
+    for (k, v) in load_values().into_iter().enumerate() {
         assert_eq!(bits(again.vertices[k].tolerance), bits(Some(v)));
         assert_eq!(bits(again.edges[k].tolerance), bits(Some(v)));
     }
@@ -496,12 +511,32 @@ fn from_record_refuses_each_invalid_value_on_an_edge() {
 
 #[test]
 fn from_record_accepts_the_ends_of_the_range() {
-    for v in [5e-324, f64::MAX] {
+    // The top is the growth limit (T2) of the load tolerance, 1e-4 here; a
+    // value above it is refused by validation, not as an invalid value.
+    for v in [5e-324, 1e-4] {
         let mut record = base();
         record.vertices[4].tolerance = Some(v);
         record.edges[4].tolerance = Some(v);
         let body = load(&record).unwrap();
         assert_eq!(body.record().unwrap(), record);
+    }
+    let mut record = base();
+    record.vertices[4].tolerance = Some(f64::MAX);
+    match refusal(&record) {
+        LoadError::Invalid(ValidationError {
+            fault: Fault::ToleranceTooLoose,
+            entity: Entity::Vertex(_),
+        }) => {}
+        other => panic!("{other:?}"),
+    }
+    let mut record = base();
+    record.edges[4].tolerance = Some(f64::MAX);
+    match refusal(&record) {
+        LoadError::Invalid(ValidationError {
+            fault: Fault::ToleranceTooLoose,
+            entity: Entity::Edge(_),
+        }) => {}
+        other => panic!("{other:?}"),
     }
 }
 
@@ -757,12 +792,26 @@ mod json {
 
     #[test]
     fn the_smallest_number_json_can_spell_parses_and_loads() {
-        for raw in ["5e-324", "4.9e-324", "1.7976931348623157e308"] {
+        for raw in ["5e-324", "4.9e-324"] {
             let mut record = base();
             let vertex: VertexRecord =
                 serde_json::from_str(&with_raw(&vertex_text(None), raw)).unwrap();
             record.vertices[2].tolerance = vertex.tolerance;
             assert!(load(&record).is_ok(), "{raw}");
         }
+        // The largest parses, and the growth limit (T2) refuses it on load.
+        let raw = "1.7976931348623157e308";
+        let mut record = base();
+        let vertex: VertexRecord =
+            serde_json::from_str(&with_raw(&vertex_text(None), raw)).unwrap();
+        assert_eq!(bits(vertex.tolerance), bits(Some(f64::MAX)));
+        record.vertices[2].tolerance = vertex.tolerance;
+        assert!(matches!(
+            refusal(&record),
+            LoadError::Invalid(ValidationError {
+                fault: Fault::ToleranceTooLoose,
+                entity: Entity::Vertex(_),
+            })
+        ));
     }
 }

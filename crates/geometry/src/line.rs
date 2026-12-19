@@ -1,6 +1,8 @@
+use crate::RigidTransform;
 use crate::{BoundingBox, Curve, CurveDerivatives, GeometryError, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
 use std::any::Any;
+use std::sync::Arc;
 
 /// A straight segment, `C(u) = origin + u * direction`.
 ///
@@ -105,5 +107,31 @@ impl Curve for Line {
             self.evaluate(self.domain.start())?,
             self.evaluate(self.domain.end())?,
         )
+    }
+
+    /// The direction is normalised again after the rotation, so that it is
+    /// unit length however many times the line has been moved.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            origin: transform.apply_point(self.origin)?,
+            direction: transform.apply_vector(self.direction)?.normalized()?,
+            domain: self.domain,
+        }))
+    }
+
+    fn restricted(
+        &self,
+        range: ParameterRange,
+        tol: Tolerance,
+    ) -> Result<Arc<dyn Curve + Send + Sync>, GeometryError> {
+        self.domain.check_contains(range)?;
+        range.check_extent(tol)?;
+        Ok(Arc::new(Self {
+            domain: range,
+            ..*self
+        }))
     }
 }

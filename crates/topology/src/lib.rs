@@ -8,16 +8,24 @@
 mod arena;
 mod body;
 mod boundary;
+mod cut;
 mod entities;
 mod error;
 mod euler;
 mod genus;
+mod geometric;
 mod handle;
 mod invert;
 mod measure;
 mod record;
+mod sew;
+#[cfg(test)]
+mod sew_or_count;
+mod split;
 mod stable_id;
 mod store;
+mod transform;
+mod two_bodies;
 mod validate;
 
 pub use arena::Arena;
@@ -25,14 +33,16 @@ pub use body::{Body, BodyKind};
 pub use entities::{Edge, Face, HalfEdge, Loop, LoopBoundary, Shell, Vertex};
 pub use error::TopologyError;
 pub use euler::{Corner, EdgeGeometry, FaceGeometry};
+pub use geometric::{GeometricError, Misfit, MisfitKind};
 pub use handle::Handle;
 pub use measure::{Measure, MeasureError, MeasureOptions};
 pub use record::{
     BodyRecord, BoundaryRecord, EdgeRecord, FaceRecord, HalfEdgeRecord, LoadError, LoopRecord,
-    ShellRecord, VertexRecord,
+    ParentsRecord, ShellRecord, VertexRecord,
 };
 pub use stable_id::{IdSource, StableId};
 pub use store::Entities;
+pub use two_bodies::IdMap;
 pub use validate::{Entity, Fault, ValidationError};
 
 // Runs the examples in docs/usage.md as doctests, so the guide cannot drift

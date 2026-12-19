@@ -189,6 +189,13 @@ fn lift(d: geometry::Curve2Derivatives, order: usize) -> Result<CurveDerivatives
 }
 
 impl Curve for Flat<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()
@@ -227,6 +234,14 @@ impl Curve for Flat<'_> {
             |b, p| Ok(b.union(BoundingBox::from_corners(lift(p), lift(p))?)),
         )
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// A curve that reports no breaks and evaluates every derivative from the
@@ -234,6 +249,13 @@ impl Curve for Flat<'_> {
 struct Unbroken<'a>(&'a NurbsCurve);
 
 impl Curve for Unbroken<'_> {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     // It borrows, so it can't be `self`. No record, as for any unknown shape.
     fn as_any(&self) -> &dyn Any {
         &()
@@ -253,5 +275,13 @@ impl Curve for Unbroken<'_> {
 
     fn bounding_box(&self) -> Result<BoundingBox, GeometryError> {
         self.0.bounding_box()
+    }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+        _: numeric::Tolerance,
+    ) -> Result<std::sync::Arc<dyn Curve + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
     }
 }

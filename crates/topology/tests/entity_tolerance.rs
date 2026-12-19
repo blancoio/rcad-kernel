@@ -26,7 +26,7 @@ use std::sync::Arc;
 use test_bodies::{TestBody, block, cylinder, half_cylinder, world};
 use topology::{
     Body, BodyKind, BodyRecord, Corner, Edge, EdgeGeometry, Entity, Face, FaceGeometry, Fault,
-    HalfEdge, Handle, IdSource, Loop, StableId, ValidationError, Vertex,
+    HalfEdge, Handle, IdSource, LoadError, Loop, StableId, ValidationError, Vertex,
 };
 
 fn tol() -> Tolerance {
@@ -709,13 +709,13 @@ fn from_record_restores_the_values() {
 #[test]
 fn a_value_put_in_a_record_is_stored_on_the_entity() {
     let mut record = block_body().record().unwrap();
-    record.vertices[0].tolerance = Some(4e-4);
-    record.edges[1].tolerance = Some(6e-4);
+    record.vertices[0].tolerance = Some(4e-5);
+    record.edges[1].tolerance = Some(6e-5);
     let (vid, eid) = (record.vertices[0].id, record.edges[1].id);
     let body = Body::from_record(&record, IdSource::new(), tol()).unwrap();
     let mut expected = table(&block_body());
-    expected.insert(vid, Some(4e-4_f64.to_bits()));
-    expected.insert(eid, Some(6e-4_f64.to_bits()));
+    expected.insert(vid, Some(4e-5_f64.to_bits()));
+    expected.insert(eid, Some(6e-5_f64.to_bits()));
     assert_eq!(table(&body), expected);
 }
 
@@ -740,11 +740,14 @@ fn values_at_the_ends_of_the_range_survive_a_record_round_trip_bit_for_bit() {
         1e-5,
         1e-5_f64.next_up(),
         1e-4,
-        1.0,
-        f64::MAX.next_down(),
-        f64::MAX,
     ];
-    for &x in &values {
+    // Above the growth limit (T2) a record still holds the value, bit for
+    // bit, but it does not load with this tolerance.
+    let too_loose = [1.0, f64::MAX.next_down(), f64::MAX];
+    // The vertex stored first, in the body a record loads to.
+    let clean = Body::from_record(&block_body().record().unwrap(), IdSource::new(), tol());
+    let first = vertex_handles(&clean.unwrap())[0];
+    for &x in values.iter().chain(&too_loose) {
         let mut body = block_body();
         let (v, e) = (vertex_handles(&body)[0], edge_handles(&body)[0]);
         body.set_vertex_tolerance(v, Some(x)).unwrap();
@@ -754,6 +757,18 @@ fn values_at_the_ends_of_the_range_survive_a_record_round_trip_bit_for_bit() {
             record.vertices[0].tolerance.map(f64::to_bits),
             Some(x.to_bits())
         );
+        if too_loose.contains(&x) {
+            let error = Body::from_record(&record, IdSource::new(), tol()).err();
+            assert_eq!(
+                error,
+                Some(LoadError::Invalid(ValidationError {
+                    fault: Fault::ToleranceTooLoose,
+                    entity: Entity::Vertex(first),
+                })),
+                "{x:e}"
+            );
+            continue;
+        }
         let loaded = Body::from_record(&record, IdSource::new(), tol()).unwrap();
         assert_eq!(table(&loaded), table(&body), "{x:e}");
         assert_eq!(loaded.record().unwrap(), record, "{x:e}");
@@ -902,12 +917,12 @@ mod json {
         let mut body = block_body();
         let (v, e) = (vertex_handles(&body)[0], edge_handles(&body)[0]);
         body.set_vertex_tolerance(v, Some(1e-4)).unwrap();
-        body.set_edge_tolerance(e, Some(2e-4)).unwrap();
+        body.set_edge_tolerance(e, Some(5e-5)).unwrap();
         let record = body.record().unwrap();
         let compact = serde_json::to_string(&record).unwrap();
         assert_eq!(compact.matches(r#""tolerance":"#).count(), 2);
         assert_eq!(compact.matches(r#","tolerance":0.0001}"#).count(), 1);
-        assert_eq!(compact.matches(r#","tolerance":0.0002}"#).count(), 1);
+        assert_eq!(compact.matches(r#","tolerance":0.00005}"#).count(), 1);
         let read: BodyRecord = serde_json::from_str(&compact).unwrap();
         assert_eq!(read, record);
         let loaded = Body::from_record(&read, IdSource::new(), tol()).unwrap();
@@ -962,7 +977,7 @@ mod json {
         // Vertex 1 (outgoing 6) and edge 8 (halfedge 6) in the file.
         assert_eq!((record.vertices[0].id, record.edges[0].id), (id(1), id(8)));
         record.vertices[0].tolerance = Some(1e-4);
-        record.edges[0].tolerance = Some(2e-4);
+        record.edges[0].tolerance = Some(5e-5);
         let written = serde_json::to_string_pretty(&record).unwrap() + "\n";
         // Hand-written: the vertex object ends with the key, after `outgoing`,
         // and the edge object ends with it, after `curve`.
@@ -971,14 +986,14 @@ mod json {
             "{written}"
         );
         assert!(
-            written.contains("        }\n      },\n      \"tolerance\": 0.0002\n    },"),
+            written.contains("        }\n      },\n      \"tolerance\": 0.00005\n    },"),
             "{written}"
         );
         assert_eq!(written.matches("tolerance").count(), 2);
         // Taking the two keys out gives the original file back.
         let without = written
             .replace(",\n      \"tolerance\": 0.0001", "")
-            .replace(",\n      \"tolerance\": 0.0002", "");
+            .replace(",\n      \"tolerance\": 0.00005", "");
         assert_eq!(without, original);
         let read: BodyRecord = serde_json::from_str(&written).unwrap();
         assert_eq!(read, record);

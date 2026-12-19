@@ -1,3 +1,4 @@
+use crate::StableId;
 use std::fmt;
 
 /// Error returned by fallible operations in the `topology` crate.
@@ -17,8 +18,13 @@ pub enum TopologyError {
     /// The operation needs a loop that is a lone vertex, and this one has
     /// edges.
     LoopHasEdges,
-    /// The operation would remove a vertex that other edges still use.
+    /// The operation would remove a vertex that other edges still use, or
+    /// needs a vertex where exactly two edges meet and more than two edge
+    /// ends are there.
     VertexHasOtherEdges,
+    /// The operation needs a vertex where two edges meet, and only one edge
+    /// ends at this one.
+    VertexHasOneEdge,
     /// The operation would remove a shell that has more than one face.
     ShellHasOtherFaces,
     /// The operation would remove a face that has holes.
@@ -72,6 +78,32 @@ pub enum TopologyError {
     NoGeometryRecord,
     /// A tolerance is not positive and finite.
     InvalidTolerance,
+    /// A move would put a coordinate at or past the dynamic range from the
+    /// origin, or a shape is too large to move.
+    TooFarFromOrigin,
+    /// The operation needs two different halfedges, and these are the same
+    /// halfedge.
+    SameHalfEdge,
+    /// The vertices named would pair two halfedges running the same way: a
+    /// vertex at one end of the other halfedge is named at the opposite end.
+    /// Raised from the vertices the caller names, not from the halfedges
+    /// alone, so a same-way pair named with the first halfedge's own vertices
+    /// is not detected. Where the two halfedges share a vertex, that vertex
+    /// counts as the second halfedge's at its end, so naming it at the other
+    /// end is this error and not [`Self::VertexNotAtEnd`].
+    HalfEdgesRunSameWay,
+    /// A vertex named to survive is not one of the vertices at its end of the
+    /// sewn edge, or the ends are one vertex and the two named differ.
+    VertexNotAtEnd,
+    /// Both bodies hold an entity with this ID, and they take their IDs from
+    /// one source. The smallest such ID is named.
+    #[non_exhaustive]
+    SharedId { id: StableId },
+    /// The bodies take their IDs from unrelated sources, and this ID, the
+    /// smallest offender, is not above every ID the target's source has given
+    /// out. It may name a live entity or a retired one.
+    #[non_exhaustive]
+    IdNotFresh { id: StableId },
 }
 
 impl fmt::Display for TopologyError {
@@ -83,6 +115,7 @@ impl fmt::Display for TopologyError {
             Self::IdsExhausted => write!(f, "no stable IDs left"),
             Self::LoopHasEdges => write!(f, "loop has edges, expected a lone vertex"),
             Self::VertexHasOtherEdges => write!(f, "vertex is used by other edges"),
+            Self::VertexHasOneEdge => write!(f, "vertex is the end of only one edge"),
             Self::ShellHasOtherFaces => write!(f, "shell has other faces"),
             Self::FaceHasOtherLoops => write!(f, "face has holes"),
             Self::NotOuterLoop => write!(f, "loop is a hole, not the outer loop of its face"),
@@ -110,6 +143,23 @@ impl fmt::Display for TopologyError {
             Self::NonFinitePosition => write!(f, "position has a NaN or infinite coordinate"),
             Self::NoGeometryRecord => write!(f, "geometry has no record to save"),
             Self::InvalidTolerance => write!(f, "tolerance must be positive and finite"),
+            Self::TooFarFromOrigin => write!(f, "the move would go past the dynamic range"),
+            Self::SameHalfEdge => write!(f, "the two halfedges are the same halfedge"),
+            Self::HalfEdgesRunSameWay => {
+                write!(
+                    f,
+                    "the vertices named pair the halfedges running the same way"
+                )
+            }
+            Self::VertexNotAtEnd => write!(f, "a vertex named is not at its end of the sewn edge"),
+            Self::SharedId { id } => write!(f, "both bodies have an entity with ID {}", id.get()),
+            Self::IdNotFresh { id } => {
+                write!(
+                    f,
+                    "ID {} is not above every ID the target has given out",
+                    id.get()
+                )
+            }
         }
     }
 }

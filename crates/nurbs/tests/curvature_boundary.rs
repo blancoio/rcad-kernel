@@ -319,6 +319,13 @@ impl Curve2 for Angle {
             }
         })
     }
+
+    fn restricted(
+        &self,
+        _: geometry::ParameterRange,
+    ) -> Result<std::sync::Arc<dyn Curve2 + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not restricted in this test")
+    }
 }
 
 /// `r (cos v cos u, cos v sin u, sin v)`, outwards, as a closed form.
@@ -329,6 +336,13 @@ struct Sphere {
 }
 
 impl Surface for Sphere {
+    fn moved(
+        &self,
+        _: &geometry::RigidTransform,
+    ) -> Result<std::sync::Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+        unimplemented!("not moved in this test")
+    }
+
     fn as_any(&self) -> &dyn std::any::Any {
         self
     }

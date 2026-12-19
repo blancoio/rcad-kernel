@@ -1,11 +1,13 @@
 use crate::circle::{arc_bounding_box, unit_circle_derivative};
 use crate::parameter_range::check_extent;
 use crate::{
-    BoundingBox, Frame, GeometryError, ParameterRange, Point3, Surface, SurfaceDerivatives, Vector3,
+    BoundingBox, Frame, GeometryError, ParameterRange, Point3, RigidTransform, Surface,
+    SurfaceDerivatives, Vector3,
 };
 use numeric::Tolerance;
 use std::any::Any;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::sync::Arc;
 
 /// A sphere, or a patch of one,
 /// `S(u, v) = origin + radius * (cos(v) * (cos(u) * x_axis + sin(u) * y_axis) + sin(v) * z_axis)`.
@@ -226,5 +228,18 @@ impl Surface for Sphere {
             bounds = bounds.union(meridian);
         }
         Ok(bounds)
+    }
+
+    /// Only the frame changes. The radius, domains and the stored linear
+    /// tolerance do not depend on where the sphere is, so the normal is
+    /// undefined at the same parameters as before.
+    fn moved(
+        &self,
+        transform: &RigidTransform,
+    ) -> Result<Arc<dyn Surface + Send + Sync>, GeometryError> {
+        Ok(Arc::new(Self {
+            frame: transform.apply_frame(&self.frame)?,
+            ..*self
+        }))
     }
 }

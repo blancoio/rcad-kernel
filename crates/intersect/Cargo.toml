@@ -1,0 +1,16 @@
+[package]
+name = "intersect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+autotests = false
+
+[dependencies]
+geometry.workspace = true
+numeric.workspace = true
+
+[[test]]
+name = "intersect_tests"
+path = "tests/main.rs"
+harness = true

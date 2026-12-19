@@ -1,0 +1,310 @@
+//! What intersecting an edge's curve with a surface returns.
+
+mod cylinder;
+mod plane;
+
+use crate::{Contact, IntersectError};
+use geometry::{
+    Circle, Curve, Cylinder, Ellipse, Frame, GeometryError, Line, ParameterRange, Plane, Point2,
+    Point3, Surface, SurfaceNearest,
+};
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+/// One point where a curve meets a surface.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct CurveSurfacePoint {
+    /// The point on the curve, at `parameter`.
+    pub point: Point3,
+    /// The curve's parameter, in its domain and never wrapped.
+    pub parameter: f64,
+    /// The point in the surface's parameters.
+    pub uv: Point2,
+    /// Whether the curve crosses the surface here or only touches it.
+    pub contact: Contact,
+}
+
+impl CurveSurfacePoint {
+    /// A point of the given contact. Nothing is checked.
+    pub fn new(point: Point3, parameter: f64, uv: Point2, contact: Contact) -> Self {
+        Self {
+            point,
+            parameter,
+            uv,
+            contact,
+        }
+    }
+}
+
+/// What intersecting a curve with a surface returns.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum CurveSurfaceIntersection {
+    /// The curve does not meet the surface's patch.
+    Empty,
+    /// The curve meets the patch at these points, sorted by the curve's
+    /// parameter: at least one.
+    Points(Vec<CurveSurfacePoint>),
+    /// The whole curve is within tolerance of the surface's carrier.
+    #[non_exhaustive]
+    LiesIn {
+        /// The largest distance, in millimetres, from the curve to the
+        /// carrier.
+        deviation: f64,
+    },
+}
+
+impl CurveSurfaceIntersection {
+    /// `Empty` if `points` is empty, and `Points` otherwise. The points are
+    /// to be sorted by parameter. Nothing is checked.
+    pub fn from_points(points: Vec<CurveSurfacePoint>) -> Self {
+        if points.is_empty() {
+            Self::Empty
+        } else {
+            Self::Points(points)
+        }
+    }
+
+    /// The curve lies in the surface to within `deviation`.
+    pub fn lies_in(deviation: f64) -> Self {
+        Self::LiesIn { deviation }
+    }
+
+    /// The points; none unless the result is `Points`.
+    pub fn points(&self) -> &[CurveSurfacePoint] {
+        match self {
+            Self::Points(points) => points,
+            _ => &[],
+        }
+    }
+
+    /// Whether the curve does not meet the surface.
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Self::Empty)
+    }
+}
+
+/// Where `curve` meets `surface`, as a tolerant intersection.
+///
+/// Solved in closed form for a [`Line`] with a [`Plane`] or a [`Cylinder`],
+/// and for a [`Circle`] or an [`Ellipse`] with a [`Plane`]. A circle or an
+/// ellipse with a cylinder is not solved yet and gives
+/// [`IntersectError::UnsupportedCurve`], as does a curve of another kind; a
+/// surface of another kind gives [`IntersectError::UnsupportedSurface`].
+///
+/// The surface is the patch its domains cover. A point is reported if it is
+/// less than the linear tolerance from the patch, and its `uv` is the nearest
+/// point of the patch. "Lies in" is a statement about the carrier, the whole
+/// plane or cylinder, and is made first: if every point of the curve is less
+/// than the tolerance from the carrier the result is
+/// [`LiesIn`](CurveSurfaceIntersection::LiesIn), with the largest distance.
+/// A curve wholly off the patch but in its carrier lies in it all the same,
+/// while one that crosses the carrier off the patch is
+/// [`Empty`](CurveSurfaceIntersection::Empty).
+///
+/// Every comparison with the tolerance is strict, like every coincidence, and
+/// the ends of the curve's domain are inclusive. Parameters lie in the
+/// domain. Otherwise the points are
+/// - the roots in the domain, [`Transversal`](Contact::Transversal);
+/// - one [`Tangent`](Contact::Tangent) point where the curve's nearest
+///   approach to the carrier is less than the tolerance, at the parameter of
+///   that approach, whether the curve just reaches the carrier, just misses
+///   it, or crosses it twice within the tolerance. Two roots further apart
+///   than that are two crossings;
+/// - each end of the curve that is less than the tolerance from the carrier,
+///   at that end's parameter, though the root itself may be past the end. It
+///   replaces the roots that lie on the stretch of the curve from that end
+///   which stays less than the tolerance from the carrier, however far along
+///   it they are, and takes the contact of the one it replaces. It is
+///   `Tangent` if it replaces none or several: so the `Transversal` points
+///   are the crossings inside the domain that are not in an end's band.
+///   The two ends of a closed curve are one point, at the start.
+///
+/// So a ray that starts less than the tolerance from a surface gets a
+/// `Tangent` point at its start. The points are sorted by parameter.
+///
+/// # Errors
+///
+/// [`IntersectError::Geometry`] if a distance is too large for an `f64`, or a
+/// point cannot be evaluated or is on the axis of a cylinder.
+pub fn intersect_curve_surface(
+    curve: &dyn Curve,
+    surface: &dyn Surface,
+    tolerance: Tolerance,
+) -> Result<CurveSurfaceIntersection, IntersectError> {
+    let shape = Shape::of(curve).ok_or(IntersectError::UnsupportedCurve)?;
+    let any = surface.as_any();
+    if let Some(plane) = any.downcast_ref::<Plane>() {
+        let found = match &shape {
+            Shape::Line(line) => plane::line(line, plane)?,
+            Shape::Conic(conic) => plane::conic(conic, plane, tolerance)?,
+        };
+        finish(curve, tolerance, found, |p| plane.nearest_point(p))
+    } else if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
+        let Shape::Line(line) = &shape else {
+            return Err(IntersectError::UnsupportedCurve);
+        };
+        let found = cylinder::line(line, cylinder, tolerance)?;
+        finish(curve, tolerance, found, |p| {
+            cylinder.nearest_point(p, tolerance)
+        })
+    } else {
+        Err(IntersectError::UnsupportedSurface)
+    }
+}
+
+/// A circle or an ellipse: the radii along the frame's x and y axes.
+struct Conic<'a> {
+    frame: &'a Frame,
+    x_radius: f64,
+    y_radius: f64,
+    domain: ParameterRange,
+}
+
+enum Shape<'a> {
+    Line(&'a Line),
+    Conic(Conic<'a>),
+}
+
+impl<'a> Shape<'a> {
+    fn of(curve: &'a dyn Curve) -> Option<Self> {
+        let any = curve.as_any();
+        if let Some(line) = any.downcast_ref::<Line>() {
+            Some(Self::Line(line))
+        } else if let Some(circle) = any.downcast_ref::<Circle>() {
+            Some(Self::Conic(Conic {
+                frame: circle.frame(),
+                x_radius: circle.radius(),
+                y_radius: circle.radius(),
+                domain: circle.domain(),
+            }))
+        } else {
+            any.downcast_ref::<Ellipse>().map(|ellipse| {
+                Self::Conic(Conic {
+                    frame: ellipse.frame(),
+                    x_radius: ellipse.x_radius(),
+                    y_radius: ellipse.y_radius(),
+                    domain: ellipse.domain(),
+                })
+            })
+        }
+    }
+}
+
+/// A parameter of the curve where it meets the carrier.
+struct Root {
+    parameter: f64,
+    contact: Contact,
+}
+
+/// What a solver finds out about a curve and a carrier, before the surface's
+/// patch and the ends of the curve are considered.
+struct Found<'a> {
+    /// The largest distance from the carrier of the curve between two
+    /// parameters, the first not after the second.
+    deviation: Box<dyn Fn(f64, f64) -> f64 + 'a>,
+    /// The roots, and the point of nearest approach if it is a touch, all in
+    /// the curve's domain.
+    roots: Vec<Root>,
+}
+
+/// `value`, or an overflow error if it is not finite.
+fn finite(value: f64) -> Result<f64, IntersectError> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(IntersectError::Geometry(GeometryError::Overflow))
+    }
+}
+
+/// `parameter` if it is in `domain`, or the end of `domain` it is past by no
+/// more than the rounding of a sum of terms as large as `scale`; `None` if it
+/// is further out.
+fn within(parameter: f64, scale: f64, domain: ParameterRange) -> Option<f64> {
+    let slack = 16.0 * f64::EPSILON * scale;
+    let clamped = parameter.clamp(domain.start(), domain.end());
+    ((parameter - clamped).abs() <= slack).then_some(clamped)
+}
+
+/// The angle congruent to `angle` modulo a turn that is in `domain`, or the
+/// end of `domain` it is a rounding error past, if any.
+fn shift_into(angle: f64, domain: ParameterRange) -> Option<f64> {
+    shift_between(angle, domain.start(), domain.end())
+}
+
+/// As `shift_into`, for the angles from `start` to `end`.
+fn shift_between(angle: f64, start: f64, end: f64) -> Option<f64> {
+    let slack = 16.0 * f64::EPSILON * (angle.abs() + start.abs() + TAU);
+    let shifted = start + (angle - start).rem_euclid(TAU);
+    if shifted <= end + slack {
+        Some(shifted.min(end))
+    } else if shifted - TAU >= start - slack {
+        Some(start)
+    } else {
+        None
+    }
+}
+
+/// The points of a curve that meets its carrier as `found` says, that are
+/// on the patch `locate` measures.
+fn finish(
+    curve: &dyn Curve,
+    tolerance: Tolerance,
+    found: Found,
+    locate: impl Fn(Point3) -> Result<SurfaceNearest, GeometryError>,
+) -> Result<CurveSurfaceIntersection, IntersectError> {
+    let domain = curve.domain();
+    let deviation = &found.deviation;
+    let whole = deviation(domain.start(), domain.end());
+    if tolerance.is_zero(whole) {
+        return Ok(CurveSurfaceIntersection::lies_in(whole));
+    }
+    let mut ends = Vec::new();
+    for parameter in [domain.start(), domain.end()] {
+        if tolerance.is_zero(deviation(parameter, parameter)) {
+            ends.push((parameter, curve.evaluate(parameter)?));
+        }
+    }
+    let closed = matches!(
+        &ends[..],
+        [(_, first), (_, last)] if first.coincides_with(*last, tolerance)
+    );
+    let mut roots = Vec::new();
+    let mut replaced = vec![Vec::new(); ends.len()];
+    for root in found.roots {
+        let in_band = |end: f64| {
+            let (from, to) = (end.min(root.parameter), end.max(root.parameter));
+            tolerance.is_zero(deviation(from, to))
+        };
+        match ends.iter().position(|&(end, _)| in_band(end)) {
+            Some(i) => replaced[if closed { 0 } else { i }].push(root.contact),
+            None => roots.push((curve.evaluate(root.parameter)?, root)),
+        }
+    }
+    if closed {
+        ends.pop();
+    }
+    for ((parameter, point), replaced) in ends.into_iter().zip(replaced) {
+        let contact = match replaced[..] {
+            [only] => only,
+            _ => Contact::Tangent,
+        };
+        roots.push((point, Root { parameter, contact }));
+    }
+    roots.sort_by(|a, b| a.1.parameter.total_cmp(&b.1.parameter));
+    let mut points = Vec::new();
+    for (point, root) in roots {
+        let nearest = locate(point)?;
+        if tolerance.is_zero(nearest.distance) {
+            let uv = Point2::new(nearest.u, nearest.v);
+            points.push(CurveSurfacePoint::new(
+                point,
+                root.parameter,
+                uv,
+                root.contact,
+            ));
+        }
+    }
+    Ok(CurveSurfaceIntersection::from_points(points))
+}

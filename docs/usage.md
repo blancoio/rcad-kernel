@@ -5,22 +5,20 @@ its API will change. [STATUS.md](STATUS.md) says how far it
 has got, and [design.md](design.md) says where it is going.
 
 The Rust code below runs as a doctest of the `topology` crate, so `cargo test`
-fails if this guide stops matching the API. The examples for reading STEP and
-for change reports are marked `text` here, and run as doctests of `step` and
-`kernel` instead.
+fails if this guide stops matching the API. The examples for change reports are
+marked `text` here, and run as doctests of `kernel` instead.
 
 ## The crates
 
 | Crate | What it holds |
 |---|---|
 | `numeric` | `Tolerance`, the linear and angular tolerances every comparison uses, and the exact predicates `orient2d`, `orient3d` and `coincident`, and `compare_dot_sums`, which orders two sums of dot products exactly. |
-| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
+| `geometry` | Points and vectors, and curves and surfaces behind the `Curve`, `Curve2` and `Surface` traits: `Line`, `Circle`, `Ellipse`, `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` in model space, and the p-curves `Line2`, `Circle2` and `Ellipse2` in a surface's `(u, v)` space. Also `curvature_mismatch`, which compares two surfaces along a boundary, and `tangent_mismatch`, which measures their gap and the angle between their normals. Also `place_loops`, which moves a face's p-curves by whole turns round a periodic surface (see [Where a face lies round a periodic surface](#where-a-face-lies-round-a-periodic-surface)). See [Curvature across a boundary](#curvature-across-a-boundary) and [Position and tangent across a boundary](#position-and-tangent-across-a-boundary). Also `RigidTransform`, a rotation and translation, and `SignedArea`, an area in `(u, v)` with a rounding bound. See [Moving things](#moving-things) and [Signed areas](#signed-areas). |
 | `records` | Plain-data records of curves and surfaces, for saving and loading: `CurveRecord`, `Curve2Record`, `SurfaceRecord`. The shapes in `geometry` and the splines in `nurbs` have one. |
 | `nurbs` | `KnotVector`, and the rational B-spline curves `NurbsCurve` (a `Curve`) and `NurbsCurve2` (a p-curve, a `Curve2`), with knot insertion, splitting, reversing, joining, restarting and knot removal, creases, lines and circles as splines (`from_line`, `from_circle` and `AngleMap`), and `NurbsSurface` (a `Surface`), with knot insertion, splitting, creases and its curves at constant `u` or `v`. See [NURBS curves](#nurbs-curves-and-p-curves) and [NURBS surfaces](#nurbs-surfaces). |
 | `fit` | Fitting splines to points: `interpolate_curve` through every point and `least_squares_curve` near them on given knots, `approximate_curve` within a tolerance of them, `approximate_curves_shared` for several curves on one knot vector, and `curve_sag_bound`, all also in 2D, `grid_parameters`, `least_squares_surface` and `approximate_surface` for a grid of points, and the parts they are made of, `Parameterization` (with `parameters_from_distances`), `BandedLeastSquares` and `check_schoenberg_whitney`. See [Fitting](#fitting). |
 | `construct` | Surfaces from curves. `extrude_line`, `extrude_circle` and `extrude_spline` push a profile along a direction and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with the `ParameterMap` from the profile's parameter and the distance to the surface's `(u, v)`. `revolve_line`, `revolve_circle` and `revolve_spline` turn a profile about an axis and give a `Plane`, a `Cylinder` or a `NurbsSurface`, with a `RevolutionMap` from the profile's parameter and the angle to `(u, v)`. `PathFrames` gives the frame at each parameter of a path, rotation-minimising, along a fixed direction or Frenet. `Profile` is an outer loop and holes of lines, circles and splines in one plane, with each curve's p-curve on the plane, turned the right way round, with its area. `make_compatible` gives curves one domain, degree and knot vector, `ruled_surface` joins two of them with straight lines, `loft` fits a surface through a row of sections, `loft_sections` splits one at its sharp sections, and `loft_with_ends` also sets its tangent and curvature at the first and last. See [Extruding a curve](#extruding-a-curve), [Revolving a curve](#revolving-a-curve), [Frames along a path](#frames-along-a-path), [Planar profiles](#planar-profiles), [Compatible curves and ruled surfaces](#compatible-curves-and-ruled-surfaces), [Lofts](#lofts), [Sharp sections](#sharp-sections) and [Tangent and curvature at a loft's ends](#tangent-and-curvature-at-a-lofts-ends). |
-| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
-| `step` | STEP Part 21 files: `Part21Writer`, the AP242 header and context, and `export_body`, which writes a body of planes, cylinders, lines and circles; `read`, which reads any Part 21 file into untyped instances, and `import_body`, which builds a body from one. See [Writing STEP](#writing-step) and [Reading STEP](#reading-step). |
+| `topology` | `Body`, which owns the vertices, edges, loops, faces and shells, the Euler operators that change it, `invert` and `transform`, `validate()` and `validate_structure()`, and `BodyRecord` for saving and loading. |
 | `kernel` | Will hold operations that build and change whole bodies. Today it holds `Report`, the change report that every operation will return, with its checker and `Report::join`. See [Change reports](#change-reports). |
 | `shape-checks` | Test support: checks that a `Curve` or `Surface` keeps its contract. Never published, and not for use outside tests. |
 | `test-bodies` | Test support: builds small solids, a block, a block with a blind hole, a cylinder and half a cylinder, with their counts, area and volume. Never published, and not for use outside tests. |
@@ -77,6 +75,74 @@ assert!(origin.coincides_with(Point3::new(t.linear().next_down(), 0.0, 0.0), t))
 Coincidence is not transitive: `a` and `b` can coincide, and `b` and `c`,
 without `a` and `c`. `validate()` rejects a vertex that coincides with two
 that do not coincide with each other.
+
+A vertex that stores a tolerance (see [Entity tolerance](#entity-tolerance))
+has the session's, widened to the stored value if that is larger: its
+effective tolerance. Two vertices are compared at the larger of their two
+effective tolerances, strictly as above, so a pair exactly that far apart is
+apart. It is the larger, not the sum, so with one tolerance throughout nothing
+changes. A vertex with a stored value equal to or below the session's acts
+exactly as one with none. The rule is symmetric, and it is the same for a
+vertex and the end of an edge's curve, at the larger of the vertex's tolerance
+and the edge's, which nothing checks yet. An edge's stored value never changes
+whether two vertices coincide.
+
+A loose vertex can make a body invalid, or a tight one valid. The transitivity
+rule is the same, each pair at its own larger value: a loose vertex that
+reaches two tight vertices that are apart from each other is a fault, named at
+the loose one. Two loose vertices can be fine where two tight ones would not
+be. Among the vertices at fault, `validate()` names the loosest first, and
+among equal tolerances the first stored; with one tolerance throughout, that is
+the first stored, as before. Vertices at one position with different stored
+values are coincident with each other. After loosening a vertex with
+`set_vertex_tolerance`, validate again.
+
+```rust
+use geometry::{Frame, ParameterRange, Plane, Point3, Surface, Vector3};
+use numeric::Tolerance;
+use std::sync::Arc;
+use topology::{Body, Entity, Fault, IdSource};
+
+let t = Tolerance::default(); // 1e-5 mm
+let frame = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let side = ParameterRange::new(-1.0, 1.0)?;
+let plane: Arc<dyn Surface + Send + Sync> =
+    Arc::new(Plane::new(frame, side, side, t)?);
+
+// Three lone vertices in a row, the ends exactly one tolerance apart.
+let mut body = Body::new(IdSource::new());
+for x in [0.0, 5e-6, t.linear()] {
+    body.make_vertex_face_shell(Point3::new(x, 0.0, 0.0), plane.clone())?;
+}
+let vertices: Vec<_> = body.vertices().iter().map(|(h, _)| h).collect();
+
+// The middle one is coincident with both ends, which are apart: a fault there.
+let fault = body.validate_structure(t).unwrap_err();
+assert_eq!(fault.fault, Fault::CoincidenceNotTransitive);
+assert_eq!(fault.entity, Entity::Vertex(vertices[1]));
+
+// An end loosened to 2e-5: that pair is compared at 2e-5, so the ends coincide.
+body.set_vertex_tolerance(vertices[2], Some(2e-5))?;
+assert!(body.validate_structure(t).is_ok());
+
+// A loose vertex that reaches two tight ones that are apart is the fault.
+let mut body = Body::new(IdSource::new());
+for x in [-2e-5, 0.0, 2e-5] {
+    body.make_vertex_face_shell(Point3::new(x, 0.0, 0.0), plane.clone())?;
+}
+let vertices: Vec<_> = body.vertices().iter().map(|(h, _)| h).collect();
+assert!(body.validate_structure(t).is_ok());
+body.set_vertex_tolerance(vertices[1], Some(3e-5))?;
+let fault = body.validate_structure(t).unwrap_err();
+assert_eq!(fault.fault, Fault::CoincidenceNotTransitive);
+assert_eq!(fault.entity, Entity::Vertex(vertices[1]));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 The decision is exact for the coordinates given, but those coordinates are
 already rounded. Far from the origin, where neighbouring `f64` values are
@@ -295,7 +361,20 @@ or `None` where there is no closed form. A line, circle or ellipse on a plane
 gives a `Line2`, `Circle2` or `Ellipse2`. A line along a cylinder's axis gives
 a `Line2` along `v`, and a circle about the axis a `Line2` along `u`, whose
 start angle is rounded to 2^-47 rad so that a closed circle spans exactly one
-turn. An ellipse cut obliquely from a cylinder has none: it is fitted. The
+turn. On a cone, a ruling gives a `Line2` along `v`, its `u` taken from the
+end farther from the axis, and a circle about the axis a `Line2` along `u`,
+made as on a cylinder. On a sphere, a circle of latitude gives a `Line2` along
+`u` at its latitude, made as on a cylinder, and a meridian (a great circle
+through the poles) a `Line2` along `v` at its longitude. A meridian is split at
+the poles first: one whose domain passes a pole by more than an arc of the
+linear tolerance has none. On a torus, a parallel (a circle about the axis)
+gives a `Line2` along `u` at its `v`, made as on a cylinder, and a tube circle
+(in a plane through the axis, centred on the circle the tube's centre follows)
+a `Line2` along `v` at its `u`. A torus has no pole, so a closed tube circle
+has a p-curve too. The sphere's and the torus's tests of position use the
+angular tolerance, strictly below it. An ellipse cut obliquely from a cylinder
+or a cone, any other curve on a cone, and any line, ellipse or other circle on
+a sphere or a torus has none: it is fitted. The
 curve is not checked to lie on the surface, and the surface's domains are not
 read.
 
@@ -325,6 +404,56 @@ assert_eq!(line.origin().v, 3.0);
 let (start, end) = (pcurve.evaluate(0.0)?.u, pcurve.evaluate(TAU)?.u);
 assert_eq!(end - start, TAU);
 # Ok::<(), geometry::GeometryError>(())
+```
+
+### Where a face lies round a periodic surface
+
+A p-curve on a cylinder, cone, sphere or torus has `u` (and on a torus `v`)
+only to a whole number of turns. `place_loops(surface, loops, points,
+tolerance)` picks the turns, moving the p-curves and lone points in place, so
+that each loop is continuous, holes lie within a turn of the outer loop, and a
+face that goes right round gets exactly one turn from a point on the 2^-47 rad
+grid. It returns a `FaceExtent`, the range each coordinate covers as `u` and `v`
+pairs `(low, high)`, not widened. `loops` are lists of `LoopPcurve::new(line,
+forwards)`, the first the outer loop; the surface's domains are not read. A
+coordinate that is not periodic is only bounded; any other surface is
+`SeamError::NotPeriodic`. Two p-curve ends within `slack` of each other
+(strictly) are made to meet, where `slack` is the linear tolerance over the
+largest distance from the axis that the face reaches (over a torus's tube, over
+its minor radius). A face a turn long to within `slack` gets exactly a turn; one
+at least `slack` past a turn is left for the surface to refuse.
+
+```rust
+use geometry::{Cylinder, Frame, Line2, LoopPcurve, ParameterRange, Point2, Point3, Vector2, Vector3};
+use geometry::place_loops;
+use numeric::Tolerance;
+use std::f64::consts::TAU;
+
+let t = Tolerance::default();
+let axis = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let cylinder = Cylinder::new(axis, 2.0, ParameterRange::FULL_TURN, ParameterRange::new(0.0, 3.0)?, t)?;
+// The side of a can, each edge on its own turn: the lower rim from u = 1, the
+// seam up from a turn higher, the upper rim back, and the seam down.
+let line = |u: f64, v: f64, du: f64, dv: f64, len: f64, forwards: bool| -> Result<_, geometry::GeometryError> {
+    let line = Line2::new(Point2::new(u, v), Vector2::new(du, dv), ParameterRange::new(0.0, len)?)?;
+    Ok(LoopPcurve::new(line, forwards))
+};
+let mut loops = vec![vec![
+    line(1.0, 0.0, 1.0, 0.0, TAU, true)?,
+    line(1.0 + TAU + TAU, 0.0, 0.0, 1.0, 3.0, true)?,
+    line(1.0 - TAU, 3.0, 1.0, 0.0, TAU, false)?,
+    line(1.0, 0.0, 0.0, 1.0, 3.0, false)?,
+]];
+let extent = place_loops(&cylinder, &mut loops, &mut [], t)?;
+assert_eq!(extent.u, (1.0, 1.0 + TAU));
+assert_eq!(extent.v, (0.0, 3.0));
+assert_eq!(loops[0][1].pcurve.origin().u, 1.0 + TAU);
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
 ### Nearest point
@@ -527,6 +656,43 @@ assert!((back.x - 1.0).abs() < 1e-12 && back.y.abs() < 1e-12 && back.z.abs() < 1
 # Ok::<(), geometry::GeometryError>(())
 ```
 
+`Curve::moved` and `Surface::moved` return the shape moved, as the same type with
+the same parameter, domains and breaks, so `moved.evaluate(u)` is the transform
+of `shape.evaluate(u)`. P-curves are in the parameters, so they are not moved,
+and `Curve2` has no such method. Here too the only error is
+`GeometryError::Overflow`.
+
+```rust
+use geometry::{Circle, Curve, Frame, ParameterRange, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+
+let t = Tolerance::default();
+let world = Frame::new(
+    Point3::new(0.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?;
+let circle = Circle::new(world, 2.0, ParameterRange::FULL_TURN, t)?;
+
+// A quarter turn about z, then 10 mm along x: the x axis becomes the y axis.
+let turn = RigidTransform::new(Frame::new(
+    Point3::new(10.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?);
+let moved = circle.moved(&turn)?;
+// The point at u = 0 was (2, 0, 0).
+assert_eq!(moved.evaluate(0.0)?, Point3::new(10.0, 2.0, 0.0));
+// Still a circle, with the same radius and domain.
+let moved_circle = moved.as_any().downcast_ref::<Circle>().unwrap();
+assert_eq!(moved_circle.radius(), 2.0);
+assert_eq!(moved_circle.frame().origin(), Point3::new(10.0, 0.0, 0.0));
+assert_eq!(moved.domain(), circle.domain());
+# Ok::<(), geometry::GeometryError>(())
+```
+
 ### Signed areas
 
 A `SignedArea` is an area in a surface's `(u, v)` space and a `bound` on how far
@@ -655,8 +821,7 @@ refused with a `NurbsError`.
 Both can be held by a `Body`, as `Arc<dyn Curve>` or `Arc<dyn Curve2>`.
 `validate()` skips the winding of a loop with a NURBS p-curve (see
 [Checking a body](#checking-a-body)). Both have records, so a body that holds
-one can be saved (see [Saving and loading](#saving-and-loading)). `export_body`
-cannot write an edge on a `NurbsCurve` yet (see [Writing STEP](#writing-step)).
+one can be saved (see [Saving and loading](#saving-and-loading)).
 
 ### Inserting knots
 
@@ -2431,8 +2596,9 @@ assert!(ends.second.is_some());
 
 ## Building a body
 
-Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out)),
-a body changes only through its Euler operators. Each one checks its input
+Apart from `invert` (see [Turning a body inside out](#turning-a-body-inside-out))
+and `transform` (see [Moving a body](#moving-a-body)), a body changes only
+through its Euler operators. Each one checks its input
 and either succeeds or leaves the body as it was. The operators are:
 
 | Operator | Method | Does |
@@ -2442,8 +2608,11 @@ and either succeeds or leaves the body as it was. The operators are:
 | MEF / KEF | `make_edge_face` / `kill_edge_face` | Splits a face in two with a new edge, or joins two. |
 | KEMH / MEKH | `kill_edge_make_hole` / `make_edge_kill_hole` | Turns a bridge edge into a hole in a face, or joins a hole to the face's outer loop. |
 | KFMRH / MFKRH | `kill_face_make_handle` / `make_face_kill_handle` | Turns a face into a hole in another face of its shell, adding a handle (a hole through the solid), or makes a hole a face again. See [Adding a handle](#adding-a-handle). |
+| SEMV / JEKV | `split_edge_make_vertex` / `join_edges_kill_vertex` | Splits an edge in two at a new vertex, or joins the two edges at a vertex where only they meet. Both halves, and the joined edge, are new edges with new IDs. See [Splitting an edge](#splitting-an-edge). |
 | — | `remove_face` / `cap_boundary` | Takes a face away and leaves its loop as a boundary of free halfedges, or puts a face on such a boundary. See [Opening and closing a boundary](#opening-and-closing-a-boundary). |
-| — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. No operator joins them again. |
+| — | `remove_faces` | Takes a set of faces away, with the edges and vertices only they used. A shell that falls apart becomes one shell per part. |
+| — | `sew_edges` | Joins two free halfedges into one edge, merging the vertices at its ends; this can join two shells into one or add a handle. See [Sewing two free edges](#sewing-two-free-edges). |
+| — | `cut_edge` | Cuts an edge in two along its length, the inverse of `sew_edges`: each side gets an edge of its own with a free twin, and vertices and the shell split only where they must. See [Cutting an edge](#cutting-an-edge). |
 
 A `Corner` says where in a loop a new edge goes: `Corner::LoneVertex(loop)`
 for a loop with no edges yet, or `Corner::Before(halfedge)` for the start of
@@ -2732,6 +2901,317 @@ assert_eq!(body.faces().len(), 1);
 refusal, the round trip on a box, a cylinder and a long loop, and the shells
 that fall apart.
 
+### Splitting an edge
+
+`split_edge_make_vertex` puts a new vertex inside an edge, at a position the
+caller gives, and takes the geometry of both halves: `first` from the start of
+the old curve to the new vertex, `second` from there to its end. Both halves
+are new edges, with new halfedges and new IDs, and the old edge's ID is gone;
+each half's own halfedge is on the side of the old one. It returns the
+halfedge that starts at the new vertex and runs the way the old curve did.
+A free side stays free, and the p-curve given for it is not used. Both halves
+keep the old edge's stored tolerance. Seven IDs are needed.
+
+`join_edges_kill_vertex` is its inverse. Given a halfedge, it removes the
+vertex that halfedge starts at and joins the two edges there into one new
+edge, whose curve runs the way the halfedge does. The vertex must have exactly
+two edge ends: a vertex of one edge is refused as `VertexHasOneEdge`, one of
+more as `VertexHasOtherEdges`, and a closed edge alone at its vertex as
+`ClosedEdge`. The new edge keeps the larger stored tolerance. Split then join
+gives the body back, apart from the IDs of the edges and halfedges.
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, BodyKind, Corner, EdgeGeometry, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(
+#     Point3::new(0.0, 0.0, 0.0),
+#     Vector3::new(0.0, 0.0, 1.0),
+#     Vector3::new(1.0, 0.0, 0.0),
+#     t,
+# )?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let range = geometry::ParameterRange::new(0.0, length)?;
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, range)?);
+#     Ok(EdgeGeometry {
+#         curve: Arc::new(Line::between(a, b, t)?),
+#         along: pcurve.clone(),
+#         against: pcurve,
+#     })
+# };
+# let corners = [
+#     Point3::new(0.0, 0.0, 0.0),
+#     Point3::new(1.0, 0.0, 0.0),
+#     Point3::new(1.0, 1.0, 0.0),
+#     Point3::new(0.0, 1.0, 0.0),
+# ];
+# let mut body = Body::new(IdSource::new());
+# body.set_kind(BodyKind::Sheet);
+# let outer = body.make_vertex_face_shell(corners[0], plane)?;
+# let first = body.make_edge_vertex(Corner::LoneVertex(outer), corners[1], edge(corners[0], corners[1])?)?;
+# let mut last = first;
+# for i in 1..3 {
+#     let twin = body.halfedges().get(last)?.twin();
+#     last = body.make_edge_vertex(Corner::Before(twin), corners[i + 1], edge(corners[i], corners[i + 1])?)?;
+# }
+# let twin = body.halfedges().get(last)?.twin();
+# let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(corners[3], corners[0])?, None)?;
+# let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+# let back = body.loops().get(back.ok_or("no face on that side")?)?.face();
+# body.set_face_sense(back, false)?;
+// The square sheet above, with its back face turned: split its edge from
+// corner 0 to corner 1 halfway.
+let old = body.halfedges().get(first)?.edge();
+let old_id = body.edges().id(old)?;
+let middle = Point3::new(0.5, 0.0, 0.0);
+let (a, b) = (corners[0], corners[1]);
+let onward = body.split_edge_make_vertex(old, middle, edge(a, middle)?, edge(middle, b)?)?;
+assert_eq!((body.vertices().len(), body.edges().len()), (5, 5));
+assert!(body.edges().handle(old_id).is_err());
+assert!(body.validate(t).is_ok());
+
+// Join the halves again: one new edge from corner 0 to corner 1.
+let joined = body.join_edges_kill_vertex(onward, edge(a, b)?)?;
+assert_eq!((body.vertices().len(), body.edges().len()), (4, 4));
+assert_eq!(body.vertices().get(body.halfedges().get(joined)?.origin())?.position(), a);
+assert!(body.validate(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/split_edge.rs`](../crates/topology/tests/split_edge.rs)
+shows the split and the join on every edge of a box and a cylinder (a seam and
+closed edges among them), on a free edge, and with too few IDs.
+
+### Sewing two free edges
+
+`sew_edges(keep, gone, survivors, pcurve)` joins two free halfedges into one
+edge. The halfedges on faces beside them become twins of `keep`'s edge, and
+`keep`, `gone` and `gone`'s edge go. If `keep` runs from P to Q and `gone` from
+Q' to P', P and P' become `survivors[0]` and Q and Q' become `survivors[1]`:
+each survivor must be one of the two vertices at its end, and keeps its ID and
+position, and the other vertex goes unless it is the same one. Where either
+halfedge is closed, all four ends are one vertex, and both survivors must name
+it. The caller says which halfedges pair up and which vertices survive; nothing
+is compared by position, so sewing never searches for partners. A merged vertex
+and the kept edge keep the larger stored tolerance. It returns `keep`'s twin.
+
+The edge keeps `keep`'s curve. `gone`'s side gets `pcurve`, which must share
+that curve's parameter; with `None` it keeps its own, which is right only if it
+already does. Nothing else about geometry is checked.
+
+Sewing two shells together makes one, which keeps the shell on `keep`'s side.
+Within one shell, sewing two boundary cycles adds a handle, and sewing two
+halfedges of one cycle splits it in two, unless they are next to each other:
+then the fan round the vertex between them closes. Every case keeps
+`V - E + F + B - (L - F) - 2(S - G) = 0`.
+
+The checks run before any change: a stale handle, a halfedge on a face
+(`NotFreeHalfEdge`), the same halfedge twice (`SameHalfEdge`), a survivor that
+names `gone`'s vertex at the wrong end (`HalfEdgesRunSameWay`), and a survivor
+that is not at its end (`VertexNotAtEnd`). Only the survivors can show that two
+halfedges run the same way: naming `keep`'s own two vertices always passes.
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, BodyKind, Corner, EdgeGeometry, HalfEdge, Handle, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(
+#     Point3::new(0.0, 0.0, 0.0),
+#     Vector3::new(0.0, 0.0, 1.0),
+#     Vector3::new(1.0, 0.0, 0.0),
+#     t,
+# )?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let range = geometry::ParameterRange::new(0.0, length)?;
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, range)?);
+#     Ok(EdgeGeometry {
+#         curve: Arc::new(Line::between(a, b, t)?),
+#         along: pcurve.clone(),
+#         against: pcurve,
+#     })
+# };
+# // A sheet of one face on the corners, anticlockwise about +z, with a free
+# // boundary.
+# let square = |body: &mut Body, c: [Point3; 4]| -> Result<(), Box<dyn std::error::Error>> {
+#     let outer = body.make_vertex_face_shell(c[0], plane.clone())?;
+#     let first = body.make_edge_vertex(Corner::LoneVertex(outer), c[1], edge(c[0], c[1])?)?;
+#     let mut last = first;
+#     for i in 1..3 {
+#         let twin = body.halfedges().get(last)?.twin();
+#         last = body.make_edge_vertex(Corner::Before(twin), c[i + 1], edge(c[i], c[i + 1])?)?;
+#     }
+#     let twin = body.halfedges().get(last)?.twin();
+#     let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(c[3], c[0])?, None)?;
+#     let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+#     body.remove_face(body.loops().get(back.ok_or("no face on that side")?)?.face())?;
+#     Ok(())
+# };
+# let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+# let free = |body: &Body, from: Point3, to: Point3| -> Option<Handle<HalfEdge>> {
+#     let position = |h: Handle<HalfEdge>| {
+#         let origin = body.halfedges().get(h).ok()?.origin();
+#         Some(body.vertices().get(origin).ok()?.position())
+#     };
+#     body.halfedges().iter().find_map(|(h, halfedge)| {
+#         let to_here = position(halfedge.twin());
+#         (halfedge.parent_loop().is_none() && position(h) == Some(from) && to_here == Some(to))
+#             .then_some(h)
+#     })
+# };
+// Two unit squares side by side, in two shells, each with a free boundary.
+let mut body = Body::new(IdSource::new());
+body.set_kind(BodyKind::Sheet);
+let (b, c) = (at(1.0, 0.0), at(1.0, 1.0));
+square(&mut body, [at(0.0, 0.0), b, c, at(0.0, 1.0)])?;
+square(&mut body, [b, at(2.0, 0.0), at(2.0, 1.0), c])?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (8, 8, 2));
+
+// Along x = 1, the first square's free halfedge runs down and the second's up.
+let keep = free(&body, c, b).ok_or("no free halfedge")?;
+let gone = free(&body, b, c).ok_or("no free halfedge")?;
+let survivors = [
+    body.halfedges().get(keep)?.origin(),
+    body.halfedges().get(body.halfedges().get(keep)?.twin())?.origin(),
+];
+// The kept edge's curve runs from b to c; the second square's side gets a
+// p-curve with its parameter.
+let sewn = body.sew_edges(keep, gone, survivors, Some(edge(b, c)?.along))?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (6, 7, 1));
+assert_eq!(body.halfedges().get(sewn)?.origin(), survivors[1]);
+assert!(body.validate(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/sew_edges.rs`](../crates/topology/tests/sew_edges.rs)
+works through each case with its counts, and sews a torus from one square;
+[`sew_edges_boundaries.rs`](../crates/topology/tests/sew_edges_boundaries.rs)
+shows each refusal and the order of the checks.
+
+### Cutting an edge
+
+`cut_edge(keep)` cuts the edge of `keep` in two along its length, undoing a
+sew. The halfedge across from `keep` moves to a new edge, and each edge gets a
+new free halfedge as its twin. `keep`'s edge keeps its ID, curve and tolerance;
+the new edge shares the curve and copies the tolerance. It returns the new
+edge's free halfedge, which runs the way `keep` does. No p-curve changes, so
+the cut takes no geometry.
+
+A vertex splits only where it must, each new one copying the position and
+stored tolerance: an end of an open edge with faces all round it stays one
+vertex, an end on a boundary splits in two, and the vertex of a closed edge
+splits in two, or three on a boundary. The part with `keep`'s start keeps the
+vertex there, and so does the part with its end if the edge was open. If the
+edge was the only one joining two parts of a shell, the part with `keep`'s face
+keeps the shell and the other moves to a new one. Every case keeps
+`V - E + F + B - (L - F) - 2(S - G) = 0`.
+
+The checks run before any change: a stale handle, a free `keep`
+(`FreeHalfEdge`), and a free halfedge across from it (`EdgeWouldBeWire`). A cut
+needs up to six IDs: the edge, its two halfedges, up to two vertices and a
+shell. If they run out, the body is as it was.
+
+To sew the edge again, pass `keep`'s new twin as `keep`, the halfedge returned
+as `gone`, `keep`'s vertices end first as survivors, and no p-curve.
+
+```rust
+# use geometry::{Frame, Line, Line2, Plane, Point2, Point3, Vector2, Vector3};
+# use numeric::Tolerance;
+# use std::sync::Arc;
+# use topology::{Body, BodyKind, Corner, EdgeGeometry, HalfEdge, Handle, IdSource};
+# let t = Tolerance::default();
+# let frame = Frame::new(
+#     Point3::new(0.0, 0.0, 0.0),
+#     Vector3::new(0.0, 0.0, 1.0),
+#     Vector3::new(1.0, 0.0, 0.0),
+#     t,
+# )?;
+# let side = geometry::ParameterRange::new(-10.0, 10.0)?;
+# let plane = Arc::new(Plane::new(frame, side, side, t)?);
+# let edge = |a: Point3, b: Point3| -> Result<EdgeGeometry, geometry::GeometryError> {
+#     let length = (b - a).length();
+#     let direction = Vector2::new((b.x - a.x) / length, (b.y - a.y) / length);
+#     let range = geometry::ParameterRange::new(0.0, length)?;
+#     let pcurve = Arc::new(Line2::new(Point2::new(a.x, a.y), direction, range)?);
+#     Ok(EdgeGeometry {
+#         curve: Arc::new(Line::between(a, b, t)?),
+#         along: pcurve.clone(),
+#         against: pcurve,
+#     })
+# };
+# // A sheet of one face on the corners, anticlockwise about +z, with a free
+# // boundary.
+# let square = |body: &mut Body, c: [Point3; 4]| -> Result<(), Box<dyn std::error::Error>> {
+#     let outer = body.make_vertex_face_shell(c[0], plane.clone())?;
+#     let first = body.make_edge_vertex(Corner::LoneVertex(outer), c[1], edge(c[0], c[1])?)?;
+#     let mut last = first;
+#     for i in 1..3 {
+#         let twin = body.halfedges().get(last)?.twin();
+#         last = body.make_edge_vertex(Corner::Before(twin), c[i + 1], edge(c[i], c[i + 1])?)?;
+#     }
+#     let twin = body.halfedges().get(last)?.twin();
+#     let front = body.make_edge_face(Corner::Before(twin), Corner::Before(first), edge(c[3], c[0])?, None)?;
+#     let back = body.halfedges().get(body.halfedges().get(front)?.twin())?.parent_loop();
+#     body.remove_face(body.loops().get(back.ok_or("no face on that side")?)?.face())?;
+#     Ok(())
+# };
+# let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+# let free = |body: &Body, from: Point3, to: Point3| -> Option<Handle<HalfEdge>> {
+#     let position = |h: Handle<HalfEdge>| {
+#         let origin = body.halfedges().get(h).ok()?.origin();
+#         Some(body.vertices().get(origin).ok()?.position())
+#     };
+#     body.halfedges().iter().find_map(|(h, halfedge)| {
+#         let to_here = position(halfedge.twin());
+#         (halfedge.parent_loop().is_none() && position(h) == Some(from) && to_here == Some(to))
+#             .then_some(h)
+#     })
+# };
+// Two unit squares side by side, sewn into one shell along x = 1.
+let mut body = Body::new(IdSource::new());
+body.set_kind(BodyKind::Sheet);
+let (b, c) = (at(1.0, 0.0), at(1.0, 1.0));
+square(&mut body, [at(0.0, 0.0), b, c, at(0.0, 1.0)])?;
+square(&mut body, [b, at(2.0, 0.0), at(2.0, 1.0), c])?;
+let keep = free(&body, c, b).ok_or("no free halfedge")?;
+let gone = free(&body, b, c).ok_or("no free halfedge")?;
+let ends = [
+    body.halfedges().get(keep)?.origin(),
+    body.halfedges().get(body.halfedges().get(keep)?.twin())?.origin(),
+];
+let sewn = body.sew_edges(keep, gone, ends, None)?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (6, 7, 1));
+
+// Cutting the sewn edge splits both its vertices and the shell again.
+let cut = body.cut_edge(sewn)?;
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (8, 8, 2));
+assert!(body.validate(t).is_ok());
+
+// Sewing the two free halfedges again joins them back.
+let twin = body.halfedges().get(sewn)?.twin();
+let (start, end) = (body.halfedges().get(sewn)?.origin(), body.halfedges().get(twin)?.origin());
+assert_eq!(body.sew_edges(twin, cut, [end, start], None)?, sewn);
+assert_eq!((body.vertices().len(), body.edges().len(), body.shells().len()), (6, 7, 1));
+assert!(body.validate(t).is_ok());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+[`crates/topology/tests/cut_edge.rs`](../crates/topology/tests/cut_edge.rs)
+works through each case with its counts, what the new edge gets, and the IDs;
+[`cut_edge_boundaries.rs`](../crates/topology/tests/cut_edge_boundaries.rs)
+shows each refusal and the number of IDs each cut needs.
+
 ## Reading a body
 
 Entities refer to each other by `Handle`, which is valid only within the body
@@ -2754,8 +3234,9 @@ body never gives one out twice.
 
 `validate(tolerance)` is for a finished body. It checks that the links agree,
 that the counts satisfy the Euler-Poincaré formula, that each shell is
-connected, that every position is finite, and that vertex coincidence is
-transitive (see [Coincidence](#coincidence)). It also checks
+connected, that every position is finite, that no stored tolerance is above the
+growth limit (see [Growth limit](#growth-limit)), and that vertex coincidence
+is transitive (see [Coincidence](#coincidence)). It also checks
 that each loop winds the right way in its face's (u, v) space: an outer loop
 anticlockwise about the outward normal, and a hole clockwise. The winding is
 decided from the p-curves' (u, v) positions. A loop of straight edges is
@@ -2768,7 +3249,8 @@ area with a bound on rounding: an area no larger than its bound fails with
 spline whose area cannot be had (overflow, or weights too far apart) counts as
 too thin. A loop with any other p-curve (or one with no record) and a loop with
 no edges are skipped, not failed. It does not check
-that edges lie on their faces' surfaces.
+that edges lie on their faces' surfaces; `validate_geometry` does (see
+[Geometric validity](#geometric-validity)).
 
 Which way is outward is the face's sense. `Face::same_sense()` is `true` if
 the surface normal points out of the solid and `false` if it points in. Faces
@@ -2789,6 +3271,57 @@ face (`Fault::WireEdge`), and at most one free halfedge starts at a vertex
 (`Fault::PinchedBoundary`). Each cycle counts as one more face in the
 Euler-Poincaré formula, `V - E + F + B - (L - F) - 2(S - G) = 0`, in the shell
 of the face beside it. Nothing checks where a free halfedge lies.
+
+### Geometric validity
+
+`validate_geometry(tolerance)` asks what `validate` leaves out: whether the
+shapes of a body fit one another. It runs `validate` first, and returns its
+error as `GeometricError::Structure`. Then it checks, each over the whole body
+before the next, and returns the first fault as a `GeometricError::Misfit`:
+
+1. each p-curve has exactly its edge's parameter range
+   (`MisfitKind::PcurveRange`);
+2. each p-curve stays in its surface's (u, v) domain, ends included
+   (`MisfitKind::PcurveOutsideSurface`);
+3. each edge's vertices are at the ends of its curve, at the larger of the
+   vertex's and the edge's tolerances (`MisfitKind::VertexOffCurve`);
+4. the surface at each p-curve is at the curve, at the edge's tolerance plus
+   an allowance for rounding (`MisfitKind::PcurveOffCurve`);
+5. in each loop, each p-curve ends where the next begins, at the largest of
+   the tolerances of the vertex at the corner and of the two edges
+   (`MisfitKind::PcurvesApart`). The gap in (u, v) is scaled to millimetres
+   by the surface's first derivatives at the end of the first p-curve. It is
+   not taken in space: on a cylinder, two points a whole turn apart in `u`
+   are one point in space, and the loop does not close. A seam is no such
+   gap, as each side of the loop meets the seam's p-curve on its own side.
+
+A `Misfit` has the same fields for every kind: the `entity` where it was
+noticed, the `distance` (in millimetres, or in parameter units for the first
+two kinds) and the `parameter` of the edge's curve. For `PcurvesApart` the
+entity is the halfedge that ends at the corner, and the parameter is where it
+ends. A comparison of positions
+is strict, so a distance exactly at the tolerance is a fault; the range and the
+domain have no tolerance. Check 4 allows for rounding on top of the edge's
+tolerance: `64 * f64::EPSILON` times the largest coordinate of the curve's
+point, taken as at least 1, so about `1.4e-14` mm near the origin and `1.4e-8`
+mm at 1 km. An edge storing the next `f64` above a distance worked out another
+way, as an import stores it, then passes at the kernel's tolerance. Checks 3
+and 5 have no allowance. Checks 2 and 4 sample each smooth piece of the edge
+at `Body::GEOMETRY_SAMPLES_PER_PIECE` (16) equal steps, so a bump between two
+samples is missed. A stored tolerance over the growth limit is found by
+`validate`, so it comes back as `GeometricError::Structure` with
+`Fault::ToleranceTooLoose`. A face that crosses itself or another is not found:
+that is for phase 5.
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+
+let t = Tolerance::default();
+let body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+assert_eq!(body.validate_geometry(t), Ok(()));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Turning a body inside out
 
@@ -2835,6 +3368,64 @@ assert_eq!(body.validate(t).unwrap_err().fault, Fault::WrongLoopWinding);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Moving a body
+
+`body.transform(&transform, tolerance)` moves every vertex, curve and surface
+by a `RigidTransform` (see [Moving things](#moving-things)). The structure,
+every handle and ID, the kind, the tolerances stored on vertices and edges and
+the p-curves all stay as they were: a rigid move keeps each shape's parameter.
+Faces that shared a surface still share one. The identity gives the body back
+bit for bit.
+
+The body must stay inside the dynamic range of the tolerance model: every
+coordinate of every moved vertex must be strictly less than
+`1e11 * tolerance.linear()` from the origin, which is `1000000.0000000001` mm
+for the default tolerance. Exactly at that value is refused. The limit is on
+where the body lands, not on the translation, so a body far out can be turned
+about its own centre. A body that would land at or past it, or a curve or
+surface too large to move, is `TopologyError::TooFarFromOrigin`, and the body
+is left as it was: every moved shape is made before any is stored.
+
+```rust
+use geometry::{Frame, Point3, RigidTransform, Vector3};
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::TopologyError;
+
+let t = Tolerance::default();
+let mut body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+let corners = |body: &topology::Body| -> Vec<Point3> {
+    body.vertices().iter().map(|(_, v)| v.position()).collect()
+};
+let before = corners(&body);
+
+// 10 mm along x and a quarter turn about z: (x, y, z) goes to (10 - y, x, z).
+let go = RigidTransform::new(Frame::new(
+    Point3::new(10.0, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(0.0, 1.0, 0.0),
+    t,
+)?);
+body.transform(&go, t)?;
+for (p, q) in before.iter().zip(corners(&body)) {
+    assert_eq!(q, Point3::new(10.0 - p.y, p.x, p.z));
+}
+assert!(body.validate(t).is_ok());
+assert!(body.validate_geometry(t).is_ok());
+
+// Too far: nothing moves.
+let record = body.record()?;
+let away = RigidTransform::new(Frame::new(
+    Point3::new(2e6, 0.0, 0.0),
+    Vector3::new(0.0, 0.0, 1.0),
+    Vector3::new(1.0, 0.0, 0.0),
+    t,
+)?);
+assert_eq!(body.transform(&away, t), Err(TopologyError::TooFarFromOrigin));
+assert_eq!(body.record()?, record);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Area
 
 `body.face_area(face, &options)`, `body.shell_area(shell, &options)` and
@@ -2848,16 +3439,18 @@ has an area. A face whose loops wind the other way for its sense has a negative
 one.
 
 `MeasureOptions` has `Default` and setters. `with_error(e)` is the largest
-error to accept, in mm²: a result whose error is `<=` it is returned. For a
-shell or a body it is shared equally between the faces. `with_max_points(n)`
+error to accept, in mm²: a result whose error is `<=` it is returned. A shell
+or a body first gives each face an equal share, and is returned too if the
+faces' errors add up to no more than the whole, whether or not each met its
+share (before release 5 it failed then). `with_max_points(n)`
 is the most Gauss-Legendre points per piece, at least 8. Counts of 4, 8, 16 and
 so on are tried, and the error is the change from the previous count plus a
 bound on rounding, so a count of 8 is the least that gives one. If `max_points`
 does not reach the target, the result is
 `MeasureError::ErrorNotReached(best)`, with the best measure found: for a face,
 the one of smallest error over the counts tried. For a shell or a body it is
-the sum of every face's best measure, at least one of which missed its share,
-so its error can be at or under the whole target. Any other error from a face
+the sum of every face's best measure, whose error is above the whole target; a
+sum that meets it is returned as `Ok`. Any other error from a face
 fails the whole.
 
 ```rust
@@ -3012,18 +3605,43 @@ is kept. It refuses a `value` that is not positive and finite, even one below
 the tolerance, with `ToleranceError::NotPositiveFinite`. The result's linear
 value is one of the two, so the order of several calls does not matter.
 
-Nothing reads the stored values yet: `validate()` and `validate_structure()`
-give the same answer with or without them. No operator splits an edge or
-merges two entities. One that does must copy the value of a split edge to both
-pieces, and keep the larger value of a merge.
+### Growth limit
+
+A stored value may be at most `Tolerance::GROWTH_LIMIT` (10) times the session's
+linear tolerance, which is `tolerance.max_entity_linear()`: the product rounded
+to nearest in `f64`, and `+inf` if it overflows. A value `<=` the limit passes,
+one equal to it too; above it, `validate()` and `validate_structure()` fail
+with `Fault::ToleranceTooLoose` at the vertex or the edge. Every vertex is
+checked in storage order, then every edge, and the first one that fails is
+named. The check comes after the positions are known to be finite and before
+coincidence, so a looser value never reaches the coincidence check.
+
+The setters have no upper limit, because the body does not know the session's
+tolerance. So loosening an entity can make a valid body invalid: validate it
+again. Because the limit is the rounded `f64` product, with a session value of
+`1e-6` it is `9.999999999999999e-6`, one step under the decimal `1e-5`, which is
+therefore above it. With `1e-5` the limit is exactly the literal `1e-4`.
+
+`validate()` compares vertices at the larger of their two effective tolerances
+(see [Coincidence](#coincidence)): the session's, widened to the stored value
+if that is larger. An operator that splits an entity copies the value to both
+pieces, and one that merges two keeps the larger value, as
+`split_edge_make_vertex` and `join_edges_kill_vertex` do for edges (see
+[Splitting an edge](#splitting-an-edge)), and as `sew_edges` does for the
+vertices it merges and the edge it keeps (see
+[Sewing two free edges](#sewing-two-free-edges)). `cut_edge` copies the value
+to the edge it makes and to the vertices it splits (see
+[Cutting an edge](#cutting-an-edge)).
 
 A record keeps the values. In JSON a vertex or an edge writes `"tolerance"` as
 its last key, and leaves it out when `None`; a record without the key has
 `None`. `from_record` refuses a value that is not positive and finite with
 `LoadError::InvalidTolerance`, carrying the ID of the vertex or edge. It checks
 before it builds the edge's curve, so a bad value with a bad curve reports the
-value. `VertexRecord` and `EdgeRecord` have the new field `tolerance`, so a
-struct literal needs it.
+value. A value above the growth limit of the tolerance passed to `from_record`
+is refused later, by the validation that ends the load, as `LoadError::Invalid`
+with `Fault::ToleranceTooLoose`. `VertexRecord` and `EdgeRecord` have the new
+field `tolerance`, so a struct literal needs it.
 
 ```rust
 use geometry::{Frame, Line, Line2, ParameterRange, Plane, Point2, Point3, Vector2, Vector3};
@@ -3079,6 +3697,33 @@ assert_eq!(
     Tolerance::default().with_linear_at_least(-1.0),
     Err(ToleranceError::NotPositiveFinite),
 );
+
+// The growth limit: 10 times the session's, here exactly 1e-4.
+assert_eq!(Tolerance::GROWTH_LIMIT, 10.0);
+assert_eq!(Tolerance::default().max_entity_linear(), 1e-4);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A box with one vertex at the limit, then one step above it:
+
+```rust
+use numeric::Tolerance;
+use test_bodies::{block, world};
+use topology::{Entity, Fault};
+
+let t = Tolerance::default();
+let mut body = block([2.0, 3.0, 5.0], &world(), t)?.body;
+let vertex = body.vertices().iter().map(|(h, _)| h).next().ok_or("no vertex")?;
+
+// At the limit it passes.
+body.set_vertex_tolerance(vertex, Some(t.max_entity_linear()))?;
+assert!(body.validate(t).is_ok());
+
+// One step above is refused, at that vertex. The setter did not mind.
+body.set_vertex_tolerance(vertex, Some(t.max_entity_linear().next_up()))?;
+let error = body.validate(t).unwrap_err();
+assert_eq!(error.fault, Fault::ToleranceTooLoose);
+assert_eq!(error.entity, Entity::Vertex(vertex));
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
@@ -3175,174 +3820,6 @@ assert_eq!(rebuilt, &surface);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Writing STEP
-
-The `step` crate writes ISO 10303-21 (Part 21) files. `Part21Writer` takes a
-`Header` and adds instances one at a time with `add(keyword, &[Value])`, which
-returns the instance's `InstanceId` to use as a `Value::Reference` later. Every
-value is checked as it goes in, so building a file can fail and
-`Part21Writer::finish()` cannot. References may only point to instances already
-added.
-
-`write_ap242_header_and_context` starts an AP242 file: the header, a product
-described by a `ProductSpec`, and millimetre, radian and steradian units with
-a 3D representation context whose uncertainty is the length you pass in
-(`context_uncertainty` takes the largest of a set of tolerances). It returns
-the writer and the `ContextIds` that shapes will refer to; the doctest in the
-crate's `//!` docs shows a complete call.
-
-`export_body(&body, &options)` writes a whole body as an AP242 file. The body
-must have a shell, and every edge and face must be a line, circle,
-spline, plane, cylinder or spline surface. `ExportOptions` carries the product,
-the time stamp and the uncertainty, so the same body always gives the same
-file. Writing and reading splines (`B_SPLINE_CURVE_WITH_KNOTS`,
-`B_SPLINE_SURFACE_WITH_KNOTS` and their rational instances) is experimental: the
-entity and attribute order was checked against a copy of the AP242 schema, not
-yet against the published ISO 10303-242 text. Use it at your own risk; checking
-against the purchased standard is planned (docs/decisions/PR-259.md). The body's
-kind picks the model: a solid is a `MANIFOLD_SOLID_BREP` on a
-`CLOSED_SHELL`, a sheet a `SHELL_BASED_SURFACE_MODEL`, on an `OPEN_SHELL` if the
-body has a free halfedge and on a `CLOSED_SHELL` if it has none. The faces do
-not choose the model. A solid whose faces all lie on one plane, within the
-file's length uncertainty, has no volume: `export_body` returns
-`ExportError::SolidWithoutVolume`, whose message says to set the body's kind to
-`Sheet`. The same two-sided square of kind `Sheet` is written as a surface
-model on a closed shell. `ExportError` is `#[non_exhaustive]`. A solid with a free
-halfedge is not valid (`validate` says so) and has no mapping onto an open
-shell, so it is written as a closed solid, which `import_body` refuses. Each
-entity made from a kernel entity is named `rcad:<n>` after its stable ID.
-
-A face with holes is written with one `FACE_OUTER_BOUND` and a `FACE_BOUND`
-for each hole, on a plane or a cylinder alike. `export_body` does not validate
-the body, so call `validate()` first. A body with no shell, or
-a shape export cannot write, such as an ellipse, a cone or a torus, fails with an `ExportError`
-before any text is returned: `Unsupported` names the type and the edge or face.
-A NURBS p-curve is not written, so it does not stop the export.
-
-A `NurbsCurve` edge is a `B_SPLINE_CURVE_WITH_KNOTS` and a `NurbsSurface` face a
-`B_SPLINE_SURFACE_WITH_KNOTS`, with the control points in rows along `u`. Knots
-are written distinct with multiplicities, where the kernel keeps a flat list.
-When the weights are not all equal the spline is the combined instance with
-`RATIONAL_B_SPLINE_CURVE` or `RATIONAL_B_SPLINE_SURFACE`; equal weights, of any
-value, are left out. `crates/step/tests/golden/quarter_cylinder.stp` is a quarter
-cylinder patch written this way. `import_body` reads the curve forms as edge
-curves on planes; see [Reading STEP](#reading-step).
-
-## Reading STEP
-
-`step::read(&bytes)` reads any Part 21 file into a `Part21File` of untyped
-instances. `import_body(&file, &options, ids)` builds the body in it, from the
-entities `export_body` writes, and fails with an `ImportError` naming the
-keyword and instance number of the first entity it cannot use.
-
-What it accepts, today:
-
-- one `MANIFOLD_SOLID_BREP` on a `CLOSED_SHELL`, or one
-  `SHELL_BASED_SURFACE_MODEL` on one `OPEN_SHELL` or `CLOSED_SHELL`;
-- `ADVANCED_FACE`s on a `PLANE` or a `CYLINDRICAL_SURFACE`, with a
-  `FACE_OUTER_BOUND` and any number of `FACE_BOUND`s, each an `EDGE_LOOP` or
-  `VERTEX_LOOP`. A face with one bound may give it as a `FACE_BOUND`;
-- `EDGE_CURVE`s on a `LINE`, a `CIRCLE` or, on a plane, a spline curve (below),
-  each used once in each direction. In
-  an `OPEN_SHELL` an edge may also be used once: it is a boundary edge, and its
-  other side is a free halfedge with no loop and no p-curve. In a
-  `CLOSED_SHELL` it is refused. A vertex where two boundary cycles meet is
-  refused as a pinched boundary (`Invalid` with `Fault::PinchedBoundary`);
-- lengths in any SI metre from exa to atto, or in a unit converted from one,
-  such as the inch (`CONVERSION_BASED_UNIT`; its factor is the one the file
-  gives, its name is not read). Every length is scaled to millimetres once, as
-  it is read, and the import tolerance is in millimetres whatever the file's
-  unit. A file in millimetres reads bit for bit as before. The context must
-  list one length unit and at most one plane angle unit (radians or degrees);
-  the angle unit is checked, and no entity read today holds an angle.
-
-The model gives the body's kind: a `SHELL_BASED_SURFACE_MODEL` is a sheet, with
-or without free edges, and a `MANIFOLD_SOLID_BREP` is a solid. So a two-sided
-sheet written earlier reads as before, with both faces and no free edge, as a
-sheet.
-
-Anything else that the body uses, such as B-spline surfaces, cones or
-spheres or tori, fails with an `ImportError`. So does a file with several bodies or with
-another kind of body, such as a `BREP_WITH_VOIDS`. Entities that the body doesn't
-refer to, such as colours, are ignored. Nothing is repaired.
-
-A spline curve is a `B_SPLINE_CURVE_WITH_KNOTS`, or with weights the combined
-instance that adds `RATIONAL_B_SPLINE_CURVE`, as `export_body` writes it, of
-degree 25 or less. It is read as the curve of an edge on a plane: the edge takes
-the part from where its first vertex is on the curve to where its last is, with
-the curve's own parameters, and the p-curve is the plane's map applied to the
-control points (`NurbsCurve::pcurve_on_plane`), with the same knots and weights,
-so the two agree at every parameter. Knots that are not clamped are clamped,
-keeping the shape and the parameter. A closed edge on one vertex takes the whole
-curve if the vertex is at an end of its domain; an unclamped closed curve with the
-vertex inside is restarted there over one period; a clamped one is `Unsupported`
-by name. Degree 26 or more, the forms without their own knots (`BEZIER_CURVE`,
-`QUASI_UNIFORM_CURVE`, `UNIFORM_CURVE`) and a spline on a cylinder are
-`Unsupported`; a spline the `nurbs` crate would refuse (knots that decrease,
-multiplicities that do not add up, a weight that is not above zero) is
-`Malformed`, with its reason in the detail. A spline more than the tolerance off
-its plane is `CurveOffSurface`.
-
-A cylinder's side can have holes. On a full-turn face the outer loop covers one
-turn of `u`, and a hole's p-curves are moved by whole turns until the hole is
-inside it, so a window cut in a cylinder's side comes through as an inner
-loop, and the piece cut out as a face of its own. The tests cover windows
-anywhere but across the seam, at any angle and from any starting edge of
-either loop, and a round trip through `export_body`; see
-[`crates/step/tests/import_holes.rs`](../crates/step/tests/import_holes.rs).
-
-The body is built and checked at `options.tolerance`, by default
-`IMPORT_LINEAR_TOLERANCE_MM` (1e-4 mm), ten times looser than the kernel's.
-A vertex or a curve off its curve or surface by strictly less is accepted as
-it is; at the tolerance or more it is an error. The result carries the
-tolerance, to pass to `validate()` later. P-curves and surface domains are
-worked out, since the file has none. Stable IDs are read back from the
-`rcad:<n>` names when every entity in the file has one and `ids` has given none
-of them out, and are fresh from `ids` otherwise; `ImportedBody::ids` says which.
-Free halfedges have no entity, so no name: they get the numbers just above the
-highest name, in the order their edges are first met (or, with fresh IDs, the
-next from `ids` after every entity of the file). If no number is left above the
-highest name, the IDs are fresh.
-
-The `topology` crate this guide is tested from does not depend on `step`, so
-the examples of this section are marked as text here and run as doctests of
-the `step` crate, in its `//!` docs. `crates/step/tests/usage.rs` checks that
-each matches its copy there.
-
-```text
-use step::{IdOrigin, ImportOptions, import_body, read};
-use topology::IdSource;
-
-let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/box.stp");
-let file = read(&std::fs::read(path)?)?;
-let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
-assert_eq!(imported.body.faces().len(), 6);
-assert_eq!(imported.ids, IdOrigin::Restored);
-assert_eq!(imported.tolerance.linear(), 1e-4);
-assert!(imported.body.validate(imported.tolerance).is_ok());
-```
-
-A face with its other side left out gives a sheet with a boundary. This keeps
-one of the two faces of the two-sided square, so its four edges are used once
-and each gets a free halfedge:
-
-```text
-use step::{ImportOptions, import_body, read};
-use topology::{BodyKind, IdSource};
-
-let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/two_sided_square.stp");
-// Keep one of the two faces: its four edges are now used once.
-let text = std::fs::read_to_string(path)?.replace("(#54,#66)", "(#54)");
-let file = read(text.as_bytes())?;
-let imported = import_body(&file, &ImportOptions::default(), IdSource::new())?;
-let body = &imported.body;
-assert_eq!(body.kind(), BodyKind::Sheet);
-assert_eq!(body.faces().len(), 1);
-let free = body.halfedges().iter().filter(|(_, h)| h.parent_loop().is_none());
-assert_eq!(free.count(), 4);
-assert!(body.validate(imported.tolerance).is_ok());
-```
-
 ## Change reports
 
 An operation returns its body with a `Report<R>`, where `R` is the operation's
@@ -3414,13 +3891,6 @@ writes the result:
 
 ```bash
 cargo run -p topology --features serde --example modify -- crates/topology/examples/data/square_sheet.json out/split.json
-```
-
-`to_step`, in [`crates/step/examples/`](../crates/step/examples), writes the same
-three bodies as STEP files. It needs no feature:
-
-```bash
-cargo run -p step --example to_step -- out
 ```
 
 The JSON output is checked in under
