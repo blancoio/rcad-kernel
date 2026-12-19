@@ -443,3 +443,12 @@ impl Torus {
         Ok(SurfaceNearest { u, v, distance })
     }
 }
+
+impl SurfaceNearest {
+    /// A result with the given parameters and distance. For code outside this
+    /// crate that finds a nearest point itself, since the struct is
+    /// `#[non_exhaustive]`.
+    pub fn new(u: f64, v: f64, distance: f64) -> Self {
+        Self { u, v, distance }
+    }
+}
