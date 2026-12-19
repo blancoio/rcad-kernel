@@ -37,9 +37,7 @@ a licence that `deny.toml` allows, and the kernel aims to have almost none.
 A pull request that claims something works shows the evidence, not just the
 code: the test that checks it against an independent reference (a closed
 form, exact arithmetic, values worked by hand, or a file from another tool),
-and what that test printed. For STEP, attach the diff between what rcad wrote
-or read and what an outside reader or a conformance checker reports. If
-nothing outside rcad checks a claim yet, say so, and mark the feature
+and what that test printed. If nothing outside rcad checks a claim yet, say so, and mark the feature
 unchecked in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 A pull request that changes what a feature does, or how it is tested, updates

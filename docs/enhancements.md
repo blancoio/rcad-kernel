@@ -22,7 +22,7 @@ kernel cannot store a surface with a real boundary edge. An open surface is
 built as a two-sided sheet instead. A mesh with a gap or a hole cannot be
 stored at all.
 
-**When it matters.** When importing meshes or STEP open shells, and whenever
+**When it matters.** When importing meshes, and whenever
 a body meant to be a solid has a gap.
 
 **Options**
@@ -33,7 +33,6 @@ a body meant to be a solid has a gap.
      topological and exact, with no geometry and no tolerance.
    - `validate()` names the free edges, so a gap in a body meant to be a
      solid is reported where it is.
-   - This would also replace the STEP export rule below.
 2. **Body kind flag (solid or sheet)**, set when the body is built, as
    Parasolid and ACIS do. It records intent, not fact: it cannot find a gap
    by itself. It is best combined with option 1, so that "solid with a free
@@ -49,28 +48,17 @@ means changes to design.md, the Euler operators, `validate()` and the record
 format.
 
 **Plan.** The shared tracks in plan.md take options 1 and 2 together: B1 to B4
-add free halfedges, their operators and a body kind, B5 and B6 read and write
-open shells with boundary edges, and B7 replaced the STEP export rule below.
+add free halfedges, their operators and a body kind, B7 replaced the old
+rule that called a shell open when its faces lay on one plane or one cylinder.
 B1 is done: a halfedge's type can hold no face. B2 is done: a record can hold
 a free halfedge, and `validate_structure()` checks the rules for one. B3's
 `remove_face` makes one. B4 is done: a body has a kind, and `validate()`
 reports a solid with a free edge, naming the edge of the first one in storage
-order. A solid with a gap is no longer silent. B5 is done: STEP import reads
-an edge used once in an `OPEN_SHELL` as a boundary edge and sets the kind from
-the model. The rest is not done.
+order. A solid with a gap is no longer silent. The rest is not done.
 
-**Status of STEP export (B2, B6).** B6 made export go by kind and free edges:
-a sheet is written as a surface model, on an `OPEN_SHELL` if it has a free
-halfedge. What remains is a solid with a free halfedge, which is not valid and
-is still written as a closed `MANIFOLD_SOLID_BREP`, without an error. Options:
-1. leave it, documented on `export_body` (recommended; no breaking change);
-2. refuse it with a new `ExportError` variant, which no longer breaks callers
-since B7 marked the enum `#[non_exhaustive]`; the check is one line in
-`crates/step/src/export.rs`. Source: PR #176 (B2), PR #245 (B6).
-
-**Source.** PR #81: the STEP export rule called a shell open when all its faces
-lay on one plane or one cylinder. B7 removed the rule: the kind picks the
-model, the free halfedges pick the shell, and a solid whose faces all lie on
+**Source.** PR #81: the old rule called a shell open when all its faces
+lay on one plane or one cylinder. B7 removed the rule: the kind and the
+free halfedges decide, and a solid whose faces all lie on
 one plane is refused. A solid whose faces all lie on one cylinder is not.
 
 ### Which shell a boundary cycle is counted in
@@ -162,24 +150,19 @@ additive. Option 2 needs two operators that are not planned.
 that would leave two: two holes that meet at a corner, or a boundary that
 passes one vertex twice. `remove_face` also refuses a face with a hole, a seam,
 an edge already free on its other side, or the only face of a shell, where
-`remove_faces` with the same face succeeds. STEP import refuses it too, as
-`ImportError::Invalid` with `PinchedBoundary` on the vertex (B5): a sheet whose
-open shell touches itself at a corner, such as two squares meeting at one
-point, cannot be read.
+`remove_faces` with the same face succeeds.
 
 **When it matters.** In phase 5, when a boolean removes faces whose boundary
-meets another at a single vertex; and when a STEP file has a sheet whose
-boundary touches itself.
+meets another at a single vertex.
 
 **Options**
 
 1. **Allow a pinched vertex**, with a rule for which incoming and outgoing
-   free halfedges link there, in B2's check, in the relinking of
-   `remove_faces`, and in the linking of free halfedges in
-   `import/model.rs`. Recommended when a boolean or a real file needs it.
+   free halfedges link there, in B2's check and in the relinking of
+   `remove_faces`. Recommended when a boolean needs it.
 2. **Keep the refusal**, and have the caller split the faces first.
 
-**Source.** B3 part 3; B5 for the import.
+**Source.** B3 part 3.
 
 ### A sheet's front is not checked across faces
 
@@ -189,8 +172,8 @@ and from each loop winding about the side its face's sense gives, so a loop
 whose winding is skipped (a NURBS p-curve) leaves
 its face unjudged, as it does for a solid.
 
-**When it matters.** Now: B5 reads open shells from STEP, whose faces may
-have mixed senses, and the import does not compare them across an edge.
+**When it matters.** When a sheet is built from faces whose senses may be
+mixed, since nothing compares them across an edge.
 
 **Options**
 
@@ -200,28 +183,6 @@ have mixed senses, and the import does not compare them across an edge.
    fails at a crease.
 
 **Source.** B4.
-
-### A once-used edge in a closed shell is refused
-
-**The limit.** STEP import accepts an edge used once only in an `OPEN_SHELL`.
-In a `CLOSED_SHELL`, whether of a `MANIFOLD_SOLID_BREP` or of a
-`SHELL_BASED_SURFACE_MODEL`, it is `ImportError::EdgeNotPaired`, as is an edge
-used three times or twice the same way. A file from another system that
-writes an open sheet as a `CLOSED_SHELL`, or a solid with a gap, is refused
-whole, with no way to read it as a sheet.
-
-**When it matters.** When real files from other systems are read.
-
-**Options**
-
-1. **Keep the refusal** (design.md: rejection, not repair). Recommended until
-   such files are seen.
-2. **An import option to read a `CLOSED_SHELL` with once-used edges as an open
-   sheet.** `pair_twins` in `crates/step/src/import/model.rs` already takes
-   whether once-used edges are allowed; the option would set it, a new public
-   field on `ImportOptions`.
-
-**Source.** B5.
 
 ### Which free edge a solid's fault names
 
@@ -913,7 +874,7 @@ over the `v` domain used is at most the linear tolerance
 apple cut that reaches the axis, cannot be built as a `Torus`.
 
 **When it matters.** If P4-27 (revolving a circle that touches or crosses the
-axis) or STEP import meets such a surface.
+axis) meets such a surface.
 
 **Options**
 
@@ -928,7 +889,7 @@ axis) or STEP import meets such a surface.
 **Cost.** Option 1 is a new type in `crates/geometry` and a new surface kind
 through the dispatch, as the sphere and cone were.
 
-**Source.** PR #187; task G7, part 4 (the record and STEP).
+**Source.** PR #187; task G7, part 4 (the record).
 
 ### Mirroring and scaling of shapes
 
@@ -1067,8 +1028,7 @@ z axis would be refused; and a true ruling's direction in a skew frame is
 coplanar with the axis only to rounding (exactly in 7 of 200 cases tried).
 
 **When it matters.** A caller that must tell "fit a p-curve instead" from
-"this curve is not on this surface" checks the distance itself, as STEP
-import's gap check does. On a sphere (G4 part 4a) a circle whose axis is
+"this curve is not on this surface" checks the distance itself. On a sphere (G4 part 4a) a circle whose axis is
 within the angular tolerance of the sphere's gets the p-curve of the latitude
 of its centre's height and its radius, wherever its centre is; on a torus (G4
 part 4b) a parallel does the same, and a tube circle's radius is not read.
@@ -1079,8 +1039,8 @@ part 4b) a parallel does the same, and a tube circle's radius is not read.
    closed form, cannot lie, constructor failure), keeping this one.
    Recommended when a second caller needs the reason. The owner kept G4's
    first part to one public name.
-2. **Check the distance inside,** with the linear tolerance. Moves import's
-   `CurveOffSurface` refusals to a different check.
+2. **Check the distance inside,** with the linear tolerance. Moves the
+   refusals to a different check.
 
 **Cost.** Option 1 is a new function and error type in
 `crates/geometry/src/pcurve.rs`; option 2 a distance bound per row.
@@ -1095,9 +1055,7 @@ part 4b) a parallel does the same, and a tube circle's radius is not read.
 the documented range `(-π, π]` does not hold there. A circle's start is
 rounded to the angle grid after the `+ 0.0`, so a start angle of about
 `-1e-17` comes out as `-0.0`. The cone rows map `-π` to `π` and add `0.0`
-after the rounding; the cylinder rows are left as they are, since STEP
-import's copy computes the same bits and part 2 (PR #294) switches import to
-this function without changing a result.
+after the rounding; the cylinder rows are left as they are.
 
 **When it matters.** A caller that builds a domain from the start, or
 compares the angle with `π`, sees `-π` or `-0.0` on these inputs. Both name the
@@ -1105,8 +1063,8 @@ same point, so nothing is placed wrongly.
 
 **Options**
 
-1. **Apply the cone's two fixes to the cylinder rows** once part 2 has merged,
-   with import's tests and golden files as the check that nothing else moved.
+1. **Apply the cone's two fixes to the cylinder rows**,
+   with the existing tests as the check that nothing else moved.
    Recommended.
 2. **Leave them,** and say in the doc that the range is `[-π, π]`.
 
@@ -1126,8 +1084,7 @@ has a p-curve whose ends are one turn apart only to rounding, and may not fit a
 `±π/2` or `π`) is exact.
 
 **When it matters.** When G10 or G8 builds a whole torus's `v` domain from a
-tube circle's p-curve, as STEP import does a cylinder's `u` domain, and the
-seam's frame is skew.
+tube circle's p-curve and the seam's frame is skew.
 
 **Options**
 
@@ -1152,7 +1109,7 @@ latitude past a pole, so the surface cannot be evaluated at that end of the
 p-curve, and a face's `v` domain cannot hold it.
 
 **When it matters.** A caller that evaluates the surface at the p-curve's ends,
-or builds the face's `v` domain from them, as STEP import does for a cylinder,
+or builds the face's `v` domain from them,
 gets `ParameterOutOfDomain` for such an edge. Only edges that end within the
 linear tolerance past a pole reach it.
 
@@ -1195,43 +1152,6 @@ p-curve instead of using the exact one: safe, but slower and inexact.
 and its boundary test.
 
 **Source.** G4 part 4a (the sphere rows).
-
-### STEP import keeps its own copy of the angle grid, and builds stand-in shapes
-
-**Limit.** Import calls `closed_form_pcurve` and `place_loops`, but the circle
-edge domains still round to 2^-47 rad with import's own `GRID`, since
-`geometry`'s is private. An inline
-test in `crates/step/src/import/pcurves.rs` checks that a circle's p-curve
-starts on import's grid. To call the function before the surfaces' domains
-are known, import builds each shape with a stand-in domain and a unit radius
-at the kernel's tolerance, and scales a circle's start by its radius after.
-Two refusals moved to the p-curve, where they read as `CurveOffSurface`
-before the gaps are measured. A line or circle whose p-curve on a plane has
-an origin or centre past `f64` was refused by its halfedge's record as
-`Geometry { keyword: "ORIENTED_EDGE", error: NonFinitePoint }`. A circle
-whose start on a plane is zero in `f64` (its x axis square to both of the
-plane's axes, its own axis not exactly square to the normal) was refused by
-the gaps (as `VertexOffCurve` in the test). Neither is likely in a real file;
-`crates/step/tests/import_moved_refusals.rs` pins both. The same overflow
-of a height on a cylinder was not measured.
-
-**When it matters.** If the grid changes in one copy only, closed circles on
-cylinders stop spanning exactly one turn of the face's domain. The stand-ins
-matter only if `closed_form_pcurve` starts reading domains or radii it does
-not read now.
-
-**Options**
-
-1. **Make the grid public in `geometry`** (`ANGLE_GRID`, `on_angle_grid`),
-   and import uses it. Recommended now that G8 has moved the seam walk, which
-   uses it inside `geometry`. The owner kept these private on #252, so it is
-   his call.
-2. **Leave both copies,** with the test that ties them.
-
-**Cost.** Option 1 is two public names and deleting import's copy and its
-two grid tests.
-
-**Source.** G4 part 2.
 
 ### Seam placement moves only line p-curves
 
@@ -1896,303 +1816,6 @@ circle 100 m from the origin has join angles near 1e-10.
 **Cost.** Option 2 is a few hours.
 
 **Source.** PR #154.
-
-## STEP
-
-### Checking against a real reader
-
-**Limit.** The exported files have been checked only by our own tests. Some
-details have never been checked against a real STEP reader:
-- the AP242 protocol year;
-- `MANIFOLD_SURFACE_SHAPE_REPRESENTATION` for open bodies;
-- two coincident faces with opposite sense in one `OPEN_SHELL`.
-
-**Option.** Read the golden files in one or more independent STEP readers,
-and record which ones accept them. This could run in CI if a reader under an
-allowed licence can run there.
-
-**Source.** PRs #66 and #81.
-
-### Voids, shared surfaces, per-entity tolerance
-
-- **Voids.** A body with more than one shell is refused. With voids it would
-  become `BREP_WITH_VOIDS`.
-- **Shared surfaces.** One surface entity is written per face. Sharing them
-  would make files with many faces on one surface smaller.
-- **Per-entity tolerance.** The file's uncertainty is supplied by the caller.
-  Once entities carry tolerances, it would be the largest of them, using
-  `context_uncertainty`.
-
-**Source.** PR #81.
-
-### A refitted p-curve aims at a tenth of the tolerance
-
-**Limit.** Import works out each p-curve exactly: a line or circle in closed
-form, a spline on a plane by mapping its control points. It stores on each
-edge the arc its p-curve was moved round a cylinder (T3). When a spline must
-lie on a curved surface, its p-curve is fitted, and the fit's error adds to the
-edge's stored value.
-
-**When it matters.** Spline import onto curved surfaces (the STEP track). A fit that uses
-the whole import tolerance leaves an edge with no margin: the surface at its
-p-curve is then at the tolerance from the curve, and a strict check fails.
-
-**Options**
-
-1. **Fit to a tenth of the import tolerance** and add the measured error to the
-   edge's stored value, as the arc is added today. Recommended.
-2. **Fit to the whole tolerance**, which leaves no margin and is refused by a
-   strict check at the edge of it.
-
-**Source.** T3, part 1 (plan.md).
-
-### What import accepts beyond the exporter's output
-
-**Limit.** Import reads what `export_body` writes, and a few equivalent
-forms: an `EDGE_CURVE` or a bound marked `.F.`, a face whose one bound is a
-plain `FACE_BOUND`, integers where reals are meant. Files from other systems
-may also have:
-- a length unit other than the millimetre (refused by name, not converted);
-- several bounds with none marked outer;
-- p-curves (`SURFACE_CURVE`, `PCURVE`), which are refused, not read;
-- shared `ORIENTED_EDGE` instances, or two bodies in one file.
-
-The file's own uncertainty is not read; the caller's tolerance is used.
-
-**When it matters.** When the corpus of real files the plan mentions is
-built.
-
-**Option.** Add each form with a file that needs it and a test for it, as
-the corpus grows. Converting units is a scale on every length read, in
-`import/model.rs`; X2 in plan.md is that task, and is not done yet.
-
-**Source.** PR #89 (task 37).
-
-### Faults found while linking an imported body
-
-**Limit.** `Body::from_record` runs `validate_structure()` and drops the body
-when it fails, so its `ValidationError` holds handles to nothing. The import
-then names the shell's instance for that fault, not the vertex or loop it
-was found at. Faults found by `validate()` afterwards (winding) name their
-own entity.
-
-**When it matters.** When a malformed file is non-manifold at a vertex, or
-has vertices whose coincidence is not transitive.
-
-**Option.** Have `LoadError::Invalid` carry the stable ID of the entity, as
-well as or instead of the handle. This is a change to `topology`'s public
-error type.
-
-**Source.** PR #89 (task 37).
-
-### Values the writer accepts and the reader refuses
-
-**Limit.** `Part21Writer` accepts a value nested deeper than the reader's
-default limit of 64 levels, and writes it; `step::read` then refuses the
-file with `NestingTooDeep`. The writer's documentation says what it accepts
-is validated as it goes in. Nothing the exporter writes nests that deep, so
-only hand-built values are affected.
-
-**When it matters.** When a caller builds deeply nested values by hand and
-expects any file the writer produces to read back.
-
-**Options**
-
-1. **Have the writer refuse values deeper than the reader's default limit.**
-   Recommended: one depth check where values are validated, and the writer
-   and reader then agree.
-2. **Document the mismatch** on the writer and leave it.
-
-**Cost.** Small: a recursive depth count in the writer and a test at the
-limit and one past it.
-
-**Source.** Stress test of aa7f2c2.
-
-### Reals that underflow read as zero
-
-**Limit.** A real too small for `f64`, such as `1.E-400`, is read as `0.0`,
-while one too large is `RealOutOfRange` (PR #82 chose this). A non-zero value
-in the file silently becomes zero.
-
-**When it matters.** Only for hand-written or corrupted files; the writer
-never produces such a value.
-
-**Options**
-
-1. **Refuse a non-zero literal that reads as zero**, as overflow is refused.
-   Recommended if any file in the wild is found to rely on it.
-2. **Keep it** and document it at the reader.
-
-**Cost.** Small: check the mantissa's digits for a non-zero one when the
-parsed value is zero, and a test each way.
-
-**Source.** Stress test of aa7f2c2.
-
-### A body the exporter writes that import refuses
-
-**Limit.** A face on a cylinder bounded only by a lone vertex validates and
-exports, but import refuses it ("a face on a cylinder must have edges"),
-because without edges its extent round the cylinder is unknown. The same
-body on a plane round-trips. design.md expects import to accept what the
-exporter writes.
-
-**When it matters.** For bodies built with a lone-vertex face on a cylinder,
-which no current operation makes on purpose.
-
-**Options**
-
-1. **Import such a face as covering the full turn**, with the `v` range from
-   the vertex widened by the tolerance. Recommended if such bodies are made.
-2. **Refuse it at export** so the asymmetry is caught earlier.
-3. **Document it** as a known limit.
-
-**Cost.** Small for any option; option 1 needs a decision on the `v` range.
-
-**Source.** Stress test of aa7f2c2.
-
-### Short edges the exporter writes and import refuses
-
-**Limit.** The kernel accepts an edge longer than its own tolerance, 1e-5 mm,
-and `export_body` writes it. `import_body` at its default tolerance refuses a
-line shorter than 1e-4 mm ("extent ... is zero within tolerance"); one of
-exactly 1e-4 mm is read. So a valid block 5e-5 mm thick does not read back.
-With the kernel's tolerance in `ImportOptions` it does.
-
-**When it matters.** For bodies with edges between 1e-5 and 1e-4 mm, such as
-slivers left by an operation.
-
-**Options**
-
-1. **Document it** on `export_body` and `ImportOptions`: read a file this
-   kernel wrote at the kernel's tolerance. Recommended, since it works today.
-2. **Let the caller ask import to use the file's own uncertainty** when it is
-   smaller than the import tolerance. Task T3 in plan.md, not done yet, plans
-   this only for a larger one.
-3. **Refuse such a body at export.** This would stop files that other systems
-   may read.
-
-**Cost.** Small for any option. Test an edge at, just under and just over
-1e-4 mm.
-
-**Source.** Stress test of 88de55b.
-
-### An arc with the wrong sense is accepted
-
-**Limit.** An `EDGE_CURVE` on a circle whose `same_sense` is wrong names the
-other arc between the same two vertices. For a line, import sees that the
-vertices run against it. For an arc both choices fit, so import can accept the
-wrong one. On a half-cylinder, changing the top arc's `.T.` to `.F.` puts that
-arc on the wrong side, and `validate()` passes. The bottom arc's is refused,
-for the winding of the side face.
-
-**When it matters.** For files from other systems that get this flag wrong on
-part of a circle.
-
-**Options**
-
-1. **Have import run the planned checks** (S3 and S8 in plan.md).
-   Recommended. Either catches the half-cylinder:
-   - S3b, on the side face: the p-curves do not meet. The loop ends a full
-     turn in `u` from where it starts. `Body::validate_geometry` finds this
-     now, as `MisfitKind::PcurvesApart` with a distance of about `2 pi r`
-     (`crates/topology/tests/geometric_loops.rs`), but import does not call
-     it yet.
-   - S8a, on the top face: its loop of a line and an arc runs the wrong way
-     round.
-
-   S3a would not: the p-curve is made from the wrong arc, so the two agree.
-2. **Check in import alone** that each loop on a cylinder closes in `u`. This
-   is less work, but repeats part of S3b and does not cover planes.
-
-**Cost.** Option 1 adds a call in import and a test with this file, once
-either task is done.
-
-**Source.** Stress test of 88de55b.
-
-### Plane origins far from the face
-
-**Limit.** A plane whose placement origin is very far along the plane (about
-1e15 mm) from its face imports and validates, but its p-curves, computed
-relative to that origin, lose precision: they evaluate through the surface
-about 0.06 mm from the edges' curves. Origins up to 1e6 mm were fine.
-
-**When it matters.** Only for files with absurd placements; no real model is
-that large.
-
-**Options**
-
-1. **Refuse a placement origin beyond a sanity limit** (for example the
-   model-size bound design.md assumes), naming the instance. Recommended if
-   this is ever met.
-2. **Re-centre the plane's origin** near the face before computing p-curves;
-   this changes the surface's stored frame, so a round trip would not keep
-   it.
-
-**Cost.** Small for option 1.
-
-**Source.** Stress test of aa7f2c2.
-
-### Cylinder faces near the import tolerance
-
-**Limit.** Import checks each gap alone, and places p-curves by rounding, so on
-a cylinder:
-- gaps that are each under the tolerance can add up: a circle centre and a seam
-  vertex both off left p-curves up to 1.6 tolerances from their edge curves;
-- seam vertices off to opposite sides, more than a tolerance apart in all, are
-  refused as "longer than a full turn", which is a misleading message. Whether
-  such a face is refused can depend on the edge its loop starts at; one that
-  is accepted is sound;
-- a hole within about 2e-5 mm of the seam line is moved a whole turn, and the
-  face is refused;
-- a band bounded by two circles with no seam edge is refused;
-- from a radius of about 3e10 mm, far outside the model range, the 2^-47 rad
-  grid makes valid circles fail, and a few pass with p-curves over tolerance.
-
-**When it matters.** Files from systems that write periodic faces without a
-seam edge, and parts with several loose gaps on one face.
-
-**Options**
-
-1. **Add the missing seam** to a band with two rims on import. Recommended
-   first, since such files are valid STEP.
-2. **Check each p-curve against its edge curve** after import, with
-   `Body::validate_geometry` (S3), which bounds the total gap. The check
-   exists; import does not call it yet.
-3. **Refuse a radius past the model range** by name.
-
-PR #100 tests that a hole is moved by a whole turn when it should be. The hole
-close to the seam line is still open.
-
-**Source.** Stress test of c8c4d0b.
-
-### The default reference direction is the kernel's own
-
-**Limit.** A placement that leaves out its reference direction gets one that
-the kernel picks. That is right for planes, cylinders and circles, whose shape
-does not depend on it. It would be wrong for an ellipse, or anything else that
-is not round about its axis.
-
-**When it matters.** When import gains ellipses or other such shapes.
-
-**Options**
-
-1. **Refuse an ellipse that leaves it out,** by name. Recommended until the
-   format's own default can be taken from a source whose terms allow it.
-2. **Use the format's default** once there is such a source.
-
-**Source.** PR #94.
-
-### Splines in STEP
-
-**Limit.** Export refuses a body with a `NurbsCurve` edge or a `NurbsSurface`
-face, and import refuses spline entities. A body with only spline p-curves
-exports, since p-curves are not written.
-
-**When it matters.** As soon as a body has a fitted or lofted edge.
-
-**Plan.** Tasks S4 to S6 in plan.md, not done yet.
-
-**Source.** PR #126 and PR #129.
 
 ### Reversing a reversed curve can fail
 
@@ -3145,10 +2768,10 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 
 **Limit.** `face_area` and `face_volume` integrate round the p-curves of a face's loops as they are. If one p-curve ends a little away from where the next one starts, the result is the integral round that open path: it differs from the area of the face by about the gap times the width of the face there, and the returned error has no term for it. `validate()` checks each p-curve against its 3D curve and vertices, within the tolerance, but does not compare one p-curve's end with the next one's start (crates/topology/src/validate.rs).
 
-**When it matters.** A body whose p-curves were made separately and each fits within the tolerance. STEP import is a source: it reconciles `u` across a seam but not `v` (crates/step/src/import/pcurves.rs). Measured in M1a's verify run: cylinders written to STEP and imported up to 1e4 mm from the origin had gaps up to 6.1e-13, and their area missed 6π by more than its error in 99 of 500 cases (worst 30 times the error, of the size 2πr times the gap). A cylinder whose top vertex is 5e-5 above the rim imports and validates, and its area is off by 3.14e-4 (2π times the gap) against an error of 1.6e-13. The golden STEP fixtures have gaps of at most 2.4e-16; record and STEP round trips add none. The test bodies had one of about ulp(|origin|), which is how this was found (M1a, issue #279).
+**When it matters.** A body whose p-curves were made separately and each fits within the tolerance. The test bodies had a gap of about ulp(|origin|), which is how this was found (M1a, issue #279).
 
 **Options**
-1. **A closure term in the error:** `face_measure` adds, for each join, the gap times a bound of the integrand along it. Recommended for now, until the STEP measurement is in: the error then stays true for any body that validates, at the cost of an error that cannot go under the gap's share.
+1. **A closure term in the error:** `face_measure` adds, for each join, the gap times a bound of the integrand along it. Recommended for now: the error then stays true for any body that validates, at the cost of an error that cannot go under the gap's share.
 2. **Refuse the body in `validate()`** when a join is open by more than a tolerance in parameter space. Needs a new fault and a rule for what a parameter-space tolerance is on each surface.
 3. **Close the loops on import,** snapping each p-curve's end to the next one's start, and leave the measure as it is.
 4. **Document it:** the error is for the loop as given.
@@ -3176,21 +2799,6 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Source.** P5-4 (nearest point).
 
 
-## STEP spline flags are conservative
-
-**What.** `export_body` writes every spline's form and knot type as `.UNSPECIFIED.` and whether it crosses itself as `.U.`. A surface is written closed in `u` or `v` only when its first and last rows or columns have equal points and equal weights: rows whose weights differ by a common factor give the same boundary curve but are written open.
-
-**When it matters.** A reader that uses the form (`.PLANE_SURF.`, `.CYLINDRICAL_SURF.`), the knot type (`.PIECEWISE_BEZIER_KNOTS.`) or the closed flag to pick a faster path or to find a seam. The flags carry no geometry, so the shape read back is the same.
-
-**Options**
-1. **Leave them.** Recommended until a reader is found that needs them.
-2. **Classify the knot type** from the knots (uniform, quasi-uniform, piecewise Bezier). Cheap; changes only the golden bytes.
-3. **Compare boundary curves, not control data,** for the closed flags, with weights compared up to a common factor.
-
-**Cost.** Small, in `crates/step/src/export.rs`; each changes golden files only.
-
-**Source.** S4, PR #259.
-
 ## The fold check samples the profile's reach and the path
 
 **What.** The reach of the profile toward the centre of curvature is the maximum of a rational function, found by 32 samples per knot span and a golden-section refinement of the best; the check runs at the sections and at three samples per span, not between them.
@@ -3204,20 +2812,6 @@ A term in the magnitude of the evaluated points, which issue #279 first asked fo
 **Cost.** Option 2 is a root finder for rational polynomials of the profile's degree, per segment and parameter.
 
 **Source.** P4-17 part 2, PR #261.
-
-## A clamped closed spline with its vertex inside is not read
-
-**What.** `import_body` reads a closed edge on one vertex whose spline curve is unclamped or periodic by restarting it at the vertex. A clamped closed curve whose single vertex is not at an end of its domain is `Unsupported`, naming the curve; so is an unclamped one that has a crease where its ends meet, or whose first and last point differ, since the restart refuses those.
-
-**When it matters.** A file from a writer that clamps a closed curve and puts the one vertex away from its seam, such as a circle with its seam elsewhere.
-
-**Options**
-1. **Restart the clamped curve at the vertex as well,** with the same restart as the unclamped case, over its own period. Recommended once a file needs it. It needs the clamped curve's ends to meet smoothly.
-2. **Split the edge at the vertex into two edges,** which changes the body's vertex count and so is not what the file says.
-
-**Cost.** Option 1 is a few lines in `crates/step/src/import/spline.rs`, `trim`, and a test; the crease case stays refused.
-
-**Source.** S5.
 
 ## A vertex is found on a spline by sampling
 
