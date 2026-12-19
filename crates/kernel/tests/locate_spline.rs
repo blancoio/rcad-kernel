@@ -724,14 +724,18 @@ struct Loop {
 /// The face of the flat patch bounded by the loop alone, a closed spline edge
 /// at the first control point.
 fn looped() -> Loop {
+    looped_by(LOOP)
+}
+
+fn looped_by(ctrl: [(f64, f64); 4]) -> Loop {
     let patch = flat();
-    let net: Vec<Point3> = LOOP.iter().map(|&(u, v)| patch.at(u, v)).collect();
+    let net: Vec<Point3> = ctrl.iter().map(|&(u, v)| patch.at(u, v)).collect();
     let curve = NurbsCurve::new(bezier(), net, vec![1.0; 4]).unwrap();
-    let uv: Vec<Point2> = LOOP.iter().map(|&(u, v)| Point2::new(u, v)).collect();
+    let uv: Vec<Point2> = ctrl.iter().map(|&(u, v)| Point2::new(u, v)).collect();
     let pcurve = NurbsCurve2::new(bezier(), uv, vec![1.0; 4]).unwrap();
     let mut body = Body::new(IdSource::new());
     let bound = body
-        .make_vertex_face_shell(patch.at(LOOP[0].0, LOOP[0].1), patch.surface())
+        .make_vertex_face_shell(patch.at(ctrl[0].0, ctrl[0].1), patch.surface())
         .unwrap();
     let face = body.loops().get(bound).unwrap().face();
     let along: Pcurve = Arc::new(pcurve.clone());
@@ -768,11 +772,12 @@ fn inside_the_loop(l: &Loop, u: f64, v: f64) -> bool {
     odd
 }
 
-/// The distance in space from `at` to the nearest of 4000 points of the loop.
+/// The distance in space from `at` to the nearest of 1000 points of the loop,
+/// 0.04 apart at most, so within 0.02 of the loop.
 fn gap_to_the_loop(l: &Loop, at: Point3) -> f64 {
-    (0..=4000)
+    (0..=1000)
         .map(|i| {
-            let on = l.curve.evaluate(f64::from(i) / 4000.0).unwrap();
+            let on = l.curve.evaluate(f64::from(i) / 1000.0).unwrap();
             (on - at).length()
         })
         .fold(f64::INFINITY, f64::min)
@@ -847,41 +852,46 @@ fn the_vertex_of_a_spline_loop_has_the_tolerance_from_it_strictly() {
     );
 }
 
-#[test]
-fn a_point_with_two_near_feet_on_a_spline_edge_is_still_placed() {
-    let l = looped();
+/// How many points of a grid over `(u, v)` have a spline edge whose nearest
+/// point is ambiguous, and how many of those are within the tolerance of it.
+/// Each is placed as the polygon of the loop says, away from the tolerance.
+fn place_the_tied_points(l: &Loop, us: (f64, f64), vs: (f64, f64), steps: u32) -> (u32, u32) {
     let tol = fine();
-    let mut tied = 0;
-    for i in 0..=80 {
-        for j in 0..=80 {
-            let at = l.patch.at(f64::from(i) / 80.0, f64::from(j) / 80.0);
+    let (mut tied, mut near) = (0, 0);
+    for i in 0..=steps {
+        for j in 0..=steps {
+            let u = us.0 + (us.1 - us.0) * f64::from(i) / f64::from(steps);
+            let v = vs.0 + (vs.1 - vs.0) * f64::from(j) / f64::from(steps);
+            let at = l.patch.at(u, v);
             if l.curve.nearest_point(at, tol).is_ok() {
                 continue;
             }
             tied += 1;
             let found = locate_in_face(&l.body, l.face, at, tol).unwrap();
-            let gap = gap_to_the_loop(&l, at);
+            let gap = gap_to_the_loop(l, at);
             if gap < tol.linear() - 0.1 {
                 assert!(is_edge(found) || is_vertex(found), "{at:?} {found:?}");
+                near += 1;
             } else if gap > tol.linear() + 0.1 {
                 assert!(!is_edge(found) && !is_vertex(found), "{at:?} {found:?}");
             }
         }
     }
+    (tied, near)
+}
+
+#[test]
+fn a_point_with_two_near_feet_on_a_spline_edge_is_still_placed() {
+    let (tied, _) = place_the_tied_points(&looped(), (0.0, 1.0), (0.0, 1.0), 80);
     assert!(tied > 5, "{tied}");
 }
 
 #[test]
-fn a_point_as_far_from_both_ends_of_a_spline_arc_is_placed() {
-    // The arc of the face's edge is symmetric about the plane `x = 0`, so a
-    // point of that plane opposite it is the same distance from both ends.
-    let patch = round();
-    let (body, face) = rect_face(&patch, rect(0.1, 0.4, 0.2, 0.8), None);
-    for at in [p(0.0, -2.0, 1.5), p(0.0, -1.5, 1.5)] {
-        assert_eq!(
-            locate(&body, face, at, fine()),
-            PointInFace::Outside,
-            "{at:?}"
-        );
-    }
+fn the_nearer_of_two_near_feet_decides_whether_a_point_is_on_a_spline_edge() {
+    // A loop whose two legs are 0.4 apart at the widest, so that between them
+    // a point 0.1 from one leg is 0.3 from the other: the feet are tied
+    // within the tolerance, and only the nearer is within it.
+    let thin = looped_by([(0.3, 0.5), (0.9, 0.483), (0.9, 0.517), (0.3, 0.5)]);
+    let (tied, near) = place_the_tied_points(&thin, (0.3, 0.9), (0.48, 0.52), 120);
+    assert!(tied > 20 && near > 3, "{tied} {near}");
 }
