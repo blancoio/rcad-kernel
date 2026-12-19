@@ -59,6 +59,7 @@
 mod boolean;
 mod check;
 mod join;
+mod locate;
 mod report;
 
 pub use boolean::{
@@ -67,4 +68,5 @@ pub use boolean::{
 };
 pub use check::{Inventory, ReportError};
 pub use join::JoinError;
+pub use locate::{LocateError, PointInFace, locate_in_face};
 pub use report::{EntityRef, Entry, Fate, Kind, Report};
