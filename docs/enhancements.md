@@ -3105,3 +3105,59 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 2 changes two lines in `crates/intersect/src/curve_surface/plane.rs`, and needs a test at a radius of 1e6 mm with a parameter compared to 1e-12.
 
 **Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
+
+## A point can be placed only on a plane or a cylinder, with line, circle or ellipse edges
+
+**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4, which has `Plane` and `Cylinder` for surfaces and `Line`, `Circle` and `Ellipse` for curves. A face on a cone, sphere, torus or spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`.
+
+**When it matters.** For P5-19 on bodies with a sphere, cone or torus face, and for faces whose edges are splines (phase 4's caps).
+
+**Options**
+1. **Add nearest point for the remaining shapes in `geometry`, then widen the two matches in `locate.rs`.** Recommended: the nearest point is a property of a shape and is tested on its own.
+2. **Search by sampling and Newton steps inside `kernel`**, as `crates/test-bodies/src/measure.rs` does for its oracle. Cheaper to write, but a second nearest-point code that must agree with the first.
+
+**Cost.** Option 1 is one task per shape family (cone, sphere and torus; then splines), each with its own oracle; `locate.rs` gains a branch for each.
+
+**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+
+## A curved p-curve is flattened by sampling, with no certified bound
+
+**What.** For a curved p-curve, `locate_in_face` keeps halving a piece until its quarter, middle and three-quarter points are within half the tolerance (in space, scaled to `(u, v)`) of the chord, or 24 halvings. A bump between samples is missed, and a piece that needs more than 2^24 steps is cut short. Straight p-curves are exact and are not sampled.
+
+**When it matters.** For a spline p-curve with a feature narrower than a quarter of a piece, within the tolerance of a point the caller asks about. A circle or an ellipse is smooth enough that its sag is the sampled one.
+
+**Options**
+1. **Leave it.** Recommended until splines have a nearest point (see the entry above): such a face cannot be asked about yet.
+2. **Bound the sag from the curve's second derivative** (a Bézier piece's control polygon, a circle's closed form), as S8b bounds its quadrature, and refine until the bound is met.
+
+**Cost.** Option 2 adds a bound per curve type in `geometry` and `nurbs`, and tests at the bound.
+
+**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+
+## Asking about many points on one face walks its boundary each time
+
+**What.** `locate_in_face` measures every vertex and edge of the face, and flattens its p-curves, on every call.
+
+**When it matters.** When a boolean classifies thousands of points against one face (P5-19, P5-24).
+
+**Options**
+1. **A prepared face**: a value made once from `(body, face, tolerance)` that holds the flattened segments and the edge list, with the same `locate` method. Recommended once a caller shows the cost.
+2. **A bounding box test first**, which skips the far edges only.
+
+**Cost.** Option 1 adds a public type; the free function stays as the one-point case.
+
+**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+
+## A loop that follows a collapsed side is not judged
+
+**What.** A cone's apex or a sphere's pole has a collapsed side whose path in `(u, v)` is the marker of P4-18, which has not landed. Without it such a loop does not close in `(u, v)`, so the crossing count would be wrong for it. Today those bodies cannot be built, so nothing reaches it.
+
+**When it matters.** The day P4-18 and P4-19 land.
+
+**Options**
+1. **Add the marker's path as one more piece of its loop in `segments_of`.** Recommended; it is the rule S8 states.
+2. **Refuse a face whose loop has a marker** until P5-18 is revisited.
+
+**Cost.** Option 1 is a few lines in `crates/kernel/src/locate.rs` and an oracle on a hand-built cone and sphere.
+
+**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
