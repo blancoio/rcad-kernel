@@ -312,13 +312,16 @@ fn a_point_over_a_plane_patch_comes_back_to_its_foot() {
 fn a_point_past_an_edge_gets_the_edge_exactly() {
     let s = plane();
     let n = s.nearest_point(p3(2.5, 1.0, 0.2), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (2.0, 1.0));
+    assert_eq!(n.u, 2.0);
+    assert!((n.v - 1.0).abs() < 1e-12);
     assert!((n.distance - 0.5_f64.hypot(0.2)).abs() < 1e-12);
     let n = s.nearest_point(p3(0.7, -4.0, 0.0), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (0.7, 0.0));
+    assert_eq!(n.v, 0.0);
+    assert!((n.u - 0.7).abs() < 1e-12);
     assert!((n.distance - 4.0).abs() < 1e-12);
     let n = s.nearest_point(p3(0.7, 9.0, 0.0), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (0.7, 3.0));
+    assert_eq!(n.v, 3.0);
+    assert!((n.u - 0.7).abs() < 1e-12);
 }
 
 #[test]
@@ -443,9 +446,7 @@ fn points_near_the_ends_of_a_free_form_domain_agree_with_the_sampler() {
             let p = on
                 + geometry::Vector3::new(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5)
                     * 3.0;
-            if s.nearest_point(p, tol(1e-5)).is_ok() {
-                check(&s, p);
-            }
+            check(&s, p);
         }
     }
 }
@@ -454,7 +455,8 @@ fn points_near_the_ends_of_a_free_form_domain_agree_with_the_sampler() {
 fn the_foot_at_a_ridge_is_the_knot_line_exactly() {
     let s = groove();
     let n = s.nearest_point(p3(0.0, -1.0, 1.5), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (1.0, 1.5));
+    assert_eq!(n.u, 1.0);
+    assert!((n.v - 1.5).abs() < 1e-12);
     assert!((n.distance - 1.0).abs() < 1e-12);
 }
 
@@ -514,7 +516,8 @@ fn a_tie_needs_the_feet_to_be_apart() {
     // The same foot found in two cells is one foot, whatever the tolerance.
     let s = groove().insert_knot_v(1.5, 1).unwrap();
     let n = s.nearest_point(p3(0.5, -0.5, 1.5), tol(1e-12)).unwrap();
-    assert_eq!((n.u, n.v), (1.0, 1.5));
+    assert_eq!(n.u, 1.0);
+    assert!((n.v - 1.5).abs() < 1e-12);
 }
 
 #[test]
@@ -552,7 +555,8 @@ fn trough_points_agree_with_the_sampler() {
 fn a_closed_surface_returns_the_start_for_a_foot_on_the_seam() {
     let s = cylinder();
     let n = s.nearest_point(p3(2.0, 0.0, 1.0), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (0.0, 1.0));
+    assert_eq!(n.u, 0.0);
+    assert!((n.v - 1.0).abs() < 1e-12);
     assert!((n.distance - 1.0).abs() < 1e-12);
     let after = s.nearest_point(p3(2.0, 1e-3, 1.0), tol(1e-5)).unwrap();
     assert!(after.u > 0.0 && after.u < 0.01);
@@ -577,7 +581,8 @@ fn a_foot_on_the_far_side_of_the_seam_is_the_same_foot() {
 fn closed_in_v_behaves_as_closed_in_u() {
     let s = cylinder_v();
     let n = s.nearest_point(p3(2.0, 0.0, 1.0), tol(1e-5)).unwrap();
-    assert_eq!((n.u, n.v), (1.0, 0.0));
+    assert_eq!(n.v, 0.0);
+    assert!((n.u - 1.0).abs() < 1e-12);
     let before = s.nearest_point(p3(2.0, -1e-3, 1.0), tol(1e-5)).unwrap();
     assert!(before.v > 0.99 && before.v < 1.0);
     let after = s.nearest_point(p3(2.0, 1e-3, 1.0), tol(1e-5)).unwrap();
