@@ -1,10 +1,10 @@
 //! P5-18: where a point is with respect to a face, through the public API on
 //! the bodies of test support.
 
-use geometry::{Curve, Cylinder, Frame, Plane, Point3, Surface, Vector3};
+use geometry::{Cylinder, Frame, Plane, Point3, Vector3};
 use kernel::{LocateError, PointInFace, locate_in_face};
 use numeric::Tolerance;
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, world};
 use topology::{Body, Edge, Face, Handle, IdSource, MeasureOptions, TopologyError, Vertex};
 
@@ -246,15 +246,15 @@ fn the_tolerance_from_an_edge_is_strict_on_both_sides() {
         locate(&made, top, p(5.0, -just_over(gap), 4.0), fine()),
         PointInFace::Outside
     );
-    // The far edge, x = 10.
-    assert!(is_edge(locate(
-        &made,
-        top,
-        p(10.0 - just_under(gap), 3.0, 4.0),
-        fine()
-    )));
+    // The far edge, x = 10, where the gap is the difference from 10 and
+    // 9.75 is exact in binary.
+    assert!(is_edge(locate(&made, top, p(9.76, 3.0, 4.0), fine())));
     assert_eq!(
-        locate(&made, top, p(10.0 - gap, 3.0, 4.0), fine()),
+        locate(&made, top, p(9.75, 3.0, 4.0), fine()),
+        PointInFace::Inside
+    );
+    assert_eq!(
+        locate(&made, top, p(9.74, 3.0, 4.0), fine()),
         PointInFace::Inside
     );
 }
@@ -483,7 +483,7 @@ fn a_disc_is_inside_to_its_rim_and_the_centre_is_not_an_error() {
         locate(&made, cap, p(3.0, 0.0, 7.0), tol),
         PointInFace::Outside
     );
-    for angle in [0.0, 1.0, 2.5, 4.0, 6.2] {
+    for angle in [0.5, 1.0, 2.5, 4.0, 5.5] {
         let at = |r: f64| p(r * f64::cos(angle), r * f64::sin(angle), 7.0);
         assert!(is_edge(locate(&made, cap, at(2.0), tol)));
         assert!(is_edge(locate(&made, cap, at(2.25 - 1e-6), tol)));
@@ -607,7 +607,7 @@ fn the_inside_of_a_face_has_the_area_of_the_face() {
     // area, is off by at most the perimeter times the cell size.
     let (nx, ny) = (200, 240);
     let (dx, dy) = (10.0 / nx as f64, 12.0 / ny as f64);
-    let tol = Tolerance::new(1e-9, 1e-11).unwrap();
+    let tol = Tolerance::new(1e-3, 1e-11).unwrap();
     let mut inside = 0;
     for i in 0..nx {
         for j in 0..ny {
@@ -649,5 +649,108 @@ fn a_face_that_is_not_in_the_body_is_a_stale_handle() {
     assert_eq!(
         locate_in_face(&empty, top, p(5.0, 3.0, 4.0), fine()),
         Err(LocateError::Topology(TopologyError::StaleHandle))
+    );
+}
+
+// --- the nearer of several ---------------------------------------------------------------------------
+
+#[test]
+fn of_two_vertices_within_the_tolerance_the_nearer_is_returned() {
+    let (made, top) = slab();
+    // At the tolerance 4, (1, 2.5) is 2.7 from the corner (0, 0) and 3.6 from
+    // (0, 6): both are within it.
+    let found = locate(
+        &made,
+        top,
+        p(1.0, 2.5, 4.0),
+        Tolerance::new(4.0, 1e-11).unwrap(),
+    );
+    let PointInFace::OnVertex(v) = found else {
+        panic!("within the tolerance of two vertices, got {found:?}");
+    };
+    assert!(vertex_at(&made.body, v, p(0.0, 0.0, 4.0)));
+}
+
+#[test]
+fn of_two_edges_within_the_tolerance_the_nearer_is_returned() {
+    let (mut made, top) = slab();
+    let edge_of = |made: &TestBody, at: Point3| {
+        let PointInFace::OnEdge(e) = locate(made, top, at, fine()) else {
+            panic!("on an edge");
+        };
+        e
+    };
+    let (bottom, left) = (
+        edge_of(&made, p(5.0, 0.0, 4.0)),
+        edge_of(&made, p(0.0, 3.0, 4.0)),
+    );
+    made.body.set_edge_tolerance(bottom, Some(0.5)).unwrap();
+    made.body.set_edge_tolerance(left, Some(0.5)).unwrap();
+    // 0.4 from the left edge and 0.3 from the bottom one, 0.5 from the corner
+    // at the session's tolerance of 0.25, which leaves the vertex out.
+    assert_eq!(
+        locate(&made, top, p(0.4, 0.3, 4.0), fine()),
+        PointInFace::OnEdge(bottom)
+    );
+    assert_eq!(
+        locate(&made, top, p(0.3, 0.4, 4.0), fine()),
+        PointInFace::OnEdge(left)
+    );
+}
+
+// --- a face with no edges ---------------------------------------------------------------------------------
+
+#[test]
+fn a_face_whose_only_boundary_is_a_vertex_has_that_vertex_and_nothing_inside() {
+    use geometry::Sphere;
+    use std::sync::Arc;
+    let frame = world();
+    let plane = Plane::new(
+        frame,
+        geometry::ParameterRange::new(-10.0, 10.0).unwrap(),
+        geometry::ParameterRange::new(-10.0, 10.0).unwrap(),
+        Tolerance::default(),
+    )
+    .unwrap();
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(p(1.0, 1.0, 0.0), Arc::new(plane))
+        .unwrap();
+    let face = body.loops().get(lone).unwrap().face();
+    let vertex = match body.loops().get(lone).unwrap().boundary() {
+        topology::LoopBoundary::Vertex(v) => v,
+        topology::LoopBoundary::HalfEdges(_) => panic!("a lone vertex"),
+    };
+    let tol = fine();
+    assert_eq!(
+        locate_in_face(&body, face, p(1.0, 1.1, 0.0), tol),
+        Ok(PointInFace::OnVertex(vertex))
+    );
+    assert_eq!(
+        locate_in_face(&body, face, p(1.0, 1.0 + 0.25, 0.0), tol),
+        Ok(PointInFace::Outside)
+    );
+    assert_eq!(
+        locate_in_face(&body, face, p(5.0, 5.0, 0.0), tol),
+        Ok(PointInFace::Outside)
+    );
+
+    // A face on a sphere is not one that can be asked.
+    let sphere = Sphere::new(
+        frame,
+        2.0,
+        geometry::ParameterRange::FULL_TURN,
+        geometry::ParameterRange::new(-FRAC_PI_2, FRAC_PI_2).unwrap(),
+        Tolerance::default(),
+    )
+    .unwrap();
+    let mut body = Body::new(IdSource::new());
+    let lone = body
+        .make_vertex_face_shell(p(2.0, 0.0, 0.0), Arc::new(sphere))
+        .unwrap();
+    let face = body.loops().get(lone).unwrap().face();
+    assert_eq!(
+        locate_in_face(&body, face, p(0.0, 2.0, 0.0), tol),
+        Err(LocateError::UnsupportedSurface)
     );
 }

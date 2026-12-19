@@ -1,9 +1,15 @@
 //! Where a point is with respect to a face.
+//!
+//! The point is first measured against the boundary in space, then, if it is
+//! clear of it, placed in the face's `(u, v)` by counting the crossings of a
+//! ray with the loops.
 
-use geometry::{GeometryError, Point3};
-use numeric::Tolerance;
+use geometry::{
+    Circle, Curve, Curve2, Cylinder, Ellipse, GeometryError, Line, Plane, Point2, Point3,
+};
+use numeric::{Sign, Tolerance, coincident, orient2d};
 use std::fmt;
-use topology::{Body, Edge, Face, Handle, TopologyError, Vertex};
+use topology::{Body, Edge, Face, HalfEdge, Handle, LoopBoundary, TopologyError, Vertex};
 
 /// Where a point is with respect to a face.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +35,12 @@ pub enum LocateError {
     Topology(TopologyError),
     /// A shape could not be evaluated.
     Geometry(GeometryError),
+    /// The face is on a surface other than a plane or a cylinder, the ones
+    /// whose nearest point is known.
+    UnsupportedSurface,
+    /// An edge is on a curve other than a line, a circle or an ellipse, the
+    /// ones whose nearest point is known.
+    UnsupportedCurve,
 }
 
 impl fmt::Display for LocateError {
@@ -37,19 +49,422 @@ impl fmt::Display for LocateError {
             Self::NonFinitePoint => write!(f, "the point is not finite"),
             Self::Topology(e) => e.fmt(f),
             Self::Geometry(e) => e.fmt(f),
+            Self::UnsupportedSurface => write!(f, "the face is not on a plane or a cylinder"),
+            Self::UnsupportedCurve => {
+                write!(f, "an edge is not on a line, a circle or an ellipse")
+            }
         }
     }
 }
 
 impl std::error::Error for LocateError {}
 
+impl From<TopologyError> for LocateError {
+    fn from(e: TopologyError) -> Self {
+        Self::Topology(e)
+    }
+}
+
+impl From<GeometryError> for LocateError {
+    fn from(e: GeometryError) -> Self {
+        Self::Geometry(e)
+    }
+}
+
 /// Where `point` is with respect to `face` of `body`.
+///
+/// The point is `OnVertex` if it is strictly closer than the tolerance to a
+/// vertex of the face, else `OnEdge` if strictly closer than the tolerance to
+/// an edge of one of its loops, whatever side of the face it is on. Exactly at
+/// the tolerance is apart, as in [`numeric::coincident`], and that is decided
+/// exactly for the point and the foot it is measured to. A vertex or an edge
+/// with a stored tolerance counts at the session's `tolerance` widened to it,
+/// and the nearer of several that the point is within is returned.
+///
+/// Otherwise it is `Inside` if the point is on the surface (strictly closer to
+/// it than the tolerance) and in the region the loops bound, and `Outside` if
+/// it is not: off the surface, or in a hole, or beside the face.
+///
+/// Distances are in space, in millimetres, since `(u, v)` has mixed units.
+/// The region is found in `(u, v)` by counting how many times a ray from the
+/// point crosses the loops: odd is inside, so the outer loop and the holes
+/// need no orientation. Each crossing of a straight p-curve is decided
+/// exactly. A curved p-curve is replaced by a polyline that stays within half
+/// the tolerance of it, judged at its midpoint and quarter points, which is
+/// sound for a point at least the tolerance from every edge.
+///
+/// The face must be on a [`Plane`] or a [`Cylinder`] and its edges on a
+/// [`Line`], a [`Circle`] or an [`Ellipse`]; otherwise the error says which is
+/// not. A point at the centre of a circular edge is not an error, but one
+/// where an ellipse's nearest point is ambiguous is. A loop that follows a
+/// collapsed side (a pole or an apex) has no marker yet, and is not judged.
+///
+/// Each call measures the whole boundary; for many points on one face, the
+/// cost is a pass over its edges each time.
 pub fn locate_in_face(
     body: &Body,
     face: Handle<Face>,
     point: Point3,
     tolerance: Tolerance,
 ) -> Result<PointInFace, LocateError> {
-    let _ = (body, face, point, tolerance);
-    Ok(PointInFace::Outside)
+    if !point.is_finite() {
+        return Err(LocateError::NonFinitePoint);
+    }
+    let face_entity = body.faces().get(face)?;
+    let boundary = boundary_of(body, face)?;
+    if let Some(found) = near_boundary(body, &boundary, point, tolerance)? {
+        return Ok(found);
+    }
+    let surface = face_entity.surface();
+    let (u, v, speed) = if let Some(plane) = surface.as_any().downcast_ref::<Plane>() {
+        let foot = plane.nearest_point(point)?;
+        (foot.u, foot.v, 1.0)
+    } else if let Some(cylinder) = surface.as_any().downcast_ref::<Cylinder>() {
+        match cylinder.nearest_point(point, tolerance) {
+            Ok(foot) => (foot.u, foot.v, cylinder.radius().max(1.0)),
+            Err(GeometryError::AmbiguousNearest { .. }) => return Ok(PointInFace::Outside),
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        return Err(LocateError::UnsupportedSurface);
+    };
+    if apart(point, surface.evaluate(u, v)?, tolerance)? {
+        return Ok(PointInFace::Outside);
+    }
+    let segments = segments_of(body, &boundary.halfedges, 0.5 * tolerance.linear() / speed)?;
+    if crosses_oddly(&segments, Point2::new(u, v))? {
+        Ok(PointInFace::Inside)
+    } else {
+        Ok(PointInFace::Outside)
+    }
+}
+
+/// What bounds a face: the halfedges of its loops, and the vertex of a loop
+/// that has no edges.
+struct Boundary {
+    halfedges: Vec<Handle<HalfEdge>>,
+    lone: Vec<Handle<Vertex>>,
+}
+
+fn boundary_of(body: &Body, face: Handle<Face>) -> Result<Boundary, LocateError> {
+    let face = body.faces().get(face)?;
+    let mut found = Boundary {
+        halfedges: Vec::new(),
+        lone: Vec::new(),
+    };
+    for bound in std::iter::once(face.outer_loop()).chain(face.inner_loops().iter().copied()) {
+        match body.loops().get(bound)?.boundary() {
+            LoopBoundary::Vertex(vertex) => found.lone.push(vertex),
+            LoopBoundary::HalfEdges(first) => {
+                let mut at = first;
+                loop {
+                    found.halfedges.push(at);
+                    at = body.halfedges().get(at)?.next();
+                    if at == first {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `a` and `b` are not strictly closer than the tolerance.
+fn apart(a: Point3, b: Point3, tolerance: Tolerance) -> Result<bool, LocateError> {
+    coincident([a.x, a.y, a.z], [b.x, b.y, b.z], tolerance)
+        .map(|near| !near)
+        .ok_or(LocateError::Geometry(GeometryError::Overflow))
+}
+
+/// The session's tolerance, widened to an entity's stored value.
+fn widened(session: Tolerance, stored: Option<f64>) -> Result<Tolerance, LocateError> {
+    match stored {
+        None => Ok(session),
+        Some(x) => session
+            .with_linear_at_least(x)
+            .map_err(|_| LocateError::Geometry(GeometryError::Overflow)),
+    }
+}
+
+fn gap_squared(a: Point3, b: Point3) -> f64 {
+    let d = a - b;
+    d.dot(d)
+}
+
+/// The vertex, else the edge, of the face that `point` is strictly within the
+/// tolerance of; of several, the nearest.
+fn near_boundary(
+    body: &Body,
+    boundary: &Boundary,
+    point: Point3,
+    tolerance: Tolerance,
+) -> Result<Option<PointInFace>, LocateError> {
+    let mut vertex: Option<(f64, Handle<Vertex>)> = None;
+    let mut edge: Option<(f64, Handle<Edge>)> = None;
+    let mut near_vertex = |handle: Handle<Vertex>| -> Result<(), LocateError> {
+        let corner = body.vertices().get(handle)?;
+        let reach = widened(tolerance, corner.tolerance())?;
+        if !apart(point, corner.position(), reach)? {
+            let gap = gap_squared(point, corner.position());
+            if vertex.is_none_or(|(best, _)| gap < best) {
+                vertex = Some((gap, handle));
+            }
+        }
+        Ok(())
+    };
+    for &lone in &boundary.lone {
+        near_vertex(lone)?;
+    }
+    for &handle in &boundary.halfedges {
+        let halfedge = body.halfedges().get(handle)?;
+        near_vertex(halfedge.origin())?;
+        let side = body.edges().get(halfedge.edge())?;
+        let reach = widened(tolerance, side.tolerance())?;
+        let foot = foot_on(side.curve(), point, tolerance)?;
+        if !apart(point, foot, reach)? {
+            let gap = gap_squared(point, foot);
+            if edge.is_none_or(|(best, _)| gap < best) {
+                edge = Some((gap, halfedge.edge()));
+            }
+        }
+    }
+    Ok(match (vertex, edge) {
+        (Some((_, v)), _) => Some(PointInFace::OnVertex(v)),
+        (None, Some((_, e))) => Some(PointInFace::OnEdge(e)),
+        (None, None) => None,
+    })
+}
+
+/// The point of the curve nearest to `point`.
+///
+/// Where every point of a circle is as near, at its centre, the start serves.
+fn foot_on(
+    curve: &(dyn Curve + Send + Sync),
+    point: Point3,
+    tolerance: Tolerance,
+) -> Result<Point3, LocateError> {
+    let any = curve.as_any();
+    let exact = Tolerance::new(f64::MIN_POSITIVE, tolerance.angular())
+        .map_err(|_| LocateError::Geometry(GeometryError::Overflow))?;
+    let parameter = if let Some(line) = any.downcast_ref::<Line>() {
+        line.nearest_point(point)?.parameter
+    } else if let Some(circle) = any.downcast_ref::<Circle>() {
+        match circle.nearest_point(point, tolerance) {
+            Ok(found) => found.parameter,
+            Err(GeometryError::AmbiguousNearest { .. }) => {
+                match circle.nearest_point(point, exact) {
+                    Ok(found) => found.parameter,
+                    Err(GeometryError::AmbiguousNearest { .. }) => circle.domain().start(),
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            Err(e) => return Err(e.into()),
+        }
+    } else if let Some(ellipse) = any.downcast_ref::<Ellipse>() {
+        match ellipse.nearest_point(point, tolerance) {
+            Ok(found) => found.parameter,
+            Err(GeometryError::AmbiguousNearest { .. }) => {
+                ellipse.nearest_point(point, exact)?.parameter
+            }
+            Err(e) => return Err(e.into()),
+        }
+    } else {
+        return Err(LocateError::UnsupportedCurve);
+    };
+    Ok(curve.evaluate(parameter)?)
+}
+
+/// The p-curves of every halfedge as straight segments, none of them more than
+/// `deviation` from the curve in `(u, v)`.
+fn segments_of(
+    body: &Body,
+    halfedges: &[Handle<HalfEdge>],
+    deviation: f64,
+) -> Result<Vec<(Point2, Point2)>, LocateError> {
+    let mut segments = Vec::new();
+    for &handle in halfedges {
+        let pcurve = body
+            .halfedges()
+            .get(handle)?
+            .pcurve()
+            .ok_or(TopologyError::FreeHalfEdge)?;
+        let mut points = Vec::new();
+        flatten(pcurve, deviation, &mut points)?;
+        segments.extend(points.windows(2).map(|pair| (pair[0], pair[1])));
+    }
+    Ok(segments)
+}
+
+/// How many times a piece is halved at most.
+const DEPTH: u32 = 24;
+
+/// The points of a polyline along `curve`, from its start to its end.
+fn flatten(
+    curve: &dyn Curve2,
+    deviation: f64,
+    points: &mut Vec<Point2>,
+) -> Result<(), GeometryError> {
+    let domain = curve.domain();
+    let mut cuts = vec![domain.start()];
+    cuts.extend(curve.breaks());
+    cuts.push(domain.end());
+    let mut from = (cuts[0], curve.evaluate(cuts[0])?);
+    points.push(from.1);
+    for &cut in &cuts[1..] {
+        let to = (cut, curve.evaluate(cut)?);
+        refine(curve, from, to, deviation, DEPTH, points)?;
+        from = to;
+    }
+    Ok(())
+}
+
+/// Adds the points after `from` up to and including `to`.
+fn refine(
+    curve: &dyn Curve2,
+    from: (f64, Point2),
+    to: (f64, Point2),
+    deviation: f64,
+    depth: u32,
+    points: &mut Vec<Point2>,
+) -> Result<(), GeometryError> {
+    let middle = 0.5 * (from.0 + to.0);
+    if depth == 0 || middle <= from.0 || middle >= to.0 {
+        points.push(to.1);
+        return Ok(());
+    }
+    let at = |fraction: f64| -> Result<Point2, GeometryError> {
+        curve.evaluate(from.0 + fraction * (to.0 - from.0))
+    };
+    let (quarter, half, three) = (at(0.25)?, at(0.5)?, at(0.75)?);
+    let flat = [quarter, half, three]
+        .into_iter()
+        .all(|sample| distance_to_segment(sample, from.1, to.1) <= deviation);
+    if flat {
+        points.push(to.1);
+        return Ok(());
+    }
+    let mid = (middle, half);
+    refine(curve, from, mid, deviation, depth - 1, points)?;
+    refine(curve, mid, to, deviation, depth - 1, points)
+}
+
+/// The distance in `(u, v)` from `p` to the segment `a b`.
+fn distance_to_segment(p: Point2, a: Point2, b: Point2) -> f64 {
+    let (du, dv) = (b.u - a.u, b.v - a.v);
+    let length = du * du + dv * dv;
+    let along = if length > 0.0 {
+        (((p.u - a.u) * du + (p.v - a.v) * dv) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    (p.u - (a.u + along * du)).hypot(p.v - (a.v + along * dv))
+}
+
+/// Whether a ray from `q` towards +u crosses the segments an odd number of
+/// times. A segment counts when it has one end above the ray's `v` and the
+/// other not, so a ray through a corner counts each side once; whether `q` is
+/// left of it is decided exactly.
+fn crosses_oddly(segments: &[(Point2, Point2)], q: Point2) -> Result<bool, LocateError> {
+    let mut odd = false;
+    for &(a, b) in segments {
+        if (a.v > q.v) == (b.v > q.v) {
+            continue;
+        }
+        let side = orient2d([a.u, a.v], [b.u, b.v], [q.u, q.v])
+            .ok_or(LocateError::Geometry(GeometryError::Overflow))?;
+        let ahead = if b.v > a.v {
+            side == Sign::Positive
+        } else {
+            side == Sign::Negative
+        };
+        if ahead {
+            odd = !odd;
+        }
+    }
+    Ok(odd)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geometry::{Circle2, ParameterRange, Vector2};
+
+    fn circle(radius: f64) -> Circle2 {
+        Circle2::new(
+            Point2::new(1.0, -2.0),
+            Vector2::new(radius, 0.0),
+            geometry::Winding::CounterClockwise,
+            ParameterRange::FULL_TURN,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_straight_p_curve_is_one_segment() {
+        let line = geometry::Line2::new(
+            Point2::new(0.0, 0.0),
+            Vector2::new(3.0, 4.0),
+            ParameterRange::new(0.0, 2.0).unwrap(),
+        )
+        .unwrap();
+        let mut points = Vec::new();
+        flatten(&line, 1e-12, &mut points).unwrap();
+        assert_eq!(points, [Point2::new(0.0, 0.0), Point2::new(6.0, 8.0)]);
+    }
+
+    #[test]
+    fn a_circle_is_flattened_to_within_the_deviation() {
+        for deviation in [1e-1, 1e-3, 1e-5] {
+            let curve = circle(2.0);
+            let mut points = Vec::new();
+            flatten(&curve, deviation, &mut points).unwrap();
+            let (first, last) = (points[0], points[points.len() - 1]);
+            assert!((first.u - last.u).hypot(first.v - last.v) < 1e-12);
+            for i in 0..=1000 {
+                let t = f64::from(i) / 1000.0 * std::f64::consts::TAU;
+                let on = curve.evaluate(t).unwrap();
+                let nearest = points
+                    .windows(2)
+                    .map(|w| distance_to_segment(on, w[0], w[1]))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(nearest <= deviation, "{nearest} at {t}, wanted {deviation}");
+            }
+            // And not many more pieces than the sag needs: 2 sqrt(2 d / r)
+            // radians a piece, at most twice that count.
+            let needed = std::f64::consts::TAU / (2.0 * (2.0 * deviation / 2.0).sqrt());
+            assert!(
+                points.len() as f64 <= 4.0 * needed + 8.0,
+                "{}",
+                points.len()
+            );
+        }
+    }
+
+    #[test]
+    fn a_ray_counts_a_corner_once_and_a_horizontal_side_not_at_all() {
+        // A diamond with its left and right corners at v = 0, and a ray
+        // through each of them.
+        let corners = [
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, -1.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(1.0, 1.0),
+        ];
+        let sides: Vec<_> = (0..4).map(|i| (corners[i], corners[(i + 1) % 4])).collect();
+        assert!(crosses_oddly(&sides, Point2::new(0.5, 0.0)).unwrap());
+        assert!(!crosses_oddly(&sides, Point2::new(-1.0, 0.0)).unwrap());
+        assert!(!crosses_oddly(&sides, Point2::new(3.0, 0.0)).unwrap());
+        // A square with a side along the ray.
+        let square = [
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(2.0, 2.0),
+            Point2::new(0.0, 2.0),
+        ];
+        let sides: Vec<_> = (0..4).map(|i| (square[i], square[(i + 1) % 4])).collect();
+        assert!(!crosses_oddly(&sides, Point2::new(-1.0, 0.0)).unwrap());
+        assert!(!crosses_oddly(&sides, Point2::new(-1.0, 2.0)).unwrap());
+        assert!(crosses_oddly(&sides, Point2::new(1.0, 1.0)).unwrap());
+    }
 }
