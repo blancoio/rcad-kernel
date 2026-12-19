@@ -90,13 +90,13 @@ fn check_growth(operand: Operand, body: &Body, tolerance: Tolerance) -> Result<(
     };
     for (id, vertex) in with_ids(body.vertices()) {
         match vertex.tolerance() {
-            Some(stored) if !(stored <= limit) => return Err(over(EntityRef::vertex(id), stored)),
+            Some(stored) if stored > limit => return Err(over(EntityRef::vertex(id), stored)),
             _ => {}
         }
     }
     for (id, edge) in with_ids(body.edges()) {
         match edge.tolerance() {
-            Some(stored) if !(stored <= limit) => return Err(over(EntityRef::edge(id), stored)),
+            Some(stored) if stored > limit => return Err(over(EntityRef::edge(id), stored)),
             _ => {}
         }
     }
