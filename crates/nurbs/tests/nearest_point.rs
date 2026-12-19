@@ -6,7 +6,7 @@
 //! more than the tolerance apart whose distances differ by exactly the
 //! tolerance or less are a tie.
 
-use geometry::{Circle, Curve, Frame, GeometryError, ParameterRange, Point3, Vector3};
+use geometry::{Circle, Frame, GeometryError, ParameterRange, Point3, Vector3};
 use numeric::Tolerance;
 use nurbs::{KnotVector, NurbsCurve};
 
@@ -237,7 +237,7 @@ fn a_closed_curve_gives_the_start_for_a_foot_on_the_seam() {
 fn a_closed_curve_is_right_either_side_of_its_seam() {
     let curve = full_circle(2.0);
     let end = curve.domain().end();
-    for dy in [-1e-3, -1e-9, 1e-9, 1e-3] {
+    for dy in [-1e-3, -1e-6, -1e-9, 1e-9, 1e-6, 1e-3] {
         let found = curve.nearest_point(p3(5.0, dy, 0.0), tol(1e-12)).unwrap();
         let at = curve.point_at(found.parameter).unwrap();
         assert!(at.y.signum() == dy.signum() || at.y.abs() <= 1e-9);
@@ -366,4 +366,104 @@ fn the_ends_of_an_open_curve_are_not_one_foot() {
     let open = polyline(&[p3(0.0, 0.0, 0.0), p3(0.0, 5.0, 0.0), p3(1e-3, 0.0, 0.0)]);
     let near_end = open.nearest_point(p3(1.0, -1.0, 0.0), tol(1e-6)).unwrap();
     assert_eq!(near_end.parameter, 2.0);
+}
+
+#[test]
+fn a_foot_at_the_seam_corner_perpendicular_to_the_last_edge_is_the_start() {
+    // The last edge runs down x = 0, and `(-1, 0)` is straight out from its
+    // end: the derivative of the distance is exactly zero there, which `<=`
+    // counts as a minimum. The start and the end are one point, and the start
+    // is the answer.
+    let square = polyline(&[
+        p3(0.0, 0.0, 0.0),
+        p3(2.0, 0.0, 0.0),
+        p3(2.0, 2.0, 0.0),
+        p3(0.0, 2.0, 0.0),
+        p3(0.0, 0.0, 0.0),
+    ]);
+    let found = square.nearest_point(p3(-1.0, 0.0, 0.0), tol(1e-6)).unwrap();
+    assert_eq!(found.parameter, 0.0);
+    assert_eq!(found.distance, 1.0);
+}
+
+/// Two walls `half_width` either side of the axis, joined by a ceiling.
+fn walls(half_width: f64) -> NurbsCurve {
+    polyline(&[
+        p3(-half_width, 0.0, 0.0),
+        p3(-half_width, 2.0, 0.0),
+        p3(half_width, 2.0, 0.0),
+        p3(half_width, 0.0, 0.0),
+    ])
+}
+
+#[test]
+fn two_feet_exactly_the_tolerance_apart_are_one_foot_and_beyond_it_two() {
+    let t = tol(0.5);
+    let at = walls(0.25).nearest_point(p3(0.0, 0.5, 0.0), t).unwrap();
+    assert!((at.parameter - 0.25).abs() <= 1e-12);
+    let over = walls(0.25 + 1e-9).nearest_point(p3(0.0, 0.5, 0.0), t);
+    assert!(matches!(over, Err(GeometryError::AmbiguousNearest { .. })));
+}
+
+#[test]
+fn distances_exactly_the_tolerance_apart_are_a_tie_and_beyond_it_are_not() {
+    let t = tol(0.25);
+    // Distances 1.125 and 0.875, exact in binary.
+    let at = walls(1.0).nearest_point(p3(0.125, 0.5, 0.0), t);
+    assert!(matches!(at, Err(GeometryError::AmbiguousNearest { .. })));
+    let over = walls(1.0)
+        .nearest_point(p3(0.125 + 1e-9, 0.5, 0.0), t)
+        .unwrap();
+    assert!((over.parameter - 2.75).abs() <= 1e-9);
+}
+
+#[test]
+fn ends_exactly_the_tolerance_apart_are_a_closed_curve_and_beyond_it_are_open() {
+    let t = tol(0.5);
+    let shape = |gap: f64| polyline(&[p3(0.0, 0.0, 0.0), p3(0.0, 5.0, 0.0), p3(gap, 0.0, 0.0)]);
+    let p = p3(20.0, 0.0, 0.0);
+    let closed = shape(0.5).nearest_point(p, t).unwrap();
+    assert_eq!(closed.parameter, 0.0);
+    let open = shape(0.5 + 1e-9).nearest_point(p, t).unwrap();
+    assert_eq!(open.parameter, 2.0);
+}
+
+#[test]
+fn a_bezier_of_degree_seven_with_close_minima_matches_the_oracle() {
+    let pts: Vec<Point3> = (0..8)
+        .map(|i| p3(i as f64, if i % 2 == 0 { 2.0 } else { -2.0 }, 0.0))
+        .collect();
+    let mut k = vec![0.0; 8];
+    k.extend(vec![1.0; 8]);
+    let curve = NurbsCurve::new(knots(7, &k), pts, vec![1.0; 8]).unwrap();
+    let mut s = 12345u64;
+    for _ in 0..40 {
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let x = 7.0 * ((s >> 33) as f64 / (1u64 << 31) as f64);
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let y = 0.6 * ((s >> 33) as f64 / (1u64 << 31) as f64) - 0.3;
+        check(&curve, p3(x, y, 0.0));
+    }
+}
+
+#[test]
+fn two_minima_a_few_sample_steps_apart_are_both_found() {
+    // The parabola y = x^2 over x in [-1.2, 2.8] as one quadratic span. A
+    // point just above its centre of curvature, 0.5, has two feet, here
+    // 0.3 apart in x, about two steps of the 24 samples; the nearer one flips
+    // with the sign of the point's x. Feet closer than a step can be missed:
+    // docs/enhancements.md.
+    let curve = NurbsCurve::new(
+        knots(2, &[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]),
+        vec![p3(-1.2, 1.44, 0.0), p3(0.8, -3.36, 0.0), p3(2.8, 7.84, 0.0)],
+        vec![1.0; 3],
+    )
+    .unwrap();
+    for x in [-1e-3, -5e-4, 5e-4, 1e-3] {
+        check(&curve, p3(x, 0.5 + 0.0225, 0.0));
+    }
 }

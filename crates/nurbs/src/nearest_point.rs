@@ -168,7 +168,7 @@ impl NurbsCurve {
             requested: 2,
             max: 1,
         };
-        let first = ders.get(1).ok_or(missing.clone())?;
+        let first = ders.get(1).ok_or(missing)?;
         let second = ders.get(2).ok_or(missing)?;
         let off = ders.point() - p;
         Ok((
