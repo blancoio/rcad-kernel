@@ -8,43 +8,36 @@ use nurbs::{KnotVector, NurbsCurve, NurbsSurface};
 /// near as each other.
 const HALVINGS: u32 = 6;
 
-/// The point of the spline nearest to `point`, with its distance.
+/// The point of the spline nearest to `point`.
 ///
 /// Where two feet more than the tolerance apart are within it of the same
-/// distance, the nearest is looked for again with no allowance, and where
-/// that is still a tie (a point on the axis of symmetry of an arc is one), in
-/// each half of the spline: the nearer foot of the halves is the nearest of
-/// the whole. A tie that survives six halvings is an error, as at the centre of
-/// a spline circle, where every point is as near.
+/// distance, which a point on the axis of symmetry of an arc is, the spline is
+/// halved and each half is asked: the nearer foot of the halves is the nearest
+/// of the whole. A tie that survives six halvings is an error, as at the centre
+/// of a spline circle, where every point is as near.
 pub(crate) fn foot_on_curve(
     curve: &NurbsCurve,
     point: Point3,
     tolerance: Tolerance,
 ) -> Result<Point3, GeometryError> {
-    let exact = Tolerance::new(f64::MIN_POSITIVE, tolerance.angular())
-        .map_err(|_| GeometryError::Overflow)?;
-    nearest(curve, point, tolerance, exact, HALVINGS).map(|(_, foot)| foot)
+    nearest(curve, point, tolerance, HALVINGS).map(|(_, foot)| foot)
 }
 
+/// The nearest foot of `curve` and its distance.
 fn nearest(
     curve: &NurbsCurve,
     point: Point3,
     tolerance: Tolerance,
-    exact: Tolerance,
     halvings: u32,
 ) -> Result<(f64, Point3), GeometryError> {
-    let found = match curve.nearest_point(point, tolerance) {
-        Err(GeometryError::AmbiguousNearest { .. }) => curve.nearest_point(point, exact),
-        other => other,
-    };
-    match found {
+    match curve.nearest_point(point, tolerance) {
         Ok(foot) => Ok((foot.distance, curve.evaluate(foot.parameter)?)),
         Err(tie @ GeometryError::AmbiguousNearest { .. }) if halvings > 0 => {
             let domain = curve.domain();
             let middle = 0.5 * (domain.start() + domain.end());
             let (first, second) = curve.split(middle).map_err(|_| tie)?;
-            let first = nearest(&first, point, tolerance, exact, halvings - 1)?;
-            let second = nearest(&second, point, tolerance, exact, halvings - 1)?;
+            let first = nearest(&first, point, tolerance, halvings - 1)?;
+            let second = nearest(&second, point, tolerance, halvings - 1)?;
             Ok(if second.0 < first.0 { second } else { first })
         }
         Err(e) => Err(e),
@@ -85,10 +78,9 @@ pub(crate) fn speed(surface: &NurbsSurface) -> f64 {
         let (mut moved, mut grown) = (0.0_f64, 0.0_f64);
         for other in 0..others {
             for i in 0..count - 1 {
+                // Never zero: a clamped knot vector repeats an interior knot at
+                // most `degree` times, and the ends are `degree + 1` apart.
                 let span = knots.as_slice()[i + knots.degree() + 1] - knots.as_slice()[i + 1];
-                if span <= 0.0 {
-                    continue;
-                }
                 let ((a, wa), (b, wb)) = (weighted(index(i, other)), weighted(index(i + 1, other)));
                 moved = moved.max(degree * length([b[0] - a[0], b[1] - a[1], b[2] - a[2]]) / span);
                 grown = grown.max(degree * (wb - wa).abs() / span);

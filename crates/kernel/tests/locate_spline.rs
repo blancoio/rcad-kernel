@@ -604,7 +604,6 @@ fn a_flat_hole_has_exactly_the_tolerance_from_it_on_both_sides() {
     // it in the plane, 4 along x and 3 along z is 5 away. The coordinates are
     // written out, since 10 - 4 + 1 ulp does not round to what 6 + 1 ulp is.
     let left = |x: f64, z: f64| p(x, 20.0, z);
-    let (closer, farther): (fn(f64) -> f64, fn(f64) -> f64) = (just_over, just_under);
     assert_eq!(
         locate(&body, face, left(6.0, 4.5), wide()),
         PointInFace::Inside
@@ -612,11 +611,11 @@ fn a_flat_hole_has_exactly_the_tolerance_from_it_on_both_sides() {
     assert!(is_edge(locate(
         &body,
         face,
-        left(closer(6.0), closer(4.5)),
+        left(just_over(6.0), just_over(4.5)),
         wide()
     )));
     assert_eq!(
-        locate(&body, face, left(farther(6.0), farther(4.5)), wide()),
+        locate(&body, face, left(just_under(6.0), just_under(4.5)), wide()),
         PointInFace::Inside
     );
     // And the other way, in the hole.
@@ -860,8 +859,13 @@ fn a_point_with_two_near_feet_on_a_spline_edge_is_still_placed() {
                 continue;
             }
             tied += 1;
-            let found = locate_in_face(&l.body, l.face, at, tol);
-            assert!(found.is_ok(), "{at:?} {found:?}");
+            let found = locate_in_face(&l.body, l.face, at, tol).unwrap();
+            let gap = gap_to_the_loop(&l, at);
+            if gap < tol.linear() - 0.1 {
+                assert!(is_edge(found) || is_vertex(found), "{at:?} {found:?}");
+            } else if gap > tol.linear() + 0.1 {
+                assert!(!is_edge(found) && !is_vertex(found), "{at:?} {found:?}");
+            }
         }
     }
     assert!(tied > 5, "{tied}");
