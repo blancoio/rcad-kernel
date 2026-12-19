@@ -19,8 +19,6 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 test-bodies = { path = "../test-bodies", version = "0.5.0" }
 # A spline p-curve, for the flattening tests.
 nurbs.workspace = true
-# To make and remove entities with the Euler operators in the tests.
-geometry.workspace = true
 
 [[test]]
 name = "kernel_tests"
