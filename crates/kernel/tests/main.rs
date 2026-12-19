@@ -6,6 +6,7 @@
 
 mod boolean_contract;
 mod hard_cases;
+mod locate;
 mod operands;
 mod report_bodies;
 mod report_check;
