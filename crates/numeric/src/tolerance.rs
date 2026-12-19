@@ -139,14 +139,28 @@ impl Tolerance {
         Self::GROWTH_LIMIT * self.linear
     }
 
-    /// The largest extent of a model under this tolerance.
+    /// The largest extent a model may have under this tolerance:
+    /// [`DYNAMIC_RANGE`](Self::DYNAMIC_RANGE) times
+    /// [`linear`](Self::linear), rounded to nearest in `f64`. An extent passes
+    /// when it is `<=` this, so one exactly equal to it does.
+    ///
+    /// With the default `1e-5` the product is `1000000.0000000001`. The angular
+    /// value does not matter. Where the product overflows the result is
+    /// `+inf`.
     pub fn max_extent(&self) -> f64 {
-        self.linear
+        Self::DYNAMIC_RANGE * self.linear
     }
 
-    /// The distance that geometry not meant to coincide must exceed.
+    /// The distance that geometry not meant to coincide must exceed:
+    /// [`GUARD_BAND`](Self::GUARD_BAND) times [`linear`](Self::linear),
+    /// rounded to nearest in `f64`. A distance passes when it is `>` this, so
+    /// one exactly equal to it does not; compare with
+    /// [`within_or_at`](crate::within_or_at).
+    ///
+    /// The angular value does not matter. Where the product overflows the
+    /// result is `+inf`.
     pub fn guard_band(&self) -> f64 {
-        self.linear
+        Self::GUARD_BAND * self.linear
     }
 
     /// The linear precision, in millimetres.
