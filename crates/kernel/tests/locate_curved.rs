@@ -19,13 +19,10 @@ fn fine() -> Tolerance {
     Tolerance::new(0.25, 1e-11).unwrap()
 }
 
-fn just_under(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() - 1)
-}
-
-fn just_over(x: f64) -> f64 {
-    f64::from_bits(x.to_bits() + 1)
-}
+/// A gap a little under and a little over the tolerance of 0.25, by more than
+/// the rounding of a coordinate of 5 or so.
+const UNDER: f64 = 0.25 - 1e-12;
+const OVER: f64 = 0.25 + 1e-12;
 
 fn p(x: f64, y: f64, z: f64) -> Point3 {
     Point3::new(x, y, z)
@@ -332,21 +329,17 @@ fn a_cone_seam_has_the_tolerance_across_it_on_both_sides() {
 fn a_cone_rim_has_the_tolerance_from_it_strictly_in_space_and_on_the_surface() {
     let made = frustum();
     let tol = fine();
-    // Radially out from each rim, in its plane, where the foot is exact.
-    for (radius, z) in [(3.0, 0.0), (5.0, HEIGHT)] {
-        let at = |d: f64| p(-(radius + d), 0.0, z);
-        assert!(is_edge(locate(
-            &made.body,
-            made.wall,
-            at(just_under(0.25)),
-            tol
-        )));
+    // From each rim in its plane, away from the wall, where the foot is exact:
+    // in at the bottom, out at the top.
+    for (radius, z, away) in [(3.0, 0.0, -1.0), (5.0, HEIGHT, 1.0)] {
+        let at = |d: f64| p(-(radius + away * d), 0.0, z);
+        assert!(is_edge(locate(&made.body, made.wall, at(UNDER), tol)));
         assert_eq!(
             locate(&made.body, made.wall, at(0.25), tol),
             PointInFace::Outside
         );
         assert_eq!(
-            locate(&made.body, made.wall, at(just_over(0.25)), tol),
+            locate(&made.body, made.wall, at(OVER), tol),
             PointInFace::Outside
         );
     }
@@ -375,18 +368,13 @@ fn a_cone_vertex_has_the_tolerance_from_it_strictly_and_wins_over_its_edges() {
     for (corner, away) in probes {
         let at = |d: f64| corner + Vector3::new(away[0] * d, away[1] * d, away[2] * d);
         assert!(is_vertex(locate(&made.body, made.wall, corner, tol)));
-        assert!(is_vertex(locate(
-            &made.body,
-            made.wall,
-            at(just_under(0.25)),
-            tol
-        )));
+        assert!(is_vertex(locate(&made.body, made.wall, at(UNDER), tol)));
         assert_eq!(
             locate(&made.body, made.wall, at(0.25), tol),
             PointInFace::Outside
         );
         assert_eq!(
-            locate(&made.body, made.wall, at(just_over(0.25)), tol),
+            locate(&made.body, made.wall, at(OVER), tol),
             PointInFace::Outside
         );
     }
@@ -591,18 +579,13 @@ fn a_sphere_rim_has_the_tolerance_from_it_strictly() {
     let made = belt();
     let tol = fine();
     let at = |d: f64| p(-(RADIUS + d), 0.0, 0.0);
-    assert!(is_edge(locate(
-        &made.body,
-        made.wall,
-        at(just_under(0.25)),
-        tol
-    )));
+    assert!(is_edge(locate(&made.body, made.wall, at(UNDER), tol)));
     assert_eq!(
         locate(&made.body, made.wall, at(0.25), tol),
         PointInFace::Outside
     );
     assert_eq!(
-        locate(&made.body, made.wall, at(just_over(0.25)), tol),
+        locate(&made.body, made.wall, at(OVER), tol),
         PointInFace::Outside
     );
     // Along the meridian from the top rim, a distance in space `d` on the
@@ -627,18 +610,13 @@ fn a_sphere_vertex_has_the_tolerance_from_it_strictly() {
     let corner = p(RADIUS, 0.0, 0.0);
     let at = |d: f64| p(RADIUS, 0.0, -d);
     assert!(is_vertex(locate(&made.body, made.wall, corner, tol)));
-    assert!(is_vertex(locate(
-        &made.body,
-        made.wall,
-        at(just_under(0.25)),
-        tol
-    )));
+    assert!(is_vertex(locate(&made.body, made.wall, at(UNDER), tol)));
     assert_eq!(
         locate(&made.body, made.wall, at(0.25), tol),
         PointInFace::Outside
     );
     assert_eq!(
-        locate(&made.body, made.wall, at(just_over(0.25)), tol),
+        locate(&made.body, made.wall, at(OVER), tol),
         PointInFace::Outside
     );
 }
@@ -818,7 +796,7 @@ fn a_torus_seam_round_the_tube_has_the_tolerance_across_it_on_both_sides() {
         tol
     )));
     for sign in [1.0, -1.0] {
-        let at = |d: f64| on_torus(0.7, (sign * d / MINOR).rem_euclid(TAU));
+        let at = |d: f64| on_torus(0.7, (sign * 2.0 * (d / 2.0).asin()).rem_euclid(TAU));
         assert!(is_edge(locate(&made.body, made.wall, at(0.2499), tol)));
         assert_eq!(
             locate(&made.body, made.wall, at(0.2501), tol),
@@ -831,10 +809,11 @@ fn a_torus_seam_round_the_tube_has_the_tolerance_across_it_on_both_sides() {
 fn a_torus_end_has_the_tolerance_from_it_in_space() {
     let made = sector();
     let tol = fine();
-    // Along the surface from the end at u = 0, at the top of the tube where
-    // the section has radius 4: a chord of `8 sin(angle / 2)`.
-    let top = FRAC_PI_2;
-    let chord = |d: f64| 2.0 * (d / (2.0 * MAJOR)).asin();
+    // Round the inner equator of the tube, where the section has radius 3 and
+    // the nearest point of the end's circle is in the end's plane: a chord of
+    // `6 sin(angle / 2)`.
+    let top = PI;
+    let chord = |d: f64| 2.0 * (d / 6.0).asin();
     assert!(is_edge(locate(
         &made.body,
         made.wall,
@@ -865,18 +844,13 @@ fn a_torus_vertex_has_the_tolerance_from_it_strictly_and_wins_over_its_edges() {
     let corner = p(MAJOR + MINOR, 0.0, 0.0);
     let at = |d: f64| p(MAJOR + MINOR + d, 0.0, 0.0);
     assert!(is_vertex(locate(&made.body, made.wall, corner, tol)));
-    assert!(is_vertex(locate(
-        &made.body,
-        made.wall,
-        at(just_under(0.25)),
-        tol
-    )));
+    assert!(is_vertex(locate(&made.body, made.wall, at(UNDER), tol)));
     assert_eq!(
         locate(&made.body, made.wall, at(0.25), tol),
         PointInFace::Outside
     );
     assert_eq!(
-        locate(&made.body, made.wall, at(just_over(0.25)), tol),
+        locate(&made.body, made.wall, at(OVER), tol),
         PointInFace::Outside
     );
     // Inside the tolerance of the vertex and of both edges at it.

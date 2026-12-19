@@ -5,7 +5,8 @@
 //! ray with the loops.
 
 use geometry::{
-    Circle, Curve, Curve2, Cylinder, Ellipse, GeometryError, Line, Plane, Point2, Point3,
+    Circle, Cone, Curve, Curve2, Cylinder, Ellipse, GeometryError, Line, Plane, Point2, Point3,
+    Sphere, Surface, Torus,
 };
 use numeric::{Sign, Tolerance, coincident, orient2d};
 use std::fmt;
@@ -35,8 +36,8 @@ pub enum LocateError {
     Topology(TopologyError),
     /// A shape could not be evaluated.
     Geometry(GeometryError),
-    /// The face is on a surface other than a plane or a cylinder, the ones
-    /// whose nearest point is known.
+    /// The face is on a surface other than a plane, a cylinder, a cone, a
+    /// sphere or a torus, the ones whose nearest point is known.
     UnsupportedSurface,
     /// An edge is on a curve other than a line, a circle or an ellipse, the
     /// ones whose nearest point is known.
@@ -49,7 +50,10 @@ impl fmt::Display for LocateError {
             Self::NonFinitePoint => write!(f, "the point is not finite"),
             Self::Topology(e) => e.fmt(f),
             Self::Geometry(e) => e.fmt(f),
-            Self::UnsupportedSurface => write!(f, "the face is not on a plane or a cylinder"),
+            Self::UnsupportedSurface => write!(
+                f,
+                "the face is not on a plane, a cylinder, a cone, a sphere or a torus"
+            ),
             Self::UnsupportedCurve => {
                 write!(f, "an edge is not on a line, a circle or an ellipse")
             }
@@ -93,11 +97,16 @@ impl From<GeometryError> for LocateError {
 /// the tolerance of it, judged at its midpoint and quarter points, which is
 /// sound for a point at least the tolerance from every edge.
 ///
-/// The face must be on a [`Plane`] or a [`Cylinder`] and its edges on a
-/// [`Line`], a [`Circle`] or an [`Ellipse`]; otherwise the error says which is
-/// not. A point at the centre of a circular edge is not an error, but one
-/// where an ellipse's nearest point is ambiguous is. A loop that follows a
-/// collapsed side (a pole or an apex) has no marker yet, and is not judged.
+/// The face must be on a [`Plane`], a [`Cylinder`], a [`Cone`], a [`Sphere`] or
+/// a [`Torus`] and its edges on a [`Line`], a [`Circle`] or an [`Ellipse`];
+/// otherwise the error says which is not. A point at the centre of a circular
+/// edge is not an error, but one where an ellipse's nearest point is ambiguous
+/// is. A point where the surface has no single nearest point (on the axis of a
+/// cylinder, cone or sphere, at the centre of a sphere, on the circle that the
+/// tube of a torus follows) is `Outside` unless a vertex or an edge is near
+/// it, so a point at the apex of a cone or the pole of a sphere is on the face
+/// only as a vertex of it. A loop that follows a collapsed side (a pole or an
+/// apex) has no marker yet, and is not judged.
 ///
 /// Each call measures the whole boundary; for many points on one face, the
 /// cost is a pass over its edges each time.
@@ -116,17 +125,8 @@ pub fn locate_in_face(
         return Ok(found);
     }
     let surface = face_entity.surface();
-    let (u, v, speed) = if let Some(plane) = surface.as_any().downcast_ref::<Plane>() {
-        let foot = plane.nearest_point(point)?;
-        (foot.u, foot.v, 1.0)
-    } else if let Some(cylinder) = surface.as_any().downcast_ref::<Cylinder>() {
-        match cylinder.nearest_point(point, tolerance) {
-            Ok(foot) => (foot.u, foot.v, cylinder.radius().max(1.0)),
-            Err(GeometryError::AmbiguousNearest { .. }) => return Ok(PointInFace::Outside),
-            Err(e) => return Err(e.into()),
-        }
-    } else {
-        return Err(LocateError::UnsupportedSurface);
+    let Some((u, v, speed)) = foot_on_surface(surface, point, tolerance)? else {
+        return Ok(PointInFace::Outside);
     };
     if apart(point, surface.evaluate(u, v)?, tolerance)? {
         return Ok(PointInFace::Outside);
@@ -136,6 +136,50 @@ pub fn locate_in_face(
         Ok(PointInFace::Inside)
     } else {
         Ok(PointInFace::Outside)
+    }
+}
+
+/// Where the surface is nearest to `point`, as `(u, v, speed)`, with `speed`
+/// the most that a step in `(u, v)` over the whole domain moves in space per
+/// unit. `None` where the nearest point is not unique (on the axis of a
+/// cylinder, cone or sphere, at the centre of a sphere, on the circle that the
+/// tube of a torus follows): the point is then as far from the surface as the
+/// radius that its ring of nearest points has, so it is not on it.
+fn foot_on_surface(
+    surface: &(dyn Surface + Send + Sync),
+    point: Point3,
+    tolerance: Tolerance,
+) -> Result<Option<(f64, f64, f64)>, LocateError> {
+    let any = surface.as_any();
+    let found = if let Some(plane) = any.downcast_ref::<Plane>() {
+        let foot = plane.nearest_point(point)?;
+        Ok((foot, 1.0))
+    } else if let Some(cylinder) = any.downcast_ref::<Cylinder>() {
+        cylinder
+            .nearest_point(point, tolerance)
+            .map(|foot| (foot, cylinder.radius().max(1.0)))
+    } else if let Some(cone) = any.downcast_ref::<Cone>() {
+        let reach = cone
+            .radius_at(cone.v_domain().start())?
+            .max(cone.radius_at(cone.v_domain().end())?);
+        let climb = cone.half_angle().cos().recip();
+        cone.nearest_point(point, tolerance)
+            .map(|foot| (foot, reach.max(climb)))
+    } else if let Some(sphere) = any.downcast_ref::<Sphere>() {
+        sphere
+            .nearest_point(point, tolerance)
+            .map(|foot| (foot, sphere.radius()))
+    } else if let Some(torus) = any.downcast_ref::<Torus>() {
+        torus
+            .nearest_point(point, tolerance)
+            .map(|foot| (foot, torus.major_radius() + torus.minor_radius()))
+    } else {
+        return Err(LocateError::UnsupportedSurface);
+    };
+    match found {
+        Ok((foot, speed)) => Ok(Some((foot.u, foot.v, speed))),
+        Err(GeometryError::AmbiguousNearest { .. }) => Ok(None),
+        Err(e) => Err(e.into()),
     }
 }
 
@@ -405,6 +449,40 @@ mod tests {
             ParameterRange::FULL_TURN,
         )
         .unwrap()
+    }
+
+    #[test]
+    fn the_speed_of_a_surface_is_its_largest_step_in_space_per_unit_of_u_or_v() {
+        let tol = Tolerance::default();
+        let turn = ParameterRange::FULL_TURN;
+        let frame = geometry::Frame::new(
+            Point3::new(0.0, 0.0, 0.0),
+            geometry::Vector3::new(0.0, 0.0, 1.0),
+            geometry::Vector3::new(1.0, 0.0, 0.0),
+            tol,
+        )
+        .unwrap();
+        let speed = |surface: &(dyn Surface + Send + Sync)| {
+            foot_on_surface(
+                surface,
+                Point3::new(9.0, 1.0, 0.5),
+                Tolerance::new(0.25, 1e-11).unwrap(),
+            )
+            .unwrap()
+            .unwrap()
+            .2
+        };
+        let pr = |a: f64, b: f64| ParameterRange::new(a, b).unwrap();
+        let cone = Cone::new(frame, 3.0, 0.5_f64.atan(), turn, pr(0.0, 4.0), tol).unwrap();
+        assert!((speed(&cone) - 5.0).abs() < 1e-12);
+        let flat = Cone::new(frame, 1.0, 1.3, turn, pr(0.0, 0.1), tol).unwrap();
+        assert!((speed(&flat) - 1.3_f64.cos().recip()).abs() < 1e-12);
+        let sphere = Sphere::new(frame, 7.0, turn, pr(0.0, 1.0), tol).unwrap();
+        assert_eq!(speed(&sphere), 7.0);
+        let torus = Torus::new(frame, 4.0, 1.0, turn, turn, tol).unwrap();
+        assert_eq!(speed(&torus), 5.0);
+        let cylinder = Cylinder::new(frame, 0.5, turn, pr(0.0, 1.0), tol).unwrap();
+        assert_eq!(speed(&cylinder), 1.0);
     }
 
     #[test]
