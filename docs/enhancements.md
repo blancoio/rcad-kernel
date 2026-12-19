@@ -3106,19 +3106,19 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
 
-## A point can be placed only on a plane or a cylinder, with line, circle or ellipse edges
+## A point can be placed only on faces on analytic surfaces, with line, circle or ellipse edges
 
-**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `geometry` now has it for `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves, but `locate.rs` still matches only `Plane` and `Cylinder` and the three curves. A face on a cone, sphere, torus or spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`.
+**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
 
-**When it matters.** For P5-19 on bodies with a sphere, cone or torus face, and for faces whose edges are splines (phase 4's caps).
+**When it matters.** For P5-19 on bodies with a spline face, and for faces whose edges are splines (phase 4's caps). P5-18 stays unticked until splines are done.
 
 **Options**
-1. **Widen the two matches in `locate.rs` for the cone, sphere and torus, and add nearest point for splines in `geometry` first.** Recommended: the nearest point is a property of a shape and is tested on its own.
+1. **Add nearest point for splines in `geometry` first, then widen the two matches in `locate.rs`.** Recommended: the nearest point is a property of a shape and is tested on its own.
 2. **Search by sampling and Newton steps inside `kernel`**, as `crates/test-bodies/src/measure.rs` does for its oracle. Cheaper to write, but a second nearest-point code that must agree with the first.
 
-**Cost.** Option 1: the cone, sphere and torus need only a branch each in `locate.rs`; splines are a task with its own oracle.
+**Cost.** Option 1: splines are a task with its own oracle; then one branch each in `foot_on_surface` and `foot_on`.
 
-**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`).
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`.
 
 ## A curved p-curve is flattened by sampling, with no certified bound
 
