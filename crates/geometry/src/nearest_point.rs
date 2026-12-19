@@ -22,6 +22,16 @@ pub struct CurveNearest {
     pub distance: f64,
 }
 
+impl CurveNearest {
+    /// A result for a curve defined outside this crate, such as a spline.
+    pub const fn new(parameter: f64, distance: f64) -> Self {
+        Self {
+            parameter,
+            distance,
+        }
+    }
+}
+
 /// The point of a surface nearest to a given point.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]

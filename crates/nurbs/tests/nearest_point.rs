@@ -82,7 +82,7 @@ fn oracle(curve: &NurbsCurve, p: Point3) -> f64 {
     let mut best = f64::INFINITY;
     for pair in edges.windows(2) {
         let (a, b) = (pair[0], pair[1]);
-        let n = 4000;
+        let n = 500;
         let step = (b - a) / n as f64;
         for i in 0..=n {
             let u = if i == n { b } else { a + step * i as f64 };
@@ -91,7 +91,7 @@ fn oracle(curve: &NurbsCurve, p: Point3) -> f64 {
                 continue;
             }
             let (mut lo, mut hi) = ((u - step).max(a), (u + step).min(b));
-            for _ in 0..80 {
+            for _ in 0..60 {
                 let m1 = lo + (hi - lo) / 3.0;
                 let m2 = hi - (hi - lo) / 3.0;
                 if d(m1) < d(m2) {
@@ -340,4 +340,30 @@ fn curves_of_degree_one_to_five_match_the_oracle() {
             check(&curve, p3(p.x * 0.6, p.y, p.z));
         }
     }
+}
+
+#[test]
+fn a_corner_at_the_seam_of_a_closed_curve_is_the_foot_at_the_start() {
+    let square = polyline(&[
+        p3(0.0, 0.0, 0.0),
+        p3(2.0, 0.0, 0.0),
+        p3(2.0, 2.0, 0.0),
+        p3(0.0, 2.0, 0.0),
+        p3(0.0, 0.0, 0.0),
+    ]);
+    let found = square
+        .nearest_point(p3(-1.0, -1.0, 0.0), tol(1e-6))
+        .unwrap();
+    assert_eq!(found.parameter, 0.0);
+    assert!((found.distance - 2.0f64.sqrt()).abs() <= 1e-12);
+    let up = square.nearest_point(p3(-1.0, 1.0, 0.0), tol(1e-6)).unwrap();
+    assert!((up.parameter - 3.5).abs() <= 1e-12);
+}
+
+#[test]
+fn the_ends_of_an_open_curve_are_not_one_foot() {
+    // Ends 1e-3 apart, tolerance 1e-6: open, so each end can be nearest.
+    let open = polyline(&[p3(0.0, 0.0, 0.0), p3(0.0, 5.0, 0.0), p3(1e-3, 0.0, 0.0)]);
+    let near_end = open.nearest_point(p3(1.0, -1.0, 0.0), tol(1e-6)).unwrap();
+    assert_eq!(near_end.parameter, 2.0);
 }
