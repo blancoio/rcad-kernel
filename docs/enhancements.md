@@ -3108,7 +3108,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 ## A spline edge that is a circle gives no foot at its centre, and a spline face's flattening bound is coarse
 
-**What.** `locate_in_face` places a point on faces on a `NurbsSurface` and with edges on a `NurbsCurve` (PR #PRNUM), with the nearest points of PR #338 and #339. Three limits remain.
+**What.** `locate_in_face` places a point on faces on a `NurbsSurface` and with edges on a `NurbsCurve` (PR #340), with the nearest points of PR #338 and #339. Three limits remain.
 1. Where a spline edge's nearest point is ambiguous (two feet more than the tolerance apart, whose distances differ by the tolerance or less), the edge is halved up to six times and the nearer foot of the pieces is used, which settles a point on the axis of symmetry of an arc. A tie that survives is returned as `LocateError::Geometry(AmbiguousNearest)`: the centre of a spline circle, where every point is as near. The centre of an analytic `Circle` is not an error (its start is used). A piece of a rational spline can also give `Geometry(Overflow)` from `NurbsCurve::nearest_point`, as for a point on the axis of a spline cylinder, whose edges are spline circles.
 2. The speed that scales the flattening of a curved p-curve is a bound from the control net (the longest step of the derivative's control points, with the weights' range for a rational surface), not the largest speed. On a rational surface with weights far apart it can be several times too high, so the polyline is finer than needed, never coarser.
 3. A foot on the seam of a closed spline direction is at the start of the domain (PR #339), as for the analytic surfaces. A loop that follows a collapsed side (a pole) has no marker, as before (the entry below).
@@ -3123,7 +3123,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2: one function and a test at a spline circle's centre. Option 3: a public type in `geometry` and `nurbs`. Option 4: a per-piece loop in `speed`, in `crates/kernel/src/locate_spline.rs`.
 
-**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`, `crates/kernel/src/locate_spline.rs`); PR #338 and #339 for the nearest points.
+**Source.** P5-18 (PR #340, `crates/kernel/src/locate.rs`, `crates/kernel/src/locate_spline.rs`); PR #338 and #339 for the nearest points.
 
 ## Nearest point on a spline surface can miss a narrow minimum and costs a grid per cell
 
