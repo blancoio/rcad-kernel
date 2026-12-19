@@ -3118,4 +3118,4 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds `bounds` to the two geometry traits (a breaking change to a released trait) and changes `check_size` and `check_guard_band` in `crates/kernel/src/operands.rs`.
 
-**Source.** PR #PRNUM (`crates/kernel/src/operands.rs`).
+**Source.** PR #333 (`crates/kernel/src/operands.rs`).
