@@ -131,12 +131,19 @@ pub fn locate_in_face(
     if apart(point, surface.evaluate(u, v)?, tolerance)? {
         return Ok(PointInFace::Outside);
     }
-    let segments = segments_of(body, &boundary.halfedges, 0.5 * tolerance.linear() / speed)?;
+    let segments = segments_of(body, &boundary.halfedges, uv_deviation(tolerance, speed))?;
     if crosses_oddly(&segments, Point2::new(u, v))? {
         Ok(PointInFace::Inside)
     } else {
         Ok(PointInFace::Outside)
     }
+}
+
+/// How far a p-curve may be from its polyline in `(u, v)`: half the
+/// tolerance in space. A step of `d` in `(u, v)` is at most `speed * d` in
+/// space, with `speed` the larger of the surface's speeds along `u` and `v`.
+fn uv_deviation(tolerance: Tolerance, speed: f64) -> f64 {
+    0.5 * tolerance.linear() / speed
 }
 
 /// What bounds a face: the halfedges of its loops, and the vertex of a loop
@@ -439,6 +446,49 @@ mod tests {
                 points.len()
             );
         }
+    }
+
+    #[test]
+    fn an_s_shaped_piece_whose_midpoint_is_on_its_chord_is_still_refined() {
+        let knots =
+            nurbs::KnotVector::new(3, vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0]).unwrap();
+        let points = vec![
+            Point2::new(0.0, 0.0),
+            Point2::new(1.0, 3.0),
+            Point2::new(2.0, -3.0),
+            Point2::new(3.0, 0.0),
+        ];
+        let curve = nurbs::NurbsCurve2::new(knots, points, vec![1.0; 4]).unwrap();
+        let middle = curve.evaluate(0.5).unwrap();
+        assert!(middle.v.abs() < 1e-12);
+        let mut found = Vec::new();
+        flatten(&curve, 0.05, &mut found).unwrap();
+        assert!(found.len() > 2);
+        for i in 0..=400 {
+            let on = curve.evaluate(f64::from(i) / 400.0).unwrap();
+            let nearest = found
+                .windows(2)
+                .map(|w| distance_to_segment(on, w[0], w[1]))
+                .fold(f64::INFINITY, f64::min);
+            assert!(nearest <= 0.05, "{nearest} at {i}");
+        }
+    }
+
+    #[test]
+    fn the_deviation_is_half_the_tolerance_over_the_speed_of_the_surface() {
+        let tolerance = Tolerance::new(0.25, 1e-11).unwrap();
+        assert_eq!(uv_deviation(tolerance, 1.0), 0.125);
+        assert_eq!(uv_deviation(tolerance, 4.0), 0.03125);
+    }
+
+    #[test]
+    fn a_point_a_hair_right_of_a_slanted_side_is_not_left_of_it() {
+        // The sign of the cross product in `f64` is positive here and the
+        // exact one is negative.
+        let (a, b) = (Point2::new(0.1, 0.2), Point2::new(0.7, 0.9));
+        let q = Point2::new(0.3867965223521636, 0.5345959427441909);
+        assert!(!crosses_oddly(&[(a, b)], q).unwrap());
+        assert!(!crosses_oddly(&[(b, a)], q).unwrap());
     }
 
     #[test]
