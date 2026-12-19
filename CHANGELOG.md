@@ -16,7 +16,7 @@ Earlier history is in `docs/decisions/` and the git log.
 - #329 — comments only: the remaining mentions of the removed file format are dropped from comments; no code change.
 - #328 — STEP support has been removed and is not on the current roadmap: the `step` crate, its tests and its workflow jobs are gone (**Breaking**: the crate and its public API no longer exist).
 - #327 — nightly 2026-12-17, the night's one integration PR into `gpullela/dev`, carrying #326: `Body::parents(Entity)` and `Body::set_parents(Entity, &[StableId])` give each entity a list of the stable IDs it came from, saved as `BodyRecord::parents` (a record format change, left out of JSON when empty); new `Fault::SelfParent` from `validate_structure` for an entity that names itself (P5-6a). Provisional until GP approves.
-- #325 — G8 part 2: the importer places a cylinder face's loops with `geometry::place_loops` and its own copy of the walk is deleted; no public name changes.
+- #325 — G8 part 2: a cylinder face's loops are placed with `geometry::place_loops` and the old copy of the walk is deleted (the code was removed in #328); no public name changes.
 - #324 — P5-16 part 1b: `intersect_curve_surface` now also finds where a circle or an ellipse meets a plane; no new public name. A circle or an ellipse with a cylinder stays `IntersectError::UnsupportedCurve`.
 - #323 — G8 part 1b: `place_loops` also places a sphere's `u` and a torus's `u` and `v`; no new public name.
 - #322 — P5-16 part 1a: `intersect::intersect_curve_surface` for a line with a plane or a cylinder, with `CurveSurfaceIntersection` (`Empty`, `Points`, `LiesIn`), `CurveSurfacePoint` and `IntersectError` (`UnsupportedCurve`, `UnsupportedSurface`, `Geometry`), all `#[non_exhaustive]`; `intersect` now depends on `numeric`. Provisional until GP approves.
@@ -45,9 +45,9 @@ Earlier history is in `docs/decisions/` and the git log.
 - #293 — the check of the surface at a p-curve in `Body::validate_geometry` allows for rounding.
 - #296 — G4 part 3: the cone rows of `closed_form_pcurve`; no new public name.
 - #292 — G1 part 3: `Surface::moved`, a required trait method that moves a surface by a rigid transform.
-- #294 — G4 part 2: the importer takes its line and circle p-curves on planes and cylinders from `geometry::closed_form_pcurve`; no public name changes.
+- #294 — G4 part 2: line and circle p-curves on planes and cylinders come from `geometry::closed_form_pcurve` (the caller was removed in #328); no public name changes.
 - #295 — S3 part b: `Body::validate_geometry` checks that the p-curves of each loop meet at the corners.
-- #290 — T3 part 1: the importer stores each vertex's and edge's measured gap, and `None` when it is within the kernel's `1e-5`.
+- #290 — T3 part 1: a measured gap is stored per vertex and edge, and `None` when it is within the kernel's `1e-5` (the code was removed in #328).
 - #291 — S3 part a: `Body::validate_geometry` checks that edges, p-curves and vertices agree geometrically, by sampling.
 - #289 — docs only: source links added to the decisions entries of PRs 148 to 281.
 - #288 — docs only: the sources of 41 decisions entries corrected, appended as `Edit` paragraphs.

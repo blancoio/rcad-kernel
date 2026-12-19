@@ -173,9 +173,9 @@ stands is in [usage.md](usage.md).
 ## Latest numbers
 
 - 4463 tests pass with `cargo test --all-features --workspace`: CI's
-  cargo-nextest run (4381 tests) plus the doctests (82), on ff59bf9, the
-  development branch after #329; this PR changes only docs and the version
-  number.
+  cargo-nextest run (4381 tests) plus the doctests (82), on e036979,
+  the head of this PR (the development branch after #329, plus docs and the
+  version number).
 - Freeze stress test for release 5: not run. GP approved opening the PR into `main` right after the removal in #328 (2026-12-19).
 - Release 4's freeze stress test on fa21360 (the freeze commit 7469308 adds the
   fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
