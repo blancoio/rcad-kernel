@@ -7,7 +7,7 @@
 //! The 3-4-5 oracle for distances is in `numeric`'s tests of `within_or_at`,
 //! where points can be set anywhere; a box has its sides along the axes.
 
-use geometry::{Curve, Curve2, Frame, Line, Line2, ParameterRange, Point3, Vector3};
+use geometry::{Frame, Line, Line2, ParameterRange, Point3, Vector3};
 use kernel::{
     BooleanError, BooleanFault, BooleanOptions, EntityRef, InvalidOperandCause, Operand,
     check_operands,
