@@ -243,6 +243,30 @@ fn sphere_on_the_axis_is_ambiguous_if_the_domain_stops_short_of_the_pole() {
 }
 
 #[test]
+fn sphere_distance_from_the_axis_at_the_tolerance_both_sides() {
+    let t = tol().linear();
+    let whole = whole_sphere();
+    let strip = sphere(ParameterRange::FULL_TURN, range(-0.5, 0.5));
+    for z in [5.0_f64, -5.0] {
+        let pole = z.signum() * FRAC_PI_2;
+        for x in [t.next_down(), t] {
+            let found = whole.nearest_point(Point3::new(x, 0.0, z), tol()).unwrap();
+            assert_eq!((found.u, found.v), (0.0, pole));
+            ambiguous(strip.nearest_point(Point3::new(x, 0.0, z), tol()));
+        }
+        let found = whole
+            .nearest_point(Point3::new(t.next_up(), 0.0, z), tol())
+            .unwrap();
+        near(found.u, 0.0);
+        assert!((found.v - pole).abs() <= t, "{}", found.v);
+        let found = strip
+            .nearest_point(Point3::new(t.next_up(), 0.0, z), tol())
+            .unwrap();
+        assert_eq!(found.v, z.signum() * 0.5);
+    }
+}
+
+#[test]
 fn sphere_pole_is_reached_by_a_circle_of_latitude_of_the_tolerance_radius() {
     let end = FRAC_PI_2 - 1e-3;
     let linear = 2.0 * end.cos();
