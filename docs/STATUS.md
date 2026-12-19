@@ -79,7 +79,7 @@ stands is in [usage.md](usage.md).
   to a tolerance that refuse a surface that would fold. Topology: the genus
   operator, a hole through a solid (P4-20). No extruded, revolved, lofted or swept body is built yet. Task by task
   in [Progress](#progress); how to use each is in [usage.md](usage.md)
-- [ ] Phase 5, boolean operations: 10 of 43 tasks done for the first version.
+- [ ] Phase 5, boolean operations: 10 of 44 tasks done for the first version.
   Done: the choice to sew the result body (P5-1), the contract of a boolean in
   `kernel` and the empty `intersect` crate (P5-2), the part of a curve over a
   smaller range (P5-3), nearest point on lines, circles, ellipses, planes and
@@ -176,7 +176,7 @@ stands is in [usage.md](usage.md).
   cargo-nextest run (4381 tests) plus the doctests (82), on ff59bf9, the
   development branch after #329; this PR changes only docs and the version
   number.
-- Freeze stress test for release 5: not run (GP, 2026-12-19).
+- Freeze stress test for release 5: not run. GP approved opening the PR into `main` right after the removal in #328 (2026-12-19).
 - Release 4's freeze stress test on fa21360 (the freeze commit 7469308 adds the
   fixes #271 and #272): about 6.7 million cases in 14 shards, each with a verify
   stage, plus a rerun of a tightened genus check.
