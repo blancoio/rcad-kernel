@@ -3188,7 +3188,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 is a second candidate in `Cone::nearest_point` in `nearest_point.rs`, with a test whose cone starts a fraction of the tolerance past its apex.
 
-**Source.** PR #PRNUM (`crates/geometry/src/nearest_point.rs`, `Cone::nearest_point`).
+**Source.** PR #336 (`crates/geometry/src/nearest_point.rs`, `Cone::nearest_point`).
 
 ## Two hard cases of P5-20 are not in the corpus: a cylinder fitting a box, and a vertex on an edge
 
