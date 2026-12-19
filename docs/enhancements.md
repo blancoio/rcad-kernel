@@ -3161,3 +3161,17 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 1 is a few lines in `crates/kernel/src/locate.rs` and an oracle on a hand-built cone and sphere.
 
 **Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+
+## The boolean's size check measures vertices, and its guard band looks at vertices of one operand
+
+**What.** `check_operands` takes the model's size from the box around every vertex of both operands, and the longest side of it. A curved face or edge can reach past its vertices (a cylinder bulges beyond the box of its end vertices), and such a body can be larger than the check says. The guard band is checked between the vertices within each operand, as Q3 asks, and not between an edge and a vertex, two edges, a face and a vertex, or the two operands: those are met where the operation finds them close, in P5-22 to P5-43. A cavity is not looked for: `VoidOperand` is P5-48's.
+
+**When it matters.** A body whose faces extend past its vertices by a large share of 1e11 tolerances, or an operand whose vertex is within 100 tolerances of the other operand's face, passes here and fails or goes wrong later.
+
+**Options**
+1. **Leave it until the stages that meet two features.** Recommended: the size limit is a guard against rounding in coordinates, which are the vertices, and the later stages name the exact pair they find too close.
+2. **Take the extent from a bound on every edge and face** (the curve's and surface's own box), and add the pairs of features that the grid in `validate` could find. It costs a bounding box on `Curve` and `Surface` that tolerates the face's domain, and a search over edges and faces.
+
+**Cost.** Option 2 adds `bounds` to the two geometry traits (a breaking change to a released trait) and changes `check_size` and `check_guard_band` in `crates/kernel/src/operands.rs`.
+
+**Source.** PR #333 (`crates/kernel/src/operands.rs`).
