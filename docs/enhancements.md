@@ -3119,3 +3119,17 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 **Cost.** Option 2 adds `bounds` to the two geometry traits (a breaking change to a released trait) and changes `check_size` and `check_guard_band` in `crates/kernel/src/operands.rs`.
 
 **Source.** PR #333 (`crates/kernel/src/operands.rs`).
+
+## Two hard cases of P5-20 are not in the corpus: a cylinder fitting a box, and a vertex on an edge
+
+**What.** The plan's text for P5-20 does not settle the answer for two cases, so the corpus leaves them out. A cylinder that fits a box exactly (a void touching the walls) has a curved face tangent to planar faces along lines, and the plan does not say whether the result is a fault or a body. A true vertex-on-edge case cannot be made from axis-aligned boxes, which meet only corner to corner or edge to edge; it needs a vertex of one operand on an edge of the other, as a rotated or wedge-shaped operand gives.
+
+**When it matters.** When P5-22, P5-38 or P5-43 decide how tangent and incident features are found: a boolean that is wrong for these two meets would pass the corpus.
+
+**Options**
+1. **Ask for the answer, then add both.** Recommended: the owner states the expected result of each (fault or body, and the volume), and the cases go into `crates/kernel/tests/hard_cases.rs` with the same three operations as the others. The vertex-on-edge case needs a wedge or a rotated box, built with `test-bodies`.
+2. **Take the closed form as the answer** (volume of the box less the cylinder; a non-manifold union at the vertex) and add them now. This fixes an answer the plan has not given.
+
+**Cost.** Option 1 is two cases and their expected outcomes; no library code changes.
+
+**Source.** PR #334 (`crates/kernel/tests/hard_cases.rs`).
