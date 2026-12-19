@@ -59,6 +59,7 @@
 mod boolean;
 mod check;
 mod join;
+mod operands;
 mod report;
 
 pub use boolean::{
@@ -67,4 +68,5 @@ pub use boolean::{
 };
 pub use check::{Inventory, ReportError};
 pub use join::JoinError;
+pub use operands::check_operands;
 pub use report::{EntityRef, Entry, Fate, Kind, Report};

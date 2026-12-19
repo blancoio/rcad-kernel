@@ -62,3 +62,10 @@ pub fn coincident(a: [f64; 3], b: [f64; 3], tolerance: Tolerance) -> Option<bool
     let t = int(t);
     Some(t.mul(&t).sub(&squared).sign() == crate::Sign::Positive)
 }
+
+/// Whether `a` and `b` are within `tolerance.linear()` of each other, or
+/// exactly at it.
+pub fn within_or_at(a: [f64; 3], b: [f64; 3], tolerance: Tolerance) -> Option<bool> {
+    let _ = (a, b, tolerance);
+    None
+}

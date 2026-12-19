@@ -13,7 +13,7 @@ mod expansion;
 mod orientation;
 mod tolerance;
 
-pub use coincidence::coincident;
+pub use coincidence::{coincident, within_or_at};
 pub use dot_sums::compare_dot_sums;
 pub use orientation::{Sign, orient2d, orient3d};
 pub use tolerance::{Tolerance, ToleranceError};

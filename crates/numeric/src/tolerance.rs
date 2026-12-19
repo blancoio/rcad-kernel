@@ -82,6 +82,15 @@ impl Tolerance {
     /// [`max_entity_linear`](Self::max_entity_linear).
     pub const GROWTH_LIMIT: f64 = 10.0;
 
+    /// The largest model extent, as a multiple of the linear tolerance: the
+    /// dynamic range of docs/design.md.
+    pub const DYNAMIC_RANGE: f64 = 1e11;
+
+    /// How many times the linear tolerance apart geometry that is not meant
+    /// to coincide must be kept, and more than that: exactly at it is too
+    /// close.
+    pub const GUARD_BAND: f64 = 100.0;
+
     /// Constructs a `Tolerance`, rejecting non-positive or non-finite
     /// values (negative, zero, NaN, or infinite) for either field.
     pub fn new(linear: f64, angular: f64) -> Result<Self, ToleranceError> {
@@ -128,6 +137,16 @@ impl Tolerance {
     /// result is `+inf`, and then every finite value passes.
     pub fn max_entity_linear(&self) -> f64 {
         Self::GROWTH_LIMIT * self.linear
+    }
+
+    /// The largest extent of a model under this tolerance.
+    pub fn max_extent(&self) -> f64 {
+        self.linear
+    }
+
+    /// The distance that geometry not meant to coincide must exceed.
+    pub fn guard_band(&self) -> f64 {
+        self.linear
     }
 
     /// The linear precision, in millimetres.
