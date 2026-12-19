@@ -805,3 +805,7 @@ The README's text map from #319 is replaced by SVG pictures, so two tests in `cr
 ## `BodyRecord` literals gain `parents` (P5-6a) — 2026-12-17
 
 `BodyRecord` has a new field, `parents`, so every test that builds one with a struct literal gains `parents: Vec::new()`. Additions only: no assertion, expected value or case changed. The literals are in `crates/topology/tests/body_kind.rs` (two), `body_kind_boundaries.rs`, `free_halfedges.rs`, `invert_free.rs` and `two_bodies.rs`.
+
+## The `step` crate's tests are removed with the crate (#328) — 2026-12-19
+
+Every test and golden file of the `step` crate was removed together with the crate. No test of another crate changed; `crates/topology/tests/progress_map.rs` is unchanged, and the pictures and README table it checks were regenerated because `docs/PROGRESS.md` lost its STEP rows. GP approved the removal of the tests for this PR only (2026-12-19).

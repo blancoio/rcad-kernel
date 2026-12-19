@@ -1584,7 +1584,7 @@ holds.
     paths on the surface, within the import tolerance; markers are the same.
   - Tests and golden files only. A fault found here is its own fix, in the operation.
   - The round-trip comparison is a test helper that phase 5 will use too.
-    _Depends on: P4-22 to P4-31._
+    _Depends on: P4-22 to P4-30._
 
 - [ ] **P4-33. Hard inputs, and the validation case.**
   - design.md's case: a loft through spline sections, meeting a neighbour with
