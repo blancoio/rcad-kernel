@@ -7,7 +7,6 @@ members = [
     "crates/shape-checks",
     "crates/nurbs",
     "crates/topology",
-    "crates/step",
     "crates/test-bodies",
     "crates/fit",
     "crates/construct",
