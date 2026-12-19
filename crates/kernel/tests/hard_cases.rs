@@ -33,13 +33,28 @@ use topology::{Body, IdSource};
 
 const T: f64 = 1.0 / 131_072.0;
 
+/// The tolerance of the 1 km cases that fit: `2^-14` mm, 8 times the base one.
+const COARSE: f64 = 1.0 / 16_384.0;
+
+fn tolerance_of(tol: f64) -> Tolerance {
+    Tolerance::new(tol, 1e-11).unwrap()
+}
+
 fn tolerance() -> Tolerance {
-    Tolerance::new(T, 1e-11).unwrap()
+    tolerance_of(T)
 }
 
 /// How far from the origin the far cases stand: 700 m, inside the 1e11
 /// tolerances (about 763 m at this tolerance) that a body may be moved by.
 const FAR: f64 = 700_000.0;
+
+/// 1 km, as the plan says, in two readings. The stacked cubes stand 999 980 mm
+/// from the origin (20 mm short of it, so that the second cube's origin stays
+/// within the 1e6 mm that `test-bodies` places); the size check looks at the
+/// spread of the vertices, not their distance from the origin, so these are
+/// accepted at either tolerance and run at `2^-14` mm. The two cubes of
+/// `distant` are 1e6 mm across, which is what the size limit is about.
+const KM: f64 = 999_980.0;
 
 #[derive(Debug, Clone, Copy)]
 enum Piece {
@@ -62,20 +77,21 @@ impl Piece {
         }
     }
 
-    fn build(self) -> Body {
+    fn build(self, tol: f64) -> Body {
+        let tolerance = tolerance_of(tol);
         let frame = |at: [f64; 3]| {
             Frame::new(
                 Point3::new(at[0], at[1], at[2]),
                 Vector3::new(0.0, 0.0, 1.0),
                 Vector3::new(1.0, 0.0, 0.0),
-                tolerance(),
+                tolerance,
             )
             .unwrap()
         };
         match self {
-            Piece::Block { size, at } => block(size, &frame(at), tolerance()).unwrap().body,
+            Piece::Block { size, at } => block(size, &frame(at), tolerance).unwrap().body,
             Piece::Cylinder { radius, height, at } => {
-                cylinder(radius, height, &frame(at), tolerance())
+                cylinder(radius, height, &frame(at), tolerance)
                     .unwrap()
                     .body
             }
@@ -102,10 +118,13 @@ enum Outcome {
 enum Today {
     Accepted,
     GuardBand,
+    ModelTooLarge,
 }
 
 struct Case {
     name: String,
+    /// The tolerance the case is built and checked with.
+    tol: f64,
     a: Piece,
     b: Piece,
     /// Union, intersection and subtraction (`a` less `b`).
@@ -128,13 +147,14 @@ fn apart(a: &Body, b: &Body) -> (Body, Body) {
     (first, second)
 }
 
-fn today(a: &Body, b: &Body) -> Today {
+fn today(a: &Body, b: &Body, tol: f64) -> Today {
     let (first, second) = apart(a, b);
-    let options = BooleanOptions::default().with_tolerance(tolerance());
+    let options = BooleanOptions::default().with_tolerance(tolerance_of(tol));
     match check_operands(first, second, options) {
         Ok(_) => Today::Accepted,
         Err(error) => match error.fault() {
             BooleanFault::GuardBandViolation { .. } => Today::GuardBand,
+            BooleanFault::ModelTooLarge { .. } => Today::ModelTooLarge,
             other => panic!("unexpected fault: {other:?}"),
         },
     }
@@ -174,10 +194,10 @@ fn name(family: &str, offset: f64, sign: &str, place: &str) -> String {
 /// Two 10 mm cubes, `b` on top of `a`, `gap` tolerances apart (a negative gap
 /// is an overlap). The faces are 100 mm². Closed form: the union is two
 /// cubes; the overlap, where there is one, is `100 * |gap| * T`.
-fn stacked(gap: f64, base: f64) -> Case {
+fn stacked(gap: f64, base: f64, tol: f64) -> Case {
     let (v, area) = (1000.0, 100.0);
     let d = gap.abs();
-    let overlap = area * d * T;
+    let overlap = area * d * tol;
     let expected = if d < 1.0 {
         [
             Outcome::Solid {
@@ -226,20 +246,67 @@ fn stacked(gap: f64, base: f64) -> Case {
             "stacked cubes",
             d,
             if gap < 0.0 { "overlapping " } else { "apart " },
-            if base == 0.0 { "near" } else { "700 m away" },
+            match base {
+                0.0 => "near",
+                FAR => "700 m away",
+                _ => "1 km away at 2^-14 mm",
+            },
         ),
+        tol,
         a: Piece::Block {
             size: side,
             at: [base; 3],
         },
         b: Piece::Block {
             size: side,
-            at: [base, base, base + 10.0 + gap * T],
+            at: [base, base, base + 10.0 + gap * tol],
         },
         expected,
         today: Today::Accepted,
         slack: if d < 1.0 { overlap } else { 0.0 },
         general_rotation: base == 0.0,
+    }
+}
+
+/// Two 10 mm cubes, one at the origin and one 1 km along x, clear of each
+/// other. The model is 1e6 mm across: 1.6e10 tolerances at `2^-14` mm, which
+/// passes the size check, and 1.3e11 at `2^-17` mm, over the 1e11 limit, which
+/// is refused whole. The answer, were it not refused, is that of two cubes
+/// apart.
+fn distant(tol: f64) -> Case {
+    let cube = |x: f64| Piece::Block {
+        size: [10.0; 3],
+        at: [x, 0.0, 0.0],
+    };
+    let v = 1000.0;
+    let fits = tol == COARSE;
+    Case {
+        name: if fits {
+            "cubes 1 km apart at 2^-14 mm".to_string()
+        } else {
+            "cubes 1 km apart, too large at 2^-17 mm".to_string()
+        },
+        tol,
+        a: cube(0.0),
+        b: cube(KM + 10.0),
+        expected: [
+            Outcome::Solid {
+                volume: 2.0 * v,
+                lumps: 2,
+            },
+            Outcome::Empty,
+            Outcome::Solid {
+                volume: v,
+                lumps: 1,
+            },
+        ],
+        today: if fits {
+            Today::Accepted
+        } else {
+            Today::ModelTooLarge
+        },
+        slack: 0.0,
+        general_rotation: false,
     }
 }
 
@@ -279,6 +346,7 @@ fn tangent_cylinders(gap: f64) -> Case {
     };
     Case {
         name: name("tangent cylinders", gap, "", "apart"),
+        tol: T,
         a: one,
         b: Piece::Cylinder {
             radius: 4.0,
@@ -301,6 +369,7 @@ fn on_cells(name: &str, a: ([i32; 3], [i32; 3]), b: ([i32; 3], [i32; 3])) -> Cas
     };
     Case {
         name: name.to_string(),
+        tol: T,
         a: piece(a),
         b: piece(b),
         expected: from_cells(a, b),
@@ -341,6 +410,7 @@ fn sliver(thickness: f64) -> Case {
     };
     Case {
         name: format!("plate of {} tolerances against a cube", thickness / T),
+        tol: T,
         a: cube,
         b: plate,
         expected,
@@ -358,12 +428,20 @@ fn corpus() -> Vec<Case> {
     let mut cases = Vec::new();
     for base in [0.0, FAR] {
         for offset in OFFSETS {
-            cases.push(stacked(offset, base));
+            cases.push(stacked(offset, base, T));
             if offset != 0.0 {
-                cases.push(stacked(-offset, base));
+                cases.push(stacked(-offset, base, T));
             }
         }
     }
+    for offset in OFFSETS {
+        cases.push(stacked(offset, KM, COARSE));
+        if offset != 0.0 {
+            cases.push(stacked(-offset, KM, COARSE));
+        }
+    }
+    cases.push(distant(COARSE));
+    cases.push(distant(T));
     cases.extend(OFFSETS.map(tangent_cylinders));
     let cube = ([0, 0, 0], [10, 10, 10]);
     cases.push(on_cells("identical cubes", cube, cube));
@@ -399,11 +477,14 @@ fn corpus() -> Vec<Case> {
     cases
 }
 
-fn rotated(body: &Body, frame: Frame) -> Body {
+/// A copy moved by `frame`. The move itself is done at no finer than `2^-14`
+/// mm, since a body 1e6 mm across is too far from the origin to move at
+/// `2^-17` mm; the quarter turns are exact either way.
+fn rotated(body: &Body, frame: Frame, tol: f64) -> Body {
     let mut moved = Body::new(IdSource::new());
     moved.copy_from_with_new_ids(body).unwrap();
     moved
-        .transform(&RigidTransform::new(frame), tolerance())
+        .transform(&RigidTransform::new(frame), tolerance_of(tol.max(COARSE)))
         .unwrap();
     moved
 }
@@ -417,7 +498,7 @@ fn placements(case: &Case) -> Vec<Option<Frame>> {
         quarter_turn(20, [0; 3]).map(Some).unwrap(),
     ];
     if case.general_rotation {
-        let mut general = Placements::new(7, 40.0, tolerance()).unwrap();
+        let mut general = Placements::new(7, 40.0, tolerance_of(case.tol)).unwrap();
         all.extend((0..3).map(|_| Some(general.general())));
     }
     all
@@ -437,17 +518,24 @@ fn the_corpus_has_the_cases_the_plan_names() {
         assert!(has(&format!("stacked cubes apart {offset}")));
         assert!(has(&format!("tangent cylinders {offset}")));
     }
-    for part in ["overlapping", "700 m away", "corner on an edge", "plate of"] {
+    for part in [
+        "overlapping",
+        "700 m away",
+        "1 km away at 2^-14 mm",
+        "cubes 1 km apart, too large",
+        "corner on an edge",
+        "plate of",
+    ] {
         assert!(has(part), "{part}");
     }
-    assert_eq!(corpus.len(), 2 * 13 + 7 + 6 + 4);
+    assert_eq!(corpus.len(), 3 * 13 + 2 + 7 + 6 + 4);
 }
 
 #[test]
 fn the_operands_have_the_volumes_of_their_closed_forms() {
     for case in corpus() {
         for piece in [case.a, case.b] {
-            let measured = measure::volume(&piece.build()).unwrap();
+            let measured = measure::volume(&piece.build(case.tol)).unwrap();
             assert!(
                 close(measured, piece.volume(), 0.0),
                 "{}: measured {measured}, closed form {}",
@@ -464,7 +552,7 @@ fn an_integer_cornered_cube_measures_exactly() {
         size: [10.0; 3],
         at: [0.0; 3],
     }
-    .build();
+    .build(T);
     assert_eq!(measure::volume(&cube).unwrap(), 1000.0);
 }
 
@@ -493,7 +581,7 @@ fn the_expected_volumes_obey_the_set_identities() {
 
 #[test]
 fn the_closed_forms_agree_with_the_cells_where_both_apply() {
-    let at_zero = stacked(0.0, 0.0);
+    let at_zero = stacked(0.0, 0.0, T);
     let cells = from_cells(([0, 0, 0], [10, 10, 10]), ([0, 0, 10], [10, 10, 20]));
     assert_eq!(at_zero.expected, cells);
 }
@@ -516,10 +604,10 @@ fn the_offsets_fall_on_the_right_side_of_each_limit() {
         by_name("tangent", 101.0)[0],
         Outcome::Solid { lumps: 2, .. }
     ));
-    let overlap_100 = stacked(-100.0, 0.0).expected;
+    let overlap_100 = stacked(-100.0, 0.0, T).expected;
     assert_eq!(overlap_100, [Outcome::Fault(Fault::GuardBand); 3]);
     assert!(matches!(
-        stacked(-101.0, 0.0).expected[1],
+        stacked(-101.0, 0.0, T).expected[1],
         Outcome::Solid { .. }
     ));
 }
@@ -528,12 +616,12 @@ fn the_offsets_fall_on_the_right_side_of_each_limit() {
 fn today_check_operands_gives_what_the_case_records() {
     for case in corpus() {
         for frame in placements(&case) {
-            let (a, b) = (case.a.build(), case.b.build());
+            let (a, b) = (case.a.build(case.tol), case.b.build(case.tol));
             let (a, b) = match frame {
-                Some(frame) => (rotated(&a, frame), rotated(&b, frame)),
+                Some(frame) => (rotated(&a, frame, case.tol), rotated(&b, frame, case.tol)),
                 None => (a, b),
             };
-            assert_eq!(today(&a, &b), case.today, "{}", case.name);
+            assert_eq!(today(&a, &b, case.tol), case.today, "{}", case.name);
         }
     }
 }
@@ -546,6 +634,9 @@ fn a_plate_at_the_guard_band_is_refused_and_one_ulp_over_is_not() {
     let over = sliver(band.next_up());
     assert_eq!(at.today, Today::GuardBand);
     assert_eq!(over.today, Today::Accepted);
-    assert_eq!(today(&at.a.build(), &at.b.build()), Today::GuardBand);
-    assert_eq!(today(&over.a.build(), &over.b.build()), Today::Accepted);
+    assert_eq!(today(&at.a.build(T), &at.b.build(T), T), Today::GuardBand);
+    assert_eq!(
+        today(&over.a.build(T), &over.b.build(T), T),
+        Today::Accepted
+    );
 }
