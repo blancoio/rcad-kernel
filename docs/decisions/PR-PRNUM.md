@@ -1,4 +1,4 @@
-## PR #PRNUM — 2026-12-19
+## PR #339 — 2026-12-19
 
 Nearest point on a `NurbsSurface` (the spline half of P5-4's nearest point). Chosen: an inherent `NurbsSurface::nearest_point(p, tolerance)` returning `SurfaceNearest`, as PR #258 (docs/decisions/PR-258.md:3) and #336 did, and `SurfaceNearest::new` (additive, so the nurbs crate can build it; `SurfaceNearest` is `#[non_exhaustive]`). Conventions as P5-4's: the result is clamped to the domain (PR-258.md:5); a tie within the linear tolerance, exactly the tolerance included, between two feet more than the tolerance apart is `AmbiguousNearest` (PR-258.md:7-8); a foot on a closed direction's seam returns the start of the domain, as #336's `best_angle` does. The shared helpers of #338 are not depended on (it may be unmerged); none were needed.
 

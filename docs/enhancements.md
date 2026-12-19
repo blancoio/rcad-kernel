@@ -3118,7 +3118,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 1: splines are a task with its own oracle; the spline curve now needs only a `NurbsCurve` arm in `foot_on` that calls its method, and the spline surface one branch in `foot_on_surface` after its own nearest point and oracle.
 
-**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`. `NurbsSurface::nearest_point` (the spline half of the nearest point) by PR #PRNUM; `locate.rs` does not call it yet, so option 1's second step (widening the two matches) remains.
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`. `NurbsSurface::nearest_point` (the spline half of the nearest point) by PR #339; `locate.rs` does not call it yet, so option 1's second step (widening the two matches) remains.
 
 ## Nearest point on a spline surface can miss a narrow minimum and costs a grid per cell
 
@@ -3134,7 +3134,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2: one distance bound per cell and a sort, in `nearest_point_surface.rs`. Option 3: a sample count that follows the curvature, same file. Option 4: a new result shape or error (public, so GP-only).
 
-**Source.** PR #PRNUM, `crates/nurbs/src/nearest_point_surface.rs`.
+**Source.** PR #339, `crates/nurbs/src/nearest_point_surface.rs`.
 
 ## Nearest point on a spline curve can miss a minimum closer to another than one sample step
 
