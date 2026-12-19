@@ -1812,7 +1812,7 @@ holds.
 
 Coincident, tangent and singular cases return their errors here.
 
-- [ ] **P5-19. Preconditions.** Both bodies are solids; pass `validate()` and the
+- [x] **P5-19. Preconditions.** Both bodies are solids; pass `validate()` and the
   geometric check at the operation's tolerance; no tolerance over the growth limit;
   no shared IDs; the model's size; and the guard band between each operand's
   vertices. `numeric` gains "within, or exactly at" beside the strict

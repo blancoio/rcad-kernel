@@ -5,6 +5,7 @@
 //! does not run: CI checks that every file is.
 
 mod boolean_contract;
+mod operands;
 mod report_bodies;
 mod report_check;
 mod report_join;
