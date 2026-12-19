@@ -4,7 +4,7 @@
 use geometry::{Cylinder, Frame, Plane, Point3, Vector3};
 use kernel::{LocateError, PointInFace, locate_in_face};
 use numeric::Tolerance;
-use std::f64::consts::{FRAC_PI_2, PI, TAU};
+use std::f64::consts::{PI, TAU};
 use test_bodies::{BlindHole, TestBody, block, block_with_blind_hole, cylinder, world};
 use topology::{Body, Edge, Face, Handle, IdSource, MeasureOptions, TopologyError, Vertex};
 
@@ -702,7 +702,6 @@ fn of_two_edges_within_the_tolerance_the_nearer_is_returned() {
 
 #[test]
 fn a_face_whose_only_boundary_is_a_vertex_has_that_vertex_and_nothing_inside() {
-    use geometry::Sphere;
     use std::sync::Arc;
     let frame = world();
     let plane = Plane::new(
@@ -735,18 +734,15 @@ fn a_face_whose_only_boundary_is_a_vertex_has_that_vertex_and_nothing_inside() {
         Ok(PointInFace::Outside)
     );
 
-    // A face on a sphere is not one that can be asked.
-    let sphere = Sphere::new(
-        frame,
-        2.0,
-        geometry::ParameterRange::FULL_TURN,
-        geometry::ParameterRange::new(-FRAC_PI_2, FRAC_PI_2).unwrap(),
-        Tolerance::default(),
-    )
-    .unwrap();
+    // A face on a spline surface is not one that can be asked.
+    let knots = || nurbs::KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
+    let net = [(0.0, 0.0), (0.0, 2.0), (2.0, 0.0), (2.0, 2.0)]
+        .map(|(x, y)| p(x, y, 0.0))
+        .to_vec();
+    let spline = nurbs::NurbsSurface::new(knots(), knots(), net, vec![1.0; 4]).unwrap();
     let mut body = Body::new(IdSource::new());
     let lone = body
-        .make_vertex_face_shell(p(2.0, 0.0, 0.0), Arc::new(sphere))
+        .make_vertex_face_shell(p(2.0, 0.0, 0.0), Arc::new(spline))
         .unwrap();
     let face = body.loops().get(lone).unwrap().face();
     assert_eq!(
