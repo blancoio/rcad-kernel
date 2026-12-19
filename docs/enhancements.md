@@ -3118,7 +3118,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 1 is one task per shape family (cone, sphere and torus; then splines), each with its own oracle; `locate.rs` gains a branch for each.
 
-**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`).
 
 ## A curved p-curve is flattened by sampling, with no certified bound
 
@@ -3132,7 +3132,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 2 adds a bound per curve type in `geometry` and `nurbs`, and tests at the bound.
 
-**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`).
 
 ## Asking about many points on one face walks its boundary each time
 
@@ -3146,7 +3146,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 1 adds a public type; the free function stays as the one-point case.
 
-**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`).
 
 ## A loop that follows a collapsed side is not judged
 
@@ -3160,7 +3160,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Cost.** Option 1 is a few lines in `crates/kernel/src/locate.rs` and an oracle on a hand-built cone and sphere.
 
-**Source.** P5-18 (PR #PRNUM, `crates/kernel/src/locate.rs`).
+**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`).
 
 ## The boolean's size check measures vertices, and its guard band looks at vertices of one operand
 
