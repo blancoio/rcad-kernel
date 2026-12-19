@@ -7,14 +7,15 @@
 //! The 3-4-5 oracle for distances is in `numeric`'s tests of `within_or_at`,
 //! where points can be set anywhere; a box has its sides along the axes.
 
-use geometry::{Frame, Point3, Vector3};
+use geometry::{Curve, Curve2, Frame, Line, Line2, ParameterRange, Point3, Vector3};
 use kernel::{
     BooleanError, BooleanFault, BooleanOptions, EntityRef, InvalidOperandCause, Operand,
     check_operands,
 };
 use numeric::Tolerance;
+use std::sync::Arc;
 use test_bodies::block;
-use topology::{Body, GeometricError, IdSource};
+use topology::{Body, EdgeGeometry, GeometricError, IdSource};
 
 fn tolerance(linear: f64) -> Tolerance {
     Tolerance::new(linear, 1e-11).unwrap()
@@ -452,4 +453,86 @@ fn the_second_operand_is_checked_and_operands_may_touch() {
     let b = boxed([300.0, 300.0, 300.0], [200.0, 0.0, 0.0], 1.0);
     let (a, b) = apart(&a, &b);
     accepted(a, b, options(1.0));
+}
+
+/// Splits the first edge of `body` at the fraction `at` of its length, and
+/// returns the new vertex's ID. The body is a box, so every curve is a line.
+fn split_near_start(body: &mut Body, at: f64) -> topology::StableId {
+    // A line shorter than the tolerance needs a finer one to be made.
+    let t = tolerance(1e-9);
+    let (edge, _) = body.edges().iter().next().unwrap();
+    let curve = body.edges().get(edge).unwrap().curve();
+    let line = curve.as_any().downcast_ref::<Line>().unwrap();
+    let domain = curve.domain();
+    let s = domain.start() + at * domain.length();
+    let position = curve.evaluate(s).unwrap();
+    let (own, back) = {
+        let own = body.edges().get(edge).unwrap().halfedge();
+        (own, body.halfedges().get(own).unwrap().twin())
+    };
+    let ranges = [
+        ParameterRange::new(domain.start(), s).unwrap(),
+        ParameterRange::new(s, domain.end()).unwrap(),
+    ];
+    let halves = ranges.map(|range| {
+        let pcurve = |h| {
+            let p = body.halfedges().get(h).unwrap().pcurve().unwrap();
+            let p = p.as_any().downcast_ref::<Line2>().unwrap();
+            Arc::new(Line2::new(p.origin(), p.velocity(), range).unwrap()) as Arc<_>
+        };
+        EdgeGeometry {
+            curve: Arc::new(Line::new(line.origin(), line.direction(), range, t).unwrap()),
+            along: pcurve(own),
+            against: pcurve(back),
+        }
+    });
+    let [first, second] = halves;
+    let onward = body
+        .split_edge_make_vertex(edge, position, first, second)
+        .unwrap();
+    let vertex = body.halfedges().get(onward).unwrap().origin();
+    body.vertices().id(vertex).unwrap()
+}
+
+fn vertex_by_id(body: &Body, id: topology::StableId) -> topology::Handle<topology::Vertex> {
+    body.vertices().handle(id).unwrap()
+}
+
+// A short edge makes two vertices that coincide, and a body can be valid with
+// them. They are not "features meant to be apart", so the band skips them.
+#[test]
+fn vertices_that_coincide_are_not_a_guard_band_violation() {
+    let mut a = boxed([10.0, 20.0, 30.0], [0.0; 3], 1e-5);
+    split_near_start(&mut a, 5e-7);
+    assert!(a.validate_geometry(Tolerance::default()).is_ok());
+    let (a, b) = apart(&a, &boxed([10.0; 3], [100.0, 0.0, 0.0], 1e-5));
+    accepted(a, b, BooleanOptions::default());
+}
+
+// Two vertices 5e-5 apart are clear of each other at the session's 1e-5, so
+// they are inside the band. A stored tolerance of 1e-4 on one makes them
+// coincide at the larger of the two, which skips them.
+#[test]
+fn a_stored_vertex_tolerance_widens_the_coincidence_the_band_skips() {
+    let make = |stored: Option<f64>| {
+        let mut a = boxed([10.0, 20.0, 30.0], [0.0; 3], 1e-5);
+        let id = split_near_start(&mut a, 5e-6);
+        let vertex = vertex_by_id(&a, id);
+        a.set_vertex_tolerance(vertex, stored).unwrap();
+        assert!(a.validate_geometry(Tolerance::default()).is_ok());
+        apart(&a, &boxed([10.0; 3], [100.0, 0.0, 0.0], 1e-5))
+    };
+    let (a, b) = make(None);
+    assert!(matches!(
+        refused(a, b, BooleanOptions::default()),
+        BooleanFault::GuardBandViolation { .. }
+    ));
+    let (a, b) = make(Some(1e-4));
+    accepted(a, b, BooleanOptions::default());
+    // Under the stored value the pair is still apart.
+    let (a, b) = make(Some(4.9e-5));
+    assert!(matches!(
+        refused(a, b, BooleanOptions::default()),
+        BooleanFault::GuardBandViolation { .. }
+    ));
 }
