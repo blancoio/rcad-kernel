@@ -60,6 +60,7 @@ mod boolean;
 mod check;
 mod join;
 mod locate;
+mod locate_spline;
 mod operands;
 mod report;
 

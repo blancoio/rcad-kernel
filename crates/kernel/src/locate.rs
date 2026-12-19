@@ -9,6 +9,7 @@ use geometry::{
     Sphere, Surface, Torus,
 };
 use numeric::{Sign, Tolerance, coincident, orient2d};
+use nurbs::{NurbsCurve, NurbsSurface};
 use std::fmt;
 use topology::{Body, Edge, Face, HalfEdge, Handle, LoopBoundary, TopologyError, Vertex};
 
@@ -37,10 +38,11 @@ pub enum LocateError {
     /// A shape could not be evaluated.
     Geometry(GeometryError),
     /// The face is on a surface other than a plane, a cylinder, a cone, a
-    /// sphere or a torus, the ones whose nearest point is known.
+    /// sphere, a torus or a [`NurbsSurface`], the ones whose nearest point is
+    /// known.
     UnsupportedSurface,
-    /// An edge is on a curve other than a line, a circle or an ellipse, the
-    /// ones whose nearest point is known.
+    /// An edge is on a curve other than a line, a circle, an ellipse or a
+    /// [`NurbsCurve`], the ones whose nearest point is known.
     UnsupportedCurve,
 }
 
@@ -52,10 +54,13 @@ impl fmt::Display for LocateError {
             Self::Geometry(e) => e.fmt(f),
             Self::UnsupportedSurface => write!(
                 f,
-                "the face is not on a plane, a cylinder, a cone, a sphere or a torus"
+                "the face is not on a plane, a cylinder, a cone, a sphere, a torus or a spline"
             ),
             Self::UnsupportedCurve => {
-                write!(f, "an edge is not on a line, a circle or an ellipse")
+                write!(
+                    f,
+                    "an edge is not on a line, a circle, an ellipse or a spline"
+                )
             }
         }
     }
@@ -97,16 +102,21 @@ impl From<GeometryError> for LocateError {
 /// the tolerance of it, judged at its midpoint and quarter points, which is
 /// sound for a point at least the tolerance from every edge.
 ///
-/// The face must be on a [`Plane`], a [`Cylinder`], a [`Cone`], a [`Sphere`] or
-/// a [`Torus`] and its edges on a [`Line`], a [`Circle`] or an [`Ellipse`];
-/// otherwise the error says which is not. A point at the centre of a circular
-/// edge is not an error, but one where an ellipse's nearest point is ambiguous
-/// is. A point where the surface has no single nearest point (on the axis of a
-/// cylinder, cone or sphere, at the centre of a sphere, on the circle that the
-/// tube of a torus follows) is `Outside` unless a vertex or an edge is near
-/// it, so a point at the apex of a cone or the pole of a sphere is on the face
-/// only as a vertex of it. A loop that follows a collapsed side (a pole or an
-/// apex) has no marker yet, and is not judged.
+/// The face must be on a [`Plane`], a [`Cylinder`], a [`Cone`], a [`Sphere`], a
+/// [`Torus`] or a [`NurbsSurface`] and its edges on a [`Line`], a [`Circle`],
+/// an [`Ellipse`] or a [`NurbsCurve`]; otherwise the error says which is not.
+/// A point at the centre of a circular edge is not an error, but one where an
+/// ellipse's nearest point is ambiguous is, and so is one where a spline's
+/// stays so when the spline is halved six times. A point where the surface has no single
+/// nearest point (on the axis of a cylinder, cone or sphere, at the centre of
+/// a sphere, on the circle that the tube of a torus follows, or the same on a
+/// spline surface) or whose nearest point is where a spline surface has no
+/// normal (a pole or a collapsed side) is `Outside` unless a vertex or an edge
+/// is near it, so a point at the apex of a cone or the pole of a sphere is on
+/// the face only as a vertex of it. A loop that follows a collapsed side (a
+/// pole or an apex) has no marker yet, and is not judged. A foot on the seam of
+/// a closed spline surface is given at the start of the domain, as for the
+/// analytic surfaces.
 ///
 /// Each call measures the whole boundary; for many points on one face, the
 /// cost is a pass over its edges each time.
@@ -144,7 +154,10 @@ pub fn locate_in_face(
 /// unit. `None` where the nearest point is not unique (on the axis of a
 /// cylinder, cone or sphere, at the centre of a sphere, on the circle that the
 /// tube of a torus follows): the point is then as far from the surface as the
-/// radius that its ring of nearest points has, so it is not on it.
+/// radius that its ring of nearest points has, so it is not on it. Also `None`
+/// where a spline's nearest point has no normal, at a pole or a collapsed
+/// side: that point is a vertex of the face if it is on it at all, and is
+/// found as one before this.
 fn foot_on_surface(
     surface: &(dyn Surface + Send + Sync),
     point: Point3,
@@ -173,12 +186,18 @@ fn foot_on_surface(
         torus
             .nearest_point(point, tolerance)
             .map(|foot| (foot, torus.major_radius() + torus.minor_radius()))
+    } else if let Some(spline) = any.downcast_ref::<NurbsSurface>() {
+        spline
+            .nearest_point(point, tolerance)
+            .map(|foot| (foot, crate::locate_spline::speed(spline)))
     } else {
         return Err(LocateError::UnsupportedSurface);
     };
     match found {
         Ok((foot, speed)) => Ok(Some((foot.u, foot.v, speed))),
-        Err(GeometryError::AmbiguousNearest { .. }) => Ok(None),
+        Err(GeometryError::AmbiguousNearest { .. } | GeometryError::UndefinedNormal { .. }) => {
+            Ok(None)
+        }
         Err(e) => Err(e.into()),
     }
 }
@@ -320,6 +339,10 @@ fn foot_on(
             }
             Err(e) => return Err(e.into()),
         }
+    } else if let Some(spline) = any.downcast_ref::<NurbsCurve>() {
+        return Ok(crate::locate_spline::foot_on_curve(
+            spline, point, tolerance,
+        )?);
     } else {
         return Err(LocateError::UnsupportedCurve);
     };

@@ -734,15 +734,55 @@ fn a_face_whose_only_boundary_is_a_vertex_has_that_vertex_and_nothing_inside() {
         Ok(PointInFace::Outside)
     );
 
-    // A face on a spline surface is not one that can be asked.
-    let knots = || nurbs::KnotVector::new(1, vec![0.0, 0.0, 1.0, 1.0]).unwrap();
-    let net = [(0.0, 0.0), (0.0, 2.0), (2.0, 0.0), (2.0, 2.0)]
-        .map(|(x, y)| p(x, y, 0.0))
-        .to_vec();
-    let spline = nurbs::NurbsSurface::new(knots(), knots(), net, vec![1.0; 4]).unwrap();
+    // A face on a surface of a kind that is not known is not one that can be
+    // asked: here a plane that is not itself a `Plane`.
+    struct Foreign(Plane);
+    impl geometry::Surface for Foreign {
+        fn u_domain(&self) -> geometry::ParameterRange {
+            self.0.u_domain()
+        }
+        fn v_domain(&self) -> geometry::ParameterRange {
+            self.0.v_domain()
+        }
+        fn evaluate(&self, u: f64, v: f64) -> Result<Point3, geometry::GeometryError> {
+            self.0.evaluate(u, v)
+        }
+        fn derivatives(
+            &self,
+            u: f64,
+            v: f64,
+            order: usize,
+        ) -> Result<geometry::SurfaceDerivatives, geometry::GeometryError> {
+            self.0.derivatives(u, v, order)
+        }
+        fn normal(&self, u: f64, v: f64) -> Result<Vector3, geometry::GeometryError> {
+            self.0.normal(u, v)
+        }
+        fn bounding_box(&self) -> Result<geometry::BoundingBox, geometry::GeometryError> {
+            self.0.bounding_box()
+        }
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+        fn moved(
+            &self,
+            transform: &geometry::RigidTransform,
+        ) -> Result<Arc<dyn geometry::Surface + Send + Sync>, geometry::GeometryError> {
+            self.0.moved(transform)
+        }
+    }
+    let foreign = Foreign(
+        Plane::new(
+            frame,
+            geometry::ParameterRange::new(-10.0, 10.0).unwrap(),
+            geometry::ParameterRange::new(-10.0, 10.0).unwrap(),
+            Tolerance::default(),
+        )
+        .unwrap(),
+    );
     let mut body = Body::new(IdSource::new());
     let lone = body
-        .make_vertex_face_shell(p(2.0, 0.0, 0.0), Arc::new(spline))
+        .make_vertex_face_shell(p(2.0, 0.0, 0.0), Arc::new(foreign))
         .unwrap();
     let face = body.loops().get(lone).unwrap().face();
     assert_eq!(
