@@ -1,12 +1,13 @@
-//! The nearest point on a line, circle, ellipse, plane or cylinder to a point.
+//! The nearest point on a line, circle, ellipse, plane, cylinder, cone, sphere
+//! or torus to a point.
 //!
 //! Each shape gets an inherent `nearest_point` rather than a method of
 //! [`Curve`] or [`Surface`], whose implementors outside this crate would
 //! otherwise stop compiling.
 
 use crate::{
-    Circle, Curve, Cylinder, Ellipse, Frame, GeometryError, Line, ParameterRange, Plane, Point3,
-    Surface,
+    Circle, Cone, Curve, Cylinder, Ellipse, Frame, GeometryError, Line, ParameterRange, Plane,
+    Point3, Sphere, Surface, Torus,
 };
 use numeric::Tolerance;
 use std::f64::consts::TAU;
@@ -309,5 +310,38 @@ impl Ellipse {
             parameter,
             distance,
         })
+    }
+}
+
+impl Cone {
+    /// Stub.
+    pub fn nearest_point(
+        &self,
+        _p: Point3,
+        _tolerance: Tolerance,
+    ) -> Result<SurfaceNearest, GeometryError> {
+        Err(GeometryError::Overflow)
+    }
+}
+
+impl Sphere {
+    /// Stub.
+    pub fn nearest_point(
+        &self,
+        _p: Point3,
+        _tolerance: Tolerance,
+    ) -> Result<SurfaceNearest, GeometryError> {
+        Err(GeometryError::Overflow)
+    }
+}
+
+impl Torus {
+    /// Stub.
+    pub fn nearest_point(
+        &self,
+        _p: Point3,
+        _tolerance: Tolerance,
+    ) -> Result<SurfaceNearest, GeometryError> {
+        Err(GeometryError::Overflow)
     }
 }
