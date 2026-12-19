@@ -3106,19 +3106,24 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 **Source.** P5-16 (PR #324, `crates/intersect/src/curve_surface/plane.rs`).
 
-## A point can be placed only on faces on analytic surfaces, with line, circle or ellipse edges
+## A spline edge that is a circle gives no foot at its centre, and a spline face's flattening bound is coarse
 
-**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. `nurbs` now has the nearest point for `NurbsCurve` (`NurbsCurve::nearest_point`, PR #338), but `locate.rs` does not yet match it. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
+**What.** `locate_in_face` places a point on faces on a `NurbsSurface` and with edges on a `NurbsCurve` (PR #340), with the nearest points of PR #338 and #339. Three limits remain.
+1. Where a spline edge's nearest point is ambiguous (two feet more than the tolerance apart, whose distances differ by the tolerance or less), the edge is halved up to six times and the nearer foot of the pieces is used, which settles a point on the axis of symmetry of an arc. A tie that survives is returned as `LocateError::Geometry(AmbiguousNearest)`: the centre of a spline circle, where every point is as near. The centre of an analytic `Circle` is not an error (its start is used). A piece of a rational spline can also give `Geometry(Overflow)` from `NurbsCurve::nearest_point`, as for a point on the axis of a spline cylinder, whose edges are spline circles.
+2. The speed that scales the flattening of a curved p-curve is a bound from the control net (the longest step of the derivative's control points, with the weights' range for a rational surface), not the largest speed. On a rational surface with weights far apart it can be several times too high, so the polyline is finer than needed, never coarser.
+3. A foot on the seam of a closed spline direction is at the start of the domain (PR #339), as for the analytic surfaces. A loop that follows a collapsed side (a pole) has no marker, as before (the entry below).
 
-**When it matters.** For P5-19 on bodies with a spline face, and for faces whose edges are splines (phase 4's caps). P5-18 stays unticked until splines are done.
+**When it matters.** (1) For a face on a spline cylinder, cone or sphere asked about a point on the axis; (2) for rational surfaces with a large range of weights and curved p-curves, where it costs time; (3) when P4-18 lands. P5-18 stays unticked until the marker loops are judged.
 
 **Options**
-1. **Add nearest point for splines in `geometry` first, then widen the two matches in `locate.rs`.** Recommended: the nearest point is a property of a shape and is tested on its own.
-2. **Search by sampling and Newton steps inside `kernel`**, as `crates/test-bodies/src/measure.rs` does for its oracle. Cheaper to write, but a second nearest-point code that must agree with the first.
+1. **Leave it** until a body shows one of these. Recommended: the point on a spline circle's axis is rare, and an error says so.
+2. **Take a tied circle's centre as a foot**, by testing whether the spline is a circle (all pieces equidistant from one point) and using its start, as for `Circle`. Cheap, but a new special case in `locate_spline.rs`.
+3. **Return the tied feet from `nearest_point`**, so that any foot can serve: a new result shape in `nurbs` (public, so GP's call).
+4. **Bound the speed by the surface's own derivatives per Bezier piece** instead of the whole net, for a tighter flattening.
 
-**Cost.** Option 1: splines are a task with its own oracle; the spline curve now needs only a `NurbsCurve` arm in `foot_on` that calls its method, and the spline surface one branch in `foot_on_surface` after its own nearest point and oracle.
+**Cost.** Option 2: one function and a test at a spline circle's centre. Option 3: a public type in `geometry` and `nurbs`. Option 4: a per-piece loop in `speed`, in `crates/kernel/src/locate_spline.rs`.
 
-**Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`. `NurbsSurface::nearest_point` (the spline half of the nearest point) by PR #339; `locate.rs` does not call it yet, so option 1's second step (widening the two matches) remains.
+**Source.** P5-18 (PR #340, `crates/kernel/src/locate.rs`, `crates/kernel/src/locate_spline.rs`); PR #338 and #339 for the nearest points.
 
 ## Nearest point on a spline surface can miss a narrow minimum and costs a grid per cell
 
