@@ -187,8 +187,9 @@ mod tests {
             }
         }
         let dome = NurbsSurface::new(knots(), knots(), net, vec![1.0; 9]).unwrap();
-        // The weights make `S_u` longer than `A_u / w` here: `A` does not move
-        // along u at all, and `S` runs from 10 to 5.
+        // The weights make `S_u` longer than `A_u / w` here, in either
+        // direction: `A` does not move along u at all, and `S` runs from 10 to
+        // 5, or from 5 to 10.
         let pulled = bilinear(
             [
                 p(10.0, 0.0, 0.0),
@@ -198,7 +199,16 @@ mod tests {
             ],
             [1.0, 1.0, 2.0, 2.0],
         );
-        for surface in [heavy, dome, pulled] {
+        let pushed = bilinear(
+            [
+                p(5.0, 0.0, 0.0),
+                p(5.0, 1.0, 0.0),
+                p(10.0, 0.0, 0.0),
+                p(10.0, 1.0, 0.0),
+            ],
+            [2.0, 2.0, 1.0, 1.0],
+        );
+        for surface in [heavy, dome, pulled, pushed] {
             let (bound, found) = (speed(&surface), sampled(&surface));
             assert!(bound >= found, "{bound} {found}");
             assert!(bound <= 4.0 * found, "{bound} {found}");
