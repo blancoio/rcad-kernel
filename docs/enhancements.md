@@ -3108,7 +3108,7 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 
 ## A point can be placed only on faces on analytic surfaces, with line, circle or ellipse edges
 
-**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
+**What.** `locate_in_face` measures a point against the surface and the edges with the nearest-point code of P5-4. `locate.rs` handles `Plane`, `Cylinder`, `Cone`, `Sphere` and `Torus` surfaces and `Line`, `Circle` and `Ellipse` curves. `nurbs` now has the nearest point for `NurbsCurve` (`NurbsCurve::nearest_point`, PR #338), but `locate.rs` does not yet match it. A face on a spline surface, or an edge on a spline, gives `UnsupportedSurface` or `UnsupportedCurve`. A point within the tolerance of an ellipse's major axis, between the centres of curvature of its vertices, gives P5-4's `AmbiguousNearest`. Where a surface has no single nearest point (the axis of a cylinder, cone or sphere, the centre of a sphere, the circle of a torus's tube), the point is `Outside` unless a vertex or an edge is near it. Near the apex of a cone, where the section radius is within the tolerance of zero, a point on the axis is `Outside` although it can be within the tolerance of the surface (the sliver in the nearest-point entry).
 
 **When it matters.** For P5-19 on bodies with a spline face, and for faces whose edges are splines (phase 4's caps). P5-18 stays unticked until splines are done.
 
@@ -3116,9 +3116,24 @@ The checker also does not look at three kinds of damage: a `contact` flipped bet
 1. **Add nearest point for splines in `geometry` first, then widen the two matches in `locate.rs`.** Recommended: the nearest point is a property of a shape and is tested on its own.
 2. **Search by sampling and Newton steps inside `kernel`**, as `crates/test-bodies/src/measure.rs` does for its oracle. Cheaper to write, but a second nearest-point code that must agree with the first.
 
-**Cost.** Option 1: splines are a task with its own oracle; then one branch each in `foot_on_surface` and `foot_on`.
+**Cost.** Option 1: splines are a task with its own oracle; the spline curve now needs only a `NurbsCurve` arm in `foot_on` that calls its method, and the spline surface one branch in `foot_on_surface` after its own nearest point and oracle.
 
 **Source.** P5-18 (PR #335, `crates/kernel/src/locate.rs`); cone, sphere and torus faces by the PR that adds `locate_curved.rs`.
+
+## Nearest point on a spline curve can miss a minimum closer to another than one sample step
+
+**What.** `NurbsCurve::nearest_point` samples the sign of the derivative of the squared distance at `8 * (degree + 1)` equal steps of each knot span and polishes each sign change. Two local minima of the distance inside one step leave no sign change between them, so the pair is missed. The answer is then a farther foot, by an amount that grows with how far apart the two were. Where every point of a spline arc is as near, as at the centre of a spline circle, the result is `AmbiguousNearest` only if the scan finds two minima. A curve is taken as closed when its ends are within the linear tolerance, and then its seam counts as one place; the end's foot can then be up to the tolerance farther than the true one.
+
+**When it matters.** For a point near the centre of curvature of a tightly curved span (the pair of feet that meet at an evolute cusp, as for the ellipse in the entry on P5-4), or on a span whose control polygon oscillates many times.
+
+**Options**
+1. **Leave it** until a caller meets it. Recommended: the step density was chosen with an oracle on degrees 1 to 7, and a miss costs a distance that is already near-equal.
+2. **Subdivide each span into Bezier pieces and bound the roots of `g` on each by its control polygon** (a Bezier clipping or Descartes sign count), which certifies the count of minima. A contained change in `crates/nurbs/src/nearest_point.rs`.
+3. **Raise the sample count** with the span's control-polygon length over its chord. Cheap, but still not certified.
+
+**Cost.** Option 2 adds a root bound with its own tests at the bound; option 3 is one constant and a test.
+
+**Source.** PR #338 (`crates/nurbs/src/nearest_point.rs`).
 
 ## A curved p-curve is flattened by sampling, with no certified bound
 

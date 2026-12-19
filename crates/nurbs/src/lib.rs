@@ -84,6 +84,7 @@ mod error;
 mod insert;
 mod join;
 mod knots;
+mod nearest_point;
 mod rational_area;
 mod remove;
 mod restrict;
